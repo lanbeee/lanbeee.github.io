@@ -133,6 +133,21 @@ button {
 .date-block {
   justify-self: start;
   line-height: 1;
+  cursor: pointer;
+  border-radius: 14px;
+  padding: 2px 4px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.date-block:hover,
+.date-block:focus-visible {
+  outline: 2px solid currentColor;
+  outline: 2px solid color-mix(in srgb, currentColor 45%, transparent);
+  outline-offset: 4px;
+}
+
+.date-block:active {
+  opacity: 0.72;
 }
 
 #dateDay {
@@ -251,9 +266,15 @@ button {
   opacity: 0.78;
 }
 
-#weather img {
+#weather img,
+#weather .weather-svg {
+  width: 48px;
+  height: 48px;
   width: clamp(calc(42px * var(--weather-scale)), calc(5.6vw * var(--weather-scale)), calc(76px * var(--weather-scale)));
   height: clamp(calc(42px * var(--weather-scale)), calc(5.6vw * var(--weather-scale)), calc(76px * var(--weather-scale)));
+}
+
+#weather img {
   filter: var(--weather-icon-filter);
 }
 
@@ -261,32 +282,53 @@ button {
   --icon-split: 0%;
   position: relative;
   display: inline-block;
+  width: 48px;
+  height: 48px;
   width: clamp(calc(42px * var(--weather-scale)), calc(5.6vw * var(--weather-scale)), calc(76px * var(--weather-scale)));
   height: clamp(calc(42px * var(--weather-scale)), calc(5.6vw * var(--weather-scale)), calc(76px * var(--weather-scale)));
   flex: 0 0 auto;
 }
 
-.weatherIconWrap img {
+.weatherIconWrap img,
+.weatherIconWrap .weather-svg {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.weatherIconCurrent {
+  color: var(--app-text);
 }
 
 .weatherIconNext {
   display: none;
+  color: var(--next-app-text);
 }
 
 :root.theme-transitioning .weatherIconCurrent {
   filter: var(--weather-icon-filter);
+  color: var(--app-text);
+}
+
+:root.theme-transitioning .weatherIconCurrent.weather-svg {
+  filter: none;
 }
 
 :root.theme-transitioning .weatherIconNext {
   display: block;
   clip-path: inset(0 calc(100% - var(--icon-split)) 0 0);
   filter: var(--next-weather-icon-filter);
+  color: var(--next-app-text);
+}
+
+:root.theme-transitioning .weatherIconNext.weather-svg {
+  filter: none;
 }
 
 .center-stage {
@@ -444,6 +486,13 @@ button {
   margin-bottom: 6px;
 }
 
+.weather-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
 .weather-modal-header h2 {
   margin: 0;
   font-size: 1.8rem;
@@ -453,7 +502,7 @@ button {
 .weather-modal-header .hint {
   margin: 6px 0 0;
   font-weight: 600;
-  opacity: 0.7;
+  opacity: 0.78;
 }
 
 .weather-modal-body {
@@ -464,35 +513,87 @@ button {
 }
 
 /* Current-conditions hero block. */
-.wx-current {
+.wx-hero-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
+.wx-current {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.wx-current img,
+.wx-current .weather-svg {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 auto;
+}
+
 .wx-current img {
-  width: 72px;
-  height: 72px;
   filter: var(--weather-icon-filter, none);
 }
 
 .wx-current-temp {
-  font-size: clamp(2.6rem, 9vw, 3.6rem);
+  font-size: 2.9rem;
+  font-size: clamp(2.4rem, 7vw, 3.4rem);
   font-weight: 800;
   line-height: 1;
 }
 
 .wx-current-desc {
   font-weight: 600;
-  opacity: 0.8;
+  opacity: 0.86;
   margin-top: 4px;
+}
+
+.wx-walk-card {
+  flex: 1 1 250px;
+  padding: 12px 14px;
+  background: var(--soft-surface);
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
+}
+
+.wx-walk-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.72;
+  margin-bottom: 3px;
+}
+
+.wx-walk-title {
+  font-size: 0.98rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.wx-walk-sub {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  opacity: 0.84;
+}
+
+.wx-walk-next {
+  margin-top: 5px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  line-height: 1.3;
+  opacity: 0.92;
 }
 
 /* Responsive grid of metric tiles (humidity, wind, pressure, ...). */
 .wx-metric-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(106px, 1fr));
   gap: 8px;
 }
 
@@ -504,36 +605,136 @@ button {
 }
 
 .wx-metric-label {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  opacity: 0.65;
+  opacity: 0.74;
 }
 
 .wx-metric-value {
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 700;
   margin-top: 2px;
 }
 
 .wx-metric-sub {
-  font-size: 0.85rem;
-  opacity: 0.7;
-  margin-top: 1px;
+  font-size: 0.82rem;
+  opacity: 0.78;
+  margin-top: 2px;
 }
 
 .wx-section-title {
-  font-size: 1rem;
+  font-size: 0.96rem;
   font-weight: 700;
-  margin: 4px 0 2px;
+  margin: 0 0 6px;
 }
 
-/* 24h temperature trend bar. Built with inline width %s, no canvas. */
+/* Hourly forecast & trend container. */
 .wx-trend-wrap {
-  padding: 14px 16px;
+  padding: 12px 14px;
   background: var(--soft-surface);
   border: 1px solid var(--panel-border);
   border-radius: 14px;
+}
+
+.wx-hourly-strip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.wx-hour-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  text-align: center;
+}
+
+.wx-hour-cell.is-best-walk {
+  border-color: var(--panel-border);
+  background: var(--soft-surface);
+}
+
+.wx-hour-time {
+  font-size: 0.76rem;
+  font-weight: 650;
+  opacity: 0.8;
+}
+
+.wx-hour-cell .weather-svg {
+  width: 24px;
+  height: 24px;
+}
+
+.wx-hour-temp {
+  font-size: 0.96rem;
+  font-weight: 750;
+}
+
+.wx-hour-meta {
+  font-size: 0.72rem;
+  opacity: 0.78;
+  min-height: 1em;
+}
+
+/* 7-day daily forecast strip. */
+.wx-daily-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.wx-day-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  background: var(--soft-surface);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.wx-day-card.is-best-day {
+  border-width: 2px;
+  border-color: var(--button-bg);
+}
+
+.wx-day-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.wx-day-card .weather-svg {
+  width: 24px;
+  height: 24px;
+}
+
+.wx-day-temps {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.wx-day-temps span {
+  opacity: 0.72;
+  font-weight: 500;
+}
+
+.wx-day-precip {
+  font-size: 0.72rem;
+  opacity: 0.78;
+  min-height: 1em;
+}
+
+.is-hidden {
+  display: none !important;
 }
 
 /* Sparkline of ~12 buckets over the last 24h. Pure flexbox, no canvas. */
@@ -550,7 +751,7 @@ button {
   min-width: 4px;
   border-radius: 4px 4px 0 0;
   background: currentColor;
-  background: color-mix(in srgb, currentColor 55%, transparent);
+  opacity: 0.62;
   transition: height 0.2s ease;
 }
 
@@ -561,26 +762,92 @@ button {
 
 .wx-spark-bar.is-now {
   background: currentColor;
+  opacity: 1;
 }
 
 .wx-trend-axis {
   display: flex;
   justify-content: space-between;
   font-size: 0.78rem;
-  opacity: 0.65;
+  opacity: 0.75;
 }
 
 .wx-summary-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 18px;
-  font-size: 0.92rem;
-  opacity: 0.85;
-  margin-top: 4px;
+  font-size: 0.9rem;
+  opacity: 0.86;
+  margin-top: 2px;
 }
 
 .wx-summary-row strong {
   font-weight: 700;
+}
+
+/* Today's prayer & routine schedule inside the settings drawer. */
+.schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.schedule-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--input-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+}
+
+.schedule-item.is-next {
+  border-width: 2px;
+  border-color: var(--button-bg);
+}
+
+.schedule-item.is-past {
+  opacity: 0.68;
+}
+
+.schedule-name {
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+.schedule-time {
+  font-size: 0.95rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.panel-btn-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.panel-btn-row .panel-action {
+  margin-top: 0;
+}
+
+.panel-action-secondary {
+  width: 100%;
+  margin-top: 8px;
+  padding: 11px 14px;
+  background: var(--input-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  color: var(--app-text);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.panel-action-secondary:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .panel-header {
@@ -751,7 +1018,8 @@ button {
 :root.theme-transitioning #dateDay,
 :root.theme-transitioning #dateValue,
 :root.theme-transitioning #weather,
-:root.theme-transitioning #weather *,
+:root.theme-transitioning .weatherText,
+:root.theme-transitioning .weatherText *,
 :root.theme-transitioning #time {
   background-image: var(--theme-text-fill);
   background-size: 100vw 100%;
@@ -760,6 +1028,22 @@ button {
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
+}
+
+:root.theme-transitioning .weatherIconWrap {
+  background-image: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: var(--app-text);
+  -webkit-text-fill-color: currentColor;
+}
+
+:root.theme-transitioning .weatherIconWrap .weatherIconCurrent {
+  color: var(--app-text);
+}
+
+:root.theme-transitioning .weatherIconWrap .weatherIconNext {
+  color: var(--next-app-text);
 }
 
 :root.theme-transitioning #message {
@@ -872,6 +1156,14 @@ button {
   #dayPlan {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 34px);
   }
+
+  .wx-hourly-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .schedule-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-height: 560px) {
@@ -896,6 +1188,7 @@ button {
   }
 
   #weather img,
+  #weather .weather-svg,
   .weatherIconWrap {
     width: clamp(calc(34px * var(--weather-scale)), calc(5.8vw * var(--weather-scale)), calc(48px * var(--weather-scale)));
     height: clamp(calc(34px * var(--weather-scale)), calc(5.8vw * var(--weather-scale)), calc(48px * var(--weather-scale)));
@@ -953,6 +1246,7 @@ button {
   }
 
   #weather img,
+  #weather .weather-svg,
   .weatherIconWrap {
     width: clamp(calc(54px * var(--weather-scale)), calc(6.8vw * var(--weather-scale)), calc(82px * var(--weather-scale)));
     height: clamp(calc(54px * var(--weather-scale)), calc(6.8vw * var(--weather-scale)), calc(82px * var(--weather-scale)));

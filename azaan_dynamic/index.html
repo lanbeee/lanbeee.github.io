@@ -15,7 +15,7 @@
 <body>
   <div class="app-shell">
     <header class="top-bar" aria-label="Dashboard controls">
-      <div class="date-block">
+      <div id="dateMenuBtn" class="date-block" role="button" tabindex="0" aria-label="Open prayer schedule and settings" title="Tap for prayer schedule & settings">
         <div id="dateDay">Loading...</div>
         <div id="dateValue">--</div>
       </div>
@@ -46,6 +46,16 @@
       </div>
 
       <section class="panel-section">
+        <h3>Today's Schedule</h3>
+        <div id="todayScheduleGrid" class="schedule-grid"></div>
+        <p id="azaanStatusHint" class="hint" aria-live="polite">Azaan loop not started yet.</p>
+        <div class="panel-btn-row">
+          <button id="menuStartLoopBtn" class="panel-action" type="button">Start loop</button>
+          <button id="testAzaanBtn" class="panel-action-secondary" type="button" style="margin-top:0">Test audio</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
         <h3>Timing</h3>
         <label for="wakeOffsetInput">Fajr/get-up azaan before sunrise</label>
         <div class="inline-field">
@@ -63,6 +73,38 @@
           <option value="sleep">At bedtime (sleep time)</option>
         </select>
         <p class="hint">"When Isha begins" rings the azaan exactly at Isha time. Bedtime mode rings it at your sleep target (the later of Isha or sunrise minus sleep hours).</p>
+        <label for="dinnerTimeSelect">Dinner target</label>
+        <select id="dinnerTimeSelect">
+          <option value="1080">6:00 PM</option>
+          <option value="1110">6:30 PM</option>
+          <option value="1140">7:00 PM</option>
+          <option value="1170">7:30 PM</option>
+          <option value="1200">8:00 PM</option>
+          <option value="1230">8:30 PM</option>
+          <option value="1260">9:00 PM</option>
+          <option value="1290">9:30 PM</option>
+        </select>
+        <p class="hint">Automatically shifts after Maghrib when sunset falls right around your dinner target.</p>
+        <label for="prayerMethodSelect">Calculation method</label>
+        <select id="prayerMethodSelect">
+          <option value="NorthAmerica">North America (ISNA)</option>
+          <option value="MuslimWorldLeague">Muslim World League</option>
+          <option value="Egyptian">Egyptian General Authority</option>
+          <option value="Karachi">University of Karachi</option>
+          <option value="UmmAlQura">Umm al-Qura (Makkah)</option>
+          <option value="Dubai">Dubai</option>
+          <option value="MoonsightingCommittee">Moonsighting Committee</option>
+          <option value="Kuwait">Kuwait</option>
+          <option value="Qatar">Qatar</option>
+          <option value="Singapore">Singapore</option>
+          <option value="Tehran">Tehran</option>
+          <option value="Turkey">Turkey (Diyanet)</option>
+        </select>
+        <label for="prayerMadhabSelect">Asr juristic method</label>
+        <select id="prayerMadhabSelect">
+          <option value="shafi">Standard (Shafi / Maliki / Hanbali)</option>
+          <option value="hanafi">Hanafi</option>
+        </select>
         <button id="saveTimingBtn" class="panel-action" type="button">Save timing</button>
         <p id="timingSavedMsg" class="hint" aria-live="polite"></p>
       </section>
@@ -77,6 +119,19 @@
           <option value="roboto">Classic (Roboto)</option>
           <option value="serif">Serif</option>
           <option value="mono">Mono</option>
+        </select>
+
+        <label for="clockFormatSelect">Clock format</label>
+        <select id="clockFormatSelect">
+          <option value="12h">12-hour</option>
+          <option value="24h">24-hour</option>
+        </select>
+
+        <label for="weatherUnitSelect">Weather units</label>
+        <select id="weatherUnitSelect">
+          <option value="c">Metric (°C, km/h)</option>
+          <option value="f">Imperial (°F, mph)</option>
+          <option value="auto">Auto (by country)</option>
         </select>
 
         <label for="clockScaleInput">Clock size</label>
@@ -120,29 +175,46 @@
 
       <section class="panel-section">
         <h3>Walk suggestion</h3>
-        <label for="walkMinTempInput">Min comfortable temp</label>
-        <div class="inline-field">
-          <input id="walkMinTempInput" type="number" min="-30" max="50" step="1">
-          <span>°C</span>
+        <label for="walkTempModeSelect">Temperature range</label>
+        <select id="walkTempModeSelect">
+          <option value="auto">Auto (adapts to season &amp; climate)</option>
+          <option value="custom">Custom min / max</option>
+        </select>
+        <div id="walkCustomTempFields">
+          <label for="walkMinTempInput">Min comfortable temp</label>
+          <div class="inline-field">
+            <input id="walkMinTempInput" type="number" min="-40" max="125" step="1">
+            <span id="walkMinTempUnit">°C</span>
+          </div>
+          <label for="walkMaxTempInput">Max comfortable temp</label>
+          <div class="inline-field">
+            <input id="walkMaxTempInput" type="number" min="-40" max="125" step="1">
+            <span id="walkMaxTempUnit">°C</span>
+          </div>
         </div>
-        <label for="walkMaxTempInput">Max comfortable temp</label>
+        <label for="walkMaxPrecipProbInput">Max rain chance</label>
+        <div class="range-field">
+          <input id="walkMaxPrecipProbInput" type="range" min="15" max="60" step="5">
+          <output id="walkMaxPrecipProbValue" for="walkMaxPrecipProbInput">35%</output>
+        </div>
+        <label for="walkMaxWindInput">Max comfortable wind</label>
         <div class="inline-field">
-          <input id="walkMaxTempInput" type="number" min="-30" max="50" step="1">
-          <span>°C</span>
+          <input id="walkMaxWindInput" type="number" min="5" max="100" step="1">
+          <span id="walkMaxWindUnit">km/h</span>
         </div>
         <label for="walkMaxUviInput">Max comfortable UV</label>
         <div class="range-field">
           <input id="walkMaxUviInput" type="range" min="1" max="11" step="1">
-          <output id="walkMaxUviValue" for="walkMaxUviInput">10</output>
+          <output id="walkMaxUviValue" for="walkMaxUviInput">8</output>
         </div>
-        <label for="walkMaxAqiInput">Max comfortable AQI</label>
+        <label for="walkMaxAqiInput">Max comfortable US AQI</label>
         <div class="range-field">
-          <input id="walkMaxAqiInput" type="range" min="1" max="5" step="1">
-          <output id="walkMaxAqiValue" for="walkMaxAqiInput">3</output>
+          <input id="walkMaxAqiInput" type="range" min="25" max="200" step="25">
+          <output id="walkMaxAqiValue" for="walkMaxAqiInput">100</output>
         </div>
-        <button id="saveWalkBtn" class="panel-action" type="button">Save walk range</button>
+        <button id="saveWalkBtn" class="panel-action" type="button">Save walk settings</button>
         <p id="walkSavedMsg" class="hint" aria-live="polite"></p>
-        <p id="walkHistoryHint" class="hint">No recent weather data yet.</p>
+        <p id="walkHistoryHint" class="hint">Loading forecast baseline...</p>
       </section>
 
       <section class="panel-section">
@@ -151,12 +223,15 @@
         <select id="countrySelect">
           <option>Loading countries...</option>
         </select>
+        <label for="citySearchInput">Filter city</label>
+        <input id="citySearchInput" type="search" placeholder="Type to filter cities..." autocomplete="off">
         <label for="citySelect">City</label>
         <select id="citySelect" disabled>
           <option>Select a country first</option>
         </select>
+        <button id="useGeoBtn" class="panel-action-secondary" type="button">Use my current location</button>
         <p id="locationStatus" class="hint" aria-live="polite">Loading city list...</p>
-        <p class="hint">Saved locally on this device and used for prayer times, theme timing, and weather when available.</p>
+        <p class="hint">Saved locally on this device and used for prayer times, theme timing, and Open-Meteo weather.</p>
       </section>
 
     </aside>
@@ -170,7 +245,10 @@
             <h2 id="weatherModalTitle">Weather</h2>
             <p id="weatherModalSub" class="hint">—</p>
           </div>
-          <button id="closeWeatherModalBtn" class="icon-button" type="button" aria-label="Close weather">×</button>
+          <div class="weather-modal-actions">
+            <button id="refreshWeatherBtn" class="icon-button" type="button" aria-label="Refresh weather" title="Refresh weather">↻</button>
+            <button id="closeWeatherModalBtn" class="icon-button" type="button" aria-label="Close weather">×</button>
+          </div>
         </div>
         <div id="weatherModalBody" class="weather-modal-body"></div>
       </div>
@@ -181,7 +259,11 @@
   </div>
 
   <script>
-    const WEATHER_PROXY_URL = "https://fragrant-frost-a94d.nabeeliitr.workers.dev/";
+    // Keyless Open-Meteo APIs (no API key or Cloudflare proxy required).
+    const OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
+    const OPEN_METEO_AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
+    const WEATHER_CACHE_KEY = "azaanWeatherCacheV2";
+    const WEATHER_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
     const DEFAULT_LOCATION = {
       city: "Buffalo, New York",
       country: "United States",
@@ -201,45 +283,96 @@
     const WEATHER_FETCH_MAX_DELAY_MS = 40 * 60 * 1000;
     const WEATHER_FETCH_SLEEP_DELAY_MS = 2 * 60 * 60 * 1000;
     const RECENT_WET_LOOKBACK_MS = 2 * 60 * 60 * 1000;
-    const WEATHER_ANOMALY_MARGIN_C = 5;
-    // Deny-list instead of an allow-list: anything not explicitly bad counts as walkable
-    // (Clear, Clouds, partly cloudy, etc.) rather than only "Clear" - a strict Clear-only
-    // check missed plenty of perfectly fine walking weather.
     const BAD_WALK_CONDITIONS = new Set([
       "Rain", "Drizzle", "Thunderstorm", "Snow", "Squall", "Tornado",
       "Mist", "Fog", "Haze", "Smoke", "Dust", "Sand", "Ash"
     ]);
-    // OpenWeather AQI is a 1-5 rating; UV index is 0-11+. These maps give the
-    // detail view a human label instead of a bare number.
-    const AQI_LABELS = { 1: "Good", 2: "Fair", 3: "Moderate", 4: "Poor", 5: "Very Poor" };
+    const IMPERIAL_COUNTRIES = new Set([
+      "United States", "Bahamas", "Cayman Islands", "Belize",
+      "Palau", "Micronesia", "Marshall Islands", "Liberia", "Myanmar"
+    ]);
+    const VALID_PRAYER_METHODS = new Set([
+      "NorthAmerica", "MuslimWorldLeague", "Egyptian", "Karachi", "UmmAlQura",
+      "Dubai", "MoonsightingCommittee", "Kuwait", "Qatar", "Singapore", "Tehran", "Turkey"
+    ]);
+
     function uviLabel(uvi) {
-      if (uvi == null) return "—";
-      if (uvi < 3) return "Low";
-      if (uvi < 6) return "Moderate";
-      if (uvi < 8) return "High";
-      if (uvi < 11) return "Very High";
+      if (uvi == null || !Number.isFinite(Number(uvi))) return "—";
+      const v = Number(uvi);
+      if (v < 3) return "Low";
+      if (v < 6) return "Moderate";
+      if (v < 8) return "High";
+      if (v < 11) return "Very High";
       return "Extreme";
     }
 
-    // The legacy /data/2.5/uvi endpoint returns clear-sky UV (solar-elevation
-    // based) and ignores real-time clouds. Cloud cover is station-observed and
-    // reliable. WHO model: full overcast attenuates ground-level UV by ~40%.
-    function cloudAdjustedUvi(uvi, cloudCover) {
-      if (uvi == null) return null;
-      if (cloudCover == null) return uvi;
-      return uvi * (1 - 0.4 * (cloudCover / 100));
+    function usAqiLabel(aqi) {
+      if (aqi == null || !Number.isFinite(Number(aqi))) return "—";
+      const v = Number(aqi);
+      if (v <= 50) return "Good";
+      if (v <= 100) return "Moderate";
+      if (v <= 150) return "Sensitive";
+      if (v <= 200) return "Unhealthy";
+      if (v <= 300) return "Very Unhealthy";
+      return "Hazardous";
     }
 
-    // Display-only UV: also attenuate by AQI (aerosols scatter UV). Not used
-    // in walkability scoring — AQI has its own weight there, so factoring it
-    // into UV too would double-count. This gives the modal the most accurate
-    // effective UV the data supports.
-    function displayUvi(uvi, cloudCover, aqi) {
-      let v = cloudAdjustedUvi(uvi, cloudCover);
-      if (v == null) return null;
-      if (aqi != null) v *= (1 - 0.075 * (aqi - 1));
-      return v;
+    // WMO weather interpretation codes returned by Open-Meteo.
+    function getWmoWeatherInfo(code, isDay) {
+      const c = Number(code);
+      const day = isDay === 0 || isDay === false ? false : true;
+      if (c === 0) return { code: 0, main: "Clear", label: "Clear", shortLabel: "Clear", iconKey: day ? "sun" : "moon", badForWalk: false, wet: false, rank: 0 };
+      if (c === 1) return { code: 1, main: "Clear", label: "Mostly Clear", shortLabel: "Mostly Clear", iconKey: day ? "sun" : "moon", badForWalk: false, wet: false, rank: 1 };
+      if (c === 2) return { code: 2, main: "Clouds", label: "Partly Cloudy", shortLabel: "Partly Cloudy", iconKey: day ? "cloud-sun" : "cloud-moon", badForWalk: false, wet: false, rank: 2 };
+      if (c === 3) return { code: 3, main: "Clouds", label: "Overcast", shortLabel: "Overcast", iconKey: "cloud", badForWalk: false, wet: false, rank: 3 };
+      if (c === 45 || c === 48) return { code: c, main: "Fog", label: c === 48 ? "Rime Fog" : "Fog", shortLabel: "Fog", iconKey: "fog", badForWalk: true, wet: false, rank: 4 };
+      if (c === 51) return { code: 51, main: "Drizzle", label: "Light Drizzle", shortLabel: "Light Drizzle", iconKey: "drizzle", badForWalk: true, wet: true, rank: 5 };
+      if (c === 53 || c === 55) return { code: c, main: "Drizzle", label: c === 55 ? "Heavy Drizzle" : "Drizzle", shortLabel: "Drizzle", iconKey: "drizzle", badForWalk: true, wet: true, rank: 5.5 };
+      if (c === 56 || c === 57) return { code: c, main: "Rain", label: "Freezing Drizzle", shortLabel: "Freezing Rain", iconKey: "rain", badForWalk: true, wet: true, rank: 8 };
+      if (c === 61) return { code: 61, main: "Rain", label: "Light Rain", shortLabel: "Light Rain", iconKey: "drizzle", badForWalk: true, wet: true, rank: 6 };
+      if (c === 63) return { code: 63, main: "Rain", label: "Rain", shortLabel: "Rain", iconKey: "rain", badForWalk: true, wet: true, rank: 7 };
+      if (c === 65) return { code: 65, main: "Rain", label: "Heavy Rain", shortLabel: "Heavy Rain", iconKey: "rain", badForWalk: true, wet: true, rank: 8 };
+      if (c === 66 || c === 67) return { code: c, main: "Rain", label: "Freezing Rain", shortLabel: "Freezing Rain", iconKey: "rain", badForWalk: true, wet: true, rank: 8.5 };
+      if (c === 71) return { code: 71, main: "Snow", label: "Light Snow", shortLabel: "Light Snow", iconKey: "snow", badForWalk: true, wet: true, rank: 6 };
+      if (c === 73 || c === 77) return { code: c, main: "Snow", label: c === 77 ? "Snow Grains" : "Snow", shortLabel: "Snow", iconKey: "snow", badForWalk: true, wet: true, rank: 7 };
+      if (c === 75) return { code: 75, main: "Snow", label: "Heavy Snow", shortLabel: "Heavy Snow", iconKey: "snow", badForWalk: true, wet: true, rank: 8 };
+      if (c === 80) return { code: 80, main: "Rain", label: "Light Showers", shortLabel: "Showers", iconKey: "drizzle", badForWalk: true, wet: true, rank: 6 };
+      if (c === 81 || c === 82) return { code: c, main: "Rain", label: c === 82 ? "Heavy Showers" : "Rain Showers", shortLabel: "Showers", iconKey: "rain", badForWalk: true, wet: true, rank: 7.5 };
+      if (c === 85 || c === 86) return { code: c, main: "Snow", label: "Snow Showers", shortLabel: "Snow Showers", iconKey: "snow", badForWalk: true, wet: true, rank: 7.5 };
+      if (c === 95) return { code: 95, main: "Thunderstorm", label: "Thunderstorm", shortLabel: "Thunderstorm", iconKey: "storm", badForWalk: true, wet: true, rank: 10 };
+      if (c === 96 || c === 99) return { code: c, main: "Thunderstorm", label: "Storm & Hail", shortLabel: "Thunderstorm", iconKey: "storm", badForWalk: true, wet: true, rank: 11 };
+      return { code: Number.isFinite(c) ? c : null, main: "Clouds", label: "Cloudy", shortLabel: "Cloudy", iconKey: "cloud", badForWalk: false, wet: false, rank: 2 };
     }
+
+    // Crisp monochrome inline SVGs using currentColor so icons load instantly
+    // with zero external CDN requests and blend with every theme's exact ink color.
+    function renderWeatherIconSvg(iconKey, className) {
+      const cls = className ? `weather-svg ${className}` : "weather-svg";
+      let body = "";
+      if (iconKey === "sun") {
+        body = `<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>`;
+      } else if (iconKey === "moon") {
+        body = `<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>`;
+      } else if (iconKey === "cloud-sun") {
+        body = `<path d="M12 3v1.8M6.2 5.4l1.2 1.2M17.8 5.4l-1.2 1.2M15.4 10.6a3.6 3.6 0 1 0-5.8-2.2"/><path d="M7 18.5h10.2a3.3 3.3 0 0 0 .4-6.6 4.6 4.6 0 0 0-8.8-1A3.6 3.6 0 0 0 7 18.5z"/>`;
+      } else if (iconKey === "cloud-moon") {
+        body = `<path d="M16.2 4.4a4.2 4.2 0 0 0 3.6 5.4 4.2 4.2 0 0 1-5.2-5.2c.5-.2 1.1-.2 1.6-.2z"/><path d="M6.8 18.5h10a3.3 3.3 0 0 0 .4-6.6 4.5 4.5 0 0 0-8.6-1A3.6 3.6 0 0 0 6.8 18.5z"/>`;
+      } else if (iconKey === "fog") {
+        body = `<path d="M6.5 13h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 13z"/><path d="M4.5 16.5h15M6.5 20h11"/>`;
+      } else if (iconKey === "drizzle") {
+        body = `<path d="M6.5 14h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 14z"/><path d="M8.5 17.2l-.7 2.2M12.5 17.2l-.7 2.2M16.5 17.2l-.7 2.2"/>`;
+      } else if (iconKey === "rain") {
+        body = `<path d="M6.5 13.5h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 13.5z"/><path d="M8 16.5l-1.2 4M12.2 16.5l-1.2 4M16.4 16.5l-1.2 4"/>`;
+      } else if (iconKey === "snow") {
+        body = `<path d="M6.5 13.5h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 13.5z"/><circle cx="8.5" cy="17.5" r="0.9" fill="currentColor" stroke="none"/><circle cx="12" cy="19.5" r="0.9" fill="currentColor" stroke="none"/><circle cx="15.5" cy="17.5" r="0.9" fill="currentColor" stroke="none"/><circle cx="10.2" cy="20.5" r="0.8" fill="currentColor" stroke="none"/><circle cx="13.8" cy="16.8" r="0.8" fill="currentColor" stroke="none"/>`;
+      } else if (iconKey === "storm") {
+        body = `<path d="M6.5 13.5h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 13.5z"/><path d="M13 13.5l-2.6 4.2h2.7L11 21.5"/>`;
+      } else {
+        body = `<path d="M6.8 18h10.4a3.5 3.5 0 0 0 .4-7 4.8 4.8 0 0 0-9.2-1.1A3.8 3.8 0 0 0 6.8 18z"/>`;
+      }
+      return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+    }
+
     const COMPASS_POINTS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
     const THEME_TRANSITION_DURATION_MS = 30 * 60 * 1000;
     const MIN_ISHA_PHASE_GAP_MS = 5 * 60 * 1000;
@@ -249,20 +382,35 @@
       // "isha" (default): the azaan rings exactly when Isha enters. "sleep": it
       // doubles as the bedtime cue and waits for the sleep target.
       ishaAzaanTiming: "isha",
-      dinnerOffsetMinutes: 45,
+      // Preferred evening dinner target in minutes from midnight (19:30 = 7:30 PM).
+      // Automatically shifts past Maghrib if sunset lands right around this time.
+      dinnerTimeMinutes: 19 * 60 + 30,
+      dinnerDurationMinutes: 90,
       lunchDurationMinutes: 120,
       morningDurationMinutes: 120,
       teaStartAfterAsrMinutes: 30,
+      teaDurationMinutes: 90,
       teaBufferBeforeMaghribMinutes: 20,
+      prayerMethod: "NorthAmerica",
+      prayerMadhab: "shafi",
+      // "auto" adapts comfortable temperature bounds and warm/cool preference to
+      // the local hemisphere season and 7-day climate baseline for any city.
+      walkTempMode: "auto",
       walkMinTempC: 5,
       walkMaxTempC: 29,
+      // Maximum acceptable precipitation probability (%) for suggesting a walk.
+      walkMaxPrecipProb: 35,
+      // Sustained wind ceiling in km/h. Above this (or strong gusts) = hard veto.
+      walkMaxWindKmh: 32,
       // UV index ceiling (0-11+). Above this = hard veto; below = soft score.
-      walkMaxUvi: 10,
-      // AQI ceiling on OpenWeather's 1-5 scale. Above this = hard veto.
-      walkMaxAqi: 3
+      walkMaxUvi: 8,
+      // US AQI ceiling (0-500 scale: 0-50 Good, 51-100 Moderate, 101+ Sensitive/Unhealthy).
+      walkMaxAqi: 100
     };
     const DEFAULT_DISPLAY = {
       font: "rounded",
+      clockFormat: "12h",
+      weatherUnit: "c",
       clockScale: 1,
       dateScale: 1,
       weatherScale: 1,
@@ -302,6 +450,7 @@
     const silentAudio = document.getElementById("silentAudio");
     const prayerAudio = document.getElementById("prayerAudio");
     const startLoopBtn = document.getElementById("startLoopBtn");
+    const dateMenuBtn = document.getElementById("dateMenuBtn");
     const timeDisplay = document.getElementById("time");
     const dateDayDisplay = document.getElementById("dateDay");
     const dateValueDisplay = document.getElementById("dateValue");
@@ -310,22 +459,40 @@
     const weatherModal = document.getElementById("weatherModal");
     const weatherModalSub = document.getElementById("weatherModalSub");
     const weatherModalBody = document.getElementById("weatherModalBody");
+    const refreshWeatherBtn = document.getElementById("refreshWeatherBtn");
     const closeWeatherModalBtn = document.getElementById("closeWeatherModalBtn");
     const messageDisplay = document.getElementById("message");
     const closeMenuBtn = document.getElementById("closeMenuBtn");
     const settingsPanel = document.getElementById("settingsPanel");
     const panelScrim = document.getElementById("panelScrim");
+    const todayScheduleGrid = document.getElementById("todayScheduleGrid");
+    const azaanStatusHint = document.getElementById("azaanStatusHint");
+    const menuStartLoopBtn = document.getElementById("menuStartLoopBtn");
+    const testAzaanBtn = document.getElementById("testAzaanBtn");
     const countrySelect = document.getElementById("countrySelect");
+    const citySearchInput = document.getElementById("citySearchInput");
     const citySelect = document.getElementById("citySelect");
+    const useGeoBtn = document.getElementById("useGeoBtn");
     const locationStatus = document.getElementById("locationStatus");
     const selectedLocationLabel = document.getElementById("selectedLocationLabel");
     const wakeOffsetInput = document.getElementById("wakeOffsetInput");
     const sleepHoursInput = document.getElementById("sleepHoursInput");
     const ishaTimingSelect = document.getElementById("ishaTimingSelect");
+    const dinnerTimeSelect = document.getElementById("dinnerTimeSelect");
+    const prayerMethodSelect = document.getElementById("prayerMethodSelect");
+    const prayerMadhabSelect = document.getElementById("prayerMadhabSelect");
     const saveTimingBtn = document.getElementById("saveTimingBtn");
     const timingSavedMsg = document.getElementById("timingSavedMsg");
+    const walkTempModeSelect = document.getElementById("walkTempModeSelect");
+    const walkCustomTempFields = document.getElementById("walkCustomTempFields");
     const walkMinTempInput = document.getElementById("walkMinTempInput");
+    const walkMinTempUnit = document.getElementById("walkMinTempUnit");
     const walkMaxTempInput = document.getElementById("walkMaxTempInput");
+    const walkMaxTempUnit = document.getElementById("walkMaxTempUnit");
+    const walkMaxPrecipProbInput = document.getElementById("walkMaxPrecipProbInput");
+    const walkMaxPrecipProbValue = document.getElementById("walkMaxPrecipProbValue");
+    const walkMaxWindInput = document.getElementById("walkMaxWindInput");
+    const walkMaxWindUnit = document.getElementById("walkMaxWindUnit");
     const walkMaxUviInput = document.getElementById("walkMaxUviInput");
     const walkMaxUviValue = document.getElementById("walkMaxUviValue");
     const walkMaxAqiInput = document.getElementById("walkMaxAqiInput");
@@ -334,6 +501,8 @@
     const walkSavedMsg = document.getElementById("walkSavedMsg");
     const walkHistoryHint = document.getElementById("walkHistoryHint");
     const fontSelect = document.getElementById("fontSelect");
+    const clockFormatSelect = document.getElementById("clockFormatSelect");
+    const weatherUnitSelect = document.getElementById("weatherUnitSelect");
     const clockScaleInput = document.getElementById("clockScaleInput");
     const clockScaleValue = document.getElementById("clockScaleValue");
     const dateScaleInput = document.getElementById("dateScaleInput");
@@ -348,17 +517,52 @@
     const displaySavedMsg = document.getElementById("displaySavedMsg");
 
     let isLooping = false;
+    let testAudioTimeout = null;
     let latestWeatherSnapshot = null;
+    let latestWeatherBundle = null;
     let currentThemePhase = "";
     let currentTransitionPhase = "";
     let cachedThemeTimelineDate = "";
     let cachedThemeTimeline = [];
+    let lastScheduledDateKey = "";
     let currentLocation = { ...DEFAULT_LOCATION };
     let settings = loadSettings();
     let citiesByCountry = new Map();
+    let visibleCitiesForSelect = [];
     let scheduledPrayerTimeouts = [];
     let scheduledThemeTimeouts = [];
     let dailyUpdateTimeout = null;
+
+    // Migrate legacy OpenWeather 1-5 AQI ceiling values to Open-Meteo's US AQI scale (0-500).
+    function migrateRoutineSettings(rawRoutine) {
+      const merged = { ...DEFAULT_ROUTINE, ...(rawRoutine || {}) };
+      const rawAqi = Number(merged.walkMaxAqi);
+      if (Number.isFinite(rawAqi) && rawAqi >= 1 && rawAqi <= 5) {
+        const map = { 1: 50, 2: 75, 3: 100, 4: 150, 5: 200 };
+        merged.walkMaxAqi = map[Math.round(rawAqi)] || DEFAULT_ROUTINE.walkMaxAqi;
+      } else {
+        merged.walkMaxAqi = clampNumber(merged.walkMaxAqi, 25, 300, DEFAULT_ROUTINE.walkMaxAqi);
+      }
+      if (!VALID_PRAYER_METHODS.has(merged.prayerMethod)) {
+        merged.prayerMethod = DEFAULT_ROUTINE.prayerMethod;
+      }
+      merged.prayerMadhab = merged.prayerMadhab === "hanafi" ? "hanafi" : "shafi";
+      merged.dinnerTimeMinutes = clampNumber(merged.dinnerTimeMinutes, 17 * 60, 22 * 60 + 30, DEFAULT_ROUTINE.dinnerTimeMinutes);
+      merged.walkMaxWindKmh = clampNumber(merged.walkMaxWindKmh, 10, 90, DEFAULT_ROUTINE.walkMaxWindKmh);
+      merged.walkMaxPrecipProb = clampNumber(merged.walkMaxPrecipProb, 15, 60, DEFAULT_ROUTINE.walkMaxPrecipProb);
+      if (rawRoutine && (rawRoutine.walkTempMode === "auto" || rawRoutine.walkTempMode === "custom")) {
+        merged.walkTempMode = rawRoutine.walkTempMode;
+      } else if (rawRoutine && (
+        (rawRoutine.walkMinTempC != null && Number(rawRoutine.walkMinTempC) !== DEFAULT_ROUTINE.walkMinTempC)
+        || (rawRoutine.walkMaxTempC != null && Number(rawRoutine.walkMaxTempC) !== DEFAULT_ROUTINE.walkMaxTempC)
+      )) {
+        // Respect previously customized min/max temp bounds from older saved settings.
+        merged.walkTempMode = "custom";
+      } else {
+        merged.walkTempMode = DEFAULT_ROUTINE.walkTempMode;
+      }
+      return merged;
+    }
 
     function loadSettings() {
       try {
@@ -369,7 +573,7 @@
           display: { ...DEFAULT_DISPLAY },
           ...saved,
           location: { ...DEFAULT_LOCATION, ...(saved.location || {}) },
-          routine: { ...DEFAULT_ROUTINE, ...(saved.routine || {}) },
+          routine: migrateRoutineSettings(saved.routine),
           display: { ...DEFAULT_DISPLAY, ...(saved.display || {}) }
         };
       } catch (error) {
@@ -382,7 +586,7 @@
     }
 
     function getRoutineSettings() {
-      settings.routine = { ...DEFAULT_ROUTINE, ...(settings.routine || {}) };
+      settings.routine = migrateRoutineSettings(settings.routine);
       return settings.routine;
     }
 
@@ -401,6 +605,112 @@
       return `${Math.round(value * 100)}%`;
     }
 
+    // ---- Display unit helpers (all stored/scored values stay metric) ----
+    function usesImperialUnits() {
+      const unit = getDisplaySettings().weatherUnit;
+      if (unit === "f") return true;
+      if (unit === "c") return false;
+      return IMPERIAL_COUNTRIES.has(currentLocation && currentLocation.country ? currentLocation.country : "");
+    }
+
+    function tempUnitLabel() {
+      return usesImperialUnits() ? "°F" : "°C";
+    }
+
+    function windUnitLabel() {
+      return usesImperialUnits() ? "mph" : "km/h";
+    }
+
+    function toDisplayTemp(tempC) {
+      const n = Number(tempC);
+      if (!Number.isFinite(n)) return null;
+      return usesImperialUnits() ? (n * 9 / 5) + 32 : n;
+    }
+
+    function fromDisplayTemp(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return null;
+      return usesImperialUnits() ? (n - 32) * 5 / 9 : n;
+    }
+
+    function toDisplayWind(kmh) {
+      const n = Number(kmh);
+      if (!Number.isFinite(n)) return null;
+      return usesImperialUnits() ? n * 0.621371 : n;
+    }
+
+    function fromDisplayWind(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return null;
+      return usesImperialUnits() ? n / 0.621371 : n;
+    }
+
+    function formatTemp(tempC) {
+      const v = toDisplayTemp(tempC);
+      return v == null ? "—" : `${Math.round(v)}${tempUnitLabel()}`;
+    }
+
+    function formatTempNum(tempC) {
+      const v = toDisplayTemp(tempC);
+      return v == null ? "—" : `${Math.round(v)}°`;
+    }
+
+    function formatWind(kmh) {
+      const v = toDisplayWind(kmh);
+      return v == null ? "—" : `${Math.round(v)} ${windUnitLabel()}`;
+    }
+
+    function formatPrecip(mm) {
+      const n = Number(mm);
+      if (!Number.isFinite(n)) return "";
+      if (usesImperialUnits()) {
+        const inches = n / 25.4;
+        return `${Math.round(inches * 100) / 100} in`;
+      }
+      return `${Math.round(n * 10) / 10} mm`;
+    }
+
+    function formatClockTime(date) {
+      const display = getDisplaySettings();
+      if (display.clockFormat === "24h") {
+        const h = String(date.getHours()).padStart(2, "0");
+        const m = String(date.getMinutes()).padStart(2, "0");
+        return `${h}:${m}`;
+      }
+      const hours = date.getHours() % 12 || 12;
+      const minutes = String(date.getMinutes()).padStart(2, "0");
+      return `${hours}:${minutes}`;
+    }
+
+    function formatPlanTime(date) {
+      const display = getDisplaySettings();
+      if (display.clockFormat === "24h") {
+        const h = String(date.getHours()).padStart(2, "0");
+        const m = String(date.getMinutes()).padStart(2, "0");
+        return `${h}:${m}`;
+      }
+      return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?(AM|PM)$/i, "").replace(/^0/, "");
+    }
+
+    function formatHourLabel(ts) {
+      const d = new Date(ts);
+      const display = getDisplaySettings();
+      if (display.clockFormat === "24h") {
+        return `${String(d.getHours()).padStart(2, "0")}:00`;
+      }
+      const h = d.getHours();
+      const suffix = h >= 12 ? "p" : "a";
+      return `${h % 12 || 12}${suffix}`;
+    }
+
+    function formatScheduleTime(date) {
+      const display = getDisplaySettings();
+      if (display.clockFormat === "24h") {
+        return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+      }
+      return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+
     function applyDisplaySettings() {
       const display = getDisplaySettings();
       const root = document.documentElement;
@@ -409,7 +719,11 @@
       root.style.setProperty("--date-scale", clampNumber(display.dateScale, 0.85, 1.35, DEFAULT_DISPLAY.dateScale));
       root.style.setProperty("--weather-scale", clampNumber(display.weatherScale, 0.85, 1.4, DEFAULT_DISPLAY.weatherScale));
       root.style.setProperty("--message-scale", clampNumber(display.messageScale, 0.85, 1.35, DEFAULT_DISPLAY.messageScale));
-      updateGuidance();
+      updateTimeAndDate();
+      renderWalkControls();
+      renderWeatherTopBar();
+      renderTodaySchedule();
+      if (weatherModal.classList.contains("is-open")) renderWeatherDetail();
     }
 
     function renderTimingControls() {
@@ -417,35 +731,65 @@
       wakeOffsetInput.value = routine.wakeOffsetMinutes;
       sleepHoursInput.value = routine.sleepHoursBeforeSunrise;
       ishaTimingSelect.value = routine.ishaAzaanTiming === "sleep" ? "sleep" : "isha";
+      const snappedDinner = Math.round(routine.dinnerTimeMinutes / 30) * 30;
+      dinnerTimeSelect.value = String(clampNumber(snappedDinner, 1080, 1290, 1170));
+      prayerMethodSelect.value = VALID_PRAYER_METHODS.has(routine.prayerMethod) ? routine.prayerMethod : DEFAULT_ROUTINE.prayerMethod;
+      prayerMadhabSelect.value = routine.prayerMadhab === "hanafi" ? "hanafi" : "shafi";
+    }
+
+    function syncWalkTempModeVisibility() {
+      const isCustom = walkTempModeSelect && walkTempModeSelect.value === "custom";
+      if (walkCustomTempFields) {
+        walkCustomTempFields.classList.toggle("is-hidden", !isCustom);
+      }
     }
 
     function renderWalkControls() {
       const routine = getRoutineSettings();
-      walkMinTempInput.value = routine.walkMinTempC;
-      walkMaxTempInput.value = routine.walkMaxTempC;
+      if (walkTempModeSelect) {
+        walkTempModeSelect.value = routine.walkTempMode === "custom" ? "custom" : "auto";
+      }
+      syncWalkTempModeVisibility();
+      walkMinTempUnit.textContent = tempUnitLabel();
+      walkMaxTempUnit.textContent = tempUnitLabel();
+      walkMaxWindUnit.textContent = windUnitLabel();
+      walkMinTempInput.value = Math.round(toDisplayTemp(routine.walkMinTempC));
+      walkMaxTempInput.value = Math.round(toDisplayTemp(routine.walkMaxTempC));
+      if (walkMaxPrecipProbInput) {
+        const snappedPrecip = clampNumber(Math.round(routine.walkMaxPrecipProb / 5) * 5, 15, 60, DEFAULT_ROUTINE.walkMaxPrecipProb);
+        walkMaxPrecipProbInput.value = snappedPrecip;
+        walkMaxPrecipProbValue.textContent = `${snappedPrecip}%`;
+      }
+      walkMaxWindInput.value = Math.round(toDisplayWind(routine.walkMaxWindKmh));
       walkMaxUviInput.value = routine.walkMaxUvi;
       walkMaxUviValue.textContent = routine.walkMaxUvi;
-      walkMaxAqiInput.value = routine.walkMaxAqi;
-      walkMaxAqiValue.textContent = routine.walkMaxAqi;
+      walkMaxAqiInput.value = clampNumber(Math.round(routine.walkMaxAqi / 25) * 25, 25, 200, 100);
+      walkMaxAqiValue.textContent = walkMaxAqiInput.value;
       updateWalkHistoryHint();
     }
 
     function updateWalkHistoryHint() {
-      const history = loadWeatherHistory();
-      if (!history.length) {
-        walkHistoryHint.textContent = "No recent weather data yet - check back in a day or two.";
-        return;
+      const parts = [];
+      const now = new Date();
+      const routine = getRoutineSettings();
+      const thermal = getThermalContext(latestWeatherBundle, now, currentLocation.latitude, routine);
+      if (thermal) {
+        const modePrefix = routine.walkTempMode === "custom" ? "Custom range" : "Auto range";
+        parts.push(`${thermal.strategyLabel}. ${modePrefix}: ${formatTempNum(thermal.effectiveMinC)}–${formatTemp(thermal.effectiveMaxC)}.`);
       }
-      const temps = history.map((entry) => entry.feelsLikeC);
-      const minSeen = Math.round(Math.min(...temps));
-      const maxSeen = Math.round(Math.max(...temps));
-      const dayCount = new Set(history.map((entry) => new Date(entry.t).toDateString())).size;
-      walkHistoryHint.textContent = `Last ${dayCount} day${dayCount === 1 ? "" : "s"}: ${minSeen}-${maxSeen}°C observed (feels-like). Use this to help pick your range.`;
+      const assessment = getWalkAssessment(now);
+      if (assessment && assessment.verdict) {
+        const nextCue = assessment.bestTodayText || assessment.afterSunsetText || assessment.nextBestDayText || "";
+        parts.push(`Now: ${assessment.verdict}${nextCue ? " · " + nextCue : ""}`);
+      }
+      walkHistoryHint.textContent = parts.length ? parts.join(" ") : "Forecast baseline loads automatically with Open-Meteo.";
     }
 
     function renderDisplayControls() {
       const display = getDisplaySettings();
       fontSelect.value = FONT_STACKS[display.font] ? display.font : DEFAULT_DISPLAY.font;
+      clockFormatSelect.value = display.clockFormat === "24h" ? "24h" : "12h";
+      weatherUnitSelect.value = (display.weatherUnit === "f" || display.weatherUnit === "auto") ? display.weatherUnit : "c";
       clockScaleInput.value = clampNumber(display.clockScale, 0.85, 1.25, DEFAULT_DISPLAY.clockScale);
       dateScaleInput.value = clampNumber(display.dateScale, 0.85, 1.35, DEFAULT_DISPLAY.dateScale);
       weatherScaleInput.value = clampNumber(display.weatherScale, 0.85, 1.4, DEFAULT_DISPLAY.weatherScale);
@@ -461,6 +805,8 @@
     function readDisplayControls() {
       return {
         font: FONT_STACKS[fontSelect.value] ? fontSelect.value : DEFAULT_DISPLAY.font,
+        clockFormat: clockFormatSelect.value === "24h" ? "24h" : "12h",
+        weatherUnit: (weatherUnitSelect.value === "f" || weatherUnitSelect.value === "auto") ? weatherUnitSelect.value : "c",
         clockScale: clampNumber(clockScaleInput.value, 0.85, 1.25, DEFAULT_DISPLAY.clockScale),
         dateScale: clampNumber(dateScaleInput.value, 0.85, 1.35, DEFAULT_DISPLAY.dateScale),
         weatherScale: clampNumber(weatherScaleInput.value, 0.85, 1.4, DEFAULT_DISPLAY.weatherScale),
@@ -488,12 +834,15 @@
     }
 
     function saveTimingSettings() {
-      settings.routine = {
+      settings.routine = migrateRoutineSettings({
         ...getRoutineSettings(),
         wakeOffsetMinutes: clampNumber(wakeOffsetInput.value, 0, 180, DEFAULT_ROUTINE.wakeOffsetMinutes),
         sleepHoursBeforeSunrise: clampNumber(sleepHoursInput.value, 4, 12, DEFAULT_ROUTINE.sleepHoursBeforeSunrise),
-        ishaAzaanTiming: ishaTimingSelect.value === "sleep" ? "sleep" : "isha"
-      };
+        ishaAzaanTiming: ishaTimingSelect.value === "sleep" ? "sleep" : "isha",
+        dinnerTimeMinutes: clampNumber(dinnerTimeSelect.value, 1080, 1290, DEFAULT_ROUTINE.dinnerTimeMinutes),
+        prayerMethod: VALID_PRAYER_METHODS.has(prayerMethodSelect.value) ? prayerMethodSelect.value : DEFAULT_ROUTINE.prayerMethod,
+        prayerMadhab: prayerMadhabSelect.value === "hanafi" ? "hanafi" : "shafi"
+      });
       saveSettings();
       cachedThemeTimelineDate = "";
       updateThemeByPrayerTimes();
@@ -501,6 +850,7 @@
       scheduleNextWeatherFetch();
       if (isLooping) rescheduleAzaan();
       renderTimingControls();
+      renderTodaySchedule();
       updateGuidance();
       timingSavedMsg.textContent = "Saved.";
       setTimeout(() => {
@@ -509,17 +859,37 @@
     }
 
     function saveWalkSettings() {
-      let walkMinTempC = clampNumber(walkMinTempInput.value, -30, 50, DEFAULT_ROUTINE.walkMinTempC);
-      let walkMaxTempC = clampNumber(walkMaxTempInput.value, -30, 50, DEFAULT_ROUTINE.walkMaxTempC);
+      const walkTempMode = (walkTempModeSelect && walkTempModeSelect.value === "custom") ? "custom" : "auto";
+      let walkMinTempC = clampNumber(fromDisplayTemp(walkMinTempInput.value), -35, 50, DEFAULT_ROUTINE.walkMinTempC);
+      let walkMaxTempC = clampNumber(fromDisplayTemp(walkMaxTempInput.value), -35, 50, DEFAULT_ROUTINE.walkMaxTempC);
+      walkMinTempC = Math.round(walkMinTempC * 10) / 10;
+      walkMaxTempC = Math.round(walkMaxTempC * 10) / 10;
       if (walkMinTempC > walkMaxTempC) {
         [walkMinTempC, walkMaxTempC] = [walkMaxTempC, walkMinTempC];
       }
+      const walkMaxPrecipProb = clampNumber(
+        walkMaxPrecipProbInput ? walkMaxPrecipProbInput.value : DEFAULT_ROUTINE.walkMaxPrecipProb,
+        15,
+        60,
+        DEFAULT_ROUTINE.walkMaxPrecipProb
+      );
+      const walkMaxWindKmh = Math.round(clampNumber(fromDisplayWind(walkMaxWindInput.value), 10, 90, DEFAULT_ROUTINE.walkMaxWindKmh));
       const walkMaxUvi = clampNumber(walkMaxUviInput.value, 1, 11, DEFAULT_ROUTINE.walkMaxUvi);
-      const walkMaxAqi = clampNumber(walkMaxAqiInput.value, 1, 5, DEFAULT_ROUTINE.walkMaxAqi);
-      settings.routine = { ...getRoutineSettings(), walkMinTempC, walkMaxTempC, walkMaxUvi, walkMaxAqi };
+      const walkMaxAqi = clampNumber(walkMaxAqiInput.value, 25, 200, DEFAULT_ROUTINE.walkMaxAqi);
+      settings.routine = migrateRoutineSettings({
+        ...getRoutineSettings(),
+        walkTempMode,
+        walkMinTempC,
+        walkMaxTempC,
+        walkMaxPrecipProb,
+        walkMaxWindKmh,
+        walkMaxUvi,
+        walkMaxAqi
+      });
       saveSettings();
       renderWalkControls();
       updateGuidance();
+      if (weatherModal.classList.contains("is-open")) renderWeatherDetail();
       walkSavedMsg.textContent = "Saved.";
       setTimeout(() => {
         walkSavedMsg.textContent = "";
@@ -626,31 +996,93 @@
       countrySelect.disabled = false;
     }
 
-    function populateCitySelect(country, selectedCity = "") {
-      const cities = citiesByCountry.get(country) || [];
-      replaceSelectOptions(citySelect, cities.map((item, index) => ({
+    function populateCitySelect(country, selectedCity = "", filterText = "") {
+      const allCities = citiesByCountry.get(country) || [];
+      const query = String(filterText || "").trim().toLowerCase();
+      const filtered = query
+        ? allCities.filter((item) => item.city.toLowerCase().indexOf(query) !== -1)
+        : allCities;
+      visibleCitiesForSelect = filtered;
+      replaceSelectOptions(citySelect, filtered.map((item, index) => ({
         value: String(index),
         label: item.city,
         selected: item.city === selectedCity
       })));
-      citySelect.disabled = cities.length === 0;
-      locationStatus.textContent = cities.length
-        ? `${cities.length} cities available for ${country}.`
-        : `No cities found for ${country}.`;
+      citySelect.disabled = filtered.length === 0;
+      locationStatus.textContent = filtered.length
+        ? (query
+          ? `${filtered.length} matching cit${filtered.length === 1 ? "y" : "ies"} in ${country}.`
+          : `${allCities.length} cities available for ${country}.`)
+        : `No cities match "${filterText}" in ${country}.`;
     }
 
     function applySavedLocationToSelects() {
       const savedLocation = settings.location || DEFAULT_LOCATION;
       const country = citiesByCountry.has(savedLocation.country) ? savedLocation.country : DEFAULT_LOCATION.country;
       countrySelect.value = country;
-      populateCitySelect(country, savedLocation.city);
+      citySearchInput.value = "";
+      populateCitySelect(country, savedLocation.city, "");
       const selectedCity = getSelectedCity();
       if (selectedCity) updateLocation(selectedCity, false);
     }
 
     function getSelectedCity() {
-      const cities = citiesByCountry.get(countrySelect.value) || [];
+      const cities = visibleCitiesForSelect.length ? visibleCitiesForSelect : (citiesByCountry.get(countrySelect.value) || []);
       return cities[Number(citySelect.value)] || cities.find((city) => city.city === currentLocation.city) || cities[0];
+    }
+
+    function findNearestCity(latitude, longitude) {
+      let best = null;
+      let bestDistSq = Infinity;
+      const cosLat = Math.cos(latitude * Math.PI / 180);
+      for (const cities of citiesByCountry.values()) {
+        for (let i = 0; i < cities.length; i += 1) {
+          const item = cities[i];
+          const dLat = item.latitude - latitude;
+          const dLon = (item.longitude - longitude) * cosLat;
+          const dSq = dLat * dLat + dLon * dLon;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            best = item;
+          }
+        }
+      }
+      return best;
+    }
+
+    function useCurrentGeolocation() {
+      if (!navigator.geolocation) {
+        locationStatus.textContent = "Geolocation is not supported on this device.";
+        return;
+      }
+      useGeoBtn.disabled = true;
+      locationStatus.textContent = "Locating...";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          useGeoBtn.disabled = false;
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          const nearest = findNearestCity(lat, lon);
+          if (nearest) {
+            countrySelect.value = nearest.country;
+            citySearchInput.value = "";
+            populateCitySelect(nearest.country, nearest.city, "");
+            updateLocation(nearest, true);
+          } else {
+            updateLocation({
+              city: `${lat.toFixed(2)}, ${lon.toFixed(2)}`,
+              country: "Current Location",
+              latitude: lat,
+              longitude: lon
+            }, true);
+          }
+        },
+        () => {
+          useGeoBtn.disabled = false;
+          locationStatus.textContent = "Could not get device location. Select your city manually.";
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      );
     }
 
     function updateLocation(location, persist = true) {
@@ -662,6 +1094,9 @@
       cachedThemeTimelineDate = "";
       updateThemeByPrayerTimes();
       scheduleThemeBoundaryRefreshes();
+      renderWalkControls();
+      renderTodaySchedule();
+      loadCachedWeatherForLocation();
       fetchWeather();
       if (isLooping) rescheduleAzaan();
       updateGuidance();
@@ -676,7 +1111,14 @@
 
     function getPrayerCalculationContext() {
       const coords = new adhan.Coordinates(currentLocation.latitude, currentLocation.longitude);
-      const params = adhan.CalculationMethod.NorthAmerica();
+      const routine = getRoutineSettings();
+      const methodFactory = (adhan.CalculationMethod && adhan.CalculationMethod[routine.prayerMethod])
+        ? adhan.CalculationMethod[routine.prayerMethod]
+        : adhan.CalculationMethod.NorthAmerica;
+      const params = methodFactory();
+      if (adhan.Madhab) {
+        params.madhab = routine.prayerMadhab === "hanafi" ? adhan.Madhab.Hanafi : adhan.Madhab.Shafi;
+      }
       return { coords, params };
     }
 
@@ -802,7 +1244,7 @@
     function getThemeState(now = new Date()) {
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const routine = getRoutineSettings();
-      const cacheKey = `${formatLocalDate(today)}:${currentLocation.latitude}:${currentLocation.longitude}:${routine.wakeOffsetMinutes}:${routine.sleepHoursBeforeSunrise}:${routine.ishaAzaanTiming}`;
+      const cacheKey = `${formatLocalDate(today)}:${currentLocation.latitude}:${currentLocation.longitude}:${routine.wakeOffsetMinutes}:${routine.sleepHoursBeforeSunrise}:${routine.ishaAzaanTiming}:${routine.prayerMethod}:${routine.prayerMadhab}`;
       if (cacheKey !== cachedThemeTimelineDate) {
         const yesterday = new Date(today);
         yesterday.setDate(yesterday.getDate() - 1);
@@ -888,15 +1330,24 @@
 
     function updateTimeAndDate() {
       const now = new Date();
-      const hours = now.getHours() % 12 || 12;
-      const minutes = String(now.getMinutes()).padStart(2, "0");
-      timeDisplay.textContent = `${hours}:${minutes}`;
+      const todayKey = formatLocalDate(now);
+      if (lastScheduledDateKey && lastScheduledDateKey !== todayKey) {
+        lastScheduledDateKey = todayKey;
+        cachedThemeTimelineDate = "";
+        scheduleThemeBoundaryRefreshes();
+        if (isLooping) rescheduleAzaan();
+      } else if (!lastScheduledDateKey) {
+        lastScheduledDateKey = todayKey;
+      }
+      timeDisplay.textContent = formatClockTime(now);
       dateDayDisplay.textContent = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
       dateValueDisplay.textContent = currentLocation.city.split(",")[0];
       updateThemeByPrayerTimes();
       updateGuidance();
+      if (settingsPanel.classList.contains("is-open")) renderTodaySchedule(now);
     }
 
+    // ---- Open-Meteo Weather Engine (keyless, direct CORS) --------------
     function loadWeatherHistory() {
       try {
         const raw = JSON.parse(localStorage.getItem(WEATHER_HISTORY_KEY) || "[]");
@@ -923,10 +1374,6 @@
       const enoughTimePassed = !last || (sample.t - last.t) >= WEATHER_HISTORY_SAMPLE_GAP_MS;
       if (enoughTimePassed || conditionChanged) {
         history.push(sample);
-        // Hard cap so a week of volatile 10-min polling can't grow storage
-        // without bound on the Alexa box. Drop the oldest (we keep the most
-        // recent WEATHER_HISTORY_MAX_ENTRIES samples, which still spans enough
-        // distinct days for the walkability baseline).
         if (history.length > WEATHER_HISTORY_MAX_ENTRIES) {
           history = history.slice(history.length - WEATHER_HISTORY_MAX_ENTRIES);
         }
@@ -935,83 +1382,273 @@
       return history;
     }
 
-    async function fetchWeather() {
-      if (window.location.protocol === "file:") {
-        weatherInfo.textContent = "Weather needs http(s)";
-        return;
-      }
-      const params = new URLSearchParams({
-        lat: currentLocation.latitude,
-        lon: currentLocation.longitude,
-        city: currentLocation.city,
-        country: currentLocation.country
-      });
+    function saveWeatherCache(bundle) {
       try {
-        let response = await fetch(`${WEATHER_PROXY_URL}?${params.toString()}`);
-        if (!response.ok) response = await fetch(WEATHER_PROXY_URL);
-        if (!response.ok) throw new Error("Weather data fetch failed.");
-        const data = await response.json();
-        // Pull every useful field off the payload once. Missing numbers become
-        // null so the detail aggregator can skip them gracefully (and so old
-        // history entries that predate the richer schema don't blow up).
-        const num = (v) => (typeof v === "number" ? v : null);
-        const w = Array.isArray(data.weather) && data.weather[0] ? data.weather[0] : {};
-        const detail = {
-          main: w.main || "Unknown",
-          description: w.description || "",
-          icon: w.icon || "",
-          temp: num(data.main && data.main.temp),
-          feelsLikeC: num(data.main && data.main.feels_like),
-          tempMin: num(data.main && data.main.temp_min),
-          tempMax: num(data.main && data.main.temp_max),
-          humidity: num(data.main && data.main.humidity),
-          pressure: num(data.main && data.main.pressure),
-          windSpeed: num(data.wind && data.wind.speed),
-          windDeg: num(data.wind && data.wind.deg),
-          windGust: num(data.wind && data.wind.gust),
-          cloudCover: num(data.clouds && data.clouds.all),
-          visibility: num(data.visibility),
-          uvi: typeof data.uvi === "number" ? data.uvi : null,
-          aqi: typeof data.aqi === "number" ? data.aqi : null
-        };
-        const nowMs = Date.now();
-        latestWeatherSnapshot = { ...detail, fetchedAt: nowMs };
-        recordWeatherSample({ ...detail, t: nowMs });
-        const temperature = Math.round(detail.feelsLikeC);
-        const iconCode = detail.icon;
-        if (typeof updateWalkHistoryHint === "function") updateWalkHistoryHint();
-        // If the detail modal is open, refresh it in place so the user sees the
-        // new reading without reopening.
-        if (weatherModal.classList.contains("is-open")) renderWeatherDetail();
-        const iconUrl = `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
-        const shortDescription = (detail.description || "")
-          .replace(/\b\w/g, (letter) => letter.toUpperCase())
-          .split(" ")
-          .slice(0, 2)
-          .join(" ");
-        weatherInfo.innerHTML = `
-          <span class="weatherIconWrap" aria-hidden="true">
-            <img class="weatherIconCurrent" src="${iconUrl}" alt="">
-            <img class="weatherIconNext" src="${iconUrl}" alt="">
-          </span>
-          <span class="weatherText"><strong>${temperature}°C</strong><span>${shortDescription}</span></span>
-        `;
-        if (document.documentElement.classList.contains("theme-transitioning")) {
-          const progress = Number(getComputedStyle(document.documentElement).getPropertyValue("--theme-split").replace("%", "")) || 0;
-          updateViewportClipTargets(progress);
-        }
+        localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(bundle));
       } catch (error) {
-        console.error(error);
-        weatherInfo.textContent = "Weather unavailable";
+        console.error("Could not save weather cache:", error);
+      }
+    }
+
+    function loadCachedWeatherForLocation() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || "null");
+        if (!raw || !raw.current) return false;
+        const sameLat = Math.abs(Number(raw.latitude) - Number(currentLocation.latitude)) < 0.02;
+        const sameLon = Math.abs(Number(raw.longitude) - Number(currentLocation.longitude)) < 0.02;
+        const fresh = (Date.now() - Number(raw.fetchedAt || 0)) <= WEATHER_CACHE_MAX_AGE_MS;
+        if (!sameLat || !sameLon || !fresh) return false;
+        latestWeatherBundle = raw;
+        latestWeatherSnapshot = raw.current;
+        renderWeatherTopBar();
+        updateWalkHistoryHint();
+        updateGuidance();
+        return true;
+      } catch (error) {
+        return false;
+      }
+    }
+
+    function fetchJsonWithTimeout(url, timeoutMs) {
+      const hasAbort = typeof AbortController === "function";
+      const controller = hasAbort ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs || 10000) : null;
+      const opts = { credentials: "omit", cache: "no-store" };
+      if (controller) opts.signal = controller.signal;
+      return fetch(url, opts)
+        .then((response) => {
+          if (!response.ok) throw new Error(`Weather HTTP ${response.status}`);
+          return response.json();
+        })
+        .finally(() => {
+          if (timer) clearTimeout(timer);
+        });
+    }
+
+    function buildOpenMeteoUrl(baseUrl, lat, lon, extraParams) {
+      const params = new URLSearchParams();
+      params.set("latitude", String(Number(lat).toFixed(4)));
+      params.set("longitude", String(Number(lon).toFixed(4)));
+      params.set("timezone", "auto");
+      params.set("timeformat", "unixtime");
+      Object.keys(extraParams).forEach((key) => {
+        params.set(key, String(extraParams[key]));
+      });
+      return `${baseUrl}?${params.toString()}`;
+    }
+
+    function finiteOrNull(value) {
+      if (value == null || value === "") return null;
+      const n = Number(value);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function parseOpenMeteoBundle(forecastData, airData, lat, lon, nowMs) {
+      const airByHour = new Map();
+      if (airData && airData.hourly && Array.isArray(airData.hourly.time)) {
+        const ah = airData.hourly;
+        for (let i = 0; i < ah.time.length; i += 1) {
+          const ts = Number(ah.time[i]) * 1000;
+          if (!Number.isFinite(ts)) continue;
+          const bucket = Math.round(ts / 3600000);
+          airByHour.set(bucket, {
+            usAqi: finiteOrNull(ah.us_aqi && ah.us_aqi[i]),
+            euAqi: finiteOrNull(ah.european_aqi && ah.european_aqi[i]),
+            uvi: finiteOrNull(ah.uv_index && ah.uv_index[i])
+          });
+        }
+      }
+
+      const hourly = [];
+      const h = forecastData && forecastData.hourly ? forecastData.hourly : null;
+      if (h && Array.isArray(h.time)) {
+        for (let i = 0; i < h.time.length; i += 1) {
+          const ts = Number(h.time[i]) * 1000;
+          if (!Number.isFinite(ts)) continue;
+          const bucket = Math.round(ts / 3600000);
+          const air = airByHour.get(bucket) || null;
+          const isDayVal = finiteOrNull(h.is_day && h.is_day[i]);
+          const code = finiteOrNull(h.weather_code && h.weather_code[i]);
+          const wmo = getWmoWeatherInfo(code, isDayVal);
+          const forecastUvi = finiteOrNull(h.uv_index && h.uv_index[i]);
+          hourly.push({
+            ts,
+            temp: finiteOrNull(h.temperature_2m && h.temperature_2m[i]),
+            feelsLikeC: finiteOrNull(h.apparent_temperature && h.apparent_temperature[i]),
+            precipProb: finiteOrNull(h.precipitation_probability && h.precipitation_probability[i]),
+            precipMm: finiteOrNull(h.precipitation && h.precipitation[i]),
+            snowfallCm: finiteOrNull(h.snowfall && h.snowfall[i]),
+            weatherCode: code,
+            main: wmo.main,
+            description: wmo.label,
+            iconKey: wmo.iconKey,
+            cloudCover: finiteOrNull(h.cloud_cover && h.cloud_cover[i]),
+            visibility: finiteOrNull(h.visibility && h.visibility[i]),
+            windSpeedKmh: finiteOrNull(h.wind_speed_10m && h.wind_speed_10m[i]),
+            windGustKmh: finiteOrNull(h.wind_gusts_10m && h.wind_gusts_10m[i]),
+            uvi: forecastUvi != null ? forecastUvi : (air ? air.uvi : null),
+            usAqi: air ? air.usAqi : null,
+            euAqi: air ? air.euAqi : null,
+            isDay: isDayVal === 0 ? 0 : 1
+          });
+        }
+      }
+
+      const days = [];
+      const d = forecastData && forecastData.daily ? forecastData.daily : null;
+      const utcOffsetSeconds = Number(forecastData && forecastData.utc_offset_seconds) || 0;
+      if (d && Array.isArray(d.time)) {
+        for (let i = 0; i < d.time.length; i += 1) {
+          const unixSec = Number(d.time[i]);
+          if (!Number.isFinite(unixSec)) continue;
+          const localClock = new Date((unixSec + utcOffsetSeconds) * 1000);
+          const key = `${localClock.getUTCFullYear()}-${String(localClock.getUTCMonth() + 1).padStart(2, "0")}-${String(localClock.getUTCDate()).padStart(2, "0")}`;
+          const code = finiteOrNull(d.weather_code && d.weather_code[i]);
+          const wmo = getWmoWeatherInfo(code, 1);
+          days.push({
+            key,
+            ts: unixSec * 1000,
+            weatherCode: code,
+            main: wmo.main,
+            label: wmo.label,
+            iconKey: wmo.iconKey,
+            tempMin: finiteOrNull(d.temperature_2m_min && d.temperature_2m_min[i]),
+            tempMax: finiteOrNull(d.temperature_2m_max && d.temperature_2m_max[i]),
+            apparentMin: finiteOrNull(d.apparent_temperature_min && d.apparent_temperature_min[i]),
+            apparentMax: finiteOrNull(d.apparent_temperature_max && d.apparent_temperature_max[i]),
+            precipProbMax: finiteOrNull(d.precipitation_probability_max && d.precipitation_probability_max[i]),
+            precipSum: finiteOrNull(d.precipitation_sum && d.precipitation_sum[i]),
+            snowfallSum: finiteOrNull(d.snowfall_sum && d.snowfall_sum[i]),
+            windMaxKmh: finiteOrNull(d.wind_speed_10m_max && d.wind_speed_10m_max[i]),
+            gustMaxKmh: finiteOrNull(d.wind_gusts_10m_max && d.wind_gusts_10m_max[i]),
+            uvMax: finiteOrNull(d.uv_index_max && d.uv_index_max[i])
+          });
+        }
+      }
+
+      // Match nearest hourly row for fields not present on `current` (precipProb, visibility, uvi).
+      let nearestHour = null;
+      let bestDiff = Infinity;
+      for (let i = 0; i < hourly.length; i += 1) {
+        const diff = Math.abs(hourly[i].ts - nowMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          nearestHour = hourly[i];
+        }
+      }
+
+      const cur = (forecastData && forecastData.current) ? forecastData.current : {};
+      const airCur = (airData && airData.current) ? airData.current : {};
+      const isDay = finiteOrNull(cur.is_day);
+      const code = finiteOrNull(cur.weather_code);
+      const wmo = getWmoWeatherInfo(code != null ? code : (nearestHour ? nearestHour.weatherCode : 0), isDay != null ? isDay : (nearestHour ? nearestHour.isDay : 1));
+      const curTemp = finiteOrNull(cur.temperature_2m);
+      const curFeels = finiteOrNull(cur.apparent_temperature);
+      const curUvi = finiteOrNull(airCur.uv_index);
+      const curUsAqi = finiteOrNull(airCur.us_aqi);
+      const curEuAqi = finiteOrNull(airCur.european_aqi);
+
+      const current = {
+        main: wmo.main,
+        description: wmo.label,
+        shortLabel: wmo.shortLabel,
+        iconKey: wmo.iconKey,
+        weatherCode: wmo.code,
+        isDay: isDay === 0 ? 0 : 1,
+        temp: curTemp != null ? curTemp : (nearestHour ? nearestHour.temp : null),
+        feelsLikeC: curFeels != null ? curFeels : (curTemp != null ? curTemp : (nearestHour ? nearestHour.feelsLikeC : null)),
+        humidity: finiteOrNull(cur.relative_humidity_2m),
+        pressure: finiteOrNull(cur.pressure_msl),
+        windSpeedKmh: finiteOrNull(cur.wind_speed_10m),
+        windDeg: finiteOrNull(cur.wind_direction_10m),
+        windGustKmh: finiteOrNull(cur.wind_gusts_10m),
+        cloudCover: finiteOrNull(cur.cloud_cover),
+        visibility: nearestHour ? nearestHour.visibility : null,
+        precipMm: finiteOrNull(cur.precipitation),
+        snowfallCm: finiteOrNull(cur.snowfall),
+        precipProb: nearestHour ? nearestHour.precipProb : null,
+        uvi: curUvi != null ? curUvi : (nearestHour ? nearestHour.uvi : null),
+        usAqi: curUsAqi != null ? curUsAqi : (nearestHour ? nearestHour.usAqi : null),
+        euAqi: curEuAqi != null ? curEuAqi : (nearestHour ? nearestHour.euAqi : null),
+        fetchedAt: nowMs
+      };
+
+      return {
+        latitude: Number(lat),
+        longitude: Number(lon),
+        timezone: (forecastData && typeof forecastData.timezone === "string") ? forecastData.timezone : "",
+        utcOffsetSeconds,
+        fetchedAt: nowMs,
+        current,
+        hourly,
+        days
+      };
+    }
+
+    function renderWeatherTopBar() {
+      const snap = latestWeatherSnapshot;
+      if (!snap) return;
+      const tempVal = snap.feelsLikeC != null ? snap.feelsLikeC : snap.temp;
+      const tempStr = formatTemp(tempVal);
+      const shortDesc = escapeHtml(snap.shortLabel || snap.description || "");
+      const iconKey = snap.iconKey || "cloud";
+      weatherInfo.innerHTML = `
+        <span class="weatherIconWrap" aria-hidden="true">
+          ${renderWeatherIconSvg(iconKey, "weatherIconCurrent")}
+          ${renderWeatherIconSvg(iconKey, "weatherIconNext")}
+        </span>
+        <span class="weatherText"><strong>${escapeHtml(tempStr)}</strong><span>${shortDesc}</span></span>
+      `;
+      if (document.documentElement.classList.contains("theme-transitioning")) {
+        const progress = Number(getComputedStyle(document.documentElement).getPropertyValue("--theme-split").replace("%", "")) || 0;
+        updateViewportClipTargets(progress);
+      }
+    }
+
+    async function fetchWeather() {
+      const lat = currentLocation.latitude;
+      const lon = currentLocation.longitude;
+      const forecastUrl = buildOpenMeteoUrl(OPEN_METEO_FORECAST_URL, lat, lon, {
+        current: "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,rain,snowfall,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day",
+        hourly: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,snowfall,weather_code,cloud_cover,visibility,wind_speed_10m,wind_gusts_10m,uv_index,is_day",
+        daily: "weather_code,temperature_2m_min,temperature_2m_max,apparent_temperature_min,apparent_temperature_max,precipitation_probability_max,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max",
+        past_days: 1,
+        forecast_days: 7
+      });
+      const airUrl = buildOpenMeteoUrl(OPEN_METEO_AIR_URL, lat, lon, {
+        current: "us_aqi,european_aqi,uv_index",
+        hourly: "us_aqi,european_aqi,uv_index",
+        forecast_days: 3
+      });
+
+      if (refreshWeatherBtn) refreshWeatherBtn.disabled = true;
+      try {
+        const forecastPromise = fetchJsonWithTimeout(forecastUrl, 10000);
+        const airPromise = fetchJsonWithTimeout(airUrl, 8000).catch(() => null);
+        const results = await Promise.all([forecastPromise, airPromise]);
+        const forecastData = results[0];
+        const airData = results[1];
+        const nowMs = Date.now();
+        const bundle = parseOpenMeteoBundle(forecastData, airData, lat, lon, nowMs);
+        latestWeatherBundle = bundle;
+        latestWeatherSnapshot = bundle.current;
+        saveWeatherCache(bundle);
+        recordWeatherSample({ ...bundle.current, t: nowMs });
+        renderWeatherTopBar();
+        if (typeof updateWalkHistoryHint === "function") updateWalkHistoryHint();
+        updateGuidance();
+        if (weatherModal.classList.contains("is-open")) renderWeatherDetail();
+      } catch (error) {
+        console.error("Open-Meteo weather fetch failed:", error);
+        if (!latestWeatherSnapshot) {
+          weatherInfo.textContent = "Weather unavailable";
+        }
+      } finally {
+        if (refreshWeatherBtn) refreshWeatherBtn.disabled = false;
       }
     }
 
     // ---- Adaptive weather polling --------------------------------------
-    // Instead of a flat 10-min interval we self-reschedule each time: during
-    // the day we back off toward 40 min when conditions are stable and snap
-    // back to 10 min when they're volatile; overnight (after the sleep azaan
-    // up to the Fajr wake azaan) we drop to once every 2 hours. The chain is
-    // kicked off from init() after the first immediate fetch.
     let weatherFetchTimeout = null;
 
     function isWithinSleepWindow(now) {
@@ -1035,25 +1672,32 @@
       const now = new Date();
       if (isWithinSleepWindow(now)) return WEATHER_FETCH_SLEEP_DELAY_MS;
 
+      const snap = latestWeatherSnapshot;
+      if (snap && (BAD_WALK_CONDITIONS.has(snap.main) || (snap.precipProb != null && snap.precipProb >= 40))) {
+        return WEATHER_FETCH_MIN_DELAY_MS;
+      }
+
+      // If precipitation is forecasted within the next 2 hours, stay responsive.
+      if (latestWeatherBundle && Array.isArray(latestWeatherBundle.hourly)) {
+        const nowMs = now.getTime();
+        const soonWet = latestWeatherBundle.hourly.some((row) =>
+          row.ts >= nowMs && row.ts <= nowMs + 2 * 60 * 60 * 1000
+          && ((row.precipProb != null && row.precipProb >= 40) || (row.precipMm != null && row.precipMm > 0.2))
+        );
+        if (soonWet) return 15 * 60 * 1000;
+      }
+
       const history = loadWeatherHistory();
-      if (history.length < 2) return WEATHER_FETCH_MIN_DELAY_MS; // not enough baseline yet
+      if (history.length < 2) return 15 * 60 * 1000;
 
       const last = history[history.length - 1];
       const prev = history[history.length - 2];
-
-      // Active bad weather is dynamic - keep the refresh short so we notice
-      // when it clears.
-      if (BAD_WALK_CONDITIONS.has(last.main)) return WEATHER_FETCH_MIN_DELAY_MS;
-
-      // Condition just changed: re-check soon to confirm the trend.
       if (last.main !== prev.main) return 15 * 60 * 1000;
 
-      // Temperature drift between the last two samples decides the rest.
       const tempDelta = Math.abs(Number(last.feelsLikeC) - Number(prev.feelsLikeC));
       if (tempDelta >= 2) return 15 * 60 * 1000;
       if (tempDelta >= 1) return 20 * 60 * 1000;
 
-      // Everything's been steady - back off to the max.
       return WEATHER_FETCH_MAX_DELAY_MS;
     }
 
@@ -1089,26 +1733,22 @@
         .replace(/"/g, "&quot;");
     }
 
-    // {min, max, avg} over an array of numbers, ignoring nulls/non-finite.
-    function aggregateNumbers(values) {
-      const nums = (values || []).filter((v) => v != null && Number.isFinite(Number(v))).map(Number);
-      if (!nums.length) return null;
-      const min = Math.min(...nums);
-      const max = Math.max(...nums);
-      const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
-      return { min, max, avg };
-    }
-
-    // Build a 12-bucket sparkline (last 24h, 2h per bucket) of feels-like
-    // temp. Returns { bars: [{avg, empty}], min, max }.
-    function buildTempSparkline(history) {
-      const now = Date.now();
+    function buildPast24hSparkline() {
+      const nowMs = Date.now();
       const windowMs = 24 * 60 * 60 * 1000;
       const bucketCount = 12;
       const bucketMs = windowMs / bucketCount;
       const buckets = Array.from({ length: bucketCount }, () => []);
-      for (const entry of history) {
-        const age = now - entry.t;
+
+      // Prefer Open-Meteo's past_days=1 hourly series (works immediately on first load),
+      // falling back to localStorage history if needed.
+      const source = (latestWeatherBundle && Array.isArray(latestWeatherBundle.hourly) && latestWeatherBundle.hourly.length)
+        ? latestWeatherBundle.hourly.map((row) => ({ t: row.ts, feelsLikeC: row.feelsLikeC != null ? row.feelsLikeC : row.temp }))
+        : loadWeatherHistory();
+
+      for (let i = 0; i < source.length; i += 1) {
+        const entry = source[i];
+        const age = nowMs - entry.t;
         if (age < 0 || age > windowMs) continue;
         const temp = Number(entry.feelsLikeC);
         if (!Number.isFinite(temp)) continue;
@@ -1118,54 +1758,84 @@
       const avgs = buckets.map((b) => (b.length ? b.reduce((a, c) => a + c, 0) / b.length : null));
       const valid = avgs.filter((v) => v != null);
       if (!valid.length) return null;
-      const min = Math.min(...valid);
-      const max = Math.max(...valid);
-      return { avgs, min, max };
+      return { avgs, min: Math.min(...valid), max: Math.max(...valid) };
     }
 
     function renderWeatherDetail() {
       const snap = latestWeatherSnapshot;
-      const history = loadWeatherHistory();
+      const bundle = latestWeatherBundle;
+      const now = new Date();
+      const nowMs = now.getTime();
       const sub = (currentLocation && currentLocation.city)
         ? `${currentLocation.city}${currentLocation.country ? ", " + currentLocation.country : ""}`
         : "—";
       const ageSuffix = snap && snap.fetchedAt
-        ? " · updated " + formatRelativeTime(Date.now() - snap.fetchedAt)
+        ? " · updated " + formatRelativeTime(nowMs - snap.fetchedAt)
         : "";
       weatherModalSub.textContent = sub + ageSuffix;
 
       if (!snap) {
-        weatherModalBody.innerHTML = `<p class="hint">No weather data yet. Tap again after the next refresh.</p>`;
+        weatherModalBody.innerHTML = `<p class="hint">No weather data yet. Tap refresh or check your connection.</p>`;
         return;
       }
 
-      const feels = snap.feelsLikeC != null ? Math.round(snap.feelsLikeC) : "—";
-      const temp = snap.temp != null ? Math.round(snap.temp) : null;
-      const tempDisplay = temp != null ? temp : feels;
-      const tempSub = temp != null && temp !== feels ? `Feels like ${feels}°C` : "";
-      const iconUrl = snap.icon ? `https://openweathermap.org/img/wn/${snap.icon}@2x.png` : "";
-      const iconHtml = iconUrl ? `<img src="${iconUrl}" alt="">` : "";
-      const desc = escapeHtml(snap.description);
+      const todayKey = formatLocalDate(now);
+      const todayDay = (bundle && Array.isArray(bundle.days))
+        ? bundle.days.find((d) => d.key === todayKey) || bundle.days[0]
+        : null;
 
-      const windMs = snap.windSpeed;
-      const windKmh = windMs != null ? Math.round(windMs * 3.6) : null;
-      const gustKmh = snap.windGust != null ? Math.round(snap.windGust * 3.6) : null;
-      const windSub = gustKmh != null ? `gusts ${gustKmh}` : (windMs != null ? `${Math.round(windMs)} m/s` : "");
+      const tempC = snap.temp != null ? snap.temp : snap.feelsLikeC;
+      const feelsC = snap.feelsLikeC != null ? snap.feelsLikeC : snap.temp;
+      const tempDisplay = formatTemp(tempC);
+      const feelsDiff = tempC != null && feelsC != null && Math.round(toDisplayTemp(tempC)) !== Math.round(toDisplayTemp(feelsC));
+      const hiLoStr = (todayDay && todayDay.tempMin != null && todayDay.tempMax != null)
+        ? `H: ${formatTempNum(todayDay.tempMax)} · L: ${formatTempNum(todayDay.tempMin)}`
+        : "";
+      const descParts = [snap.description || ""];
+      if (feelsDiff) descParts.push(`Feels like ${formatTemp(feelsC)}`);
+      if (hiLoStr) descParts.push(hiLoStr);
+
+      const walk = getWalkAssessment(now);
+      const walkTitle = walk ? walk.verdict : "Walkability unavailable";
+      const walkKicker = walk && walk.strategyLabel ? walk.strategyLabel : "";
+      const walkNextLine = walk
+        ? (walk.bestTodayText || walk.afterSunsetText || walk.nextBestDayText || "")
+        : "";
+      const walkExtraNext = (walk && walk.bestTodayText && walk.nextBestDayText && !walk.suggestWalkNow)
+        ? ` · ${walk.nextBestDayText}`
+        : "";
+      const walkCardHtml = `
+        <div class="wx-walk-card">
+          ${walkKicker ? `<div class="wx-walk-kicker">${escapeHtml(walkKicker)}</div>` : ""}
+          <div class="wx-walk-title">${escapeHtml(walkTitle)}</div>
+          ${walk && walk.detail ? `<div class="wx-walk-sub">${escapeHtml(walk.detail)}</div>` : ""}
+          ${walkNextLine ? `<div class="wx-walk-next">${escapeHtml(walkNextLine + walkExtraNext)}</div>` : ""}
+        </div>`;
+
+      const windSubParts = [];
+      if (snap.windDeg != null) windSubParts.push(compassDir(snap.windDeg));
+      if (snap.windGustKmh != null && snap.windGustKmh > (snap.windSpeedKmh || 0) + 4) {
+        windSubParts.push(`gusts ${Math.round(toDisplayWind(snap.windGustKmh))}`);
+      }
       const visKm = snap.visibility != null ? (snap.visibility / 1000) : null;
+      const visStr = visKm == null ? null
+        : (usesImperialUnits()
+          ? (visKm * 0.621371 >= 10 ? "10+ mi" : `${(visKm * 0.621371).toFixed(1)} mi`)
+          : (visKm >= 10 ? "10+ km" : `${visKm.toFixed(1)} km`));
 
-      const aqiLabel = snap.aqi != null ? (AQI_LABELS[snap.aqi] || "—") : "—";
-      const adjUvi = displayUvi(snap.uvi, snap.cloudCover, snap.aqi);
-      const uviLabelStr = uviLabel(adjUvi);
-
-      // Metric tiles: only render the ones we actually have data for.
       const metrics = [];
+      if (snap.precipProb != null) {
+        const precipSub = snap.precipMm != null && snap.precipMm > 0 ? formatPrecip(snap.precipMm) : "next hr";
+        metrics.push(["Rain chance", `${Math.round(snap.precipProb)}%`, precipSub]);
+      }
       if (snap.humidity != null) metrics.push(["Humidity", `${Math.round(snap.humidity)}%`, ""]);
-      if (windKmh != null) metrics.push(["Wind", `${windKmh} km/h`, `${compassDir(snap.windDeg)}${windSub ? " · " + windSub : ""}`]);
-      if (snap.pressure != null) metrics.push(["Pressure", `${Math.round(snap.pressure)} hPa`, ""]);
+      if (snap.windSpeedKmh != null) metrics.push(["Wind", formatWind(snap.windSpeedKmh), windSubParts.join(" · ")]);
+      if (snap.uvi != null) metrics.push(["UV index", `${Math.round(snap.uvi * 10) / 10}`, uviLabel(snap.uvi)]);
+      if (snap.usAqi != null) metrics.push(["US AQI", `${Math.round(snap.usAqi)}`, usAqiLabel(snap.usAqi)]);
       if (snap.cloudCover != null) metrics.push(["Cloud cover", `${Math.round(snap.cloudCover)}%`, ""]);
-      if (visKm != null) metrics.push(["Visibility", visKm >= 10 ? "10+ km" : `${visKm.toFixed(1)} km`, ""]);
-      metrics.push(["UV index", adjUvi != null ? `${Math.round(adjUvi * 10) / 10}` : "—", uviLabelStr]);
-      metrics.push(["Air quality", snap.aqi != null ? `${snap.aqi}/5` : "—", aqiLabel]);
+      if (snap.pressure != null) metrics.push(["Pressure", `${Math.round(snap.pressure)} hPa`, ""]);
+      if (visStr != null) metrics.push(["Visibility", visStr, ""]);
+
       const metricsHtml = metrics.map(([label, value, sub2]) => `
         <div class="wx-metric">
           <div class="wx-metric-label">${escapeHtml(label)}</div>
@@ -1173,58 +1843,103 @@
           ${sub2 ? `<div class="wx-metric-sub">${escapeHtml(sub2)}</div>` : ""}
         </div>`).join("");
 
-      // 24h sparkline.
-      const spark = buildTempSparkline(history);
+      // Upcoming 16-hour strip (8 slots, every 2 hours starting from current hour).
+      let hourlyHtml = "";
+      if (bundle && Array.isArray(bundle.hourly) && bundle.hourly.length) {
+        const startHourMs = Math.floor(nowMs / 3600000) * 3600000;
+        const upcoming = bundle.hourly.filter((row) => row.ts >= startHourMs).slice(0, 16);
+        const picked = [];
+        for (let i = 0; i < upcoming.length && picked.length < 8; i += 2) {
+          picked.push(upcoming[i]);
+        }
+        if (picked.length) {
+          const cells = picked.map((row, idx) => {
+            const isBest = walk && walk.bestTodayStartMs != null
+              && row.ts >= walk.bestTodayStartMs - 1800000
+              && row.ts <= walk.bestTodayEndMs;
+            const timeLabel = idx === 0 ? "Now" : formatHourLabel(row.ts);
+            const precipText = row.precipProb != null && row.precipProb >= 15 ? `${Math.round(row.precipProb)}%` : "";
+            return `
+              <div class="wx-hour-cell${isBest ? " is-best-walk" : ""}" title="${escapeHtml(row.description)}">
+                <div class="wx-hour-time">${escapeHtml(timeLabel)}</div>
+                ${renderWeatherIconSvg(row.iconKey, "")}
+                <div class="wx-hour-temp">${escapeHtml(formatTempNum(row.feelsLikeC != null ? row.feelsLikeC : row.temp))}</div>
+                <div class="wx-hour-meta">${escapeHtml(precipText || (isBest ? "Walk" : ""))}</div>
+              </div>`;
+          }).join("");
+          hourlyHtml = `
+            <div class="wx-trend-wrap">
+              <div class="wx-section-title">Next 16 hours · feels-like</div>
+              <div class="wx-hourly-strip">${cells}</div>
+            </div>`;
+        }
+      }
+
+      // 7-day forecast strip (skip yesterday from past_days=1).
+      let dailyHtml = "";
+      if (bundle && Array.isArray(bundle.days) && bundle.days.length) {
+        const futureDays = bundle.days.filter((d) => d.key >= todayKey).slice(0, 7);
+        if (futureDays.length) {
+          const bestWeekDayKey = walk ? walk.bestWeekDayKey : null;
+          const dayCards = futureDays.map((day, idx) => {
+            const dDate = new Date(`${day.key}T12:00:00`);
+            const name = idx === 0 ? "Today" : dDate.toLocaleDateString("en-US", { weekday: "short" });
+            const isBestDay = Boolean(bestWeekDayKey && day.key === bestWeekDayKey);
+            const precipText = day.precipProbMax != null && day.precipProbMax >= 20 ? `${Math.round(day.precipProbMax)}% rain` : "";
+            const metaText = isBestDay ? "Best walk" : precipText;
+            return `
+              <div class="wx-day-card${isBestDay ? " is-best-day" : ""}" title="${escapeHtml(day.label)}">
+                <div class="wx-day-name">${escapeHtml(name)}</div>
+                ${renderWeatherIconSvg(day.iconKey, "")}
+                <div class="wx-day-temps">${escapeHtml(formatTempNum(day.tempMax))} <span>${escapeHtml(formatTempNum(day.tempMin))}</span></div>
+                <div class="wx-day-precip">${escapeHtml(metaText)}</div>
+              </div>`;
+          }).join("");
+          dailyHtml = `
+            <div>
+              <div class="wx-section-title">7-day forecast</div>
+              <div class="wx-daily-grid">${dayCards}</div>
+            </div>`;
+        }
+      }
+
+      // Past 24h feels-like sparkline.
+      const spark = buildPast24hSparkline();
       let sparkHtml = "";
       if (spark) {
-        const range = Math.max(0.5, spark.max - spark.min); // avoid divide-by-zero
+        const range = Math.max(0.5, spark.max - spark.min);
         let lastValidIdx = -1;
         spark.avgs.forEach((v, i) => { if (v != null) lastValidIdx = i; });
         const bars = spark.avgs.map((v, i) => {
           if (v == null) return `<div class="wx-spark-bar is-empty"></div>`;
           const heightPct = 12 + 88 * ((v - spark.min) / range);
           const nowClass = i === lastValidIdx ? " is-now" : "";
-          return `<div class="wx-spark-bar${nowClass}" style="height:${heightPct.toFixed(1)}%" title="${Math.round(v)}°C"></div>`;
+          return `<div class="wx-spark-bar${nowClass}" style="height:${heightPct.toFixed(1)}%" title="${escapeHtml(formatTemp(v))}"></div>`;
         }).join("");
         sparkHtml = `
           <div class="wx-trend-wrap">
             <div class="wx-section-title">Last 24h · feels-like</div>
             <div class="wx-spark">${bars}</div>
-            <div class="wx-trend-axis"><span>${Math.round(spark.min)}°C low</span><span>${Math.round(spark.max)}°C high</span></div>
+            <div class="wx-trend-axis"><span>${escapeHtml(formatTemp(spark.min))} low</span><span>${escapeHtml(formatTemp(spark.max))} high</span></div>
           </div>`;
       }
 
-      // Aggregated ranges over the full stored history (~7 days).
-      const tempAgg = aggregateNumbers(history.map((e) => e.feelsLikeC));
-      const humAgg = aggregateNumbers(history.map((e) => e.humidity));
-      const gustAgg = aggregateNumbers(history.map((e) => e.windGust));
-      const uviAgg = aggregateNumbers(history.map((e) => displayUvi(e.uvi, e.cloudCover, e.aqi)));
-      const dayCount = new Set(history.map((e) => new Date(e.t).toDateString())).size;
-      // Most common conditions seen.
-      const condCounts = {};
-      history.forEach((e) => { if (e && e.main) condCounts[e.main] = (condCounts[e.main] || 0) + 1; });
-      const topConds = Object.entries(condCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c).join(", ");
-      const summaryParts = [];
-      if (tempAgg) summaryParts.push(`Temp <strong>${Math.round(tempAgg.min)}–${Math.round(tempAgg.max)}°C</strong>`);
-      if (humAgg) summaryParts.push(`Humidity <strong>${Math.round(humAgg.min)}–${Math.round(humAgg.max)}%</strong>`);
-      if (gustAgg) summaryParts.push(`Gusts to <strong>${Math.round(gustAgg.max * 3.6)} km/h</strong>`);
-      if (uviAgg) summaryParts.push(`UV up to <strong>${Math.round(uviAgg.max)}</strong>`);
-      const summaryHtml = summaryParts.length
-        ? `<div class="wx-summary-row">Last ${dayCount || 1} day${dayCount === 1 ? "" : "s"}: ${summaryParts.join(" · ")}${topConds ? " · mostly " + escapeHtml(topConds) : ""}</div>`
-        : "";
-
       weatherModalBody.innerHTML = `
-        <div class="wx-current">
-          ${iconHtml}
-          <div>
-            <div class="wx-current-temp">${tempDisplay}°C</div>
-            ${tempSub ? `<div class="wx-current-desc">${tempSub}</div>` : ""}
-            ${desc ? `<div class="wx-current-desc">${desc}</div>` : ""}
+        <div class="wx-hero-row">
+          <div class="wx-current">
+            ${renderWeatherIconSvg(snap.iconKey || "cloud", "")}
+            <div>
+              <div class="wx-current-temp">${escapeHtml(tempDisplay)}</div>
+              <div class="wx-current-desc">${escapeHtml(descParts.filter(Boolean).join(" · "))}</div>
+            </div>
           </div>
+          ${walkCardHtml}
         </div>
         <div class="wx-metric-grid">${metricsHtml}</div>
+        ${hourlyHtml}
+        ${dailyHtml}
         ${sparkHtml}
-        ${summaryHtml}
+        <div class="wx-summary-row">Source: <strong>Open-Meteo</strong> (live forecast &amp; air quality)</div>
       `;
     }
 
@@ -1255,6 +1970,69 @@
       };
     }
 
+    // Compute realistic, season-aware meal and routine blocks for a day.
+    // Fixes the winter bug where `maghrib + 45m` suggested dinner at 5:28 PM
+    // and the summer bug where tea stretched 2.5+ hours or dinner ran past bed.
+    function computeRoutineWindows(schedule, routine, date) {
+      const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const fajr = schedule.fajr;
+      const dhuhr = schedule.dhuhr;
+      const asr = schedule.asr;
+      const maghrib = schedule.maghrib;
+      const bedtime = schedule.bedtime;
+
+      const morningEnd = new Date(Math.min(
+        addMinutes(fajr, routine.morningDurationMinutes).getTime(),
+        dhuhr.getTime()
+      ));
+      const lunchEnd = new Date(Math.min(
+        addMinutes(dhuhr, routine.lunchDurationMinutes).getTime(),
+        asr.getTime()
+      ));
+
+      // Dinner starts at the user's preferred evening target (default 7:30 PM).
+      // If Maghrib falls right around that target (-20m .. +25m), nudge dinner
+      // to Maghrib + 25m so prayer and dinner don't collide.
+      let dinnerStart = addMinutes(dayStart, routine.dinnerTimeMinutes);
+      const maghribMs = maghrib.getTime();
+      const targetMs = dinnerStart.getTime();
+      if (targetMs >= maghribMs - 20 * 60 * 1000 && targetMs <= maghribMs + 25 * 60 * 1000) {
+        dinnerStart = addMinutes(maghrib, 25);
+      }
+      // Never start dinner right on top of bedtime (unless Maghrib itself is very late).
+      const latestDinnerStartMs = Math.max(maghribMs + 20 * 60 * 1000, bedtime.getTime() - 45 * 60 * 1000);
+      if (dinnerStart.getTime() > latestDinnerStartMs) {
+        dinnerStart = new Date(latestDinnerStartMs);
+      }
+      let dinnerEndMs = Math.min(
+        addMinutes(dinnerStart, routine.dinnerDurationMinutes).getTime(),
+        bedtime.getTime() - 20 * 60 * 1000
+      );
+      // In summer when sunset is late (~9 PM) and dinner happens before Maghrib,
+      // wrap dinner up cleanly before the pre-Maghrib buffer.
+      if (dinnerStart.getTime() < maghribMs - 20 * 60 * 1000) {
+        dinnerEndMs = Math.min(dinnerEndMs, maghribMs - 15 * 60 * 1000);
+      }
+      const dinnerEnd = new Date(Math.max(dinnerStart.getTime() + 30 * 60 * 1000, dinnerEndMs));
+
+      // Tea starts after Asr, lasts at most 90 min, and finishes cleanly before
+      // both Maghrib and (in summer) pre-Maghrib dinner.
+      const teaStart = new Date(Math.min(
+        addMinutes(asr, routine.teaStartAfterAsrMinutes).getTime(),
+        maghribMs
+      ));
+      let teaCapMs = Math.min(
+        addMinutes(teaStart, routine.teaDurationMinutes).getTime(),
+        addMinutes(maghrib, -routine.teaBufferBeforeMaghribMinutes).getTime()
+      );
+      if (dinnerStart.getTime() < maghribMs) {
+        teaCapMs = Math.min(teaCapMs, dinnerStart.getTime() - 15 * 60 * 1000);
+      }
+      const teaEnd = new Date(Math.max(teaStart.getTime(), teaCapMs));
+
+      return { morningEnd, lunchEnd, teaStart, teaEnd, dinnerStart, dinnerEnd };
+    }
+
     function getPrayerTimesForDay(date) {
       const schedule = getDaySchedule(date);
       return [
@@ -1264,6 +2042,100 @@
         { name: "Maghrib", time: schedule.maghrib, audioSrc: "static/azaan.mp3" },
         { name: "Isha", time: schedule.ishaAzaan, audioSrc: "static/azaan.mp3" }
       ];
+    }
+
+    function getUpcomingPrayers(now = new Date()) {
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+      // Include yesterday's Isha in case bedtime-mode Isha falls after midnight.
+      const yesterdayIsha = getPrayerTimesForDay(yesterday).filter((p) => p.name === "Isha" && p.time.getTime() > now.getTime());
+      const todayPrayers = getPrayerTimesForDay(today).filter((p) => p.time.getTime() > now.getTime());
+      return [...yesterdayIsha, ...todayPrayers].sort((a, b) => a.time - b.time);
+    }
+
+    function renderTodaySchedule(now = new Date()) {
+      if (!todayScheduleGrid) return;
+      try {
+        const schedule = getDaySchedule(now);
+        const routine = getRoutineSettings();
+        const windows = computeRoutineWindows(schedule, routine, now);
+        const rows = [
+          { name: "Fajr azaan", time: schedule.fajr },
+          { name: "Sunrise", time: schedule.sunrise },
+          { name: "Dhuhr", time: schedule.dhuhr },
+          { name: "Asr", time: schedule.asr },
+          { name: "Maghrib", time: schedule.maghrib },
+          { name: "Isha", time: schedule.ishaStart },
+          { name: "Dinner", time: windows.dinnerStart },
+          { name: "Bedtime", time: schedule.bedtime }
+        ];
+        const nowMs = now.getTime();
+        let nextMarked = false;
+        todayScheduleGrid.innerHTML = rows.map((row) => {
+          const t = row.time.getTime();
+          let cls = "schedule-item";
+          if (t <= nowMs) {
+            cls += " is-past";
+          } else if (!nextMarked) {
+            cls += " is-next";
+            nextMarked = true;
+          }
+          return `<div class="${cls}"><span class="schedule-name">${escapeHtml(row.name)}</span><span class="schedule-time">${escapeHtml(formatScheduleTime(row.time))}</span></div>`;
+        }).join("");
+        updateAzaanStatusUi(now);
+      } catch (error) {
+        console.error("Could not render today's schedule:", error);
+      }
+    }
+
+    function updateAzaanStatusUi(now = new Date()) {
+      if (!azaanStatusHint) return;
+      if (menuStartLoopBtn) {
+        menuStartLoopBtn.textContent = isLooping ? "Loop active" : "Start loop";
+        menuStartLoopBtn.disabled = isLooping;
+      }
+      if (!isLooping) {
+        azaanStatusHint.textContent = "Azaan audio is off. Tap Start loop to arm prayer calls.";
+        return;
+      }
+      const upcoming = getUpcomingPrayers(now);
+      if (upcoming.length) {
+        azaanStatusHint.textContent = `Azaan active · Next: ${upcoming[0].name} at ${formatScheduleTime(upcoming[0].time)}.`;
+      } else {
+        const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        const nextFajr = getDaySchedule(tomorrow).fajr;
+        azaanStatusHint.textContent = `Azaan active · Next: Fajr at ${formatScheduleTime(nextFajr)}.`;
+      }
+    }
+
+    function stopTestAzaan() {
+      if (testAudioTimeout) {
+        clearTimeout(testAudioTimeout);
+        testAudioTimeout = null;
+      }
+      prayerAudio.pause();
+      prayerAudio.currentTime = 0;
+      if (testAzaanBtn) testAzaanBtn.textContent = "Test audio";
+    }
+
+    function toggleTestAzaan() {
+      if (!prayerAudio.paused && prayerAudio.currentTime > 0) {
+        stopTestAzaan();
+        return;
+      }
+      prayerAudio.src = "static/azaan.mp3";
+      prayerAudio.volume = 1;
+      prayerAudio.currentTime = 0;
+      if (testAzaanBtn) testAzaanBtn.textContent = "Stop audio";
+      prayerAudio.play()
+        .then(() => {
+          testAudioTimeout = setTimeout(stopTestAzaan, 6000);
+        })
+        .catch((err) => {
+          console.error("Test audio failed:", err);
+          if (testAzaanBtn) testAzaanBtn.textContent = "Test audio";
+        });
     }
 
     function timeUntilNext2AM() {
@@ -1285,11 +2157,12 @@
           console.log(`Scheduled ${prayer.name} Azaan at ${prayer.time.toLocaleTimeString()}`);
         }
       });
+      updateAzaanStatusUi(now);
     }
 
     function rescheduleAzaan() {
-      const today = new Date();
-      scheduleAzaan(getPrayerTimesForDay(today));
+      const now = new Date();
+      scheduleAzaan(getUpcomingPrayers(now));
       if (dailyUpdateTimeout) clearTimeout(dailyUpdateTimeout);
       dailyUpdateTimeout = setTimeout(dailyUpdate, timeUntilNext2AM());
     }
@@ -1305,9 +2178,10 @@
 
     function dailyUpdate() {
       const now = new Date();
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      scheduleAzaan(getPrayerTimesForDay(today));
+      lastScheduledDateKey = formatLocalDate(now);
+      if (isLooping) scheduleAzaan(getUpcomingPrayers(now));
       scheduleThemeBoundaryRefreshes();
+      renderTodaySchedule(now);
       dailyUpdateTimeout = setTimeout(dailyUpdate, timeUntilNext2AM());
       console.log(`Daily update performed at ${now.toLocaleTimeString()}`);
     }
@@ -1323,6 +2197,7 @@
         .then(() => console.log("Silent loop started."))
         .catch((err) => console.error("Error starting silent loop:", err));
       rescheduleAzaan();
+      updateAzaanStatusUi();
       console.log("Azaan scheduling initialized.");
     }
 
@@ -1330,139 +2205,723 @@
       return new Date(date.getTime() + minutes * 60 * 1000);
     }
 
-    function formatPlanTime(date) {
-      return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?(AM|PM)$/i, "").replace(/^0/, "");
+    // ---- Upgraded Global Season & Climate-Aware Walkability Engine ----
+    function computePercentileRank(value, sortedValues) {
+      if (!sortedValues || !sortedValues.length || !Number.isFinite(value)) return 0.5;
+      if (sortedValues.length === 1) return 0.5;
+      let less = 0;
+      let equal = 0;
+      for (let i = 0; i < sortedValues.length; i += 1) {
+        if (sortedValues[i] < value) less += 1;
+        else if (sortedValues[i] === value) equal += 1;
+      }
+      // Tied at the very top of the week counts as top of the week (1.0), not
+      // penalized by the number of other equally-good days.
+      if (equal > 0 && less + equal === sortedValues.length) return 1;
+      return Math.max(0, Math.min(1, (less + 0.5 * equal) / sortedValues.length));
     }
 
-    function calculateWalkabilityScore(snapshot, routine) {
-      const feelsLikeC = snapshot.feelsLikeC;
-      const mainCondition = snapshot.main;
-      // uvi/aqi may be null (worker fetch failed) or undefined (old history
-      // entries saved before this feature existed). Treat both as "unknown".
-      const uvi = cloudAdjustedUvi(snapshot.uvi, snapshot.cloudCover);
-      const aqi = snapshot.aqi;
+    function sortedQuantile(sortedValues, q) {
+      if (!sortedValues || !sortedValues.length) return null;
+      if (sortedValues.length === 1) return sortedValues[0];
+      const pos = Math.max(0, Math.min(1, q)) * (sortedValues.length - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.ceil(pos);
+      const frac = pos - lo;
+      return sortedValues[lo] + (sortedValues[hi] - sortedValues[lo]) * frac;
+    }
 
-      // 1. Hard vetos: bad weather, outside temp bounds, or past UV/AQI ceilings.
-      if (BAD_WALK_CONDITIONS.has(mainCondition)) return 0;
-      if (feelsLikeC < routine.walkMinTempC || feelsLikeC > routine.walkMaxTempC) return 0;
-      if (uvi != null && uvi > routine.walkMaxUvi) return 0;
-      if (aqi != null && aqi > routine.walkMaxAqi) return 0;
-
-      // 2. Temperature score (0-100). Peak at the midpoint of the comfort range.
-      const idealTemp = (routine.walkMinTempC + routine.walkMaxTempC) / 2;
-      const maxDeviation = Math.max(0.0001, (routine.walkMaxTempC - routine.walkMinTempC) / 2);
-      const deviation = Math.abs(feelsLikeC - idealTemp);
-      const tempScore = Math.max(0, 100 * (1 - (deviation / maxDeviation)));
-
-      // 3. Condition score.
-      let conditionScore = 50; // Acceptable default
-      if (mainCondition === "Clear") conditionScore = 100;
-      else if (mainCondition === "Clouds") conditionScore = 80;
-      // (Mist, Rain, etc. are caught by BAD_WALK_CONDITIONS above.)
-
-      // 4. UV + AQI sub-scores. Each scales 100 -> 0 from ideal up to the
-      // user's max. When the reading is unknown we drop that factor and
-      // renormalize the remaining weights, so a missing UV at night neither
-      // inflates nor deflates the overall score.
-      const factors = [
-        { weight: 0.55, score: tempScore },
-        { weight: 0.20, score: conditionScore }
-      ];
-      if (uvi != null) {
-        const uvScore = Math.max(0, 100 * (1 - uvi / Math.max(1, routine.walkMaxUvi)));
-        factors.push({ weight: 0.12, score: uvScore });
+    // Hemisphere-aware season detection for any latitude on Earth.
+    function getSeasonForLocation(date, latitude) {
+      const lat = Number(latitude);
+      if (Number.isFinite(lat) && Math.abs(lat) < 23.5) {
+        return { season: "tropical", hemisphere: "tropical" };
       }
-      if (aqi != null) {
-        // AQI starts at 1 (Good), so the walkable band is [1 .. walkMaxAqi].
-        const aqiRange = Math.max(1, routine.walkMaxAqi - 1);
-        const aqiScore = Math.max(0, 100 * (1 - (aqi - 1) / aqiRange));
-        factors.push({ weight: 0.13, score: aqiScore });
+      const isSouth = Number.isFinite(lat) && lat <= -23.5;
+      const month = date.getMonth(); // 0 = Jan .. 11 = Dec
+      const effMonth = isSouth ? (month + 6) % 12 : month;
+      if (effMonth === 11 || effMonth === 0 || effMonth === 1) {
+        return { season: "winter", hemisphere: isSouth ? "south" : "north" };
+      }
+      if (effMonth >= 2 && effMonth <= 4) {
+        return { season: "spring", hemisphere: isSouth ? "south" : "north" };
+      }
+      if (effMonth >= 5 && effMonth <= 7) {
+        return { season: "summer", hemisphere: isSouth ? "south" : "north" };
+      }
+      return { season: "autumn", hemisphere: isSouth ? "south" : "north" };
+    }
+
+    // Combines hemisphere season with Open-Meteo's 7-day daytime feels-like
+    // distribution so the walk engine automatically seeks warmer hours in cold
+    // seasons/climates and cooler hours in hot seasons/climates anywhere globally.
+    function getThermalContext(bundle, now, latitude, routine) {
+      const seasonInfo = getSeasonForLocation(now, latitude);
+      const nowMs = now.getTime();
+      const weekDayTemps = [];
+      const dayRangeByKey = new Map();
+
+      if (bundle && Array.isArray(bundle.hourly)) {
+        for (let i = 0; i < bundle.hourly.length; i += 1) {
+          const row = bundle.hourly[i];
+          if (row.ts < nowMs - 6 * 3600000) continue;
+          if (row.isDay !== 1) continue;
+          const t = row.feelsLikeC != null ? row.feelsLikeC : row.temp;
+          if (t == null || !Number.isFinite(t)) continue;
+          weekDayTemps.push(t);
+          const key = formatLocalDate(new Date(row.ts));
+          const existing = dayRangeByKey.get(key);
+          if (!existing) {
+            dayRangeByKey.set(key, { min: t, max: t });
+          } else {
+            if (t < existing.min) existing.min = t;
+            if (t > existing.max) existing.max = t;
+          }
+        }
+      }
+
+      if (weekDayTemps.length < 4 && bundle && Array.isArray(bundle.days)) {
+        for (let i = 0; i < bundle.days.length; i += 1) {
+          const day = bundle.days[i];
+          const hi = day.apparentMax != null ? day.apparentMax : day.tempMax;
+          const lo = day.apparentMin != null ? day.apparentMin : day.tempMin;
+          if (hi != null && lo != null) {
+            const estDay = lo + 0.65 * (hi - lo);
+            weekDayTemps.push(estDay);
+            if (!dayRangeByKey.has(day.key)) {
+              dayRangeByKey.set(day.key, { min: lo, max: hi });
+            }
+          }
+        }
+      }
+
+      if (!weekDayTemps.length && latestWeatherSnapshot) {
+        const snapT = latestWeatherSnapshot.feelsLikeC != null ? latestWeatherSnapshot.feelsLikeC : latestWeatherSnapshot.temp;
+        if (snapT != null && Number.isFinite(snapT)) weekDayTemps.push(snapT);
+      }
+
+      const sorted = weekDayTemps.slice().sort((a, b) => a - b);
+      const hasTempData = sorted.length > 0;
+      const weekDayMedianC = hasTempData ? sortedQuantile(sorted, 0.5) : 18;
+      const weekDayP25C = hasTempData ? sortedQuantile(sorted, 0.25) : 14;
+      const weekDayP75C = hasTempData ? sortedQuantile(sorted, 0.75) : 22;
+      const weekDayMinC = hasTempData ? sorted[0] : 10;
+      const weekDayMaxC = hasTempData ? sorted[sorted.length - 1] : 26;
+
+      // Actual local climate takes priority over the calendar so places like
+      // Singapore in Dec stay "hot" and San Francisco in Jul stay "mild".
+      let regime = "mild";
+      if (weekDayMedianC < 12 || (seasonInfo.season === "winter" && weekDayMedianC < 15)) {
+        regime = "cold";
+      } else if (weekDayMedianC > 24 || (seasonInfo.season === "summer" && weekDayMedianC > 21 && weekDayP75C >= 25)) {
+        regime = "hot";
+      }
+
+      let strategyLabel = "Mild weather · balanced comfort";
+      if (regime === "cold") {
+        strategyLabel = seasonInfo.season === "winter"
+          ? "Winter · seeking warmer dry hours"
+          : "Cool weather · seeking warmer dry hours";
+      } else if (regime === "hot") {
+        if (seasonInfo.season === "summer") strategyLabel = "Summer · seeking cooler dry hours";
+        else if (seasonInfo.season === "tropical") strategyLabel = "Warm climate · seeking cooler dry hours";
+        else strategyLabel = "Warm weather · seeking cooler dry hours";
+      } else if (seasonInfo.season === "spring") {
+        strategyLabel = "Spring · balanced comfort";
+      } else if (seasonInfo.season === "autumn") {
+        strategyLabel = "Autumn · balanced comfort";
+      }
+
+      // Sensible global auto temperature bounds with hard human safety guardrails
+      // (-8°C wind-chill floor and 35°C heat-stress ceiling).
+      const r = routine || DEFAULT_ROUTINE;
+      let effectiveMinC = r.walkMinTempC;
+      let effectiveMaxC = r.walkMaxTempC;
+      if (r.walkTempMode !== "custom") {
+        effectiveMinC = weekDayMedianC < 12
+          ? clampNumber(Math.round(weekDayMedianC - 4), -8, 5)
+          : 5;
+        effectiveMaxC = weekDayMedianC > 23
+          ? clampNumber(Math.round(weekDayMedianC + 2), 29, 35)
+          : 29;
+      }
+
+      const todayKey = formatLocalDate(now);
+      const todayRange = dayRangeByKey.get(todayKey) || { min: weekDayP25C, max: weekDayP75C };
+
+      return {
+        season: seasonInfo.season,
+        hemisphere: seasonInfo.hemisphere,
+        regime,
+        strategyLabel,
+        hasTempData,
+        weekDayMedianC,
+        weekDayP25C,
+        weekDayP75C,
+        weekDayMinC,
+        weekDayMaxC,
+        todayMinC: todayRange.min,
+        todayMaxC: todayRange.max,
+        dayRangeByKey,
+        effectiveMinC,
+        effectiveMaxC
+      };
+    }
+
+    function evaluateWalkPoint(point, routine, thermalCtx, options) {
+      const opts = options || {};
+      const vetoes = [];
+      if (!point) return { score: 0, walkable: false, vetoes: ["No weather data"] };
+
+      if (opts.requireDaylight && point.isDay === 0) {
+        vetoes.push("After dark");
+      }
+
+      const wmo = point.weatherCode != null ? getWmoWeatherInfo(point.weatherCode, point.isDay) : null;
+      if ((wmo && wmo.badForWalk) || BAD_WALK_CONDITIONS.has(point.main)) {
+        vetoes.push(wmo ? wmo.label : (point.description || point.main || "Wet weather"));
+      }
+      if (point.precipMm != null && point.precipMm > 0.15) {
+        vetoes.push("Active precipitation");
+      }
+      if (point.snowfallCm != null && point.snowfallCm > 0.1) {
+        vetoes.push("Snowfall");
+      }
+      const maxPrecipProb = routine.walkMaxPrecipProb || DEFAULT_ROUTINE.walkMaxPrecipProb;
+      if (point.precipProb != null && point.precipProb >= maxPrecipProb) {
+        vetoes.push(`Rain likely (${Math.round(point.precipProb)}%)`);
+      }
+
+      const regime = thermalCtx ? thermalCtx.regime : "mild";
+      const minC = thermalCtx ? thermalCtx.effectiveMinC : routine.walkMinTempC;
+      const maxC = thermalCtx ? thermalCtx.effectiveMaxC : routine.walkMaxTempC;
+      const feels = point.feelsLikeC != null ? point.feelsLikeC : point.temp;
+      if (feels == null || !Number.isFinite(feels)) {
+        vetoes.push("Temperature unknown");
+      } else if (feels < minC) {
+        vetoes.push(`Too cold (${formatTemp(feels)})`);
+      } else if (feels > maxC) {
+        vetoes.push(`${regime === "hot" ? "Too hot" : "Too warm"} (${formatTemp(feels)})`);
+      }
+
+      const maxWind = routine.walkMaxWindKmh || DEFAULT_ROUTINE.walkMaxWindKmh;
+      const maxGust = Math.max(50, maxWind * 1.65);
+      if (point.windSpeedKmh != null && point.windSpeedKmh > maxWind) {
+        vetoes.push(`Too windy (${formatWind(point.windSpeedKmh)})`);
+      } else if (point.windGustKmh != null && point.windGustKmh > maxGust) {
+        vetoes.push(`Strong gusts (${formatWind(point.windGustKmh)})`);
+      }
+
+      if (point.uvi != null && point.uvi > routine.walkMaxUvi) {
+        vetoes.push(`High UV (${Math.round(point.uvi * 10) / 10})`);
+      }
+      if (point.usAqi != null && point.usAqi > routine.walkMaxAqi) {
+        vetoes.push(`Poor air (AQI ${Math.round(point.usAqi)})`);
+      }
+
+      if (vetoes.length) {
+        return { score: 0, walkable: false, vetoes };
+      }
+
+      // 1. Season & climate-aware thermal score:
+      //    - Cold regime: favors warmer hours of the day & warmer breaks of the week.
+      //    - Hot regime: favors cooler hours of the day & cooler breaks of the week.
+      //    - Mild regime: favors balanced comfort around 16-23°C.
+      const dayKey = point.ts != null ? formatLocalDate(new Date(point.ts)) : null;
+      const dayRange = (thermalCtx && dayKey && thermalCtx.dayRangeByKey && thermalCtx.dayRangeByKey.get(dayKey))
+        || (thermalCtx ? { min: thermalCtx.todayMinC, max: thermalCtx.todayMaxC } : { min: minC, max: maxC });
+      const weekMin = thermalCtx ? thermalCtx.weekDayMinC : minC;
+      const weekMax = thermalCtx ? thermalCtx.weekDayMaxC : maxC;
+
+      let tempScore = 100;
+      let thermalHighlight = "";
+
+      if (regime === "cold") {
+        let absScore = 100;
+        if (feels < 18) {
+          absScore = 20 + 80 * Math.max(0, Math.min(1, (feels - minC) / Math.max(4, 18 - minC)));
+        } else if (feels > 24) {
+          absScore = 20 + 80 * Math.max(0, Math.min(1, (maxC - feels) / Math.max(2, maxC - 24)));
+        }
+        const daySpan = Math.max(3, dayRange.max - dayRange.min);
+        const dayPos = Math.max(0, Math.min(1, (feels - dayRange.min) / daySpan));
+        const weekSpan = Math.max(4, weekMax - weekMin);
+        const weekPos = Math.max(0, Math.min(1, (feels - weekMin) / weekSpan));
+        const relScore = 20 + 80 * (0.65 * dayPos + 0.35 * weekPos);
+        tempScore = 0.55 * absScore + 0.45 * relScore;
+        if (weekPos >= 0.72 && (weekMax - weekMin) >= 4) thermalHighlight = "Warmer break this week";
+        else if (dayPos >= 0.72 && (dayRange.max - dayRange.min) >= 3) thermalHighlight = "Warmest part of today";
+      } else if (regime === "hot") {
+        let absScore = 100;
+        if (feels > 23) {
+          absScore = 20 + 80 * Math.max(0, Math.min(1, (maxC - feels) / Math.max(4, maxC - 23)));
+        } else if (feels < 14) {
+          absScore = 40 + 60 * Math.max(0, Math.min(1, (feels - minC) / Math.max(3, 14 - minC)));
+        }
+        const daySpan = Math.max(3, dayRange.max - dayRange.min);
+        const dayCoolPos = Math.max(0, Math.min(1, (dayRange.max - feels) / daySpan));
+        const weekSpan = Math.max(4, weekMax - weekMin);
+        const weekCoolPos = Math.max(0, Math.min(1, (weekMax - feels) / weekSpan));
+        const relScore = 20 + 80 * (0.65 * dayCoolPos + 0.35 * weekCoolPos);
+        tempScore = 0.55 * absScore + 0.45 * relScore;
+        if (weekCoolPos >= 0.72 && (weekMax - weekMin) >= 4) thermalHighlight = "Cooler break this week";
+        else if (dayCoolPos >= 0.72 && (dayRange.max - dayRange.min) >= 3) thermalHighlight = "Cooler part of today";
+      } else {
+        const span = Math.max(1, maxC - minC);
+        const sweetLo = Math.max(minC + span * 0.25, Math.min(16, maxC - 2));
+        const sweetHi = Math.min(maxC - span * 0.2, Math.max(23, sweetLo + 2));
+        if (feels < sweetLo) {
+          tempScore = 20 + 80 * Math.max(0, (feels - minC) / Math.max(0.5, sweetLo - minC));
+        } else if (feels > sweetHi) {
+          tempScore = 20 + 80 * Math.max(0, (maxC - feels) / Math.max(0.5, maxC - sweetHi));
+        }
+      }
+
+      // 2. Dryness / low precipitation probability (dedicated factor).
+      let dryScore = 88;
+      if (point.precipProb != null) {
+        if (point.precipProb <= 5) dryScore = 100;
+        else dryScore = Math.max(20, 100 - 80 * ((point.precipProb - 5) / Math.max(10, maxPrecipProb - 5)));
+      }
+
+      // 3. Sky comfort: winter favors sunshine; hot weather welcomes light cloud shade.
+      let skyScore = 78;
+      const code = point.weatherCode;
+      if (regime === "cold") {
+        if (code === 0) skyScore = 100;
+        else if (code === 1) skyScore = 96;
+        else if (code === 2) skyScore = 84;
+        else if (code === 3) skyScore = 60;
+        else if (point.main === "Clear") skyScore = 100;
+        else if (point.main === "Clouds") skyScore = 72;
+      } else if (regime === "hot") {
+        if (code === 2) skyScore = 96;
+        else if (code === 1) skyScore = 95;
+        else if (code === 0) skyScore = 92;
+        else if (code === 3) skyScore = 82;
+        else if (point.main === "Clear") skyScore = 92;
+        else if (point.main === "Clouds") skyScore = 90;
+      } else {
+        if (code === 0) skyScore = 100;
+        else if (code === 1) skyScore = 96;
+        else if (code === 2) skyScore = 90;
+        else if (code === 3) skyScore = 72;
+        else if (point.main === "Clear") skyScore = 100;
+        else if (point.main === "Clouds") skyScore = 84;
+      }
+
+      // 4. Wind calm score (light breeze <= 12 km/h is ideal).
+      let windScore = 90;
+      if (point.windSpeedKmh != null) {
+        if (point.windSpeedKmh <= 12) windScore = 100;
+        else windScore = Math.max(15, 100 - 85 * ((point.windSpeedKmh - 12) / Math.max(4, maxWind - 12)));
+        if (point.windGustKmh != null && point.windGustKmh > 35) {
+          windScore = Math.max(15, windScore - Math.min(25, (point.windGustKmh - 35) * 0.9));
+        }
+      }
+
+      const factors = [
+        { weight: 0.36, score: tempScore },
+        { weight: 0.20, score: dryScore },
+        { weight: 0.12, score: skyScore },
+        { weight: 0.12, score: windScore }
+      ];
+      if (point.uvi != null) {
+        const uvWeight = regime === "hot" ? 0.14 : (regime === "cold" ? 0.08 : 0.10);
+        const uvScore = point.uvi <= 2
+          ? 100
+          : Math.max(15, 100 - 85 * ((point.uvi - 2) / Math.max(1, routine.walkMaxUvi - 2)));
+        factors.push({ weight: uvWeight, score: uvScore });
+      }
+      if (point.usAqi != null) {
+        const aqiScore = point.usAqi <= 35
+          ? 100
+          : Math.max(15, 100 - 85 * ((point.usAqi - 35) / Math.max(15, routine.walkMaxAqi - 35)));
+        factors.push({ weight: 0.10, score: aqiScore });
       }
       const totalWeight = factors.reduce((sum, f) => sum + f.weight, 0);
-      return factors.reduce((sum, f) => sum + f.weight * f.score, 0) / totalWeight;
-    }
+      let score = Math.round(factors.reduce((sum, f) => sum + f.weight * f.score, 0) / totalWeight);
 
-    function isGoodWalkWeather() {
-      if (!latestWeatherSnapshot) return false;
-      
-      // Don't guess if the weather reading is stale
-      const ageMs = Date.now() - latestWeatherSnapshot.fetchedAt;
-      if (ageMs > 40 * 60 * 1000) return false; 
-
-      const routine = getRoutineSettings();
-      const history = loadWeatherHistory();
-
-      // Ground is likely still wet/slushy after recent rain - keep this hard veto
-      const recentCutoff = Date.now() - RECENT_WET_LOOKBACK_MS;
-      const recentlyWet = history.some((entry) => entry.t >= recentCutoff && BAD_WALK_CONDITIONS.has(entry.main));
-      if (recentlyWet) return false;
-
-      // Calculate the score for right now
-      const currentScore = calculateWalkabilityScore(latestWeatherSnapshot, routine);
-
-      // If it's a 0 (bad conditions or out of bounds), no walk.
-      if (currentScore === 0) return false;
-
-      // We need at least 2 days of history to compare against "what has usually been".
-      // If we don't have enough history yet, just rely on a decent base score.
-      const distinctDays = new Set(history.map((entry) => new Date(entry.t).toDateString())).size;
-      if (distinctDays < 2) {
-         return currentScore > 60; 
+      // Keep scores honest in harsh thermal extremes (still suggestable as best
+      // local break, but never labeled 95/100 spring paradise at -5°C or 33°C).
+      if (feels > 30) {
+        score = Math.min(score, Math.max(45, Math.round(78 - (feels - 30) * 4)));
+      } else if (feels < -2) {
+        score = Math.min(score, Math.max(45, Math.round(78 - (-2 - feels) * 3)));
       }
 
-      // Calculate historical scores to find the recent baseline
-      const historicalScores = history
-        .map(entry => calculateWalkabilityScore(entry, routine))
-        .filter(score => score > 0); // Only average the times it was actually walkable
+      return { score, walkable: true, vetoes: [], thermalHighlight };
+    }
 
-      // If it's been terrible all week (no scores > 0), and now it's good, definitely walk!
-      if (historicalScores.length === 0) return true; 
+    function isGroundRecentlyWet(bundle, history, nowMs) {
+      const lookbackStart = nowMs - RECENT_WET_LOOKBACK_MS;
+      if (bundle && Array.isArray(bundle.hourly) && bundle.hourly.length) {
+        const pastRows = bundle.hourly.filter((row) => row.ts >= lookbackStart && row.ts <= nowMs - 15 * 60 * 1000);
+        if (pastRows.length) {
+          return pastRows.some((row) => {
+            if (row.precipMm != null && row.precipMm >= 0.4) return true;
+            if (row.snowfallCm != null && row.snowfallCm >= 0.2) return true;
+            const wmo = row.weatherCode != null ? getWmoWeatherInfo(row.weatherCode, row.isDay) : null;
+            return Boolean(wmo && wmo.wet);
+          });
+        }
+      }
+      return (history || []).some((entry) => entry.t >= lookbackStart && BAD_WALK_CONDITIONS.has(entry.main));
+    }
 
-      // Find the average walkability of the recent "good" periods
-      const avgHistoricalScore = historicalScores.reduce((a, b) => a + b, 0) / historicalScores.length;
+    // Combine current conditions with the upcoming ~1h forecast so rain/storms
+    // starting in 30 minutes block a "Walk weather" suggestion now.
+    function buildNowWalkWindowPoint(snap, bundle, nowMs) {
+      if (!snap) return null;
+      const merged = { ...snap, ts: nowMs };
+      if (!bundle || !Array.isArray(bundle.hourly)) return merged;
+      const nextHours = bundle.hourly.filter((row) => row.ts >= nowMs - 20 * 60 * 1000 && row.ts <= nowMs + 75 * 60 * 1000);
+      nextHours.forEach((row) => {
+        if (row.precipProb != null && (merged.precipProb == null || row.precipProb > merged.precipProb)) {
+          merged.precipProb = row.precipProb;
+        }
+        if (row.precipMm != null && (merged.precipMm == null || row.precipMm > merged.precipMm)) {
+          merged.precipMm = row.precipMm;
+        }
+        if (row.snowfallCm != null && (merged.snowfallCm == null || row.snowfallCm > merged.snowfallCm)) {
+          merged.snowfallCm = row.snowfallCm;
+        }
+        if (row.windSpeedKmh != null && (merged.windSpeedKmh == null || row.windSpeedKmh > merged.windSpeedKmh)) {
+          merged.windSpeedKmh = row.windSpeedKmh;
+        }
+        if (row.windGustKmh != null && (merged.windGustKmh == null || row.windGustKmh > merged.windGustKmh)) {
+          merged.windGustKmh = row.windGustKmh;
+        }
+        if (row.uvi != null && (merged.uvi == null || row.uvi > merged.uvi)) {
+          merged.uvi = row.uvi;
+        }
+        if (row.usAqi != null && (merged.usAqi == null || row.usAqi > merged.usAqi)) {
+          merged.usAqi = row.usAqi;
+        }
+        const curWmo = getWmoWeatherInfo(merged.weatherCode, merged.isDay);
+        const rowWmo = getWmoWeatherInfo(row.weatherCode, row.isDay);
+        if (rowWmo.rank > curWmo.rank) {
+          merged.weatherCode = row.weatherCode;
+          merged.main = rowWmo.main;
+          merged.description = rowWmo.label;
+        }
+      });
+      return merged;
+    }
 
-      // Suggest a walk if current weather is BETTER than the recent average,
-      // OR if it's just phenomenally good (so you don't miss a perfect day even during a perfect week)
-      return currentScore > avgHistoricalScore || currentScore > 85;
+    function pickBestWindowFromCandidates(candidates) {
+      if (!candidates || !candidates.length) return null;
+      const sorted = candidates.slice().sort((a, b) => b.score - a.score || a.row.ts - b.row.ts);
+      const peak = sorted[0];
+      const nextHour = candidates.find((c) => c.row.ts === peak.row.ts + 3600000 && c.score >= peak.score - 12);
+      const maxRain = nextHour && nextHour.row.precipProb != null && peak.row.precipProb != null
+        ? Math.max(peak.row.precipProb, nextHour.row.precipProb)
+        : peak.row.precipProb;
+      return {
+        startMs: peak.row.ts,
+        endMs: nextHour ? nextHour.row.ts + 3600000 : peak.row.ts + 3600000,
+        score: peak.score,
+        tempC: peak.row.feelsLikeC != null ? peak.row.feelsLikeC : peak.row.temp,
+        precipProb: maxRain
+      };
+    }
+
+    function getWalkAssessment(now = new Date()) {
+      const snap = latestWeatherSnapshot;
+      if (!snap) return null;
+      const nowMs = now.getTime();
+      const stale = (nowMs - (snap.fetchedAt || 0)) > 90 * 60 * 1000;
+      if (stale) {
+        return {
+          suggestWalkNow: false,
+          walkable: false,
+          score: 0,
+          percentile: null,
+          regime: "mild",
+          strategyLabel: "",
+          walkTagShort: "Walk",
+          verdict: "Weather reading is stale",
+          detail: "Refresh weather to check walk conditions",
+          bestToday: null,
+          bestTodayText: "",
+          bestTodayStartMs: null,
+          bestTodayEndMs: null,
+          afterSunsetText: "",
+          nextBestDayText: "",
+          bestWeekDayKey: null
+        };
+      }
+
+      const routine = getRoutineSettings();
+      const bundle = latestWeatherBundle;
+      const history = loadWeatherHistory();
+      const schedule = getDaySchedule(now);
+      const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const yesterdaySchedule = getDaySchedule(yesterday);
+      const tomorrowSchedule = getDaySchedule(tomorrow);
+      const activeSolarSchedule = [yesterdaySchedule, schedule, tomorrowSchedule].find(
+        (s) => nowMs >= s.sunrise.getTime() && nowMs <= s.maghrib.getTime()
+      ) || schedule;
+      const thermalCtx = getThermalContext(bundle, now, currentLocation.latitude, routine);
+      const regime = thermalCtx.regime;
+      const maxPrecipProb = routine.walkMaxPrecipProb || DEFAULT_ROUTINE.walkMaxPrecipProb;
+      const daylightNow = nowMs >= activeSolarSchedule.sunrise.getTime()
+        && nowMs <= activeSolarSchedule.maghrib.getTime() - 15 * 60 * 1000;
+      const recentlyWet = isGroundRecentlyWet(bundle, history, nowMs);
+
+      const windowPoint = buildNowWalkWindowPoint(snap, bundle, nowMs);
+      const evalNow = evaluateWalkPoint(windowPoint, routine, thermalCtx, { requireDaylight: false });
+
+      // Scan the 7-day hourly forecast for week percentiles, today's best dry
+      // window, next best day this week, and extreme-heat post-sunset fallback.
+      const weekWalkableScores = [];
+      const candidatesByDay = new Map();
+      const todayCandidates = [];
+      const afterSunsetCandidates = [];
+      let bestSoonScore = 0;
+      let rainComingSoon = false;
+      const todayKey = formatLocalDate(now);
+      const sunsetCutoffMs = activeSolarSchedule.maghrib.getTime() - 15 * 60 * 1000;
+      const bedtimeMs = activeSolarSchedule.bedtime.getTime();
+
+      if (bundle && Array.isArray(bundle.hourly)) {
+        for (let i = 0; i < bundle.hourly.length; i += 1) {
+          const row = bundle.hourly[i];
+          if (row.ts < nowMs - 30 * 60 * 1000) continue;
+          const rowKey = formatLocalDate(new Date(row.ts));
+
+          if (row.isDay === 1) {
+            const res = evaluateWalkPoint(row, routine, thermalCtx, { requireDaylight: true });
+            if (res.walkable) {
+              weekWalkableScores.push(res.score);
+              if (!candidatesByDay.has(rowKey)) candidatesByDay.set(rowKey, []);
+              candidatesByDay.get(rowKey).push({ row, score: res.score });
+            }
+
+            if (rowKey === todayKey && row.ts <= sunsetCutoffMs) {
+              if (row.ts >= nowMs && row.ts <= nowMs + 3 * 60 * 60 * 1000) {
+                if (res.walkable && res.score > bestSoonScore) bestSoonScore = res.score;
+                if ((row.precipProb != null && row.precipProb >= maxPrecipProb) || (row.precipMm != null && row.precipMm > 0.15)) {
+                  rainComingSoon = true;
+                }
+              }
+              if (row.ts >= nowMs - 15 * 60 * 1000 && res.walkable) {
+                todayCandidates.push({ row, score: res.score });
+              }
+            }
+          } else if (
+            regime === "hot"
+            && thermalCtx.weekDayMedianC >= 30
+            && rowKey === todayKey
+            && row.ts >= activeSolarSchedule.maghrib.getTime()
+            && row.ts <= bedtimeMs - 30 * 60 * 1000
+          ) {
+            const eveRes = evaluateWalkPoint(row, routine, thermalCtx, { requireDaylight: false });
+            if (eveRes.walkable) {
+              afterSunsetCandidates.push({ row, score: eveRes.score });
+            }
+          }
+        }
+      }
+
+      const bestToday = pickBestWindowFromCandidates(todayCandidates);
+
+      // Best outdoor day across the 7-day strip & next good day after today.
+      let bestWeekDayKey = null;
+      let bestWeekDayScore = 0;
+      let nextBestDay = null;
+      const futureDayKeys = [...candidatesByDay.keys()].sort();
+      for (let i = 0; i < futureDayKeys.length; i += 1) {
+        const key = futureDayKeys[i];
+        const win = pickBestWindowFromCandidates(candidatesByDay.get(key));
+        if (!win) continue;
+        if (win.score > bestWeekDayScore) {
+          bestWeekDayScore = win.score;
+          bestWeekDayKey = key;
+        }
+        if (key > todayKey) {
+          if (!nextBestDay || (nextBestDay.score < 68 && win.score > nextBestDay.score)) {
+            nextBestDay = { key, ...win };
+          }
+        }
+      }
+      if (bestWeekDayScore < 60) bestWeekDayKey = null;
+
+      const sortedWeek = weekWalkableScores.slice().sort((a, b) => a - b);
+      const percentile = evalNow.walkable && sortedWeek.length
+        ? computePercentileRank(evalNow.score, sortedWeek)
+        : null;
+
+      const formatWindowSummary = (win) => {
+        const rainStr = win.precipProb != null ? ` · ${Math.round(win.precipProb)}% rain` : "";
+        return `${formatHourLabel(win.startMs)}–${formatHourLabel(win.endMs)} (${formatTemp(win.tempC)}${rainStr})`;
+      };
+
+      const bestPrefix = regime === "cold"
+        ? "Best warm window today"
+        : (regime === "hot" ? "Best cool window today" : "Best window today");
+
+      let bestTodayText = "";
+      if (bestToday) {
+        bestTodayText = `${bestPrefix}: ${formatWindowSummary(bestToday)}`;
+      } else if (daylightNow) {
+        bestTodayText = "No dry walk window left today";
+      }
+
+      let afterSunsetText = "";
+      if (!bestToday && afterSunsetCandidates.length) {
+        const bestEve = pickBestWindowFromCandidates(afterSunsetCandidates);
+        if (bestEve) {
+          afterSunsetText = `Cooler after sunset: ${formatWindowSummary(bestEve)}`;
+        }
+      }
+
+      let nextBestDayText = "";
+      if (nextBestDay && (!bestToday || !daylightNow || bestToday.score < 65)) {
+        const dayName = new Date(`${nextBestDay.key}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
+        nextBestDayText = `Next best: ${dayName} ${formatWindowSummary(nextBestDay)}`;
+      }
+
+      const walkTagShort = regime === "cold"
+        ? "Warm walk"
+        : (regime === "hot" ? "Cool walk" : "Walk");
+
+      if (!daylightNow) {
+        return {
+          suggestWalkNow: false,
+          walkable: false,
+          score: evalNow.score,
+          percentile,
+          regime,
+          strategyLabel: thermalCtx.strategyLabel,
+          walkTagShort,
+          verdict: "Outside daylight walk hours",
+          detail: evalNow.walkable
+            ? `Feels ${formatTemp(windowPoint.feelsLikeC)} · ${windowPoint.description}`
+            : evalNow.vetoes[0],
+          bestToday: bestToday && bestToday.startMs > nowMs ? bestToday : null,
+          bestTodayText: bestToday && bestToday.startMs > nowMs ? bestTodayText : "",
+          bestTodayStartMs: bestToday && bestToday.startMs > nowMs ? bestToday.startMs : null,
+          bestTodayEndMs: bestToday && bestToday.startMs > nowMs ? bestToday.endMs : null,
+          afterSunsetText,
+          nextBestDayText,
+          bestWeekDayKey
+        };
+      }
+
+      if (recentlyWet) {
+        return {
+          suggestWalkNow: false,
+          walkable: false,
+          score: 0,
+          percentile: null,
+          regime,
+          strategyLabel: thermalCtx.strategyLabel,
+          walkTagShort,
+          verdict: "Skip walk · recently wet",
+          detail: "Precipitation fell in the last 2 hours",
+          bestToday,
+          bestTodayText,
+          bestTodayStartMs: bestToday ? bestToday.startMs : null,
+          bestTodayEndMs: bestToday ? bestToday.endMs : null,
+          afterSunsetText,
+          nextBestDayText,
+          bestWeekDayKey
+        };
+      }
+
+      if (!evalNow.walkable) {
+        return {
+          suggestWalkNow: false,
+          walkable: false,
+          score: 0,
+          percentile: null,
+          regime,
+          strategyLabel: thermalCtx.strategyLabel,
+          walkTagShort,
+          verdict: `Skip walk · ${evalNow.vetoes[0]}`,
+          detail: evalNow.vetoes.slice(1, 3).join(" · "),
+          bestToday,
+          bestTodayText,
+          bestTodayStartMs: bestToday ? bestToday.startMs : null,
+          bestTodayEndMs: bestToday ? bestToday.endMs : null,
+          afterSunsetText,
+          nextBestDayText,
+          bestWeekDayKey
+        };
+      }
+
+      // Hold off if a noticeably better window arrives within 3 hours (unless
+      // rain is coming or right now is already great >= 80).
+      const muchBetterSoon = !rainComingSoon && evalNow.score < 80 && bestSoonScore >= evalNow.score + 15;
+      const aboveWeekBaseline = percentile == null ? evalNow.score >= 60 : (percentile >= 0.45 || sortedWeek.length < 4);
+      const suggestWalkNow = evalNow.score >= 80 || (evalNow.score >= 54 && aboveWeekBaseline && !muchBetterSoon);
+
+      const pctNote = percentile != null ? `top ${Math.max(1, Math.round((1 - percentile) * 100))}% of week` : "";
+      let verdict = "";
+      if (suggestWalkNow) {
+        if (regime === "cold") {
+          verdict = evalNow.score >= 78 ? `Great warm walk · ${evalNow.score}/100` : `Good warm break · ${evalNow.score}/100`;
+        } else if (regime === "hot") {
+          verdict = evalNow.score >= 78 ? `Great cool walk · ${evalNow.score}/100` : `Good cooler window · ${evalNow.score}/100`;
+        } else {
+          verdict = evalNow.score >= 80 ? `Great walk weather · ${evalNow.score}/100` : `Good walk weather · ${evalNow.score}/100`;
+        }
+      } else {
+        verdict = `Walkable (${evalNow.score}/100)${muchBetterSoon ? " · better window soon" : ""}`;
+      }
+
+      const detailParts = [
+        evalNow.thermalHighlight || "",
+        `Feels ${formatTemp(windowPoint.feelsLikeC)}`,
+        windowPoint.precipProb != null ? `${Math.round(windowPoint.precipProb)}% rain` : "",
+        windowPoint.windSpeedKmh != null ? `Wind ${formatWind(windowPoint.windSpeedKmh)}` : "",
+        rainComingSoon ? "Walk before rain arrives" : pctNote
+      ].filter(Boolean);
+
+      return {
+        suggestWalkNow,
+        walkable: true,
+        score: evalNow.score,
+        percentile,
+        regime,
+        strategyLabel: thermalCtx.strategyLabel,
+        walkTagShort,
+        verdict,
+        detail: detailParts.join(" · "),
+        bestToday,
+        bestTodayText,
+        bestTodayStartMs: bestToday ? bestToday.startMs : null,
+        bestTodayEndMs: bestToday ? bestToday.endMs : null,
+        afterSunsetText,
+        nextBestDayText,
+        bestWeekDayKey
+      };
+    }
+
+    function isGoodWalkWeather(now = new Date()) {
+      const assessment = getWalkAssessment(now);
+      return Boolean(assessment && assessment.suggestWalkNow);
     }
 
     function getCurrentGuidance(now = new Date()) {
       const schedule = getDaySchedule(now);
       const fajr = schedule.fajr;
+      const sunrise = schedule.sunrise;
       const dhuhr = schedule.dhuhr;
       const asr = schedule.asr;
       const maghrib = schedule.maghrib;
-      const isha = schedule.ishaAzaan;
+      const ishaStart = schedule.ishaStart;
       const bedtime = schedule.bedtime;
       const routine = getRoutineSettings();
-      const dinnerTime = addMinutes(maghrib, routine.dinnerOffsetMinutes);
-
-      // Morning is a fixed-length "wake up and get going" block, not "however long until
-      // Dhuhr" - in summer that gap can be 7-8 hours, way past when "Morning steady" still
-      // makes sense. Cap it, then a plain Late-morning stage covers the rest of the wait.
-      const morningEnd = new Date(Math.min(
-        addMinutes(fajr, routine.morningDurationMinutes).getTime(),
-        dhuhr.getTime()
-      ));
-
-      // Lunch is a fixed-length routine block too - see morningEnd above for the same
-      // reasoning applied to the Dhuhr-to-Asr gap.
-      const lunchEnd = new Date(Math.min(
-        addMinutes(dhuhr, routine.lunchDurationMinutes).getTime(),
-        asr.getTime()
-      ));
-
-      // Tea now starts a bit after Asr (not squeezed into just the last few minutes
-      // before Maghrib) and ends with a buffer before Maghrib so there's time to wrap up
-      // before the prayer, rather than running right up to it.
-      const teaStart = new Date(Math.min(
-        addMinutes(asr, routine.teaStartAfterAsrMinutes).getTime(),
-        maghrib.getTime()
-      ));
-      const teaEnd = new Date(Math.max(
-        teaStart.getTime(),
-        addMinutes(maghrib, -routine.teaBufferBeforeMaghribMinutes).getTime()
-      ));
+      const windows = computeRoutineWindows(schedule, routine, now);
+      const morningEnd = windows.morningEnd;
+      const lunchEnd = windows.lunchEnd;
+      const teaStart = windows.teaStart;
+      const teaEnd = windows.teaEnd;
+      const dinnerStart = windows.dinnerStart;
+      const dinnerEnd = windows.dinnerEnd;
 
       const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
       const yesterdaySchedule = getDaySchedule(yesterday);
@@ -1470,45 +2929,168 @@
       const nextFajr = getDaySchedule(tomorrow).fajr;
 
       const display = getDisplaySettings();
-      const icon = (emoji) => display.showEmojis ? ` ${emoji}` : "";
-      const goodForWalk = isGoodWalkWeather();
-      // Used only for the open/unscheduled gaps (late morning, the two afternoon gaps) -
-      // stages that already have a specific activity (lunch, tea, dinner) keep their own
-      // label so the line doesn't get crowded on a small screen.
-      const openGapLabel = (defaultLabel) => goodForWalk ? "Walk weather" : defaultLabel;
-      const openGapIcon = (defaultEmoji) => {
-        if (goodForWalk) return icon("🚶");
-        return defaultEmoji ? icon(defaultEmoji) : "";
+      const plain = display.guidanceTone === "plain";
+      const icon = (emoji) => (!plain && display.showEmojis) ? ` ${emoji}` : "";
+
+      const walk = getWalkAssessment(now);
+      const goodForWalk = Boolean(walk && walk.suggestWalkNow);
+      const walkRegime = walk ? walk.regime : "mild";
+      const nowMs = now.getTime();
+      const upcomingWalk = (!goodForWalk && walk && walk.bestToday && walk.bestToday.startMs > nowMs + 45 * 60 * 1000 && walk.bestToday.score >= 70)
+        ? walk.bestToday
+        : null;
+
+      // Short seasonal walk labels for open gaps and paired routine windows.
+      const walkGapPhrase = walkRegime === "cold"
+        ? "Warm walk weather"
+        : (walkRegime === "hot" ? "Cool walk weather" : "Walk weather");
+      const walkPairedTag = walkRegime === "cold"
+        ? "Warm walk"
+        : (walkRegime === "hot" ? "Cool walk" : "Walk");
+
+      const formatOpenGap = (defaultLabel, nextCue) => {
+        if (goodForWalk) {
+          return plain
+            ? `${walkGapPhrase}. ${nextCue}`
+            : `${walkGapPhrase}${icon("🚶")} ${nextCue}`;
+        }
+        if (upcomingWalk) {
+          const when = formatHourLabel(upcomingWalk.startMs);
+          return plain
+            ? `${walkPairedTag} ${when} · ${nextCue}`
+            : `${walkPairedTag} ${when}${icon("🚶")} ${nextCue}`;
+        }
+        return plain
+          ? `${defaultLabel}. ${nextCue}`
+          : `${defaultLabel}. ${nextCue}`;
       };
 
-      if (display.guidanceTone === "plain") {
-        if (now < yesterdaySchedule.bedtime) return `Evening. Bedtime ${formatPlanTime(yesterdaySchedule.bedtime)}.`;
-        if (now < fajr) return `Sleep. Fajr azaan ${formatPlanTime(fajr)}.`;
-        if (now < morningEnd) return `Morning. Dhuhr ${formatPlanTime(dhuhr)}.`;
-        if (now < dhuhr) return `${openGapLabel("Late morning")}. Dhuhr ${formatPlanTime(dhuhr)}.`;
-        if (now < lunchEnd) return `Lunch. Asr ${formatPlanTime(asr)}.`;
-        if (now < asr) return `${openGapLabel("Afternoon")}. Asr ${formatPlanTime(asr)}.`;
-        if (now < teaStart) return `${openGapLabel("Afternoon")}. Tea around ${formatPlanTime(teaStart)}.`;
-        if (now < teaEnd) return `Tea. Maghrib ${formatPlanTime(maghrib)}.`;
-        if (now < maghrib) return `Maghrib soon. ${formatPlanTime(maghrib)}.`;
-        if (now < dinnerTime) return `Maghrib. Dinner around ${formatPlanTime(dinnerTime)}.`;
-        if (now < isha) return `Dinner. Isha ${formatPlanTime(isha)}.`;
-        if (now < bedtime) return `Evening. Bedtime ${formatPlanTime(bedtime)}.`;
-        return `Sleep. Fajr azaan ${formatPlanTime(nextFajr)}.`;
+      // Pre-dawn / overnight states.
+      if (now < yesterdaySchedule.bedtime) {
+        return plain
+          ? `Evening. Bedtime ${formatPlanTime(yesterdaySchedule.bedtime)}.`
+          : `Evening${icon("🌙")} Bedtime ${formatPlanTime(yesterdaySchedule.bedtime)}.`;
       }
-      if (now < yesterdaySchedule.bedtime) return `Evening${icon("🌙")} Bedtime ${formatPlanTime(yesterdaySchedule.bedtime)}.`;
-      if (now < fajr) return `Sleep well${icon("🌙")} Fajr azaan ${formatPlanTime(fajr)}.`;
-      if (now < morningEnd) return `Morning steady${icon("☀️")} Dhuhr ${formatPlanTime(dhuhr)}.`;
-      if (now < dhuhr) return `${openGapLabel("Late morning")}${openGapIcon("")} Dhuhr ${formatPlanTime(dhuhr)}.`;
-      if (now < lunchEnd) return `Lunch window${icon("🍽️")} Asr ${formatPlanTime(asr)}.`;
-      if (now < asr) return `${openGapLabel("Afternoon")}${openGapIcon("")} Asr ${formatPlanTime(asr)}.`;
-      if (now < teaStart) return `${openGapLabel("Afternoon")}${openGapIcon("")} Tea around ${formatPlanTime(teaStart)}.`;
-      if (now < teaEnd) return `Tea time${icon("☕")} Maghrib ${formatPlanTime(maghrib)}.`;
-      if (now < maghrib) return `Wrapping up${icon("🌅")} Maghrib ${formatPlanTime(maghrib)}.`;
-      if (now < dinnerTime) return `Maghrib from ${formatPlanTime(maghrib)}. Dinner at ${formatPlanTime(dinnerTime)}.`;
-      if (now < isha) return `Dinner time${icon("🍽️")} Isha ${formatPlanTime(isha)}.`;
-      if (now < bedtime) return `Evening${icon("🌙")} Bedtime ${formatPlanTime(bedtime)}.`;
-      return `Wind down${icon("🌙")} Fajr azaan ${formatPlanTime(nextFajr)}.`;
+      if (now < fajr) {
+        return plain
+          ? `Sleep. Fajr azaan ${formatPlanTime(fajr)}.`
+          : `Sleep well${icon("🌙")} Fajr azaan ${formatPlanTime(fajr)}.`;
+      }
+
+      // Morning: in summer/hot climates, early morning after sunrise is often
+      // the coolest, best dry walk window — pair it directly with Morning!
+      if (now < morningEnd) {
+        if (goodForWalk && now >= sunrise && (walkRegime === "hot" || walk.score >= 76)) {
+          return plain
+            ? `Morning · ${walkPairedTag}. Dhuhr ${formatPlanTime(dhuhr)}.`
+            : `Morning · ${walkPairedTag}${icon("🚶")} Dhuhr ${formatPlanTime(dhuhr)}.`;
+        }
+        return plain
+          ? `Morning. Dhuhr ${formatPlanTime(dhuhr)}.`
+          : `Morning steady${icon("☀️")} Dhuhr ${formatPlanTime(dhuhr)}.`;
+      }
+      if (now < dhuhr) {
+        return formatOpenGap("Late morning", `Dhuhr ${formatPlanTime(dhuhr)}.`);
+      }
+
+      // Lunch / midday: in winter/cold climates, midday is the warmest sunniest
+      // stretch of the day — pair the warm walk cue alongside Lunch!
+      if (now < lunchEnd) {
+        if (goodForWalk && (walkRegime === "cold" || walk.score >= 78)) {
+          return plain
+            ? `Lunch · ${walkPairedTag}. Asr ${formatPlanTime(asr)}.`
+            : `Lunch · ${walkPairedTag}${icon("🚶")} Asr ${formatPlanTime(asr)}.`;
+        }
+        return plain
+          ? `Lunch. Asr ${formatPlanTime(asr)}.`
+          : `Lunch window${icon("🍽️")} Asr ${formatPlanTime(asr)}.`;
+      }
+      if (now < asr) {
+        return formatOpenGap("Afternoon", `Asr ${formatPlanTime(asr)}.`);
+      }
+
+      // Afternoon, Tea, and pre-Maghrib (supports summer pre-Maghrib dinner too).
+      const maghribSoonStart = addMinutes(maghrib, -15);
+      if (now < maghrib) {
+        if (now >= maghribSoonStart) {
+          return plain
+            ? `Maghrib soon. ${formatPlanTime(maghrib)}.`
+            : `Wrapping up${icon("🌅")} Maghrib ${formatPlanTime(maghrib)}.`;
+        }
+        if (now >= dinnerStart && now < dinnerEnd) {
+          return plain
+            ? `Dinner. Maghrib ${formatPlanTime(maghrib)}.`
+            : `Dinner time${icon("🍽️")} Maghrib ${formatPlanTime(maghrib)}.`;
+        }
+        if (now < teaStart && teaEnd > teaStart) {
+          return formatOpenGap("Afternoon", `Tea around ${formatPlanTime(teaStart)}.`);
+        }
+        if (now < teaEnd) {
+          const nextAfterTea = (dinnerStart < maghrib)
+            ? `Dinner at ${formatPlanTime(dinnerStart)}.`
+            : `Maghrib ${formatPlanTime(maghrib)}.`;
+          // Late afternoon golden hour is a prime cooler walk window in summer!
+          if (goodForWalk && (walkRegime === "hot" || walk.score >= 76)) {
+            return plain
+              ? `Tea · ${walkPairedTag}. ${nextAfterTea}`
+              : `Tea · ${walkPairedTag}${icon("🚶")} ${nextAfterTea}`;
+          }
+          return plain
+            ? `Tea. ${nextAfterTea}`
+            : `Tea time${icon("☕")} ${nextAfterTea}`;
+        }
+        if (dinnerStart < maghrib && now < dinnerStart) {
+          return formatOpenGap("Afternoon", `Dinner at ${formatPlanTime(dinnerStart)}.`);
+        }
+        return formatOpenGap("Afternoon", `Maghrib ${formatPlanTime(maghrib)}.`);
+      }
+
+      // Post-Maghrib through Bedtime (handles winter Isha < Dinner and equinox Dinner < Isha cleanly).
+      if (now < bedtime) {
+        const nextNightCue = (now < ishaStart && ishaStart < bedtime)
+          ? `Isha ${formatPlanTime(ishaStart)}.`
+          : `Bedtime ${formatPlanTime(bedtime)}.`;
+
+        if (now >= dinnerStart && now < dinnerEnd) {
+          return plain
+            ? `Dinner. ${nextNightCue}`
+            : `Dinner time${icon("🍽️")} ${nextNightCue}`;
+        }
+
+        const postMaghribGrace = addMinutes(maghrib, 25);
+        if (now < postMaghribGrace) {
+          // Only mention Dinner immediately after Maghrib when Dinner is coming up soon (within 75m)
+          // and before Isha; otherwise point cleanly to Isha (or Bedtime).
+          const dinnerSoon = dinnerStart >= now && (dinnerStart.getTime() - now.getTime()) <= 75 * 60 * 1000 && dinnerStart <= ishaStart;
+          const cue = dinnerSoon ? `Dinner at ${formatPlanTime(dinnerStart)}.` : nextNightCue;
+          return plain
+            ? `Maghrib. ${cue}`
+            : `Maghrib${icon("🌇")} ${cue}`;
+        }
+
+        if (now < ishaStart) {
+          const cue = (dinnerStart > now && dinnerStart < ishaStart)
+            ? `Dinner at ${formatPlanTime(dinnerStart)}.`
+            : `Isha ${formatPlanTime(ishaStart)}.`;
+          return plain
+            ? `Evening. ${cue}`
+            : `Evening${icon("🌇")} ${cue}`;
+        }
+
+        if (now < dinnerStart) {
+          return plain
+            ? `Evening. Dinner at ${formatPlanTime(dinnerStart)}.`
+            : `Evening${icon("🌙")} Dinner at ${formatPlanTime(dinnerStart)}.`;
+        }
+
+        return plain
+          ? `Evening. Bedtime ${formatPlanTime(bedtime)}.`
+          : `Evening${icon("🌙")} Bedtime ${formatPlanTime(bedtime)}.`;
+      }
+
+      return plain
+        ? `Sleep. Fajr azaan ${formatPlanTime(nextFajr)}.`
+        : `Wind down${icon("🌙")} Fajr azaan ${formatPlanTime(nextFajr)}.`;
     }
 
     function updateGuidance() {
@@ -1522,13 +3104,13 @@
     }
 
     function syncScrim() {
-      // The settings drawer and the weather modal share one backdrop. Keep it
-      // visible as long as either surface is open.
       const anyOpen = settingsPanel.classList.contains("is-open") || weatherModal.classList.contains("is-open");
       panelScrim.classList.toggle("is-visible", anyOpen);
     }
 
     function openMenu() {
+      renderTodaySchedule(new Date());
+      updateWalkHistoryHint();
       settingsPanel.classList.add("is-open");
       settingsPanel.setAttribute("aria-hidden", "false");
       syncScrim();
@@ -1588,13 +3170,15 @@
 
     function applySettings() {
       currentLocation = { ...(settings.location || DEFAULT_LOCATION) };
-      settings.routine = { ...DEFAULT_ROUTINE, ...(settings.routine || {}) };
+      settings.routine = migrateRoutineSettings(settings.routine);
       settings.display = { ...DEFAULT_DISPLAY, ...(settings.display || {}) };
       selectedLocationLabel.textContent = `${currentLocation.city}, ${currentLocation.country}`;
+      if (useGeoBtn && !navigator.geolocation) useGeoBtn.style.display = "none";
       renderTimingControls();
       renderWalkControls();
       renderDisplayControls();
       applyDisplaySettings();
+      renderTodaySchedule();
     }
 
     function sendHeartbeat() {
@@ -1630,29 +3214,57 @@
     }
 
     countrySelect.addEventListener("change", () => {
-      populateCitySelect(countrySelect.value);
+      citySearchInput.value = "";
+      populateCitySelect(countrySelect.value, "", "");
       const selectedCity = getSelectedCity();
       if (selectedCity) updateLocation(selectedCity);
+    });
+    citySearchInput.addEventListener("input", () => {
+      populateCitySelect(countrySelect.value, currentLocation.city, citySearchInput.value);
+    });
+    citySearchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const selectedCity = getSelectedCity();
+        if (selectedCity) updateLocation(selectedCity);
+      }
     });
     citySelect.addEventListener("change", () => {
       const selectedCity = getSelectedCity();
       if (selectedCity) updateLocation(selectedCity);
     });
+    useGeoBtn.addEventListener("click", useCurrentGeolocation);
     saveTimingBtn.addEventListener("click", saveTimingSettings);
     saveWalkBtn.addEventListener("click", saveWalkSettings);
-    [walkMaxUviInput, walkMaxAqiInput].forEach((control) => {
+    if (walkTempModeSelect) {
+      walkTempModeSelect.addEventListener("change", syncWalkTempModeVisibility);
+    }
+    [walkMaxPrecipProbInput, walkMaxUviInput, walkMaxAqiInput].forEach((control) => {
+      if (!control) return;
       control.addEventListener("input", () => {
+        if (walkMaxPrecipProbValue && walkMaxPrecipProbInput) {
+          walkMaxPrecipProbValue.textContent = `${walkMaxPrecipProbInput.value}%`;
+        }
         walkMaxUviValue.textContent = walkMaxUviInput.value;
         walkMaxAqiValue.textContent = walkMaxAqiInput.value;
       });
     });
-    [fontSelect, clockScaleInput, dateScaleInput, weatherScaleInput, messageScaleInput, guidanceToneSelect, emojiToggle].forEach((control) => {
+    [fontSelect, clockFormatSelect, weatherUnitSelect, clockScaleInput, dateScaleInput, weatherScaleInput, messageScaleInput, guidanceToneSelect, emojiToggle].forEach((control) => {
       control.addEventListener("input", previewDisplaySettings);
       control.addEventListener("change", previewDisplaySettings);
     });
     saveDisplayBtn.addEventListener("click", saveDisplaySettings);
     startLoopBtn.addEventListener("click", startSilentLoop);
+    menuStartLoopBtn.addEventListener("click", startSilentLoop);
+    testAzaanBtn.addEventListener("click", toggleTestAzaan);
     closeMenuBtn.addEventListener("click", closeMenu);
+    dateMenuBtn.addEventListener("click", openMenu);
+    dateMenuBtn.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+        event.preventDefault();
+        openMenu();
+      }
+    });
     weatherBtn.addEventListener("click", openWeatherDetail);
     // #weather is a focusable <div> (not a button) so the theme's background-
     // clip:text transition stays reliable. Activate it with Enter/Space to
@@ -1663,14 +3275,13 @@
         openWeatherDetail();
       }
     });
+    refreshWeatherBtn.addEventListener("click", () => {
+      fetchWeather();
+    });
     closeWeatherModalBtn.addEventListener("click", closeWeatherDetail);
-    // Clicking the modal's own backdrop (the container, not the card) closes
-    // it. The modal sits above #panelScrim so the scrim's handler can't catch
-    // these clicks - the modal has to handle its own outside-click dismiss.
     weatherModal.addEventListener("click", (event) => {
       if (event.target === weatherModal) closeWeatherDetail();
     });
-    // Scrim dismisses whichever surface is on top (or both).
     panelScrim.addEventListener("click", () => {
       closeMenu();
       closeWeatherDetail();
@@ -1698,6 +3309,7 @@
       updateTimeAndDate();
       scheduleThemeBoundaryRefreshes();
       loadCityData();
+      loadCachedWeatherForLocation();
       fetchWeather();
       sendHeartbeat();
 
