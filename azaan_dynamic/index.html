@@ -57,6 +57,12 @@
           <input id="sleepHoursInput" type="number" min="4" max="12" step="0.25">
           <span>hours</span>
         </div>
+        <label for="ishaTimingSelect">Isha azaan timing</label>
+        <select id="ishaTimingSelect">
+          <option value="isha">When Isha begins</option>
+          <option value="sleep">At bedtime (sleep time)</option>
+        </select>
+        <p class="hint">"When Isha begins" rings the azaan exactly at Isha time. Bedtime mode rings it at your sleep target (the later of Isha or sunrise minus sleep hours).</p>
         <button id="saveTimingBtn" class="panel-action" type="button">Save timing</button>
         <p id="timingSavedMsg" class="hint" aria-live="polite"></p>
       </section>
@@ -236,9 +242,13 @@
     }
     const COMPASS_POINTS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
     const THEME_TRANSITION_DURATION_MS = 30 * 60 * 1000;
+    const MIN_ISHA_PHASE_GAP_MS = 5 * 60 * 1000;
     const DEFAULT_ROUTINE = {
       wakeOffsetMinutes: 30,
       sleepHoursBeforeSunrise: 8,
+      // "isha" (default): the azaan rings exactly when Isha enters. "sleep": it
+      // doubles as the bedtime cue and waits for the sleep target.
+      ishaAzaanTiming: "isha",
       dinnerOffsetMinutes: 45,
       lunchDurationMinutes: 120,
       morningDurationMinutes: 120,
@@ -281,6 +291,11 @@
       noon: { bg: "#F3F7FF", text: "#0F1B2B", buttonBg: "#2D5CA6", buttonHoverBg: "#244D8C", buttonText: "#FFFFFF", weatherIconFilter: "none" },
       afternoon: { bg: "#7A3B00", text: "#FFE8CC", buttonBg: "#EA580C", buttonHoverBg: "#C2410C", buttonText: "#FFFFFF", weatherIconFilter: "brightness(0) invert(1)" },
       evening: { bg: "#F2D9E8", text: "#3B1A2A", buttonBg: "#C06A96", buttonHoverBg: "#A85C86", buttonText: "#FFFFFF", weatherIconFilter: "none" },
+      // Cool twilight periwinkle: still a light theme (dark ink text, uninverted
+      // weather icon) so the bedtime transition into pitch-black night keeps its
+      // full light-to-dark contrast, while shifting hue and tone sharply enough
+      // from sunset rose (#F2D9E8) to make the Maghrib->Isha wipe unmistakable.
+      isha: { bg: "#A5B2DC", text: "#141B34", buttonBg: "#4B5FA6", buttonHoverBg: "#3D4E8C", buttonText: "#FFFFFF", weatherIconFilter: "none" },
       night: { bg: "#121212", text: "#FFFFFF", buttonBg: "#1E88E5", buttonHoverBg: "#1565C0", buttonText: "#FFFFFF", weatherIconFilter: "brightness(0) invert(1)" }
     };
 
@@ -306,6 +321,7 @@
     const selectedLocationLabel = document.getElementById("selectedLocationLabel");
     const wakeOffsetInput = document.getElementById("wakeOffsetInput");
     const sleepHoursInput = document.getElementById("sleepHoursInput");
+    const ishaTimingSelect = document.getElementById("ishaTimingSelect");
     const saveTimingBtn = document.getElementById("saveTimingBtn");
     const timingSavedMsg = document.getElementById("timingSavedMsg");
     const walkMinTempInput = document.getElementById("walkMinTempInput");
@@ -400,6 +416,7 @@
       const routine = getRoutineSettings();
       wakeOffsetInput.value = routine.wakeOffsetMinutes;
       sleepHoursInput.value = routine.sleepHoursBeforeSunrise;
+      ishaTimingSelect.value = routine.ishaAzaanTiming === "sleep" ? "sleep" : "isha";
     }
 
     function renderWalkControls() {
@@ -474,12 +491,14 @@
       settings.routine = {
         ...getRoutineSettings(),
         wakeOffsetMinutes: clampNumber(wakeOffsetInput.value, 0, 180, DEFAULT_ROUTINE.wakeOffsetMinutes),
-        sleepHoursBeforeSunrise: clampNumber(sleepHoursInput.value, 4, 12, DEFAULT_ROUTINE.sleepHoursBeforeSunrise)
+        sleepHoursBeforeSunrise: clampNumber(sleepHoursInput.value, 4, 12, DEFAULT_ROUTINE.sleepHoursBeforeSunrise),
+        ishaAzaanTiming: ishaTimingSelect.value === "sleep" ? "sleep" : "isha"
       };
       saveSettings();
       cachedThemeTimelineDate = "";
       updateThemeByPrayerTimes();
       scheduleThemeBoundaryRefreshes();
+      scheduleNextWeatherFetch();
       if (isLooping) rescheduleAzaan();
       renderTimingControls();
       updateGuidance();
@@ -590,7 +609,8 @@
     }
 
     function replaceSelectOptions(selectEl, options) {
-      selectEl.replaceChildren();
+      // replaceChildren() is newer than the Silk build on older Echo devices.
+      while (selectEl.firstChild) selectEl.removeChild(selectEl.firstChild);
       options.forEach(({ value, label, selected }) => {
         const option = document.createElement("option");
         option.value = value;
@@ -674,11 +694,54 @@
       root.style.setProperty(`${prefix}weather-icon-filter`, palette.weatherIconFilter);
     }
 
+    // Panel surfaces are mixed here in JS instead of CSS color-mix(): older
+    // Echo Show / Fire OS Silk builds don't implement color-mix(), and an
+    // unresolvable value inside a custom property makes every declaration that
+    // uses it invalid - the menu background/border/input fills went transparent
+    // there and the text became unreadable. Plain rgba() strings work everywhere.
+    function hexToRgbChannels(hex) {
+      const digits = hex.replace("#", "");
+      const value = parseInt(digits.length === 3
+        ? digits.split("").map((char) => char + char).join("")
+        : digits, 16);
+      return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
+    }
+
+    function mixChannels(a, b, bWeight) {
+      return {
+        r: a.r + (b.r - a.r) * bWeight,
+        g: a.g + (b.g - a.g) * bWeight,
+        b: a.b + (b.b - a.b) * bWeight
+      };
+    }
+
+    function rgbaFromChannels(channels, alpha) {
+      return `rgba(${Math.round(channels.r)}, ${Math.round(channels.g)}, ${Math.round(channels.b)}, ${alpha})`;
+    }
+
+    // Panel and input surfaces are computed here as opaque rgb() / plain rgba()
+    // strings instead of CSS color-mix(): older Echo Show / Fire OS Silk builds
+    // don't implement color-mix(), and semi-transparent inputs can bleed native
+    // control chrome through, making menu text unreadable.
+    function applyPanelColors(palette) {
+      const bg = hexToRgbChannels(palette.bg);
+      const text = hexToRgbChannels(palette.text);
+      const root = document.documentElement;
+      const isLightTheme = (0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b) >= 128;
+      const panelBg = mixChannels(bg, { r: 0, g: 0, b: 0 }, isLightTheme ? 0.14 : 0.18);
+      const inputBg = mixChannels(bg, { r: 255, g: 255, b: 255 }, isLightTheme ? 0.18 : 0.08);
+      root.style.setProperty("--panel-bg", rgbaFromChannels(panelBg, 1));
+      root.style.setProperty("--panel-border", rgbaFromChannels(text, 0.24));
+      root.style.setProperty("--soft-surface", rgbaFromChannels(text, isLightTheme ? 0.08 : 0.1));
+      root.style.setProperty("--input-bg", rgbaFromChannels(inputBg, 1));
+    }
+
     function applyTheme(phase, transition = null) {
       const palette = THEME_PALETTES[phase] || THEME_PALETTES.night;
       const root = document.documentElement;
       if (phase !== currentThemePhase) {
         setThemeVars("--", palette);
+        applyPanelColors(palette);
         currentThemePhase = phase;
       }
       if (transition) {
@@ -714,23 +777,32 @@
     }
 
     function buildThemeTimelineForDay(date) {
-      const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-      const { coords, params } = getPrayerCalculationContext();
-      const rawPrayerTimes = new adhan.PrayerTimes(coords, day, params);
-      const prayers = getPrayerTimesForDay(day);
-      return [
-        { time: getPrayerByName(prayers, "Fajr").time, phase: "preDawn" },
-        { time: rawPrayerTimes.sunrise, phase: "morning" },
-        { time: getPrayerByName(prayers, "Dhuhr").time, phase: "noon" },
-        { time: getPrayerByName(prayers, "Asr").time, phase: "afternoon" },
-        { time: getPrayerByName(prayers, "Maghrib").time, phase: "evening" },
-        { time: getPrayerByName(prayers, "Isha").time, phase: "night" }
-      ].sort((a, b) => a.time - b.time);
+      const schedule = getDaySchedule(date);
+      const events = [];
+      if (schedule.sunrise.getTime() > schedule.fajr.getTime()) {
+        events.push({ time: schedule.fajr, phase: "preDawn" });
+      }
+      events.push(
+        { time: schedule.sunrise, phase: "morning" },
+        { time: schedule.dhuhr, phase: "noon" },
+        { time: schedule.asr, phase: "afternoon" },
+        { time: schedule.maghrib, phase: "evening" }
+      );
+      // Insert the Isha twilight phase between Maghrib and bedtime whenever
+      // there is a meaningful gap between astronomical Isha and sleep time.
+      // When Isha starts at or after the sleep target (e.g. summer), evening
+      // transitions directly into night at bedtime.
+      if (schedule.bedtime.getTime() - schedule.ishaStart.getTime() >= MIN_ISHA_PHASE_GAP_MS) {
+        events.push({ time: schedule.ishaStart, phase: "isha" });
+      }
+      events.push({ time: schedule.bedtime, phase: "night" });
+      return events.sort((a, b) => a.time - b.time);
     }
 
     function getThemeState(now = new Date()) {
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const cacheKey = `${formatLocalDate(today)}:${currentLocation.latitude}:${currentLocation.longitude}`;
+      const routine = getRoutineSettings();
+      const cacheKey = `${formatLocalDate(today)}:${currentLocation.latitude}:${currentLocation.longitude}:${routine.wakeOffsetMinutes}:${routine.sleepHoursBeforeSunrise}:${routine.ishaAzaanTiming}`;
       if (cacheKey !== cachedThemeTimelineDate) {
         const yesterday = new Date(today);
         yesterday.setDate(yesterday.getDate() - 1);
@@ -751,13 +823,18 @@
       const activeEvent = cachedThemeTimeline[activeIndex];
       const nextEvent = cachedThemeTimeline[activeIndex + 1];
       const state = { phase: activeEvent.phase, transition: null };
-      if (nextEvent) {
-        const transitionStart = nextEvent.time.getTime() - THEME_TRANSITION_DURATION_MS;
+      if (nextEvent && nextEvent.phase !== activeEvent.phase) {
+        // Clamp transition duration to the gap between consecutive events so
+        // short windows (e.g. a 15-min gap between Isha and bedtime in spring)
+        // still sweep smoothly from 0% to 100% without jumping mid-screen.
+        const gapMs = Math.max(0, nextEvent.time.getTime() - activeEvent.time.getTime());
+        const transitionDurationMs = Math.min(THEME_TRANSITION_DURATION_MS, gapMs);
+        const transitionStart = nextEvent.time.getTime() - transitionDurationMs;
         const nowTime = now.getTime();
-        if (nowTime >= transitionStart && nowTime < nextEvent.time.getTime()) {
+        if (transitionDurationMs > 0 && nowTime >= transitionStart && nowTime < nextEvent.time.getTime()) {
           state.transition = {
             nextPhase: nextEvent.phase,
-            progress: Math.max(0, Math.min(100, ((nowTime - transitionStart) / THEME_TRANSITION_DURATION_MS) * 100)).toFixed(4)
+            progress: Math.max(0, Math.min(100, ((nowTime - transitionStart) / transitionDurationMs) * 100)).toFixed(4)
           };
         }
       }
@@ -794,9 +871,12 @@
       scheduledThemeTimeouts = [];
       const now = new Date();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
       const tomorrow = new Date(today);
       tomorrow.setDate(tomorrow.getDate() + 1);
       const events = [
+        ...buildThemeTimelineForDay(yesterday),
         ...buildThemeTimelineForDay(today),
         ...buildThemeTimelineForDay(tomorrow)
       ];
@@ -936,11 +1016,15 @@
 
     function isWithinSleepWindow(now) {
       try {
-        const prayers = getPrayerTimesForDay(now);
-        const fajrAzan = getPrayerByName(prayers, "Fajr").time; // today's wake azaan (pre-sunrise)
-        const isha = getPrayerByName(prayers, "Isha").time;     // today's adjusted sleep start
-        if (now.getTime() < fajrAzan.getTime()) return true;    // pre-dawn, after last night's sleep
-        if (now.getTime() >= isha.getTime()) return true;       // tonight, after sleep azaan
+        const todaySchedule = getDaySchedule(now);
+        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        const yesterdaySchedule = getDaySchedule(yesterday);
+        const t = now.getTime();
+        // Overnight window runs from actual bedtime (sleep target, not early Isha
+        // azaan) until the pre-sunrise Fajr wake azaan. Checking yesterday's
+        // bedtime also handles bedtimes that fall just past midnight.
+        if (t >= yesterdaySchedule.bedtime.getTime() && t < todaySchedule.fajr.getTime()) return true;
+        if (t >= todaySchedule.bedtime.getTime()) return true;
         return false;
       } catch (error) {
         return false;
@@ -1144,23 +1228,41 @@
       `;
     }
 
-    function getPrayerTimesForDay(date) {
+    function getDaySchedule(date) {
+      const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
       const { coords, params } = getPrayerCalculationContext();
-      const prayerTimes = new adhan.PrayerTimes(coords, date, params);
+      const prayerTimes = new adhan.PrayerTimes(coords, day, params);
       const routine = getRoutineSettings();
-      const preSunRiseTime = new Date(prayerTimes.sunrise);
-      preSunRiseTime.setMinutes(preSunRiseTime.getMinutes() - routine.wakeOffsetMinutes);
-      const nextDay = new Date(date);
-      nextDay.setDate(nextDay.getDate() + 1);
+      const fajr = new Date(prayerTimes.sunrise);
+      fajr.setMinutes(fajr.getMinutes() - routine.wakeOffsetMinutes);
+      const nextDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
       const nextDayPrayerTimes = new adhan.PrayerTimes(coords, nextDay, params);
       const sleepTargetTime = new Date(nextDayPrayerTimes.sunrise.getTime() - (routine.sleepHoursBeforeSunrise * 60 * 60 * 1000));
-      const adjustedIshaTime = new Date(Math.max(sleepTargetTime.getTime(), prayerTimes.isha.getTime()));
+      const bedtime = new Date(Math.max(sleepTargetTime.getTime(), prayerTimes.isha.getTime()));
+      // "isha" (default): the azaan rings the moment Isha enters, regardless of
+      // the sleep target. "sleep": it waits for the sleep target so it doubles
+      // as the bedtime cue.
+      const ishaAzaan = routine.ishaAzaanTiming === "sleep" ? bedtime : prayerTimes.isha;
+      return {
+        fajr,
+        sunrise: prayerTimes.sunrise,
+        dhuhr: prayerTimes.dhuhr,
+        asr: prayerTimes.asr,
+        maghrib: prayerTimes.maghrib,
+        ishaStart: prayerTimes.isha,
+        bedtime,
+        ishaAzaan
+      };
+    }
+
+    function getPrayerTimesForDay(date) {
+      const schedule = getDaySchedule(date);
       return [
-        { name: "Fajr", time: preSunRiseTime, audioSrc: "static/fajr.mp3" },
-        { name: "Dhuhr", time: prayerTimes.dhuhr, audioSrc: "static/azaan.mp3" },
-        { name: "Asr", time: prayerTimes.asr, audioSrc: "static/azaan.mp3" },
-        { name: "Maghrib", time: prayerTimes.maghrib, audioSrc: "static/azaan.mp3" },
-        { name: "Isha", time: adjustedIshaTime, audioSrc: "static/azaan.mp3" }
+        { name: "Fajr", time: schedule.fajr, audioSrc: "static/fajr.mp3" },
+        { name: "Dhuhr", time: schedule.dhuhr, audioSrc: "static/azaan.mp3" },
+        { name: "Asr", time: schedule.asr, audioSrc: "static/azaan.mp3" },
+        { name: "Maghrib", time: schedule.maghrib, audioSrc: "static/azaan.mp3" },
+        { name: "Isha", time: schedule.ishaAzaan, audioSrc: "static/azaan.mp3" }
       ];
     }
 
@@ -1325,12 +1427,13 @@
     }
 
     function getCurrentGuidance(now = new Date()) {
-      const prayers = getPrayerTimesForDay(now);
-      const fajr = getPrayerByName(prayers, "Fajr").time;
-      const dhuhr = getPrayerByName(prayers, "Dhuhr").time;
-      const asr = getPrayerByName(prayers, "Asr").time;
-      const maghrib = getPrayerByName(prayers, "Maghrib").time;
-      const isha = getPrayerByName(prayers, "Isha").time;
+      const schedule = getDaySchedule(now);
+      const fajr = schedule.fajr;
+      const dhuhr = schedule.dhuhr;
+      const asr = schedule.asr;
+      const maghrib = schedule.maghrib;
+      const isha = schedule.ishaAzaan;
+      const bedtime = schedule.bedtime;
       const routine = getRoutineSettings();
       const dinnerTime = addMinutes(maghrib, routine.dinnerOffsetMinutes);
 
@@ -1361,9 +1464,10 @@
         addMinutes(maghrib, -routine.teaBufferBeforeMaghribMinutes).getTime()
       ));
 
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const nextFajr = getPrayerByName(getPrayerTimesForDay(tomorrow), "Fajr").time;
+      const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const yesterdaySchedule = getDaySchedule(yesterday);
+      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const nextFajr = getDaySchedule(tomorrow).fajr;
 
       const display = getDisplaySettings();
       const icon = (emoji) => display.showEmojis ? ` ${emoji}` : "";
@@ -1378,6 +1482,7 @@
       };
 
       if (display.guidanceTone === "plain") {
+        if (now < yesterdaySchedule.bedtime) return `Evening. Bedtime ${formatPlanTime(yesterdaySchedule.bedtime)}.`;
         if (now < fajr) return `Sleep. Fajr azaan ${formatPlanTime(fajr)}.`;
         if (now < morningEnd) return `Morning. Dhuhr ${formatPlanTime(dhuhr)}.`;
         if (now < dhuhr) return `${openGapLabel("Late morning")}. Dhuhr ${formatPlanTime(dhuhr)}.`;
@@ -1388,8 +1493,10 @@
         if (now < maghrib) return `Maghrib soon. ${formatPlanTime(maghrib)}.`;
         if (now < dinnerTime) return `Maghrib. Dinner around ${formatPlanTime(dinnerTime)}.`;
         if (now < isha) return `Dinner. Isha ${formatPlanTime(isha)}.`;
+        if (now < bedtime) return `Evening. Bedtime ${formatPlanTime(bedtime)}.`;
         return `Sleep. Fajr azaan ${formatPlanTime(nextFajr)}.`;
       }
+      if (now < yesterdaySchedule.bedtime) return `Evening${icon("🌙")} Bedtime ${formatPlanTime(yesterdaySchedule.bedtime)}.`;
       if (now < fajr) return `Sleep well${icon("🌙")} Fajr azaan ${formatPlanTime(fajr)}.`;
       if (now < morningEnd) return `Morning steady${icon("☀️")} Dhuhr ${formatPlanTime(dhuhr)}.`;
       if (now < dhuhr) return `${openGapLabel("Late morning")}${openGapIcon("")} Dhuhr ${formatPlanTime(dhuhr)}.`;
@@ -1400,6 +1507,7 @@
       if (now < maghrib) return `Wrapping up${icon("🌅")} Maghrib ${formatPlanTime(maghrib)}.`;
       if (now < dinnerTime) return `Maghrib from ${formatPlanTime(maghrib)}. Dinner at ${formatPlanTime(dinnerTime)}.`;
       if (now < isha) return `Dinner time${icon("🍽️")} Isha ${formatPlanTime(isha)}.`;
+      if (now < bedtime) return `Evening${icon("🌙")} Bedtime ${formatPlanTime(bedtime)}.`;
       return `Wind down${icon("🌙")} Fajr azaan ${formatPlanTime(nextFajr)}.`;
     }
 
