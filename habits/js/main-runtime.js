@@ -1110,6 +1110,13 @@ window.addEventListener('pageshow',e=>{
   if(e && e.persisted)scheduleReopenRefresh();
 });
 
+window.addEventListener('online',()=>{
+  if(document.hidden)return;
+  if(typeof resumeLocationWatchIfOptedIn === 'function'){
+    resumeLocationWatchIfOptedIn({fresh:true});
+  }
+});
+
 // WHILE OPEN: keep the home agenda fresh without a cold-open-length GLPK
 // solve. Most 60s ticks only slide the next pending fill; a real re-solve
 // runs only when that row is a couple of minutes away, using the last plan
@@ -1140,9 +1147,10 @@ function startHomeAgendaRefreshLoop(){
   if(_homeAgendaRefreshId != null)return;
   _homeAgendaRefreshId = setInterval(()=>{
     _homeAgendaRefreshTick += 1;
-    // Every ~5 min, nudge the location watch in case the OS paused it.
-    if(_homeAgendaRefreshTick % 5 === 0 && typeof resumeLocationWatchIfOptedIn === 'function'){
-      resumeLocationWatchIfOptedIn();
+    // Every ~3 min, request a fresh location fix in case the OS paused the
+    // watch or the user connected to a new Wi-Fi network while open.
+    if(_homeAgendaRefreshTick % 3 === 0 && typeof resumeLocationWatchIfOptedIn === 'function'){
+      resumeLocationWatchIfOptedIn({fresh:true});
     }
     refreshHomeAgendaWhileOpen();
   },HOME_AGENDA_REFRESH_MS);

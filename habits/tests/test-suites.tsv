@@ -258,4 +258,5 @@ typing-smoothness-test.js	ui	once
 navigation-smoothness-test.js	ui	once
 
 location-visit-completion-test.js	integrations	page-both
+location-auto-update-test.js	integrations	once
 untimed-plan-placement-test.js	planner	once

@@ -1696,6 +1696,7 @@ function queueOptimizedHomeRender(data,opts){
     });
     _optimizerHomeReadyWeek = week;
     if(_homeAgendaUpdateStarted == null
+      && !(opts && opts.__locationChanged)
       && homeAgendaPlanSignature(_homeRenderedWeek,liveData) === homeAgendaPlanSignature(week,liveData)){
       _homeRenderedWeek = week;
       if(typeof syncAutoMarkChunkPlans === 'function')syncAutoMarkChunkPlans(liveData,week);
@@ -1868,8 +1869,13 @@ function tickHomeAgendaWhileOpen(){
   if(!_homeRenderedWeek || !Array.isArray(_homeRenderedWeek.days))return false;
   if(homeAgendaInteractionActive() || _homeAgendaUpdateStarted != null)return true;
   const forecastData=typeof load==='function' ? load() : [];
+  const currentDirtyKey = homePlannerDirtyKey(forecastData);
+  // If planner inputs (location, coordinates, travel, habits, settings) changed
+  // while the app was open, let renderHomeIfChanged() run a real refresh
+  // instead of short-circuiting on a wall-clock "keep".
+  if(_optimizerHomeReadyDirtyKey && currentDirtyKey !== _optimizerHomeReadyDirtyKey)return false;
   const projected=typeof consumeAgendaDropForecast==='function'
-    ? consumeAgendaDropForecast(_homeRenderedWeek,forecastData,homePlannerDirtyKey(forecastData)) : null;
+    ? consumeAgendaDropForecast(_homeRenderedWeek,forecastData,currentDirtyKey) : null;
   if(projected && !_optimizerHomeRequestKey){
     cancelHomeAgendaRefinement('using five-minute lookahead');
     resetHomeAgendaRefinementProgress(homePlannerDirtyKey(forecastData),{

@@ -876,6 +876,7 @@ let nativeBackgroundWaitingWeek = null;
 let nativeBackgroundWaitingSince = 0;
 let nativeForecastTimer;
 let nativeBackgroundStatusAt = 0;
+let nativeBackgroundLastState = null;
 function nativeReminderSettingsOpen(){
   const host=document.getElementById('settings-reminders-body');
   return Boolean(host && !host.hidden);
@@ -948,6 +949,8 @@ function nativeBackgroundSnapshotKey(){
   const sharingOff=nativeBackgroundSharingOff();
   return [
     typeof homePlannerDirtyKey==='function'?homePlannerDirtyKey(data):'',
+    Boolean(sortSettings?.locationOptIn),
+    localStorage.getItem(LOCATION_VISIT_STATE_KEY) || '',
     sharingOff?'':localStorage.getItem(SHARE_STATE_KEY),sharingOff?'':localStorage.getItem(AGENDA_DISPLAY_KEY),
     prefs.enabled,JSON.stringify([prefs.daily,prefs.weekly]),
     missedHideSignature(),
@@ -977,7 +980,9 @@ async function refreshNativeBackgroundStatus(force=false){
     && !nativeReminderSettingsOpen())return;
   nativeBackgroundStatusAt=Date.now();
   const state=await api.status(),node=document.getElementById('native-background-status');
+  nativeBackgroundLastState=state;
   nativeAgendaChannelEnabled=state.notificationChannelEnabled!==false;
+  if(typeof renderLocationAccessControl==='function')renderLocationAccessControl(state);
   const toggle=document.getElementById('native-background-toggle');
   toggle?.setAttribute('aria-pressed',String(state.enabled));
   const detail=document.getElementById('native-background-detail');
@@ -1001,17 +1006,30 @@ async function refreshNativeBackgroundStatus(force=false){
       ? `Reminders follow the last saved agenda${state.exact===false && state.dropEstimated+state.dropConfirmed>0 ? ' · allow exact timing for drop alerts' : ''}`
       : `Updates about every 15–30 min · ${state.background ? 'background location allowed' : 'uses saved place'}${state.exact===false && state.dropEstimated+state.dropConfirmed>0 ? ' · allow exact timing for drop alerts' : ''}`)
     : 'Off · reminders use the last saved agenda.';
+  const liveLocationOptIn=Boolean((sortSettings || {}).locationOptIn);
   const fix=state.location;
-  if(!sortSettings.pinnedLocationId && fix && Number.isFinite(fix.lat) && Number.isFinite(fix.lng) && Date.now()-fix.at<=10*60000 && fix.at>nativeBackgroundLastApplied){
+  const fixFresh=Boolean(fix && Number.isFinite(fix.lat) && Number.isFinite(fix.lng)
+    && Number.isFinite(fix.at) && Date.now()-fix.at<=30*60000);
+  const currentAt=typeof currentCoord!=='undefined' && currentCoord && Number.isFinite(currentCoord.at) ? currentCoord.at : 0;
+  if(liveLocationOptIn && !sortSettings.pinnedLocationId && fixFresh && fix.at>nativeBackgroundLastApplied && fix.at>=currentAt){
     nativeBackgroundLastApplied=fix.at;
-    applyGeoPosition({coords:{latitude:fix.lat,longitude:fix.lng}},{updateAnchor:true});
+    applyGeoPosition({
+      coords:{
+        latitude:fix.lat,
+        longitude:fix.lng,
+        accuracy:Number.isFinite(fix.accuracy) ? fix.accuracy : undefined
+      },
+      timestamp:fix.at
+    },{updateAnchor:true});
+  }else if(liveLocationOptIn && !sortSettings.pinnedLocationId && state.lastLocationId && state.lastLocationId!==sortSettings.lastKnownLocationId
+    && !currentAt && (sortSettings.locations || []).some(place=>place.id===state.lastLocationId)){
+    setAutoLocationId(state.lastLocationId);
   }
   // Returning to a background-updated schedule must not immediately replace
   // it with yesterday's mounted UI cache. Wait for the foreground rebuild.
   const updated=Number(localStorage.getItem('tings_native_reminders_updated'));
   if(state.plannedAt>updated && state.plannedAt>nativeBackgroundLastPlan){
     nativeBackgroundLastPlan=state.plannedAt;
-    if(!sortSettings.pinnedLocationId && state.lastLocationId && !(fix?.at> Date.now()-10*60000))setAutoLocationId(state.lastLocationId);
     nativeBackgroundWaitingWeek=typeof _homeRenderedWeek !== 'undefined' ? _homeRenderedWeek : null;
     nativeBackgroundWaitingSince=Date.now();
     if(typeof renderHomeIfChanged === 'function')renderHomeIfChanged(true,{locationChanged:true,__forceReplan:true});

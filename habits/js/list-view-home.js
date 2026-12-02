@@ -1518,7 +1518,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
   const cacheKey = JSON.stringify([
     rev,data.length,Math.floor(Date.now() / 60000),selection,query,sortSettings?.showSnoozed,
     sortSettings?.calendarIgnores,sortSettings?.pinnedLocationId,anchor,
-    presence && [presence.kind,presence.name,presence.gps],
+    presence && [presence.kind,presence.name,presence.gps,Boolean(presence.pinned)],
     registry.map(l=>[l.id,l.name,l.placeType]),sortSettings?.topics
   ]);
   if(raw !== undefined && raw === _homeTagFilterRenderedRaw && cacheKey === _homeTagFilterRenderedKey
@@ -1574,9 +1574,13 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     else if(presence.kind === 'near')label = `near ${presence.name}`;
     else if(anchorLoc){ label = `at ${anchorLoc.name}`; kind = 'at'; }
     const gpsClass = presence.gps && presence.kind === 'at' ? 'gps-matched' : '';
-    statusHtml = `<button type="button" class="topic-filter presence-filter ${kind} ${gpsClass}" data-home-presence="1" title="change today’s starting place">
-      <span class="presence-icon"><i class="ti ti-current-location" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
-      <span class="presence-copy"><small>Current Place</small><b>${escapeHtml(label)}</b></span>
+    const pinnedClass = presence.pinned ? 'is-pinned' : '';
+    const chipTitle = presence.pinned
+      ? 'Pinned manually — tap to change or resume auto-location'
+      : 'change today’s starting place';
+    statusHtml = `<button type="button" class="topic-filter presence-filter ${kind} ${gpsClass} ${pinnedClass}" data-home-presence="1" title="${chipTitle}">
+      <span class="presence-icon"><i class="ti ${presence.pinned ? 'ti-pin' : 'ti-current-location'}" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
+      <span class="presence-copy"><small>${presence.pinned ? 'Pinned Place' : 'Current Place'}</small><b>${escapeHtml(label)}</b></span>
       <i class="ti ti-chevron-down presence-chevron" aria-hidden="true"></i>
     </button>`;
   }
