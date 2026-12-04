@@ -1585,6 +1585,248 @@ function assert(value,message){
   assert(latePair.ordered && latePair.noInterloper && latePair.gap <= 90,
     'late successor remains directly after its predecessor (' + JSON.stringify(latePair) + ')');
 
+  // ══════════════════════════════════════════════════════════════════════
+  // K. Completed work vs order links & leftover plans (from completed-link-agenda-test.js)
+  // ══════════════════════════════════════════════════════════════════════
+  for(const useGlpk of FAST_ONLY ? [false] : [false,true]){
+    const label = useGlpk ? 'GLPK' : 'Fast';
+    console.log(`\n[K - ${label}] completed work vs order links`);
+    const out = await page.evaluate(async useGlpk=>{
+      localStorage.removeItem('tings_order_constraints_v1');
+      localStorage.removeItem('tings_v2');
+      const base = dayStart(Date.now());
+      const now = base + 9 * 3600000;
+      const morning = base + 6 * 3600000;
+      const settings = {
+        ...loadSortSettings(),
+        preset:'todayFirst',showWeekOnHome:true,agendaOptimizer:useGlpk,
+        availabilityMinutes:Array(7).fill(300),availabilityOverrides:{},
+        blockedTimes:[],locations:[],travel:{},
+        showDueHabitsInAgenda:true,showDueTasksInAgenda:true,
+        showScheduledTasksInAgenda:true,showPlannedItemsInAgenda:true
+      };
+      for(let offset = 0;offset < 7;offset += 1){
+        settings.availabilityOverrides[dateKey(base + offset * 86400000)] = 300;
+      }
+      saveSortSettings(settings);
+      if(typeof sortSettings !== 'undefined')Object.assign(sortSettings,settings);
+      const RealDate = Date;
+      function FrozenDate(...args){ return args.length ? new RealDate(...args) : new RealDate(now); }
+      FrozenDate.now = ()=>now; FrozenDate.parse = RealDate.parse; FrozenDate.UTC = RealDate.UTC;
+      Object.setPrototypeOf(FrozenDate,RealDate); FrozenDate.prototype = RealDate.prototype;
+      const originalDate = globalThis.Date;
+      globalThis.Date = FrozenDate;
+      const todayFills = async()=>{
+        const week = useGlpk
+          ? await buildWeekAgendaAsync(load(),loadSortSettings(),3)
+          : buildWeekAgenda(load(),loadSortSettings(),3);
+        const day = week.days[0];
+        return ((day && day.timeline) || [])
+          .filter(row=>row.kind === 'fill' || row.kind === 'scheduled')
+          .map(row=>row.h && row.h.hid);
+      };
+      const logAt = (hid,ts)=>{
+        const data = load();
+        const h = data.find(item=>item.hid === hid);
+        h.logs = normalizeLogs([...(h.logs || []),makeActualLog(ts)]);
+        h.lastLog = latestActualLog(h.logs);
+        save(data);
+      };
+      const result = {};
+      try{
+        const chain = adjacency=>[
+          {hid:'shower',name:'Shower',type:'keepup',target:2,logs:[base - 5 * 86400000],durationMinutes:15,priority:1,flexibilityDays:0},
+          {hid:'exercise',name:'Exercise',type:'keepup',target:2,logs:[base - 5 * 86400000],durationMinutes:30,priority:1,flexibilityDays:0,
+            scheduleLinks:[{anchorHid:'shower',direction:'after',adjacency,requireSameDay:true}]}
+        ];
+        save(chain('direct'));
+        result.chainBefore = await todayFills();
+        logAt('shower',morning);
+        result.chainAfterDirect = await todayFills();
+        save(chain('sometime'));
+        logAt('shower',morning);
+        result.chainAfterSometime = await todayFills();
+
+        const reverse = adjacency=>[
+          {hid:'shower',name:'Shower',type:'keepup',target:2,logs:[base - 5 * 86400000],durationMinutes:15,priority:1,flexibilityDays:0,
+            scheduleLinks:[{anchorHid:'exercise',direction:'before',adjacency,requireSameDay:true}]},
+          {hid:'exercise',name:'Exercise',type:'keepup',target:2,logs:[base - 5 * 86400000],durationMinutes:30,priority:1,flexibilityDays:0}
+        ];
+        save(reverse('sometime'));
+        logAt('exercise',morning);
+        result.reverseSometime = await todayFills();
+        save(reverse('direct'));
+        logAt('exercise',morning);
+        result.reverseDirect = await todayFills();
+
+        save([
+          {hid:'shower',name:'Shower',type:'keepup',target:2,logs:[base - 5 * 86400000],durationMinutes:15,priority:1,flexibilityDays:0,
+            scheduleLinks:[{anchorHid:'exercise',direction:'after',adjacency:'sometime',requireSameDay:true}]},
+          {hid:'exercise',name:'Exercise',type:'keepup',target:7,logs:[base - 6 * 86400000],durationMinutes:30,priority:1,flexibilityDays:1}
+        ]);
+        result.pullBefore = await todayFills();
+        logAt('shower',morning);
+        result.pullAfter = await todayFills();
+
+        save([{
+          hid:'bath',name:'Bath',type:'keepup',target:7,
+          logs:[base - 5 * 86400000,{ts:base + 10 * 3600000,plan:true},{ts:base + 18 * 3600000,plan:true}],
+          durationMinutes:20,priority:1,flexibilityDays:0
+        }]);
+        result.planBefore = await todayFills();
+        logAt('bath',morning);
+        result.planAfter = await todayFills();
+        result.planLeftover = plannedLogs(load().find(h=>h.hid === 'bath').logs).length;
+
+        save([{
+          hid:'study',name:'Study',type:'keepup',target:1,logs:[base - 86400000],
+          durationMinutes:120,minChunkMinutes:30,breakable:true,priority:1,flexibilityDays:0
+        }]);
+        logAt('study',morning);
+        const study = load().find(h=>h.hid === 'study');
+        study.logs = normalizeLogs(study.logs.map(log=>logTime(log) === morning ? {ts:morning,minutes:30} : log));
+        save([study]);
+        result.breakableAfterChunk = await todayFills();
+      }finally{ globalThis.Date = originalDate; }
+      return result;
+    },useGlpk);
+
+    assert(out.chainBefore.includes('shower') && out.chainBefore.includes('exercise'),`${label}: both steps of the chain are planned`);
+    assert(!out.chainAfterDirect.includes('shower'),`${label}: finished anchor leaves agenda`);
+    assert(out.chainAfterDirect.includes('exercise'),`${label}: right-after follow-up survives anchor logged`);
+    assert(out.chainAfterSometime.includes('exercise'),`${label}: same-day follow-up survives anchor logged`);
+    assert(out.reverseSometime.includes('shower'),`${label}: sometime-before survives anchor done first`);
+    assert(!out.reverseDirect.includes('shower'),`${label}: right-before omitted once anchor done`);
+    assert(out.pullBefore.includes('shower') && out.pullBefore.includes('exercise'),`${label}: subject pulls anchor onto today`);
+    assert(out.pullAfter.includes('exercise'),`${label}: pulled anchor stays after subject logged`);
+    assert(out.planBefore.includes('bath'),`${label}: planned habit is on agenda`);
+    assert(out.planLeftover > 0,`${label}: habit still carries plan entry for today`);
+    assert(!out.planAfter.includes('bath'),`${label}: logged habit leaves agenda despite leftover plan entries`);
+    assert(out.breakableAfterChunk.includes('study'),`${label}: partly-done breakable keeps remaining budget`);
+  }
+
+  // ══════════════════════════════════════════════════════════════════════
+  // L. Linked today-only refresh repairs missing same-day partner (from linked-today-refresh-test.js)
+  // ══════════════════════════════════════════════════════════════════════
+  console.log('\n[L] linked today-only refresh & cadence conflict handling');
+  {
+    const glpkOk = !FAST_ONLY && await page.evaluate(async()=>{
+      if(typeof ensureGlpk !== 'function')return false;
+      try{ const g = await ensureGlpk(); return Boolean(g && typeof g.solve === 'function'); }catch(_){ return false; }
+    });
+    const refreshResult = await page.evaluate(async glpkOk=>{
+      const RealDate = Date;
+      const now = new RealDate(2026,10,22,7,40).getTime();
+      globalThis.Date = class extends RealDate{
+        constructor(...args){ super(...(args.length ? args : [now])); }
+        static now(){ return now; }
+      };
+      try{
+        localStorage.removeItem('tings_v2');
+        localStorage.removeItem('tings_order_constraints_v1');
+        const today = dayStart(now), day = offset=>today + offset * 86400000;
+        const settings = {
+          ...loadSortSettings(),agendaOptimizer:true,
+          availabilityMinutes:Array(7).fill(1000),availabilityOverrides:{},
+          locations:[],travel:{},blockedTimes:[
+            {label:'Sleep',days:[],start:0,end:420},
+            {label:'Night',days:[],start:1380,end:1440}
+          ]
+        };
+        const data = normalize([
+          {hid:'anchor',name:'Anchor',type:'keepup',target:3,logs:[day(-4)],durationMinutes:45,priority:1},
+          {hid:'subject',name:'Subject',type:'keepup',target:3,earlyWindowDays:3,delayAllowanceDays:0,
+            logs:[day(-4)],durationMinutes:5,priority:2,
+            scheduleLinks:[{anchorHid:'anchor',direction:'after',adjacency:'direct',requireSameDay:true}]},
+          {hid:'task',name:'Later task',type:'task',dueDate:day(2),durationMinutes:15,priority:2}
+        ]);
+        save(data);
+        const row = (i,offset,hour,minute=0)=>({
+          kind:'fill',i,h:data[i],
+          start:day(offset) + (hour * 60 + minute) * 60000,
+          end:day(offset) + (hour * 60 + minute + data[i].durationMinutes) * 60000
+        });
+        const memoDays = Array.from({length:7},(_,offset)=>({
+          dayBase:day(offset),plannedAt:now,
+          timeline:offset === 0 ? [row(0,0,8)] : offset === 2 ? [row(2,2,10)] : offset === 3 ? [row(0,3,8),row(1,3,8,45)] : [],
+          agendaItems:[],usedMinutes:0,remainingMinutes:1000
+        }));
+        const summarize = week=>({
+          status:week.plannerSolveStatus,solves:week.plannerDiagnostics?.daySolves,
+          days:week.days.map(d=>(d.timeline || []).filter(r=>r.kind === 'fill')
+            .map(r=>({hid:data[r.i].hid,start:r.start,end:r.end})))
+        });
+        const fast = summarize(buildWeekAgenda(data,settings,7,{skipDropAnnotation:true}));
+        let exact = null, refresh = null, again = null, optional = null, conflict = null;
+        if(glpkOk){
+          exact = summarize(await buildWeekAgendaAsync(data,settings,7,{skipDropAnnotation:true}));
+          const opts = {
+            dirtyKey:'linked-today-refresh',day0Only:true,reuseIncumbent:true,
+            incumbentSolveStatus:'optimal',memoDays,skipDropAnnotation:true
+          };
+          const repaired = await buildWeekAgendaAsync(data,settings,7,opts);
+          refresh = summarize(repaired);
+          refresh.retainedFuture = memoDays.slice(1).every((d,index)=>
+            JSON.stringify(refresh.days[index + 1]) === JSON.stringify(d.timeline.map(r=>({hid:data[r.i].hid,start:r.start,end:r.end}))));
+          again = summarize(await buildWeekAgendaAsync(data,settings,7,{
+            ...opts,memoDays:memoDaysFromWeek(repaired),priorPlacements:agendaPriorPlacementsFromWeek(repaired)
+          }));
+          const optionalData = normalize(data.map(h=>({
+            ...h,scheduleLinks:(h.scheduleLinks || []).map(link=>({...link,requireSameDay:false}))
+          })));
+          save(optionalData);
+          optional = summarize(await buildWeekAgendaAsync(optionalData,settings,7,{...opts,dirtyKey:'optional-today-refresh'}));
+          const conflictData = normalize(data.map(h=>h.hid === 'subject'
+            ? {...h,target:3,earlyWindowDays:0,logs:[day(-4)],lastLog:day(-4)} : h));
+          save(conflictData);
+          const conflictMemo = memoDays.map((d,index)=>({...d,timeline:index === 1 ? [row(1,1,9)] : d.timeline}));
+          conflict = summarize(await buildWeekAgendaAsync(conflictData,settings,7,{
+            ...opts,dirtyKey:'cadence-conflict-refresh',memoDays:conflictMemo
+          }));
+        }
+        return {fast,exact,refresh,again,optional,conflict};
+      }finally{ globalThis.Date = RealDate; }
+    },glpkOk);
+
+    for(const [mode,week] of Object.entries(refreshResult)){
+      if(!week)continue;
+      if(mode === 'optional'){
+        assert(!week.days[0].some(r=>r.hid === 'subject'),'optional ordering keeps subject assigned later');
+        assert(week.days[3].some(r=>r.hid === 'subject'),'optional ordering retains later occurrence');
+        assert(week.solves.length === 1,'optional ordering keeps today-only refresh');
+        continue;
+      }
+      const rows = week.days[0];
+      const anchor = rows.find(r=>r.hid === 'anchor');
+      const subject = rows.find(r=>r.hid === 'subject');
+      assert(Boolean(anchor),`${mode}: anchor stays on today`);
+      assert(Boolean(subject),`${mode}: required subject placed today despite later memo occurrence`);
+      assert(subject && anchor && subject.start === anchor.end,`${mode}: subject follows anchor directly`);
+      assert(rows.filter(r=>r.hid === 'subject').length === 1,`${mode}: no duplicate subject today`);
+      assert(week.days.flat().filter(r=>r.hid === 'task').length === 1,`${mode}: future one-shot task not duplicated`);
+      if(mode === 'refresh')assert(week.retainedFuture,'repair preserves future rows and clocks when cadence allows');
+      if(mode === 'conflict'){
+        const occurrences = week.days.flat().filter(r=>r.hid === 'subject');
+        for(let index = 1;index < occurrences.length;index += 1){
+          assert(Math.round((occurrences[index].start - occurrences[index - 1].start) / 86400000) >= 3,
+            'conflicting memo occurrence replanned to preserve cadence');
+        }
+        assert(week.solves.length > 1,'cadence conflict reopens the week');
+      }
+      for(const dayRows of week.days){
+        if(dayRows.some(r=>r.hid === 'anchor')){
+          assert(dayRows.some(r=>r.hid === 'subject'),`${mode}: later anchors keep required subject`);
+        }
+      }
+    }
+    if(refreshResult.again){
+      assert(JSON.stringify(refreshResult.again.days.slice(1)) === JSON.stringify(refreshResult.refresh.days.slice(1)),
+        'healthy subsequent refresh keeps future clocks unchanged');
+      assert(refreshResult.again.solves.length === 1,'healthy subsequent refresh solves only today');
+      assert(refreshResult.again.solves[0].status === 'reused','healthy subsequent refresh replays incumbent');
+    }
+  }
+
   assert(errors.length === 0,'no page errors' + (errors.length ? ': ' + errors.join('; ') : ''));
   await browser.close();
   console.log(`\n${pass} passed, ${fail} failed`);

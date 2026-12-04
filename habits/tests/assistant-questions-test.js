@@ -25,14 +25,12 @@ const FREEZE = `(() => {
 })()`;
 
 (async()=>{
-  let browser;
-  try{browser = await chromium.launch({headless:true, channel:'chrome'});}
-  catch(_){browser = await chromium.launch({headless:true});}
+  const browser = await chromium.launch({headless:true});
   const live = Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH);
   try{
     // ---------- corpus over the production functions (scripted + live) ----------
     for(const mode of live ? ['scripted', 'live'] : ['scripted']){
-      const page = await browser.newPage({viewport:{width:390, height:844}, serviceWorkers:'block', timezoneId:'America/New_York'});
+      const page = await browser.newPage({viewport:{width:390, height:844}, hasTouch:true, serviceWorkers:'block', timezoneId:'America/New_York'});
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       if(mode === 'live')await page.route('https://huggingface.co/**', route => route.fulfill({body:fs.readFileSync(route.request().url().endsWith('.wasm') ? process.env.NEEDLE_WASM_PATH : process.env.NEEDLE_MODEL_PATH)}));
@@ -458,104 +456,258 @@ const FREEZE = `(() => {
         }
       }
       assert(!errors.length, `${mode}: no page errors (${errors.slice(0, 3).join(' | ')})`);
-      await page.close();
-    }
-    // ---------- real Summary flow, phone viewport, full + minimal ----------
-    for(const minimal of [false, true]){
-      const page = await browser.newPage({viewport:{width:390, height:844}, hasTouch:true, serviceWorkers:'block', timezoneId:'America/New_York'});
-      const errors = [];
-      page.on('pageerror', error => errors.push(error.message));
-      await page.addInitScript(FREEZE);
-      await page.goto(BASE);await waitForAssistant(page);
-      await page.evaluate(isMinimal => {
-        const settings = loadSortSettings();
-        settings.minimal = isMinimal;
-        saveSortSettings(settings);
-        window.reconcileNativeQuiet=async()=>{};window.reconcileNativeReminders=async()=>{};window.reconcileNativeRemindersNow=async()=>{};window.refreshOpenViews=()=>{};
-        const day = offset => Date.now() + offset * 86400000;
-        save(normalize([{hid:'ui-habit',name:'Gym',type:'keepup',target:7,durationMinutes:30,priority:1,logs:[day(-2)]}]));
-        // Scripted production adapter so the UI edit step is deterministic.
-        assistantNeedleCanSend = () => true;
-        const turn = assistantFocusTurn;
-        assistantFocusTurn = (s, text, opts) => turn(s, text, {...opts, rank:async()=>({rankings:[]}),
-          extract:async spec => {
-            let args = {};
-            const key = Object.keys(spec.tool.parameters.properties)[0];
-            if(spec.family === 'families')args = {evidence:'', outside:''};
-            else if(spec.family === 'completeness')args = {missing:''};
-            else args = {[key]:spec.tool.parameters.properties[key].enum ? spec.tool.parameters.properties[key].enum[0] : (spec.jobId === 'durationMinutes' ? '20 minutes' : '')};
-            return {confidence:1, function_calls:[{name:spec.tool.name, arguments:args}]};
-          }});
-        render();
-      }, minimal);
-      await page.locator('#launch-screen').waitFor({state:'hidden'}).catch(() => {});
-      await page.locator('#list .ting-name').filter({hasText:'Gym'}).first().tap();
-      await page.waitForFunction(() => typeof detailSummaryOnScreen === 'function' && detailSummaryOnScreen());
-      const input = page.locator('#detail-ask-input');
-      const proposal = '#detail-summary-thread [data-detail-proposal]:not(.is-retired)';
-      // 1) ask a question through the composer
-      await input.fill('How long is this set for?');
-      await page.locator('#detail-ask-send').tap();
-      await page.waitForFunction(() => {
-        const card = document.querySelector('#detail-summary-thread [data-detail-proposal]:not(.is-retired)');
-        return card && card.textContent.includes('30 min');
-      }, null, {timeout:20000});
-      const answerShown = await page.evaluate(() => {
-        const card = document.querySelector('#detail-summary-thread [data-detail-proposal]:not(.is-retired)');
-        return {text:(card.querySelector('.focus-answer') || {}).textContent || '',
-          kicker:(card.querySelector('.focus-kicker') || {}).textContent || '',
-          saveCount:card.querySelectorAll('[data-focus-save]').length};
-      });
-      assert(answerShown.text && /30 min/.test(answerShown.text), `${minimal ? 'minimal' : 'full'} UI: question answer rendered (${answerShown.text})`);
-      assert(answerShown.kicker === 'Question', `${minimal ? 'minimal' : 'full'} UI: question kicker (${answerShown.kicker})`);
-      assert(!answerShown.saveCount, `${minimal ? 'minimal' : 'full'} UI: no Save on a pure answer`);
-      // 2) edit through the same box
-      await input.fill('make it 20 minutes');
-      await page.locator('#detail-ask-send').tap();
-      await page.waitForFunction(() => {
-        const card = document.querySelector('#detail-summary-thread [data-detail-proposal]:not(.is-retired)');
-        return card && card.querySelector('[data-focus-save]') && !card.querySelector('[data-focus-save]').disabled;
-      }, null, {timeout:20000});
-      // 3) ask again with the edit staged: both values, then save
-      await input.fill('What’s the duration?');
-      await page.locator('#detail-ask-send').tap();
-      await page.waitForFunction(() => {
-        const card = document.querySelector('#detail-summary-thread [data-detail-proposal]:not(.is-retired)');
-        return card && card.textContent.includes('Saved: 30 min') && card.textContent.includes('20 min');
-      }, null, {timeout:20000});
-      const saveEnabled = await page.evaluate(sel => {
-        const card = document.querySelector(sel);
-        const button = card.querySelector('[data-focus-save]');
-        return button && !button.disabled;
-      }, proposal);
-      assert(saveEnabled, `${minimal ? 'minimal' : 'full'} UI: Save still available after the question`);
-      await page.locator(`${proposal} [data-focus-save]`).tap();
-      await page.waitForFunction(() => load().some(row => row.hid === 'ui-habit' && row.durationMinutes === 20), null, {timeout:15000});
-      assert(true, `${minimal ? 'minimal' : 'full'} UI: save applied the staged 20`);
-      // 4) undo from the toast
-      const undoVisible = await page.evaluate(() => {
-        const undo = document.querySelector('#action-undo');
-        const toast = undo ? undo.closest('div') : null;
-        return undo && undo.offsetParent !== null ? undo.textContent : (toast ? toast.textContent : '');
-      });
-      assert(/undo/i.test(undoVisible), `${minimal ? 'minimal' : 'full'} UI: undo offered on toast (${undoVisible.slice(0, 60)})`);
-      // 5) return to Summary
-      const back = await page.evaluate(() => typeof detailSummaryOnScreen === 'function' && detailSummaryOnScreen());
-      assert(back, `${minimal ? 'minimal' : 'full'} UI: back on Summary`);
-      await input.fill('Did you already save that?');
-      await page.locator('#detail-ask-send').tap();
-      await page.locator(`${proposal} .focus-answer`).filter({hasText:'no edit waiting to be saved'}).waitFor({timeout:10000});
-      await input.fill('make it 25 minutes');
-      await page.locator('#detail-ask-send').tap();
-      await page.locator(`${proposal} [data-focus-save]:enabled`).waitFor();
-      await input.fill('What does Duration mean?');
-      await page.locator('#detail-ask-send').tap();
-      await page.locator(`${proposal} .focus-answer`).filter({hasText:'one session lasts'}).waitFor();
-      await page.locator('#detail-ask-revise').tap();
-      assert(await input.inputValue() === 'make it 25 minutes', 'UI Fix restores the latest edit text');
-      const userMessages = await page.locator('#detail-summary-thread .assistant-bubble-user').allTextContents();
-      assert(userMessages.includes('What does Duration mean?') && !userMessages.includes('make it 25 minutes'), 'UI Fix keeps the intervening question in the chat');
-      assert(!errors.length, `${minimal ? 'minimal' : 'full'} UI: no page errors (${errors.slice(0, 3).join(' | ')})`);
+      if(mode === 'scripted'){
+        // ---------- merged from assistant-field-help-coverage-test.js ----------
+        await page.evaluate(() => {
+          window.reconcileNativeQuiet=async()=>{};window.reconcileNativeReminders=async()=>{};window.reconcileNativeRemindersNow=async()=>{};window.refreshOpenViews=()=>{};
+          delete window.TingsNative;
+          saveSortSettings({...loadSortSettings(), topics:['Fitness'],
+            locations:[{id:'home',name:'Home',lat:40,lng:-74},{id:'gym-east',name:'Gym East',lat:40,lng:-74}]});
+          const day = offset => Date.now() + offset * 86400000;
+          save(normalize([
+            {hid:'cov-habit',name:'Gym',type:'keepup',target:3,durationMinutes:30,priority:1,topics:['Fitness'],
+              allowedWeekdays:[1,3],allowedTimeStart:1080,allowedTimeEnd:1200,earlyWindowDays:2,delayAllowanceDays:1,
+              breakable:true,minChunkMinutes:15,minGapMinutes:60,locationIds:['home'],anywhereAllowed:false,
+              logs:[day(-2),day(-3),day(-5)]},
+            {hid:'cov-opp',name:'Walk',type:'keepup',target:1,repeatMode:'opportunity',conditionTrigger:'location',
+              conditionRadiusM:300,durationMinutes:20,logs:[]},
+            {hid:'cov-task',name:'File report',type:'task',target:null,durationMinutes:60,priority:2,logs:[],
+              dueDate:day(3),earlyWindowDays:1,delayAllowanceDays:2,hardDue:false},
+            {hid:'cov-nodue',name:'Call bank',type:'task',target:null,durationMinutes:20,earlyWindowDays:3,
+              delayAllowanceDays:0,logs:[]},
+            {hid:'cov-event',name:'Physio',type:'keepup',target:null,durationMinutes:45,logs:[],
+              appointment:{repeat:'weekly',startDate:'2026-11-02',weekdays:[1],startMinute:1080,until:'',exceptions:{}}}
+          ]));
+        });
+        const contexts = await page.evaluate(() => {
+          const norm = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          const guideKey = id => (id === 'timesPerPeriod' || id === 'periodDays') ? 'frequency' : id;
+          const ctxSpecs = [
+            {name:'habit', open:{operation:'edit', kind:'habit', targetId:'cov-habit', now:Date.now()}},
+            {name:'opportunity-habit', open:{operation:'edit', kind:'habit', targetId:'cov-opp', now:Date.now()}},
+            {name:'task', native:true, open:{operation:'edit', kind:'task', targetId:'cov-task', now:Date.now()}},
+            {name:'task-no-due', open:{operation:'edit', kind:'task', targetId:'cov-nodue', now:Date.now()}},
+            {name:'event-series', native:true, open:{operation:'edit', kind:'event', targetId:'cov-event', now:Date.now()}},
+            {name:'event-occurrence', native:true, open:{operation:'edit', kind:'event', targetId:'cov-event', now:Date.now()}}
+          ];
+          const out = [];
+          for(const ctx of ctxSpecs){
+            if(ctx.native)window.TingsNative = {isNative:true};
+            else delete window.TingsNative;
+            const s = assistantFocusOpen(ctx.open);
+            if(ctx.name === 'event-series')s.eventScope = 'series';
+            if(ctx.name === 'event-occurrence'){
+              s.eventScope = 'occurrence';
+              s.occurrenceDate = '2026-11-09';
+            }
+            const passesBefore = (s.timing.passes || []).length;
+            const ask = text => {
+              const intent = assistantFocusQuestionIntent(text, s);
+              if(!intent)return {intent:null, text:'', label:null};
+              const result = assistantFocusQuestionAnswer(intent, s, text);
+              return {intent, text:(result && result.text) || '', label:(intent.entry && intent.entry.label) || null};
+            };
+            const rows = [];
+            for(const row of assistantFocusCoverageLedger()){
+              const help = ASSISTANT_GUIDE_HELP[guideKey(row.id)];
+              const definition = ctx.name === 'opportunity-habit' && guideKey(row.id) === 'frequency'
+                ? 'Repeat limit is the minimum' : help?.[0];
+              const entry = {id:row.id, label:row.label,
+                expected:norm(definition?.split(/\s+/).slice(0, 5).join(' ') || '')};
+              const def = ask(`What does ${row.label} mean?`);
+              entry.defIntent = def.intent && def.intent.kind || null;
+              entry.def = def.text;
+              entry.resolvedId = def.intent && def.intent.entry ? def.intent.entry.ids[0] : null;
+              entry.expectedResolved = entry.resolvedId && entry.resolvedId !== row.id && guideKey(entry.resolvedId) !== guideKey(row.id)
+                ? norm((ASSISTANT_GUIDE_HELP[guideKey(entry.resolvedId)] || [''])[0].split(/\s+/).slice(0, 5).join(' '))
+                : '';
+              entry.applies = assistantFocusFieldHelpApplies([row.id], s);
+              if(entry.applies){
+                const read = ask(`What’s my ${row.label}?`);
+                entry.readIntent = read.intent && read.intent.kind || null;
+                entry.readField = read.intent?.field;
+                entry.read = read.text;
+                const how = ask(`How do I change ${row.label}?`);
+                entry.howIntent = how.intent && how.intent.kind || null;
+                entry.how = how.text;
+                entry.howLabel = how.label;
+              }
+              rows.push(entry);
+            }
+            if(ctx.name === 'habit'){
+              const actions = {
+                'detail-app-add':'action-add-app', 'detail-timer-toggle':'action-timer',
+                'detail-export':'action-export', 'detail-share-item':'action-share', 'detail-ask-ai':'action-ask-ai',
+                'detail-delete':'action-delete', 'detail-calendar':'computed-calendar-history',
+                'detail-viz-seg':'computed-gap-history', 'detail-stats':'computed-progress-stats',
+                'detail-order-block':'action-todays-order'
+              };
+              const extraFields = {'detail-times':['timesPerPeriod'], 'detail-days':['periodDays']};
+              for(const [key, label] of ITEM_DETAIL_SEARCH_FIELDS){
+                const answer = ask(`What does ${label} mean?`);
+                const expected = actions[key] ? [actions[key]] : extraFields[key] || Object.entries(ASSISTANT_FIELD_SEARCH)
+                  .filter(([, target])=>target === key).map(([id])=>id);
+                const ids = answer.intent?.entry?.ids || (answer.intent?.id ? [answer.intent.id] : []);
+                rows.push({id:key, label, detailLabel:true, expected:expected.map(guideKey), ids:ids.map(guideKey), def:answer.text});
+              }
+            }
+            for(const row of (window.ASSISTANT_FOCUS_EXTRA_HELP || []).filter(row => row.kinds.includes(s.kind))){
+              const asked = ask(row.q);
+              rows.push({id:row.id, label:row.label, extras:true,
+                defIntent:asked.intent && asked.intent.kind || null, def:asked.text, probe:row.probe});
+            }
+            out.push({context:ctx.name, rows, zeroPasses:(s.timing.passes || []).length === passesBefore,
+              changes:s.changes.length, unresolved:s.unresolved.length});
+          }
+          delete window.TingsNative;
+          return out;
+        });
+        const decline = /don[’']t know/i;
+        const norm = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const DEFINITION_OVERRIDES = {anywhereAllowed:/saved places/i};
+        for(const context of contexts){
+          assert(context.zeroPasses, `field-help ${context.context}: the whole inventory answered with zero model passes`);
+          assert(!context.changes && !context.unresolved, `field-help ${context.context}: answering staged nothing and asked nothing back`);
+          for(const row of context.rows){
+            const name = `field-help ${context.context} · ${row.label}`;
+            const fail = detail => {throw new Error(`${name}: ${detail} — ${JSON.stringify(row).slice(0, 500)}`);};
+            if(row.detailLabel){
+              if(!row.expected.some(id => row.ids.includes(id)))fail('detail-search label has no matching field help');
+              if(!row.def || decline.test(row.def))fail('detail-search label has no answer');
+              passed++;
+              continue;
+            }
+            if(row.extras){
+              if(row.defIntent !== 'help')fail(`intent was ${row.defIntent}, not a help answer`);
+              if(decline.test(row.def))fail('answered with the generic decline');
+              if(!row.probe.test(row.def))fail(`answer misses its probe ${row.probe}`);
+              passed++;
+              continue;
+            }
+            const override = DEFINITION_OVERRIDES[row.id];
+            if(!override && row.defIntent !== 'definition')fail(`definition intent was ${row.defIntent}`);
+            if(decline.test(row.def))fail('definition is the generic decline');
+            if(override && !override.test(row.def))fail(`definition misses its curated copy probe ${override}`);
+            const wanted = row.expectedResolved || row.expected;
+            if(!override && wanted && !norm(row.def).includes(wanted))
+              fail(`definition is not this entry's help text (wanted "${wanted}")`);
+            if(!row.applies){passed++;continue;}
+            if(row.readIntent !== 'field')fail(`value-read intent was ${row.readIntent}`);
+            const expectedField = row.resolvedId || row.id;
+            const sameRhythm = ['timesPerPeriod','periodDays'].includes(expectedField) && row.readField === 'timesPerPeriod';
+            if(row.readField !== expectedField && !sameRhythm)fail(`value read selected ${row.readField} instead of ${expectedField}`);
+            if(decline.test(row.read))fail('value read is the generic decline');
+            if(!row.read.trim())fail('value read is empty');
+            if(row.howIntent !== 'howChange')fail(`how-to-change intent was ${row.howIntent}`);
+            if(decline.test(row.how))fail('how-to-change is the generic decline');
+            if(!row.how.includes(row.label) && !(row.howLabel && row.how.includes(row.howLabel)))
+              fail(`how-to-change names neither "${row.label}" nor its canonical entry`);
+            passed++;
+          }
+        }
+        assert(!errors.length, `field-help: no page errors (${errors.slice(0, 3).join(' | ')})`);
+
+        // ---------- real Summary flow, phone viewport, full + minimal (reusing the scripted page) ----------
+        await page.evaluate(() => {
+          assistantNeedleCanSend = () => true;
+          const turn = assistantFocusTurn;
+          assistantFocusTurn = (s, text, opts) => turn(s, text, {...opts, rank:async()=>({rankings:[]}),
+            extract:async spec => {
+              let args = {};
+              const key = Object.keys(spec.tool.parameters.properties)[0];
+              if(spec.family === 'families')args = {evidence:'', outside:''};
+              else if(spec.family === 'completeness')args = {missing:''};
+              else args = {[key]:spec.tool.parameters.properties[key].enum ? spec.tool.parameters.properties[key].enum[0] : (spec.jobId === 'durationMinutes' ? '20 minutes' : '')};
+              return {confidence:1, function_calls:[{name:spec.tool.name, arguments:args}]};
+            }});
+        });
+        await page.locator('#launch-screen').waitFor({state:'hidden'}).catch(() => {});
+        for(const minimal of [false, true]){
+          await page.evaluate(isMinimal => {
+            if(typeof closeDetail === 'function')closeDetail();
+            if(typeof closeAssistantSheet === 'function')closeAssistantSheet();
+            if(typeof hideActionToast === 'function')hideActionToast();
+            if(typeof detailSummaryReset === 'function')detailSummaryReset('ui-habit');
+            const thread = document.getElementById('detail-summary-thread');
+            if(thread)thread.innerHTML = '';
+            delete window.TingsNative;
+            const settings = loadSortSettings();
+            settings.minimal = isMinimal;
+            saveSortSettings(settings);
+            window.reconcileNativeQuiet=async()=>{};window.reconcileNativeReminders=async()=>{};window.reconcileNativeRemindersNow=async()=>{};window.refreshOpenViews=()=>{};
+            const day = offset => Date.now() + offset * 86400000;
+            save(normalize([{hid:'ui-habit',name:'Gym',type:'keepup',target:7,durationMinutes:30,priority:1,logs:[day(-2)]}]));
+            render();
+          }, minimal);
+          await page.locator('#list .ting-name').filter({hasText:'Gym'}).first().tap();
+          await page.waitForFunction(() => typeof detailSummaryOnScreen === 'function' && detailSummaryOnScreen());
+          const input = page.locator('#detail-ask-input');
+          const proposal = '#detail-summary-thread [data-detail-proposal]:not(.is-retired)';
+          // 1) ask a question through the composer
+          await input.fill('How long is this set for?');
+          await page.locator('#detail-ask-send').tap();
+          await page.waitForFunction(() => {
+            const card = document.querySelector('#detail-summary-thread [data-detail-proposal]:not(.is-retired)');
+            return card && card.textContent.includes('30 min');
+          }, null, {timeout:20000});
+          const answerShown = await page.evaluate(() => {
+            const card = document.querySelector('#detail-summary-thread [data-detail-proposal]:not(.is-retired)');
+            return {text:(card.querySelector('.focus-answer') || {}).textContent || '',
+              kicker:(card.querySelector('.focus-kicker') || {}).textContent || '',
+              saveCount:card.querySelectorAll('[data-focus-save]').length};
+          });
+          assert(answerShown.text && /30 min/.test(answerShown.text), `${minimal ? 'minimal' : 'full'} UI: question answer rendered (${answerShown.text})`);
+          assert(answerShown.kicker === 'Question', `${minimal ? 'minimal' : 'full'} UI: question kicker (${answerShown.kicker})`);
+          assert(!answerShown.saveCount, `${minimal ? 'minimal' : 'full'} UI: no Save on a pure answer`);
+          // 2) edit through the same box
+          await input.fill('make it 20 minutes');
+          await page.locator('#detail-ask-send').tap();
+          await page.waitForFunction(() => {
+            const card = document.querySelector('#detail-summary-thread [data-detail-proposal]:not(.is-retired)');
+            return card && card.querySelector('[data-focus-save]') && !card.querySelector('[data-focus-save]').disabled;
+          }, null, {timeout:20000});
+          // 3) ask again with the edit staged: both values, then save
+          await input.fill('What’s the duration?');
+          await page.locator('#detail-ask-send').tap();
+          await page.waitForFunction(() => {
+            const card = document.querySelector('#detail-summary-thread [data-detail-proposal]:not(.is-retired)');
+            return card && card.textContent.includes('Saved: 30 min') && card.textContent.includes('20 min');
+          }, null, {timeout:20000});
+          const saveEnabled = await page.evaluate(sel => {
+            const card = document.querySelector(sel);
+            const button = card.querySelector('[data-focus-save]');
+            return button && !button.disabled;
+          }, proposal);
+          assert(saveEnabled, `${minimal ? 'minimal' : 'full'} UI: Save still available after the question`);
+          await page.locator(`${proposal} [data-focus-save]`).tap();
+          await page.waitForFunction(() => load().some(row => row.hid === 'ui-habit' && row.durationMinutes === 20), null, {timeout:15000});
+          assert(true, `${minimal ? 'minimal' : 'full'} UI: save applied the staged 20`);
+          // 4) undo from the toast
+          const undoVisible = await page.evaluate(() => {
+            const undo = document.querySelector('#action-undo');
+            const toast = undo ? undo.closest('div') : null;
+            return undo && undo.offsetParent !== null ? undo.textContent : (toast ? toast.textContent : '');
+          });
+          assert(/undo/i.test(undoVisible), `${minimal ? 'minimal' : 'full'} UI: undo offered on toast (${undoVisible.slice(0, 60)})`);
+          // 5) return to Summary
+          const back = await page.evaluate(() => typeof detailSummaryOnScreen === 'function' && detailSummaryOnScreen());
+          assert(back, `${minimal ? 'minimal' : 'full'} UI: back on Summary`);
+          await input.fill('Did you already save that?');
+          await page.locator('#detail-ask-send').tap();
+          await page.locator(`${proposal} .focus-answer`).filter({hasText:'no edit waiting to be saved'}).waitFor({timeout:10000});
+          await input.fill('make it 25 minutes');
+          await page.locator('#detail-ask-send').tap();
+          await page.locator(`${proposal} [data-focus-save]:enabled`).waitFor();
+          await input.fill('What does Duration mean?');
+          await page.locator('#detail-ask-send').tap();
+          await page.locator(`${proposal} .focus-answer`).filter({hasText:'one session lasts'}).waitFor();
+          await page.locator('#detail-ask-revise').tap();
+          assert(await input.inputValue() === 'make it 25 minutes', 'UI Fix restores the latest edit text');
+          const userMessages = await page.locator('#detail-summary-thread .assistant-bubble-user').allTextContents();
+          assert(userMessages.includes('What does Duration mean?') && !userMessages.includes('make it 25 minutes'), 'UI Fix keeps the intervening question in the chat');
+          assert(!errors.length, `${minimal ? 'minimal' : 'full'} UI: no page errors (${errors.slice(0, 3).join(' | ')})`);
+        }
+      }
       await page.close();
     }
     console.log(`assistant-questions-test: ${passed} assertions passed`);

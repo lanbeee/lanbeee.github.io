@@ -137,7 +137,7 @@ const {chromium, BASE, waitForAssistant} = require('./helpers/planner-test-helpe
     assert.deepEqual(errors,[],'no browser errors');
     await page.locator('#settings-android-assistant').scrollIntoViewIfNeeded();
     assert(await page.locator('#setting-android-assistant').isVisible(),'native setup toggle is visible');
-    await page.screenshot({path:'test-results/assistant-external-settings.png'});
+    if(process.env.SAVE_UI_SCREENSHOTS === '1')await page.screenshot({path:'test-results/assistant-external-settings.png'});
     console.log(`${checks.length+2} external assistant checks passed`);
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

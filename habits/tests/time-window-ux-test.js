@@ -20,7 +20,7 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     await page.route('https://photon.komoot.io/api/**',route=>route.fulfill({json:{features:[{
       geometry:{coordinates:[-74,40.7]},properties:{name:'Test city',countrycode:'US'}
     }]}}));
-    await page.goto(process.env.HABITS_URL || 'http://127.0.0.1:4181/',{waitUntil:'networkidle'});
+    await page.goto(process.env.HABITS_URL || 'http://127.0.0.1:4181/',{waitUntil:'load'});
     await page.evaluate(h=>{save([h]);openDetail(0);showDetailMinimalTab('settings');},baseHabit({hid:'window-fixture',name:'Walk',durationMinutes:30}));
     await page.locator('#detail-availability-disclosure > summary').click();
     const start = page.locator('#detail-allowed-time-row .time-endpoint').first();
@@ -48,8 +48,10 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     assert.equal(await start.locator('.time-resolved').getAttribute('data-day-label'),'today: ');
     await page.locator('#toast-close').click();
     await start.evaluate(endpoint=>endpoint.closest('.schedule-time-block').scrollIntoView({block:'start'}));
-    await page.waitForTimeout(400); // Let Settings' closing transition finish for the visual artifact.
-    await page.screenshot({path:'test-results/time-window-simple.png'});
+    if(process.env.SAVE_UI_SCREENSHOTS === '1'){
+      await page.waitForTimeout(400); // Let Settings' closing transition finish for the visual artifact.
+      await page.screenshot({path:'test-results/time-window-simple.png'});
+    }
 
     await start.locator('.time-advanced > summary').click();
     await start.locator('.time-day-next').click();
@@ -65,8 +67,10 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
       prayer.closest('.settings-full-only')?.classList.add('settings-revealed');
       $('settings-prayer-body').hidden=false;
       prayer.setAttribute('aria-expanded','true');
+      prayer.scrollIntoView({block:'center',behavior:'instant'});
       refreshSampleHabitsSheet();
     });
+    await page.locator('#settings-prayer-head').scrollIntoViewIfNeeded();
     assert.equal(await page.locator('#settings-prayer-head').innerText(),'relative times');
     assert.equal(await page.locator('#settings-prayer-calculation').isVisible(),false);
     assert.equal(await page.locator('#sample-prayers-section').getAttribute('hidden'),null);
@@ -96,6 +100,18 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     await page.evaluate(()=>openDetail(0));
     assert.notEqual(await start.locator('.time-advanced').getAttribute('open'),null,'saved complex rules reveal their controls');
     assert.equal(await start.locator('.time-fixed2').inputValue(),'20:00');
+    const detailSignRestored = await start.evaluate(ep=>{
+      const input = ep.querySelector('.time-offset');
+      const btn = input && input.nextElementSibling;
+      return {
+        value: input ? input.value : null,
+        sign: btn ? btn.dataset.sign : null,
+        btnText: btn ? btn.textContent : null,
+        signed: typeof readSignedOffset === 'function' ? readSignedOffset(input) : null,
+        savedOffset: load()[0]?.allowedTimeStartOffsetMin
+      };
+    });
+    assert.deepEqual(detailSignRestored, {value:'30', sign:'-', btnText:'before', signed:-30, savedOffset:-30}, 'detail negative offset sign persists across save and reopen');
 
     // The same editor must stay inside narrow phones, larger text, and desktop.
     for(const width of [320,390,1100]){
@@ -148,7 +164,24 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     await busy.locator('.time-advanced > summary').click();
     await busy.locator('.time-anchor').selectOption('isha');
     assert.equal(await busy.locator('.time-combine').isVisible(),false,'an intentionally folded busy-time rule stays folded while editing');
+
+    // Busy-time sign-toggle persistence (+/- offset -> before/after).
+    const busyOffset = busy.locator('[data-blocked-start-offset]');
+    await busyOffset.fill('60');
+    await busyOffset.dispatchEvent('change');
+    assert.equal(await page.evaluate(()=>normalizeBlockedTimes(loadSortSettings().blockedTimes)[0].startOffsetMin), 60, 'busy offset saved as +60');
+    const busySignBtn = busy.locator('.time-expr:not(.time-expr2) > .time-offset-sign-btn');
+    await busySignBtn.click();
+    const busyDom = await busy.evaluate(ep=>{
+      const input = ep.querySelector('.time-expr:not(.time-expr2) > .time-offset');
+      const btn = input && input.nextElementSibling;
+      return {sign:btn?.dataset.sign, btnText:btn?.textContent, saved:normalizeBlockedTimes(loadSortSettings().blockedTimes)[0].startOffsetMin};
+    });
+    assert.deepEqual(busyDom, {sign:'-', btnText:'before', saved:-60}, 'busy sign toggle flips to negative and persists');
+    await busySignBtn.click();
+    assert.equal(await page.evaluate(()=>normalizeBlockedTimes(loadSortSettings().blockedTimes)[0].startOffsetMin), 60, 'busy sign toggle flips back to +60');
+
     assert.deepEqual(errors,[]);
-    console.log('PASS relative rules, city setup, disclosure persistence, four shared contexts and responsive layout');
+    console.log('PASS relative rules, city setup, sign toggle persistence, disclosure persistence, four shared contexts and responsive layout');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

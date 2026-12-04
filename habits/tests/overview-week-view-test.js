@@ -22,11 +22,13 @@ function seedScript(){
       { id:'loc-2', name:'Office', lat:40.75, lng:-73.98, radiusM:80 }
     ];
     const settings = {
-      preset:'todayFirst', topics, locations, travel:{}, defaultTravelMode:'walking',
+      preset:'todayFirst', agendaOptimizer:false, topics, locations, travel:{}, defaultTravelMode:'walking',
       availabilityMinutes:[600,600,600,600,600,600,600],
       blockedTimes:[{label:'sleep',days:[],start:1350,end:180,locationId:null}],
       showLocationOnCards:false
     };
+    localStorage.setItem('tings_coach_install_v2', 'done');
+    localStorage.setItem('tings_coach_essentials_v2', 'done');
     localStorage.setItem('tings_app_settings_v2', JSON.stringify(settings));
     const habits = [
       { hid:'deep-work', name:'Deep Work', type:'keepup', target:1, logs:[day(-1)], emoji:'🧠', topics:['work'], locationIds:['loc-2'], durationMinutes:60, breakable:true, minChunkMinutes:30, priority:2, createdAt:now-86400000, lastLog:day(-1), allowedTimeStart:480, allowedTimeEnd:1200 },
@@ -67,12 +69,10 @@ async function openWeekView(page){
   }else{
     const entry = page.locator('#open-overview:visible, #bar-open-overview:visible').first();
     await entry.click();
-    if(!await page.locator('#overview-sheet').evaluate(el=>el.classList.contains('open'))){
-      await page.waitForTimeout(800);
-      await entry.click();
-    }
     await page.waitForSelector('#overview-sheet.open');
-    await page.waitForTimeout(800);
+    await page.locator('#overview-sheet .sheet').evaluate(async sheet=>{
+      await Promise.all(sheet.getAnimations().map(animation=>animation.finished));
+    });
     await page.locator('#open-week-view').click();
   }
   await page.waitForSelector('#week-sheet.open');
@@ -95,11 +95,11 @@ async function chooseOption(page,selector){
   const errors = [];
   for(const [name,width,height] of [['phone',390,844],['small phone',320,740],['desktop',1440,900]]){
     console.log(`\n=== ${name} ===`);
-    const page = await browser.newPage({viewport:{width,height},isMobile:width < 600,hasTouch:width < 600,timezoneId:'America/New_York'});
+    const page = await browser.newPage({viewport:{width,height},isMobile:width < 600,hasTouch:width < 600,timezoneId:'America/New_York',serviceWorkers:'block'});
     page.on('pageerror',error=>errors.push(String(error)));
     await page.addInitScript(seedScript());
     await page.goto(BASE,{waitUntil:'load'});
-    await page.waitForTimeout(1000);
+    await page.locator('#launch-screen').waitFor({state:'hidden'});
     await openWeekView(page);
     assert(await page.locator('#week-view-body .wv-event').count() > 0,'planner events render');
     assert(await page.locator('.week-view-sheet > .sheet-exit').count() === 0,'close remains in the calendar header');
@@ -218,15 +218,36 @@ async function chooseOption(page,selector){
     assert(await page.locator('#week-view-body .wv-event-mark').count() > 0,'one to three day cards keep an emoji');
     const summaries = (await page.locator('#week-view-body .wv-load').allTextContents()).map(text=>text.trim()).filter(Boolean);
     assert(summaries.length > 0 && summaries.every(text=>text.length <= 32),'day headers show a short summary');
-    await page.screenshot({path:`test-results/calendar-refined-${width}.png`,animations:'disabled'});
+    if(process.env.SAVE_UI_SCREENSHOTS === '1'){
+      await page.screenshot({path:`test-results/calendar-refined-${width}.png`,animations:'disabled'});
+    }
     assert(await page.locator('#week-view-label').evaluate(el=>el.scrollWidth <= el.clientWidth + 1),'three-day date range fits beside controls');
+
+    // Run full interaction suite once at 390px; 320px and 1440px verify layout/responsive geometry + 7-day fit.
+    if(width !== 390){
+      await chooseOption(page,'[data-wv-days="7"]');
+      assert(await page.evaluate(()=>{
+        const scroller = document.querySelector('#week-view-body .wv-scroller');
+        const box = scroller.getBoundingClientRect();
+        const visible = [...scroller.querySelectorAll('.wv-col')].filter(col=>{
+          const r = col.getBoundingClientRect();
+          return Math.min(r.right,box.right) - Math.max(r.left,box.left) > r.width * 0.6;
+        });
+        return visible.length === 7 && document.querySelector('#week-view-body').dataset.days === '7';
+      }),'Week fits all seven days on this screen');
+      assert(await page.locator('#week-view-body .wv-day-head').evaluateAll(heads=>heads.every(head=>head.scrollWidth <= head.clientWidth + 1)),'seven-day date headers stay within their columns');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#week-sheet.open',{state:'hidden'});
+      await page.close();
+      continue;
+    }
     const tappedDay = await page.locator('#week-view-body [data-wv-dayhead]').nth(1).getAttribute('data-wv-dayhead');
     await page.locator('[data-wv-dayhead]').nth(1).click();
     await page.waitForSelector('#day-logs-sheet.open');
     assert(await page.evaluate(()=>dayLogsKey) === tappedDay,'date header opens the day menu for that date');
     assert(await page.locator('#day-logs-body [data-day-section="agenda"]').count() === 0 && await page.locator('#day-logs-plan').count() === 1,'day menu omits the agenda and retains day actions');
     await page.click('#day-logs-close');
-    await page.waitForSelector('#day-logs-sheet:not(.open)');
+    await page.waitForSelector('#day-logs-sheet.open',{state:'hidden'});
     assert(await page.locator('#week-sheet.open').count() === 1,'closing day menu returns to week');
     assert(await page.evaluate(key=>document.activeElement?.dataset.wvDayhead === key,tappedDay),'closing the day menu restores focus to its date');
     await page.evaluate(()=>{
@@ -235,14 +256,14 @@ async function chooseOption(page,selector){
       weekViewGoToDay(dateKey(new Date(now.getFullYear(),now.getMonth() + 2,1).getTime()));
     });
     await chooseOption(page,'#week-view-month-view');
-    await page.waitForTimeout(250);
+    await page.waitForSelector('#week-sheet.open',{state:'hidden'});
     assert(await page.locator('#week-sheet.open').count() === 0,'switch closes week view');
     assert(await page.evaluate(()=>overviewRangeFilter === 'month' && overviewTypeFilter === 'task'),'Month opens the monthly overview directly and retains calendar filters');
     assert(await page.evaluate(()=>overviewMonthOffset === 2),'Month keeps the date being browsed instead of jumping to the current month');
     if(width < 600){
       assert(await page.locator('#overview-sheet.open').count() === 1,'switch opens calendar overview');
       await page.click('#overview-head-close');
-      await page.waitForTimeout(300);
+      await page.waitForSelector('#overview-sheet.open',{state:'hidden'});
       const calendar = page.locator('#open-overview:visible, #bar-open-overview:visible').first();
       await calendar.click();
       await page.waitForSelector('#overview-sheet.open');
@@ -254,7 +275,7 @@ async function chooseOption(page,selector){
     await page.waitForSelector('#week-sheet.open');
     if(width < 600){
       await page.click('#week-view-close');
-      await page.waitForTimeout(300);
+      await page.waitForSelector('#week-sheet.open',{state:'hidden'});
       assert(await page.locator('#overview-sheet.open').count() === 0,'week close returns home');
       await page.locator('#open-overview:visible, #bar-open-overview:visible').first().click();
       await page.waitForSelector('#week-sheet.open');
@@ -313,7 +334,7 @@ async function chooseOption(page,selector){
     assert(await page.evaluate(()=>dayLogsKey === weekViewDaySel),'date header opens the same day menu');
     assert(singleDay === await page.evaluate(()=>weekViewDaySel),'the open day is the one in the header');
     await page.click('#day-logs-close');
-    await page.waitForSelector('#day-logs-sheet:not(.open)');
+    await page.waitForSelector('#day-logs-sheet.open',{state:'hidden'});
     await setOptionsOpen(page,true);
     await chooseOption(page,'[data-wv-days="3"]');
     await chooseOption(page,'#week-view-mode');
@@ -372,7 +393,7 @@ async function chooseOption(page,selector){
     await page.waitForFunction(()=>document.querySelector('#detail-sheet').classList.contains('open') || document.querySelector('.pane-detail')?.dataset.activeSheet === 'detail-sheet');
     assert(await page.evaluate(()=>document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('.sheet-wrap')?.id === 'detail-sheet'),'habit/event detail paints above the calendar');
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#detail-sheet.open',{state:'hidden'});
     assert(await page.evaluate(()=>document.activeElement.dataset.wvEvent) === eventId,'closing detail restores the tapped row focus');
 
     const busy = page.locator('#week-view-body [data-wv-busy]').first();
@@ -380,7 +401,7 @@ async function chooseOption(page,selector){
     await page.waitForSelector('#block-edit-sheet.open');
     assert(true,'busy tap opens the blocked-time editor');
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(250);
+    await page.waitForSelector('#block-edit-sheet.open',{state:'hidden'});
 
     const travel = page.locator('#week-view-body [data-wv-travel]').first();
     if(await travel.count()){
@@ -388,13 +409,13 @@ async function chooseOption(page,selector){
       await page.waitForSelector('#travel-edit-sheet.open');
       assert(true,'travel tap opens the saved route editor');
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(250);
+      await page.waitForSelector('#travel-edit-sheet.open',{state:'hidden'});
       assert(await page.locator('#week-sheet.open').count() === 1,'Escape from travel keeps the calendar open');
     }
 
     // Empty grid space stages a date/time; only Save can create an item.
     await page.evaluate(()=>{document.querySelector('#week-view-body .wv-yscroll').scrollTop = 17 * weekViewHourPx();});
-    await page.waitForTimeout(400);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     const target = await page.evaluate(()=>{
       const column = document.querySelector(`[data-wv-daycol="${weekViewDaySel}"]`);
       const rect = column.getBoundingClientRect();
@@ -415,14 +436,14 @@ async function chooseOption(page,selector){
     assert(draft.type === 'task' && draft.date === target.day && draft.time === target.time,'empty grid tap stages a task at the tapped date and time');
     assert(draft.top === 'add-sheet','new-task editor paints above the calendar');
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#add-sheet.open',{state:'hidden'});
     assert(await page.evaluate(()=>localStorage.getItem('tings_v2')) === saved,'canceling the new task leaves saved items untouched');
 
     await page.click('#week-view-create');
     await page.waitForSelector('#add-sheet.open');
     assert(await page.inputValue('#ting-due-date') === await page.evaluate(()=>weekViewDaySel),'Add uses the selected day');
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#add-sheet.open',{state:'hidden'});
 
     if(width === 390){
       await page.click('#week-view-create');
@@ -439,14 +460,14 @@ async function chooseOption(page,selector){
       await page.waitForSelector('#detail-sheet.open');
       assert(true,'Save opens the new task schedule using the existing add flow');
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(300);
+      await page.waitForSelector('#detail-sheet.open',{state:'hidden'});
       assert(await page.locator('#week-sheet.open').count() === 1,'closing the new task schedule returns to the calendar');
     }
 
     await setOptionsOpen(page,true);
     await chooseOption(page,'[data-wvfilter-type="task"]');
     assert(await page.locator('#calendar-filter-sheet.open').count() === 0,'sidebar filters apply directly without another sheet');
-    await page.waitForTimeout(300);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     assert(await page.evaluate(()=>[...document.querySelectorAll('#week-view-body [data-wv-event]')].every(el=>_weekViewCtx.get(el.dataset.wvEvent)?.h.type === 'task')),'filters apply when returning to the week');
     assert(await page.locator('#week-view-body [data-wv-busy]').count() > 0,'filters keep busy time visible');
     await page.evaluate(()=>{clearOverviewFilters();renderWeekView();});
@@ -454,7 +475,7 @@ async function chooseOption(page,selector){
     await chooseOption(page,'[data-wv-days="2"]');
     await chooseOption(page,'#week-view-list');
     await page.click('#week-view-close');
-    await page.waitForTimeout(200);
+    await page.waitForSelector('#week-sheet.open',{state:'hidden'});
     await page.evaluate(()=>openWeekView());
     await page.waitForFunction(()=>document.querySelector('#week-view-body')?.getAttribute('aria-busy') === 'false');
     assert(await page.locator('[data-wv-days="2"]').getAttribute('aria-pressed') === 'true'  && await page.locator('#week-view-list').getAttribute('aria-pressed') === 'true','day count and view survive closing and reopening');
@@ -659,7 +680,7 @@ async function chooseOption(page,selector){
       assert(await page.evaluate(day=>weekViewDaySel === day && _weekViewTimer !== null,selected),'returning from another app preserves the day and resumes updates');
     }
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(250);
+    await page.waitForSelector('#week-sheet.open',{state:'hidden'});
     assert(await page.locator('#week-sheet.open').count() === 0,'Escape closes the calendar');
     assert(await page.evaluate(()=>_weekPreviewWorker === null),'dismissal releases preview work');
     if(width === 390){

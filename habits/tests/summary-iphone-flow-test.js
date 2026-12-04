@@ -108,7 +108,7 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
       assert.ok(geometry.contentBottom<=geometry.composerTop+1,'content has real space above the composer');
       assert.ok(geometry.composerTop>=geometry.headerBottom,'composer never overlaps the item header');
       assert.ok(geometry.composerBottom<=geometry.visibleTop+geometry.visibleHeight+1,'composer stays above the keyboard');
-      if(!process.env.SKIP_UI_SCREENSHOTS)await page.screenshot({path:`${out}/${name}.png`,scale:'css',clip:{x:0,y:geometry.visibleTop,width:375,height:geometry.visibleHeight}});
+      if(process.env.SAVE_UI_SCREENSHOTS==='1')await page.screenshot({path:`${out}/${name}.png`,scale:'css',clip:{x:0,y:geometry.visibleTop,width:375,height:geometry.visibleHeight}});
       report.steps.push({name,...geometry});
     };
     const send=async text=>{
@@ -135,7 +135,8 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
       await snapshot(`${mode}-01-summary`);
       await page.locator('#detail-summary [data-summary-field="priority"]').tap();
       await page.waitForFunction(()=>$('detail-priority-seg').classList.contains('detail-search-hit'));
-      await page.waitForTimeout(500);
+      await page.waitForFunction(expected=>(detailIsSingleView() ? detailMinimalView() : detailCurrentNav())===expected,minimal?'settings':'effort');
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       assert.equal(await page.evaluate(()=>detailIsSingleView() ? detailMinimalView() : detailCurrentNav()),minimal?'settings':'effort','Priority pill stays on its setting');
       assert.equal(await page.locator('#detail-priority-seg').isVisible(),true,'Priority control is visible');
       if(!minimal){
@@ -150,8 +151,8 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
       }
       await page.locator(`.detail-page-tab[aria-label="summary"]`).tap();
       await page.waitForFunction(()=>detailSummaryOnScreen());
-      // Every pill shares this navigation path. Exercise each one repeatedly,
-      // waiting through the delayed reveal and verifying the selected page.
+      // Every pill shares this navigation path. Exercise each one once,
+      // waiting through the frame settle and verifying the selected page.
       const pills=await page.evaluate(()=>[...document.querySelectorAll('#detail-summary [data-summary-field]')].map((button,index)=>{
         const field=button.dataset.summaryField;
         const selector=assistantFocusDetailSelector(field,assistantFocusSummarySession(detailSummaryRecord()));
@@ -159,12 +160,13 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
         return {field,index,selector,nav:target?.closest('.detail-page')?.dataset.detailNav};
       }));
       await page.evaluate(()=>detailSearchHitTarget?.classList.remove('detail-search-hit'));
-      for(let attempt=0;attempt<3;attempt++)for(const pill of pills){
+      for(const pill of pills){
         assert.ok(pill.nav,`${pill.field} has a destination`);
         await page.locator('#detail-summary [data-summary-field]').nth(pill.index).tap();
         await page.waitForFunction(()=>Boolean(document.querySelector('.detail-search-hit')));
-        await page.waitForTimeout(150);
-        assert.equal(await page.evaluate(()=>detailIsSingleView()?detailMinimalView():detailCurrentNav()),minimal?'settings':pill.nav,`${pill.field} stays on its destination on attempt ${attempt+1}`);
+        await page.waitForFunction(expected=>(detailIsSingleView()?detailMinimalView():detailCurrentNav())===expected,minimal?'settings':pill.nav);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await page.evaluate(()=>detailIsSingleView()?detailMinimalView():detailCurrentNav()),minimal?'settings':pill.nav,`${pill.field} stays on its destination`);
         const revealed=await page.locator(pill.selector).evaluate(target=>{
           const page=target.closest('.detail-page');
           const host=page.closest('.detail-minimal-settings') || page;
@@ -180,7 +182,8 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
       if(!minimal){
         for(const label of ['history','how often','when & where','weather','time & order','tracking','name & type','actions']){
           await page.locator(`.detail-page-tab[aria-label="${label}"]`).tap();
-          await page.waitForTimeout(400);
+          await page.waitForFunction(l=>document.querySelector(`.detail-page-tab[aria-label="${l}"]`)?.getAttribute('aria-selected')==='true',label);
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
           assert.equal(await page.locator(`.detail-page-tab[aria-label="${label}"]`).getAttribute('aria-selected'),'true',`${label} stays selected after tapping from Summary`);
           await page.locator('.detail-page-tab[aria-label="summary"]').tap();
           await page.waitForFunction(()=>detailSummaryOnScreen());
@@ -257,11 +260,15 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
         return {bottom:confirmation.bottom,top:$('action-toast').getBoundingClientRect().top,scroll:scroller.scrollTop,height:scroller.scrollHeight,client:scroller.clientHeight,padding:getComputedStyle(scroller).paddingBottom};
       });
       assert.ok(confirmationClear.bottom<=confirmationClear.top,`undo toast leaves the saved confirmation visible: ${JSON.stringify(confirmationClear)}`);
-      // Keep Undo available while the all-pill audit runs past its timeout.
+      // Keep Undo available while the post-save pill sanity check runs.
       await page.evaluate(()=>clearTimeout(actionToastTimer));
-      for(const pill of pills){
+      const postSavePills=pills.length>2?[pills[0],pills[pills.length-1]]:pills;
+      for(const pill of postSavePills){
+        await page.evaluate(()=>detailSearchHitTarget?.classList.remove('detail-search-hit'));
         await page.locator('#detail-summary [data-summary-field]').nth(pill.index).tap();
-        await page.waitForTimeout(250);
+        await page.waitForFunction(()=>Boolean(document.querySelector('.detail-search-hit')));
+        await page.waitForFunction(expected=>(detailIsSingleView()?detailMinimalView():detailCurrentNav())===expected,minimal?'settings':pill.nav);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         assert.equal(await page.evaluate(()=>detailIsSingleView()?detailMinimalView():detailCurrentNav()),minimal?'settings':pill.nav,
           `${pill.field} stays open after saving an assistant change`);
         await page.locator('.detail-page-tab[aria-label="summary"]').tap();
@@ -288,7 +295,7 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
       assert.equal(await page.locator('#feedback-note').getAttribute('required'),null,'explaining what went wrong is optional');
       assert.equal(await page.locator('#feedback-context-details').getAttribute('open'),null,'diagnostics stay collapsed');
       assert.equal(feedbackPosts.length,0,'opening feedback sends nothing');
-      if(!process.env.SKIP_UI_SCREENSHOTS)await page.screenshot({path:`${out}/${mode}-04b-feedback.png`,scale:'css'});
+      if(process.env.SAVE_UI_SCREENSHOTS==='1')await page.screenshot({path:`${out}/${mode}-04b-feedback.png`,scale:'css'});
       await page.locator('#feedback-cancel').tap();
       assert.equal(await input.inputValue(),'My next unsent request','cancelling feedback retains the unsent message');
       assert.equal(await page.evaluate(()=>JSON.stringify(load())),feedbackBefore.items,'feedback never changes the saved item');

@@ -12,6 +12,7 @@ MANIFEST="tests/test-suites.tsv"
 RESULTS_DIR="test-results"
 FAILED_DIR="$RESULTS_DIR/failed"
 RUN_LOG="$RESULTS_DIR/last-run.log"
+JOBS="${TEST_JOBS:-4}"
 VERBOSE=0
 LIST_ONLY=0
 CHANGED_ONLY=0
@@ -41,6 +42,7 @@ Suites:
   everything     regression suites plus diagnostics
 
 Options:
+  -j N, --jobs N     run up to N test files concurrently (default 4, or TEST_JOBS)
   --changed          infer impacted suites from git changes
   --mode MODE        smart (default), default, or fast
   --test PATTERN     run matching manifest filenames only
@@ -68,6 +70,15 @@ while [ "$#" -gt 0 ]; do
     --help|-h) usage; exit 0 ;;
     --verbose|-v) VERBOSE=1 ;;
     --list) LIST_ONLY=1 ;;
+    -j|--jobs)
+      shift
+      [[ "${1:-}" =~ ^[1-9][0-9]*$ ]] || die "-j/--jobs requires a positive integer"
+      JOBS="$1"
+      ;;
+    --jobs=*)
+      JOBS="${1#*=}"
+      [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || die "--jobs requires a positive integer"
+      ;;
     --changed) CHANGED_ONLY=1 ;;
     --mode)
       shift
@@ -92,6 +103,8 @@ case "$MODE" in
   default|fast) ;;
   *) die "unknown mode '$MODE' (use smart, default, or fast)" ;;
 esac
+
+[[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || die "jobs must be a positive integer (got '$JOBS')"
 
 [ -f "$MANIFEST" ] || die "missing $MANIFEST"
 
@@ -283,7 +296,12 @@ if [ "$LIST_ONLY" -eq 1 ]; then
 fi
 
 cleanup(){
+  local pid
+  for pid in "${workers[@]:-}"; do
+    [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+  done
   if [ -n "${server_pid:-}" ]; then kill "$server_pid" 2>/dev/null || true; fi
+  if [ -n "${work_dir:-}" ] && [ -d "$work_dir" ]; then rm -rf "$work_dir"; fi
 }
 trap cleanup EXIT INT TERM
 
@@ -317,11 +335,12 @@ files_failed=0
 failed_names=()
 started_at=$(date +%s)
 
-echo "Running ${#task_files[@]} test executions: suites=$suite_csv, mode=$MODE"
+echo "Running ${#task_files[@]} test executions: suites=$suite_csv, mode=$MODE, jobs=$JOBS"
 echo "Full output: $RUN_LOG"
 
-i=0
-while [ "$i" -lt "${#task_files[@]}" ]; do
+work_dir=$(mktemp -d) || exit 1
+run_task(){
+  local i="$1" f suite planner_mode name habits_url tmpfile test_started exit_code elapsed
   f="${task_files[$i]}"
   suite="${task_suites[$i]}"
   planner_mode="${task_modes[$i]}"
@@ -331,10 +350,10 @@ while [ "$i" -lt "${#task_files[@]}" ]; do
   else
     habits_url="http://127.0.0.1:$PORT/"
   fi
-  tmpfile=$(mktemp)
+  tmpfile="$work_dir/$i.log"
   test_started=$(date +%s)
 
-  printf '[%d/%d] %-13s %-7s %s ... ' "$((i + 1))" "${#task_files[@]}" "$suite" "$planner_mode" "$name"
+  printf '[%d/%d] %-13s %-7s %s ...\n' "$((i + 1))" "${#task_files[@]}" "$suite" "$planner_mode" "$name"
   if [ "$VERBOSE" -eq 1 ]; then
     echo
     HABITS_PLANNER_MODE="$planner_mode" HABITS_URL="$habits_url" node "$f" 2>&1 | tee "$tmpfile"
@@ -345,6 +364,46 @@ while [ "$i" -lt "${#task_files[@]}" ]; do
   fi
   elapsed=$(( $(date +%s) - test_started ))
 
+  echo "$exit_code $elapsed" > "$work_dir/$i.status"
+  if [ "$exit_code" -eq 0 ]; then echo "PASS $name ($planner_mode, ${elapsed}s)"
+  else echo "FAIL $name ($planner_mode, ${elapsed}s)" >&2; fi
+}
+
+# Keep both planner modes of a file together so their artifacts cannot collide.
+run_group(){
+  local index
+  for index in "$@"; do run_task "$index"; done
+}
+
+i=0
+workers=()
+while [ "$i" -lt "${#task_files[@]}" ]; do
+  group=("$i")
+  i=$((i + 1))
+  if [ "$i" -lt "${#task_files[@]}" ] && [ "${task_files[$i]}" = "${task_files[${group[0]}]}" ]; then
+    group+=("$i")
+    i=$((i + 1))
+  fi
+  while [ "${#workers[@]}" -ge "$JOBS" ]; do
+    active=()
+    for pid in "${workers[@]}"; do
+      if kill -0 "$pid" 2>/dev/null; then active+=("$pid"); else wait "$pid"; fi
+    done
+    workers=("${active[@]}")
+    if [ "${#workers[@]}" -ge "$JOBS" ]; then sleep 0.1; fi
+  done
+  run_group "${group[@]}" &
+  workers+=("$!")
+done
+for pid in "${workers[@]}"; do wait "$pid"; done
+
+i=0
+while [ "$i" -lt "${#task_files[@]}" ]; do
+  suite="${task_suites[$i]}"
+  planner_mode="${task_modes[$i]}"
+  name="$(basename "${task_files[$i]}")"
+  tmpfile="$work_dir/$i.log"
+  read -r exit_code elapsed < "$work_dir/$i.status" || die "missing result for $name"
   ok_count=$(grep -c '^  ok' "$tmpfile" 2>/dev/null || true)
   not_ok_count=$(grep -cE '^[[:space:]]*not ok' "$tmpfile" 2>/dev/null || true)
   pe_count=$(grep -c 'pageerror:' "$tmpfile" 2>/dev/null || true)
@@ -362,7 +421,7 @@ while [ "$i" -lt "${#task_files[@]}" ]; do
   if [ "$exit_code" -eq 0 ]; then
     files_passed=$((files_passed + 1))
     rm -f "$FAILED_DIR/$failure_key.log" "$FAILED_DIR/$name.log"
-    [ "$VERBOSE" -eq 1 ] || echo "PASS (${elapsed}s, $ok_count assertions)"
+
   else
     files_failed=$((files_failed + 1))
     failed_names+=("$failure_key")
@@ -374,10 +433,11 @@ while [ "$i" -lt "${#task_files[@]}" ]; do
       tail -n "$FAIL_TAIL_LINES" "$tmpfile" | sed 's/^/    /'
     fi
   fi
-  rm -f "$tmpfile"
+  rm -f "$tmpfile" "$work_dir/$i.status"
   i=$((i + 1))
 done
 
+rmdir "$work_dir"
 elapsed_total=$(( $(date +%s) - started_at ))
 total_assertions=$((total_ok + total_not_ok))
 run_status='passed'

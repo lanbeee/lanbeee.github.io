@@ -54,7 +54,7 @@ executable evidence, including follow-up reference inference. A pure question
 returns before an edit revision exists, so the draft, unresolved choices,
 pending confirmations, edit history, and the Fix-last-request target are all
 untouched. The Summary’s Edit last request control still returns to the
-preceding edit after a question. `tests/assistant-field-help-coverage-test.js`
+preceding edit after a question. `tests/assistant-questions-test.js`
 checks each inventoried field and control and verifies that every shared
 detail-search label reaches its corresponding answer.
 
@@ -275,7 +275,7 @@ Low confidence remains marked for interpretation review. Extra wording,
 conflicting instructions, history, pending questions, creation and event edits
 keep the full pipeline; a declined, suppressed, failed or invalid field read
 restores it. This is a narrow coverage shortcut, not a parser fallback for
-model-selected values. `tests/assistant-latency-test.js` covers the boundary
+model-selected values. `tests/assistant-field-jobs-test.js` covers the boundary
 and optionally replays the requests with the pinned model assets.
 
 Kind, habit mode and recurrence prerequisites merge in a fixed order; chunk size

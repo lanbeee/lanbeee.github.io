@@ -20,12 +20,21 @@ async function openSettings(page){
   await page.waitForSelector('#settings-sheet.open');
 }
 
+const EMPTY_TILE_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64'
+);
+
 (async () => {
   const browser = await chromium.launch({ headless:true });
-  const page = await browser.newPage({ viewport:{ width:390, height:844 }, isMobile:true, hasTouch:true });
+  const page = await browser.newPage({ viewport:{ width:390, height:844 }, isMobile:true, hasTouch:true, reducedMotion:'reduce' });
 
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(String(e)));
+
+  await page.route(/^https:\/\/(?:[^/]+\.)?(?:tile\.openstreetmap\.org|arcgisonline\.com|cartocdn\.com)\//, route =>
+    route.fulfill({ status:200, contentType:'image/png', body:EMPTY_TILE_PNG })
+  );
 
   await page.addInitScript(() => {
     // Avoid stale SW-cached JS during local test runs.
@@ -77,7 +86,7 @@ async function openSettings(page){
   });
 
   await page.goto(baseUrl, { waitUntil:'load' });
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => typeof loadSortSettings === 'function');
 
   // ── A. The locations section exists and opens full-page Places manager ──
   console.log('\n[A] locations section — empty state');
@@ -86,6 +95,7 @@ async function openSettings(page){
   await page.waitForSelector('#settings-locations-body:not([hidden])');
   await page.locator('#open-locations-manager').click();
   await page.waitForSelector('#locations-manager-sheet.open');
+  await page.locator('#location-empty-hint').waitFor({state:'visible',timeout:3000});
   const emptyVisible = await page.locator('#location-empty-hint').isVisible();
   assert(emptyVisible, 'empty hint shown when no locations');
 
@@ -148,9 +158,9 @@ async function openSettings(page){
   assert(resultCount === 2, 'geocode returned 2 candidates');
   // Pick the first (London).
   await page.locator('#picker-results .location-result').first().click();
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => Math.abs(Number(document.querySelector('#picker-lat')?.value) - 51.5034) < 0.001);
   await page.locator('#picker-save').click();
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
   const rows = await page.locator('#location-list .location-row').count();
   assert(rows === 1, 'one location row rendered after pick');
   const name0 = await page.locator('[data-loc-name="0"]').inputValue();
@@ -165,7 +175,7 @@ async function openSettings(page){
   assert(Math.abs(persisted.lat - 51.5034) < 0.001, 'lat from geocode result');
   assert(persisted.id && persisted.id.length > 8, 'stable id generated');
   // Wait for async home-city inference from the new place.
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => /London/i.test(loadSortSettings().homeCityName || ''), null, { timeout:4000 });
   const inferredCity = await page.evaluate(() => {
     const s = loadSortSettings();
     return { name:s.homeCityName, lat:s.homeCityLat, lng:s.homeCityLng };
@@ -178,7 +188,7 @@ async function openSettings(page){
   // ── C. Uncheck All day → default 09–17, then set 11:00–17:00 ──
   console.log('\n[C] default open window (11:00–17:00)');
   await page.locator('[data-loc-allday="0"]').click();
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.allowedTimeStart === 540);
   const afterUncheck = await page.evaluate(() => {
     const loc = loadSortSettings().locations[0];
     const btn = document.querySelector('[data-loc-allday="0"]');
@@ -196,7 +206,7 @@ async function openSettings(page){
   await page.locator('[data-loc-start="0"]').fill('11:03');
   await page.locator('[data-loc-end="0"]').fill('17:00');
   await page.locator('[data-loc-end="0"]').blur();
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.allowedTimeStart === 663 && loadSortSettings().locations[0]?.allowedTimeEnd === 1020);
   const hrs = await page.evaluate(() => {
     const loc = loadSortSettings().locations[0];
     return { start:loc.allowedTimeStart, end:loc.allowedTimeEnd };
@@ -210,7 +220,7 @@ async function openSettings(page){
   assert(radiusBefore === 75, 'default radius is 75m (got ' + radiusBefore + ')');
   await page.locator('[data-loc-radius="0"]').fill('120');
   await page.locator('[data-loc-radius="0"]').blur();
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.radiusM === 120);
   const radiusAfter = await page.evaluate(() => loadSortSettings().locations[0].radiusM);
   assert(radiusAfter === 120, 'radius persisted as 120m');
 
@@ -219,13 +229,13 @@ async function openSettings(page){
   await page.locator('[data-loc-more="0"]').click();
   await page.waitForSelector('[data-location-more="0"]:not([hidden])');
   await page.locator('[data-loc-closed-day="0"][data-loc-index="0"]').click();   // Sun = 0
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => (loadSortSettings().locations[0]?.closedDays || []).includes(0));
   const cd = await page.evaluate(() => loadSortSettings().locations[0].closedDays);
   console.log(cd);
   assert(JSON.stringify(cd) === JSON.stringify([0]), 'Sunday added to closedDays');
   // Toggle it back off.
   await page.locator('[data-loc-closed-day="0"][data-loc-index="0"]').click();
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => !(loadSortSettings().locations[0]?.closedDays || []).includes(0));
   const cdOff = await page.evaluate(() => loadSortSettings().locations[0].closedDays);
   assert(JSON.stringify(cdOff) === JSON.stringify([]), 'Sunday removed from closedDays');
 
@@ -239,12 +249,12 @@ async function openSettings(page){
   await page.locator('[data-loc-day-start="6"][data-loc-day-idx="0"]').fill('12:00');
   await page.locator('[data-loc-day-end="6"][data-loc-day-idx="0"]').fill('15:00');
   await page.locator('[data-loc-day-end="6"][data-loc-day-idx="0"]').blur();
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.hoursByDay?.[6]?.end === 900);
   // Preferred: 14:00–16:00
   await page.locator('[data-loc-pref-start="0"]').fill('14:00');
   await page.locator('[data-loc-pref-end="0"]').fill('16:00');
   await page.locator('[data-loc-pref-end="0"]').blur();
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.preferredTimeEnd === 960);
   const more = await page.evaluate(() => {
     const loc = loadSortSettings().locations[0];
     return { sat:loc.hoursByDay[6], prefStart:loc.preferredTimeStart, prefEnd:loc.preferredTimeEnd };
@@ -259,7 +269,7 @@ async function openSettings(page){
     const c = document.querySelector('[data-loc-day-closed="3"][data-loc-day-idx="0"]');
     if(!c.checked){ c.click(); saveLocationDayPatch(0,3,{closed:true}); }
   });
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.hoursByDay?.[3] === null);
   const wed = await page.evaluate(() => loadSortSettings().locations[0].hoursByDay[3]);
   assert(wed === null, 'Wednesday override = null (closed)');
   // Uncheck → override dropped (falls back to default).
@@ -267,14 +277,14 @@ async function openSettings(page){
     const c = document.querySelector('[data-loc-day-closed="3"][data-loc-day-idx="0"]');
     if(c.checked){ c.click(); saveLocationDayPatch(0,3,{closed:false}); }
   });
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.hoursByDay?.[3] === undefined);
   const wedOff = await page.evaluate(() => loadSortSettings().locations[0].hoursByDay[3]);
   assert(wedOff === undefined, 'Wednesday override dropped after uncheck');
 
   // ── G. All day toggle clears / restores a window ──
   console.log('\n[G] All day toggle');
   await page.locator('[data-loc-allday="0"]').click(); // turn on all day
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.allowedTimeStart === null);
   const cleared = await page.evaluate(() => {
     const loc = loadSortSettings().locations[0];
     const btn = document.querySelector('[data-loc-allday="0"]');
@@ -285,7 +295,7 @@ async function openSettings(page){
   assert(cleared.start === null && cleared.end === null, 'All day clears the window');
   // Turn off → default 09:00–17:00
   await page.locator('[data-loc-allday="0"]').click();
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.allowedTimeStart === 540);
   const restored = await page.evaluate(() => {
     const loc = loadSortSettings().locations[0];
     const btn = document.querySelector('[data-loc-allday="0"]');
@@ -296,7 +306,7 @@ async function openSettings(page){
   await page.locator('[data-loc-start="0"]').fill('09:00');
   await page.locator('[data-loc-end="0"]').fill('21:00');
   await page.locator('[data-loc-end="0"]').blur();
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.allowedTimeEnd === 1260);
 
   // ── H. GPS add via picker ──
   console.log('\n[H] add via GPS (mocked geolocation) in picker');
@@ -304,9 +314,9 @@ async function openSettings(page){
   await page.waitForSelector('#location-picker-sheet.open');
   await page.locator('#picker-name').fill('Gym');
   await page.locator('#picker-gps').click();
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => Math.abs(Number(document.querySelector('#picker-lat')?.value) - 40.7589) < 0.001);
   await page.locator('#picker-save').click();
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
   const gps = await page.evaluate(() => {
     const s = loadSortSettings();
     const gym = s.locations.find(l => l.name === 'Gym');
@@ -323,7 +333,7 @@ async function openSettings(page){
   console.log('\n[H1] drop pin at map center after pan');
   await page.locator('#locations-manager-add').click();
   await page.waitForSelector('#location-picker-sheet.open');
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => Boolean(pickerMap));
   const beforeDrop = await page.evaluate(() => ({
     lat:Number(document.querySelector('#picker-lat')?.value),
     lng:Number(document.querySelector('#picker-lng')?.value)
@@ -333,7 +343,7 @@ async function openSettings(page){
     if(!pickerMap)throw new Error('no map');
     pickerMap.setView([41.8781,-87.6298],15,{animate:false});
   });
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => Math.abs(Number(document.querySelector('#picker-lat')?.value) - 41.8781) < 0.002);
   const afterPan = await page.evaluate(() => ({
     lat:Number(document.querySelector('#picker-lat')?.value),
     lng:Number(document.querySelector('#picker-lng')?.value)
@@ -346,7 +356,7 @@ async function openSettings(page){
   await page.evaluate(() => {
     pickerMap.setView([34.0522,-118.2437],14,{animate:false});
   });
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => Math.abs(Number(document.querySelector('#picker-lat')?.value) - 34.0522) < 0.002);
   const afterDrop = await page.evaluate(() => ({
     lat:Number(document.querySelector('#picker-lat')?.value),
     lng:Number(document.querySelector('#picker-lng')?.value)
@@ -363,7 +373,7 @@ async function openSettings(page){
   assert(pickerCancelLayout.inFooterRow, 'picker cancel stays in the footer action row');
   assert(!pickerCancelLayout.topExitBar, 'picker sheet has no sticky top exit bar');
   await page.locator('#picker-cancel').click();
-  await page.waitForTimeout(100);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
 
   // Settings enable-location control + rationale sheet (in Settings behind Places manager).
   console.log('\n[H2] settings enable location control');
@@ -382,7 +392,6 @@ async function openSettings(page){
     },{renderNow:false,sync:false});
     renderLocationAccessControl();
   });
-  await page.waitForTimeout(100);
   const before = await page.evaluate(() => ({
     optIn:loadSortSettings().locationOptIn,
     hasCoord:!!currentCoord,
@@ -462,7 +471,7 @@ async function openSettings(page){
   await page.locator('#location-access-enable').click();
   await page.waitForFunction(() => Boolean(loadSortSettings().locationOptIn && currentCoord
     && Math.abs(currentCoord.lat - 41.8781) < 0.01));
-  await page.waitForTimeout(500);
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
   const cityHeld = await page.evaluate(() => ({
     name:loadSortSettings().homeCityName,
     lat:loadSortSettings().homeCityLat,
@@ -485,7 +494,6 @@ async function openSettings(page){
   }, firstId);
   // Remove should be blocked while the habit still references the place.
   await page.locator('[data-loc-remove="0"]').click();
-  await page.waitForTimeout(250);
   const blocked = await page.evaluate(() => {
     const s = loadSortSettings();
     const h = load().find(x => x.name === 'sweep-test');
@@ -503,7 +511,7 @@ async function openSettings(page){
     save(data);
   });
   await page.locator('[data-loc-remove="0"]').click();
-  await page.waitForTimeout(250);
+  await page.waitForFunction(() => loadSortSettings().locations.length === 1);
   const after = await page.evaluate(() => {
     const s = loadSortSettings();
     const h = load().find(x => x.name === 'sweep-test');
@@ -526,10 +534,10 @@ async function openSettings(page){
   console.log('\n[K] inline name/address edit');
   await page.locator('[data-loc-name="0"]').fill('Gym Pro');
   await page.locator('[data-loc-name="0"]').blur();
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.name === 'Gym Pro');
   await page.locator('[data-loc-address="0"]').fill('123 Fitness Ave');
   await page.locator('[data-loc-address="0"]').blur();
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.address === '123 Fitness Ave');
   const edited = await page.evaluate(() => {
     const loc = loadSortSettings().locations[0];
     return { name:loc.name, address:loc.address };
@@ -551,7 +559,7 @@ async function openSettings(page){
   await page.waitForSelector('#location-picker-sheet.open');
   await page.locator('#picker-name').fill('Alpha Library');
   await page.locator('#picker-save').click();
-  await page.waitForTimeout(250);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
   const addFlow = await page.evaluate(() => ({
     pickerOpen:document.querySelector('#location-picker-sheet')?.classList.contains('open'),
     addOpen:document.querySelector('#add-sheet')?.classList.contains('open'),

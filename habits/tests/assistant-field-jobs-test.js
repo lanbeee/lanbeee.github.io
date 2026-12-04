@@ -719,6 +719,221 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         &&assistantFocusMaterialize(s).pinned&&assistantFocusMaterialize(s).durationMinutes===30;
     });
     assert(boundedCoverage,'an exhausted completeness reply retries once with a closed evidence menu and retains the draft');
+
+    // ── Ported from assistant-focus-test.js: Islamic vs generic relative labels & token-budget subdivision ──
+    const relativeTimes=await page.evaluate(()=>{
+      const item=normalize([{
+        hid:'relative-times',name:'Walk',type:'keepup',target:7,durationMinutes:30,logs:[],
+        allowedTimeStartAnchor:'maghrib',allowedTimeStartOffsetMin:15,
+        allowedTimeEndAnchor:'midnight',allowedTimeEndCombine:'earlier',allowedTimeEndAnchor2:'isha',
+        preferredTimeStartAnchor:'isha',
+        scheduleOptions:[{weekdays:[1],startAnchor:'fajr',endAnchor:'sunrise'}]
+      }])[0];
+      const settings=sortSettings;
+      try{
+        return [false,true].map(prayerIslamicNames=>{
+          sortSettings={...settings,prayerIslamicNames};
+          const summary=assistantFocusItemSummary(item);
+          return {
+            allowed:summary.custom.find(row=>row.id==='allowedWindow')?.text,
+            preferred:summary.custom.find(row=>row.id==='preferredWindow')?.text,
+            option:assistantFocusFormatValue('scheduleOptions',item,summary.session)
+          };
+        });
+      }finally{
+        sortSettings=settings;
+      }
+    });
+    const [genericTimes,prayerTimes]=relativeTimes;
+    assert(genericTimes.allowed==='Sunset + 15 min to Night midpoint (earlier of Night)'
+      &&genericTimes.preferred==='Night to open'&&genericTimes.option.includes('Dawn–Sunrise'),
+      `Needle uses generic labels for relative times when off (${JSON.stringify(genericTimes)})`);
+    assert(prayerTimes.allowed==='Maghrib (sunset) + 15 min to Islamic midnight (earlier of Isha)'
+      &&prayerTimes.preferred==='Isha to open'&&prayerTimes.option.includes('Fajr–Sunrise'),
+      `Needle uses Islamic labels when enabled (${JSON.stringify(prayerTimes)})`);
+
+    const budgetSubdivision=await page.evaluate(async()=>{
+      fieldTest.seed();
+      const session=assistantFocusOpen({operation:'edit',kind:'habit',targetId:'gym'});
+      const tool=assistantFocusToolFor('schedule',session),seen=[];
+      const call=await assistantFocusModel(session,{family:'schedule',tool,request:'before sunset'},async spec=>{
+        const keys=Object.keys(spec.tool.parameters.properties);seen.push(keys);
+        if(keys.length>2)throw new Error('tool call truncated: token budget exhausted');
+        return {confidence:0.9,function_calls:[{arguments:Object.fromEntries(keys.map(key=>[key,key]))}]};
+      });
+      return {keys:Object.keys(call.args),expected:Object.keys(tool.parameters.properties),calls:seen.length,
+        issue:call.raw._needleIssue,recovered:call.raw._recoveredBudget};
+    });
+    assert(budgetSubdivision.recovered&&!budgetSubdivision.issue
+      &&budgetSubdivision.keys.join()===budgetSubdivision.expected.join()&&budgetSubdivision.calls<=15,
+      'budget recovery subdivides the schema with every field retained and bounded calls');
+
+    // ── Ported from assistant-monthly-create-test.js: solar+fraction & garbled dictation ──
+    const monthlyCases=[
+      {id:'plus-fraction',prompt:'Family night last Friday of every month duration is one hour allowed time from sunset to sunset plus an hour and a quarter',endOffset:75},
+      {id:'two-offset-bounds',prompt:'Family night last Friday of every month duration is one hour allowed time from sunset minus 30 minutes to sunset plus 30 minutes',startOffset:-30,endOffset:30},
+      {id:'reported-window-correction',prompt:'Family night happens last Friday of every month after sunset duration is one hour and they allowed time and one and a half hours after sunset',question:true,correction:'After sunset to two hours after sunset',endOffset:120}
+    ];
+    for(const test of monthlyCases){
+      const result=await page.evaluate(async test=>{
+        save([{hid:'existing',name:'Existing',type:'keepup',target:7,durationMinutes:45,logs:[{ts:1}]}]);
+        const options={rank:async()=>({rankings:[]}),extract:async spec=>{
+          const [key,property]=Object.entries(spec.tool.parameters.properties)[0];
+          const args=spec.family==='families'?{evidence:'',outside:''}:spec.family==='completeness'?{missing:''}:{[key]:property.enum?.[0]||''};
+          return {confidence:1,function_calls:[{name:spec.tool.name,arguments:args}]};
+        }};
+        const s=assistantFocusOpen({operation:'create',kind:'habit',draft:{durationMinutes:30},now:new Date('2026-11-01T12:00:00-05:00').getTime()});
+        const before=JSON.stringify(load());
+        await assistantFocusTurn(s,test.prompt,options);assistantFocusApprove(s);
+        const first=assistantFocusMaterialize(s),questions=JSON.parse(JSON.stringify(s.unresolved));
+        const originalBlocked=!assistantFocusCanSave(s);
+        const clarificationOK=!test.question||(originalBlocked&&questions.length===1&&questions[0].field==='allowedWindow'
+          &&first.name==='Family night'&&first.durationMinutes===60&&first.allowedOrdinalWeekdays?.[0]?.ordinal===-1);
+        if(test.question){await assistantFocusTurn(s,test.correction,options);assistantFocusApprove(s);}
+        const r=assistantFocusMaterialize(s),rules=r.allowedOrdinalWeekdays;
+        const allowed=new Set(['name','allowedOrdinalWeekdays','allowedWindow','durationMinutes']);
+        const extras=s.changes.filter(c=>!allowed.has(c.field));
+        const expected=r.name==='Family night'&&r.durationMinutes===(test.duration||60)
+          &&JSON.stringify(rules)===JSON.stringify([{ordinal:test.ordinal??-1,weekday:5}])
+          &&r.allowedTimeStartAnchor===(test.anchor||'maghrib')&&r.allowedTimeStartOffsetMin===(test.startOffset??0)
+          &&r.allowedTimeEndAnchor==='maghrib'&&r.allowedTimeEndOffsetMin===(test.endOffset||90)
+          &&!r.allowedWeekdays.length&&!r.allowedMonthDays.length;
+        const unchanged=before===JSON.stringify(load()),ready=assistantFocusCanSave(s);
+        let committed=null;
+        if(expected&&clarificationOK&&ready&&!extras.length)committed=await assistantFocusCommit(s);
+        const saved=load().find(row=>row.hid===s.targetId);
+        const persistence=Boolean(committed?.ok)&&JSON.stringify(load()[0])===JSON.stringify(JSON.parse(before)[0])
+          &&saved?.name===r.name&&saved.durationMinutes===r.durationMinutes
+          &&JSON.stringify(saved.allowedOrdinalWeekdays)===JSON.stringify(rules)
+          &&saved.allowedTimeStartOffsetMin===r.allowedTimeStartOffsetMin&&saved.allowedTimeEndOffsetMin===r.allowedTimeEndOffsetMin;
+        return {ok:expected&&clarificationOK&&unchanged&&ready&&!extras.length&&persistence,record:r,questions,unresolved:s.unresolved,extras,committed};
+      },test);
+      assert(result.ok,`monthly create (${test.id}) retains independent solar+fraction/dictation ownership (${JSON.stringify({record:result.record,questions:result.questions,extras:result.extras})})`);
+    }
+
+    // ── Merged from assistant-latency-test.js: bounded-instruction fast-path & safety guards ──
+    await page.evaluate(()=>{
+      window.latencyTest={
+        open(){save([{hid:'latency',name:'Gym',type:'keepup',target:7,durationMinutes:45,priority:2,logs:[{ts:1}],pinned:true}]);return assistantFocusOpen({operation:'edit',kind:'habit',targetId:'latency'});},
+        reply(spec){
+          if(spec.family==='families')return {confidence:1,function_calls:[{arguments:{evidence:'',outside:''}}]};
+          if(spec.family==='completeness')return {confidence:1,function_calls:[{arguments:{missing:''}}]};
+          if(spec.family==='family-routing')return {confidence:1,function_calls:[{arguments:{family:''}}]};
+          const [key,property]=Object.entries(spec.tool.parameters.properties)[0];
+          return {confidence:1,function_calls:[{name:spec.tool.name,arguments:{[key]:property.enum?.[0]||''}}]};
+        }
+      };
+    });
+    const latencyCases=[
+      ['Make each session 20 minutes',{durationMinutes:20}],
+      ['Please make it half an hour',{durationMinutes:30}],
+      ['Duration: one and a half hours',{durationMinutes:90}],
+      ['Monday to Friday and make it 20 minutes',{allowedWeekdays:[1,2,3,4,5],durationMinutes:20}],
+      ['Set priority P1 and pin it',{priority:1,pinned:true}],
+      ['Only on Tuesdays and Thursdays',{allowedWeekdays:[2,4]}],
+      ['Unpin it',{pinned:false}]
+    ];
+    for(const [prompt,expected] of latencyCases){
+      const result=await page.evaluate(async({prompt,expected})=>{
+        const t=latencyTest,s=t.open(),before=JSON.stringify(load()),seen=[];
+        await assistantFocusTurn(s,prompt,{extract:async spec=>{seen.push(spec.jobId||spec.family);return t.reply(spec);},rank:async()=>{seen.push('retrieval');return {rankings:[]};}});
+        const record=assistantFocusMaterialize(s),fields=Object.keys(expected);
+        return {correct:fields.every(id=>JSON.stringify(record[id])===JSON.stringify(expected[id])),
+          onlyReads:seen.length===fields.length&&fields.every(id=>seen.includes(id)),
+          audited:s.trace.some(row=>row.method==='closed-instructions'),canSave:assistantFocusCanSave(s),
+          unchanged:before===JSON.stringify(load()),logs:record.logs.length,seen};
+      },{prompt,expected});
+      assert(result.correct&&result.onlyReads&&result.audited&&result.canSave&&result.unchanged&&result.logs===1,
+        `bounded edit reads every field once and finishes without extra inference: ${prompt} (${JSON.stringify(result)})`);
+    }
+    const latencyAdversarial=[
+      'Make it 20 minutes before sunset',
+      'Make it 20 minutes and only when dry',
+      'Make it 20 minutes; include a quantitative reading at check-in',
+      'Make it 20 minutes unless I am travelling',
+      'Make it 20 minutes or 30 minutes',
+      'Make it 20 minutes, not 30 minutes',
+      'Make it 20 minutes; make it 30 minutes',
+      'Make it 20 minutes / pin it',
+      'Make it 20 minutes but not on Fridays',
+      'Only on Mondays except the first week',
+      'Prefer Mondays and Wednesdays',
+      'Set priority P1 tomorrow',
+      'Pin it and log it for yesterday',
+      'Duration: 20 minutes and remind me when it starts',
+      'Set priority P1?'
+    ];
+    for(const prompt of latencyAdversarial){
+      const result=await page.evaluate(async prompt=>{
+        const t=latencyTest,s=t.open(),before=JSON.stringify(load()),seen=[];
+        await assistantFocusTurn(s,prompt,{extract:async spec=>{seen.push(spec.family);return t.reply(spec);},rank:async()=>{seen.push('retrieval');return {rankings:[]};}});
+        return {full:seen.includes('families')&&seen.includes('retrieval')&&seen.includes('completeness'),
+          shortcut:s.trace.some(row=>row.method==='closed-instructions'),unchanged:before===JSON.stringify(load())};
+      },prompt);
+      assert(result.full&&!result.shortcut&&result.unchanged,`extra, conflicting or ambiguous wording retains the full audit: ${prompt}`);
+    }
+    for(const mode of ['decline','shortened','uncertain','suppressed','invalid','failure']){
+      const result=await page.evaluate(async mode=>{
+        const t=latencyTest,s=t.open(),before=JSON.stringify(load()),seen=[];
+        await assistantFocusTurn(s,mode==='invalid'?'Make it 99999 minutes':'Make it 20 minutes',{
+          extract:async spec=>{
+            seen.push(spec.jobId||spec.family);
+            if(spec.jobId==='durationMinutes'){
+              if(mode==='failure')throw new Error('Worker interrupted');
+              const reply=t.reply(spec),call=reply.function_calls[0],key=Object.keys(call.arguments)[0];
+              if(mode==='decline')call.arguments[key]='';
+              if(mode==='shortened')call.arguments[key]='20';
+              if(mode==='uncertain')reply.confidence=0.4;
+              if(mode==='suppressed'){reply.suppressed_calls=reply.function_calls;reply.function_calls=[];}
+              return reply;
+            }
+            return t.reply(spec);
+          },rank:async()=>{seen.push('retrieval');return {rankings:[]};}
+        });
+        return {full:seen.includes('families')&&seen.includes('retrieval'),shortcut:s.trace.some(row=>row.method==='closed-instructions'),
+          uncertain:assistantFocusReviewModel(s).needsInterpretation,
+          blocked:!assistantFocusCanSave(s),unchanged:before===JSON.stringify(load())};
+      },mode);
+      assert(result.unchanged&&(mode==='uncertain'?result.shortcut&&result.uncertain
+        :result.full&&!result.shortcut&&(mode==='suppressed'?result.uncertain:result.blocked)),
+        `${mode} field read preserves uncertainty review or restores the full audit`);
+    }
+    const latencyCompletion=await page.evaluate(async()=>{
+      const t=latencyTest,s=t.open(),before=JSON.stringify(load());let release;
+      const gate=new Promise(resolve=>{release=resolve;});
+      const pending=assistantFocusTurn(s,'Set priority P1 and pin it',{extract:async spec=>{if(spec.jobId==='pinned')await gate;return t.reply(spec);}});
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const blocked=!assistantFocusCanSave(s)&&before===JSON.stringify(load());
+      release();await pending;
+      const ready=assistantFocusCanSave(s),result=await assistantFocusCommit(s),saved=load()[0];
+      return blocked&&ready&&result.ok&&saved.priority===1&&saved.pinned&&saved.logs.length===1;
+    });
+    assert(latencyCompletion,'a visible first result cannot Save until sibling reads finish; confirmed save preserves unrelated state');
+    const latencyRetainedContexts=await page.evaluate(async()=>{
+      const t=latencyTest,runs=[];
+      for(const mode of ['create','event','history','question','unfinished']){
+        let s=t.open();
+        if(mode==='create')s=assistantFocusOpen({operation:'create',kind:'habit'});
+        if(mode==='event'){
+          save([{hid:'latency',name:'Meeting',type:'appointment',durationMinutes:45,logs:[],appointment:{repeat:'once',startDate:'2026-11-13',startMinute:540}}]);
+          s=assistantFocusOpen({operation:'edit',kind:'event',targetId:'latency'});
+        }
+        if(mode==='history')s.requests.push('Hello');
+        if(mode==='question')s.unresolved.push({field:'priority',family:'identity',question:'Which priority?'});
+        const seen=[],options={extract:async spec=>{seen.push(spec.jobId||spec.family);return t.reply(spec);},rank:async()=>{seen.push('retrieval');return {rankings:[]};}};
+        if(mode==='unfinished'){
+          await assistantFocusTurn(s,'Set priority P1',{...options,extract:async spec=>{if(spec.jobId==='priority')throw new Error('Worker interrupted');return t.reply(spec);}});
+          seen.length=0;
+        }
+        const before=JSON.stringify(load());
+        await assistantFocusTurn(s,'Make it 20 minutes',options);
+        runs.push({mode,full:seen.includes('families')&&seen.includes('retrieval'),unchanged:before===JSON.stringify(load()),shortcut:s.trace.some(row=>row.method==='closed-instructions')});
+      }
+      return runs;
+    });
+    assert(latencyRetainedContexts.every(row=>row.full&&row.unchanged&&!row.shortcut),
+      `creation, events, history, open questions and unfinished work retain the full pipeline (${JSON.stringify(latencyRetainedContexts)})`);
+
     assert(!errors.length,`scripted field jobs have no page errors (${errors.join('; ')})`);
     await page.close();
     if(process.env.NEEDLE_MODEL_PATH&&process.env.NEEDLE_WASM_PATH){
@@ -786,6 +1001,32 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         else {failures.push(test.id);console.error(`  FAIL live ${test.id}: ${JSON.stringify({changes:result.changes,unresolved:result.unresolved,pending:result.pending,ready:result.ready})}`);}
       }
       assert(!failures.length,`live complex requests: ${failures.length} failures (${failures.join(', ')})`);
+      const latencyLiveResults=[];
+      for(const [prompt,expected] of latencyCases){
+        const row=await live.evaluate(async({prompt,expected})=>{
+          assistantNeedleStop();
+          save([{hid:'latency',name:'Gym',type:'keepup',target:7,durationMinutes:45,priority:2,logs:[{ts:1}],pinned:true}]);
+          const s=assistantFocusOpen({operation:'edit',kind:'habit',targetId:'latency'}),before=JSON.stringify(load()),started=performance.now();
+          await assistantFocusTurn(s,prompt);
+          const record=assistantFocusMaterialize(s),fields=Object.keys(expected);
+          const correct=fields.every(id=>JSON.stringify(record[id])===JSON.stringify(expected[id]));
+          const noExtras=s.changes.every(change=>fields.includes(change.field));
+          const unchanged=before===JSON.stringify(load()),ready=assistantFocusCanSave(s);
+          const shortcut=s.trace.some(r=>r.method==='closed-instructions');
+          const ms=performance.now()-started;
+          assistantFocusApprove(s);
+          const result=correct&&noExtras&&ready&&shortcut?await assistantFocusCommit(s):null;
+          const saved=load().find(item=>item.hid===s.targetId);
+          const baseline=JSON.parse(before).find(item=>item.hid===s.targetId);
+          const persisted=Boolean(result?.ok&&saved&&fields.every(id=>JSON.stringify(saved[id])===JSON.stringify(expected[id]))
+            &&saved.name===baseline.name&&JSON.stringify(saved.logs)===JSON.stringify(baseline.logs));
+          return {prompt,ms,correct,noExtras,unchanged,ready,shortcut,persisted,committed:result?.ok,trace:s.trace,timing:s.timing};
+        },{prompt,expected});
+        latencyLiveResults.push(row);
+        assert(row.correct&&row.noExtras&&row.unchanged&&row.ready&&row.shortcut&&row.persisted&&row.committed,
+          `live bounded edit takes the shortcut and persists every expected value after confirmation: ${prompt} (${Math.round(row.ms)} ms)`);
+      }
+      fs.writeFileSync('test-results/needle-latency-live.json',JSON.stringify(latencyLiveResults,null,2));
       assert(!errors.length,`live field jobs have no page errors (${errors.join('; ')})`);await live.close();
     }else console.log('  skip: live field jobs (set NEEDLE_MODEL_PATH and NEEDLE_WASM_PATH)');
     console.log(`\n${passed} passed`);

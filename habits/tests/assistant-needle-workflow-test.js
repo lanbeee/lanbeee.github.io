@@ -242,7 +242,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       await Promise.all(element.getAnimations({subtree:true}).map(animation=>animation.finished.catch(()=>{})));
     });
-    await page.screenshot({path:'test-results/needle-clarification-mobile.png'});
+    if(process.env.SAVE_UI_SCREENSHOTS === '1')await page.screenshot({path:'test-results/needle-clarification-mobile.png'});
     assert(mobile.count===4 && mobile.noOverflow && mobile.oldDisabled,'phone clarification choices wrap, stay bounded, and retire earlier answers');
     console.log(`\n${passed} passed`);
   }finally{await browser.close();}

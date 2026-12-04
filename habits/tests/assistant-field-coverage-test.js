@@ -651,8 +651,9 @@ const guards=[
 let passed=0;
 function assert(ok,msg){if(!ok)throw Error(msg);passed++;console.log(`  ok: ${msg}`);}
 (async()=>{
-  let browser;try{browser=await chromium.launch({headless:true,channel:'chrome'});}catch(_){browser=await chromium.launch({headless:true});}
+  const browser=await chromium.launch({headless:true});
   const live=Boolean(process.env.NEEDLE_MODEL_PATH&&process.env.NEEDLE_WASM_PATH);
+  const wantReport=Boolean(live||process.env.FIELD_REPORT);
   const report=process.env.FIELD_REPORT||`test-results/needle-field-coverage-${live?'live':'scripted'}.json`;
   const results=[],failures=[],errors=[];
   try{
@@ -692,79 +693,109 @@ function assert(ok,msg){if(!ok)throw Error(msg);passed++;console.log(`  ok: ${ms
     },cases);
     assert(!coverage.length,`every registered field has a predefined language case (${coverage.join(', ')})`);
     const chosen=cases.filter(t=>!process.env.FIELD_CASE||new RegExp(process.env.FIELD_CASE).test(t.id));
-    for(const test of chosen){
-      const result=await page.evaluate(async test=>{
-        const s=coverageSeed(test),before=JSON.stringify(load());
-        const history=[];
-        for(const step of test.historySteps||[]){
-          const prompt=typeof step==='string'?step:step.prompt;
-          await assistantFocusTurn(s,prompt,coverageOptions(test));
-          assistantFocusApprove(s);
-          history.push({prompt,ready:assistantFocusCanSave(s)===(typeof step==='string'||step.ready!==false),questions:assistantFocusClone(s.unresolved)});
-        }
-        const clarification=[];
-        for(const prompt of test.prelude||[]){
-          await assistantFocusTurn(s,prompt,coverageOptions(test));
-          clarification.push({prompt,blocked:!assistantFocusCanSave(s),unchanged:JSON.stringify(assistantFocusMaterialize(s))===JSON.stringify(s.source),questions:assistantFocusClone(s.unresolved)});
-        }
-        await assistantFocusTurn(s,test.prompt,coverageOptions(test));
-        // Place assignments now ask about Anywhere after the requested edit.
-        // This catalog coverage keeps the current permission; dedicated picker
-        // tests exercise both answers and the blocked, unsaved intermediate state.
-        const placeFollowup=s.unresolved.some(row=>row.placeFollowup);
-        if(placeFollowup){assistantFocusChoose(s,'anywhereAllowed','yes');assistantFocusReviewModel(s);}
-        const r=assistantFocusMaterialize(s),change=s.changes.find(c=>c.field===test.field);
-        const expectedFields=Object.keys(test.extra||{}).concat(test.field==='frequency'?['timesPerPeriod']:test.field);
-        const values={...test.extra,[test.field==='frequency'?'timesPerPeriod':test.field]:test.value};
-        if(placeFollowup){expectedFields.push('anywhereAllowed');values.anywhereAllowed=true;}
-        const matched=Object.entries(values).every(([field,value])=>value===null?s.changes.some(c=>c.field===field&&(!test.op||c.op===test.op)):s.changes.some(c=>c.field===field&&JSON.stringify(c.value)===JSON.stringify(value)));
-        const recordOK=Object.entries(test.record||{}).every(([k,v])=>JSON.stringify(r[k]??null)===JSON.stringify(v));
-        const advancedOK=(!test.rule||s.dependencies.weatherProfile?.rules?.some(rule=>rule.metric==='temperature_2m'&&rule.min===10))
-          &&(test.ruleMin==null||s.dependencies.weatherProfile?.rules?.some(rule=>rule.metric==='temperature_2m'&&rule.min===test.ruleMin&&rule.hard===true))
-          &&(test.ruleMax==null||s.dependencies.weatherProfile?.rules?.some(rule=>rule.metric==='temperature_2m'&&rule.max===test.ruleMax&&rule.hard===true))
-          &&(!test.optionClocks||r.scheduleOptions?.length===1&&r.scheduleOptions[0].start===1080&&r.scheduleOptions[0].end===1200&&r.scheduleOptions[0].weekdays.join()==='1')
-          &&(!test.orderSameDay||r.scheduleLinks?.every(link=>link.requireSameDay===true))
-          &&(!test.option||r.scheduleOptions?.some(o=>o.start===1080&&o.end===1200&&o.locationId==='home'&&o.weekdays.join()==='1'))
-          &&(!test.order||r.scheduleLinks?.some(o=>o.anchorHid==='meeting'&&o.adjacency==='direct'))
-          &&(!test.link||r.links?.some(l=>l.value===test.link));
-        const extras=s.changes.filter(c=>!expectedFields.includes(c.field));
-        const unchanged=before===JSON.stringify(load());assistantFocusApprove(s);
-        const ready=assistantFocusCanSave(s);let commit=null;
-        if(matched&&recordOK&&advancedOK&&!extras.length&&ready)commit=await assistantFocusCommit(s);
-        const saved=load().find(r=>r.hid==='target');
-        const expectedSaved=normalize([r,...load().filter(row=>row.hid!==r.hid)]).find(row=>row.hid===r.hid);
-        const persistedKeys=s.changes.filter(c=>!c.field.startsWith('reminder')).map(c=>assistantFocusField(c.field)?.persist).filter(Boolean);
-        const persisted=commit?.ok&&JSON.stringify(r)===JSON.stringify(expectedSaved)&&JSON.stringify(saved.logs)===JSON.stringify(JSON.parse(before)[0].logs)
-          &&persistedKeys.every(key=>JSON.stringify(saved[key])===JSON.stringify(expectedSaved[key]));
-        const occurrenceOK=test.scope!=='occurrence'||(JSON.stringify(saved?.appointment?.exceptions['2026-11-09']||null)===JSON.stringify(r.appointment.exceptions['2026-11-09']||null)&&saved?.durationMinutes===30&&saved?.appointment.startMinute===540);
+    const batchSize=live?1:50;
+    for(let offset=0;offset<chosen.length;offset+=batchSize){
+      const chunk=chosen.slice(offset,offset+batchSize);
+      const batchResults=await page.evaluate(async ({tests,includeDetail})=>{
+        const out=[];
         const reminderKeys={reminderDue:'due',reminderDueDays:'dueDaysBefore',reminderDueTime:'dueMinute',reminderSecond:'startSecond',reminderSecondLead:'secondStartLeadMinutes',reminderDnd:'dnd',reminderStart:'start',reminderEnd:'end',reminderTravelStart:'travelStart',reminderTravelEnd:'travelEnd',reminderMissed:'missed',reminderTravelLead:'travelLeadMinutes',reminderStartLead:'startLeadMinutes',reminderMissedLead:'missedLeadMinutes',reminderSound:'sound'};
-        const reminders=JSON.parse(localStorage.getItem(ASSISTANT_FOCUS_REMINDER_KEY)||'null')?.items?.['item:target'];
-        const remindersOK=!test.native||(test.field==='reminderReset'
-          ?reminders&&Object.values(reminderKeys).filter(key=>key!=='dnd'&&key!=='sound').every(key=>!Object.hasOwn(reminders,key))&&JSON.stringify(reminders.dates)===JSON.stringify(test.reminderSeed.dates)
-          :test.field==='reminderSound'&&test.value==null
-            ?reminders&&reminders.sound==null
-            :reminders?.[reminderKeys[test.field]]===test.value);
-        return {matched,recordOK,advancedOK,extras,unchanged,ready,commit,persisted,occurrenceOK,reminders,remindersOK,clarification,history,changes:s.changes,unresolved:s.unresolved,pending:s.pendingFamilies,record:r,saved,trace:s.trace,jobs:s.jobs.map(j=>({id:j.id,status:j.status,spans:j.spans,error:j.error}))};
-      },test);
-      results.push({...test,...result});fs.writeFileSync(report,JSON.stringify(results,null,2));
-      const ok=result.matched&&result.recordOK&&result.advancedOK&&!result.extras.length&&result.unchanged&&result.ready&&result.persisted&&result.occurrenceOK&&result.remindersOK&&!result.unresolved.length&&!result.pending.length&&result.history.every(row=>row.ready)&&result.clarification.every(r=>r.blocked&&r.unchanged&&r.questions.some(q=>q.field===test.field||(test.field==='frequency'&&q.field==='timesPerPeriod')));
-      if(ok)assert(true,`${live?'live Needle':'host'}: ${test.id}`);
-      else{failures.push(test.id);console.error(`  FAIL ${test.id}: ${JSON.stringify({matched:result.matched,record:result.recordOK,advanced:result.advancedOK,extras:result.extras,ready:result.ready,commit:result.commit,changes:result.changes,questions:result.unresolved})}`);}
+        for(const test of tests){
+          const s=coverageSeed(test),before=JSON.stringify(load());
+          const history=[];
+          for(const step of test.historySteps||[]){
+            const prompt=typeof step==='string'?step:step.prompt;
+            await assistantFocusTurn(s,prompt,coverageOptions(test));
+            assistantFocusApprove(s);
+            history.push({prompt,ready:assistantFocusCanSave(s)===(typeof step==='string'||step.ready!==false),questions:assistantFocusClone(s.unresolved)});
+          }
+          const clarification=[];
+          for(const prompt of test.prelude||[]){
+            await assistantFocusTurn(s,prompt,coverageOptions(test));
+            clarification.push({prompt,blocked:!assistantFocusCanSave(s),unchanged:JSON.stringify(assistantFocusMaterialize(s))===JSON.stringify(s.source),questions:assistantFocusClone(s.unresolved)});
+          }
+          await assistantFocusTurn(s,test.prompt,coverageOptions(test));
+          // Place assignments now ask about Anywhere after the requested edit.
+          // This catalog coverage keeps the current permission; dedicated picker
+          // tests exercise both answers and the blocked, unsaved intermediate state.
+          const placeFollowup=s.unresolved.some(row=>row.placeFollowup);
+          if(placeFollowup){assistantFocusChoose(s,'anywhereAllowed','yes');assistantFocusReviewModel(s);}
+          const r=assistantFocusMaterialize(s);
+          const expectedFields=Object.keys(test.extra||{}).concat(test.field==='frequency'?['timesPerPeriod']:test.field);
+          const values={...test.extra,[test.field==='frequency'?'timesPerPeriod':test.field]:test.value};
+          if(placeFollowup){expectedFields.push('anywhereAllowed');values.anywhereAllowed=true;}
+          const matched=Object.entries(values).every(([field,value])=>value===null?s.changes.some(c=>c.field===field&&(!test.op||c.op===test.op)):s.changes.some(c=>c.field===field&&JSON.stringify(c.value)===JSON.stringify(value)));
+          const recordOK=Object.entries(test.record||{}).every(([k,v])=>JSON.stringify(r[k]??null)===JSON.stringify(v));
+          const advancedOK=(!test.rule||s.dependencies.weatherProfile?.rules?.some(rule=>rule.metric==='temperature_2m'&&rule.min===10))
+            &&(test.ruleMin==null||s.dependencies.weatherProfile?.rules?.some(rule=>rule.metric==='temperature_2m'&&rule.min===test.ruleMin&&rule.hard===true))
+            &&(test.ruleMax==null||s.dependencies.weatherProfile?.rules?.some(rule=>rule.metric==='temperature_2m'&&rule.max===test.ruleMax&&rule.hard===true))
+            &&(!test.optionClocks||r.scheduleOptions?.length===1&&r.scheduleOptions[0].start===1080&&r.scheduleOptions[0].end===1200&&r.scheduleOptions[0].weekdays.join()==='1')
+            &&(!test.orderSameDay||r.scheduleLinks?.every(link=>link.requireSameDay===true))
+            &&(!test.option||r.scheduleOptions?.some(o=>o.start===1080&&o.end===1200&&o.locationId==='home'&&o.weekdays.join()==='1'))
+            &&(!test.order||r.scheduleLinks?.some(o=>o.anchorHid==='meeting'&&o.adjacency==='direct'))
+            &&(!test.link||r.links?.some(l=>l.value===test.link));
+          const extras=s.changes.filter(c=>!expectedFields.includes(c.field));
+          const unchanged=before===JSON.stringify(load());assistantFocusApprove(s);
+          const ready=assistantFocusCanSave(s);let commit=null;
+          if(matched&&recordOK&&advancedOK&&!extras.length&&ready)commit=await assistantFocusCommit(s);
+          const saved=load().find(row=>row.hid==='target');
+          const expectedSaved=normalize([r,...load().filter(row=>row.hid!==r.hid)]).find(row=>row.hid===r.hid);
+          const persistedKeys=s.changes.filter(c=>!c.field.startsWith('reminder')).map(c=>assistantFocusField(c.field)?.persist).filter(Boolean);
+          const persisted=Boolean(commit?.ok&&JSON.stringify(r)===JSON.stringify(expectedSaved)&&JSON.stringify(saved.logs)===JSON.stringify(JSON.parse(before)[0].logs)
+            &&persistedKeys.every(key=>JSON.stringify(saved[key])===JSON.stringify(expectedSaved[key])));
+          const occurrenceOK=test.scope!=='occurrence'||(JSON.stringify(saved?.appointment?.exceptions['2026-11-09']||null)===JSON.stringify(r.appointment.exceptions['2026-11-09']||null)&&saved?.durationMinutes===30&&saved?.appointment.startMinute===540);
+          const reminders=JSON.parse(localStorage.getItem(ASSISTANT_FOCUS_REMINDER_KEY)||'null')?.items?.['item:target'];
+          const remindersOK=!test.native||(test.field==='reminderReset'
+            ?reminders&&Object.values(reminderKeys).filter(key=>key!=='dnd'&&key!=='sound').every(key=>!Object.hasOwn(reminders,key))&&JSON.stringify(reminders.dates)===JSON.stringify(test.reminderSeed.dates)
+            :test.field==='reminderSound'&&test.value==null
+              ?reminders&&reminders.sound==null
+              :reminders?.[reminderKeys[test.field]]===test.value);
+          const ok=matched&&recordOK&&advancedOK&&!extras.length&&unchanged&&ready&&persisted&&occurrenceOK&&remindersOK&&!s.unresolved.length&&!s.pendingFamilies.length&&history.every(row=>row.ready)&&clarification.every(row=>row.blocked&&row.unchanged&&row.questions.some(q=>q.field===test.field||(test.field==='frequency'&&q.field==='timesPerPeriod')));
+          if(ok&&!includeDetail){
+            out.push({id:test.id,ok:true});
+          }else{
+            out.push({id:test.id,ok,matched,recordOK,advancedOK,extras,unchanged,ready,commit,persisted,occurrenceOK,reminders,remindersOK,clarification,history,changes:s.changes,unresolved:s.unresolved,pending:s.pendingFamilies,record:r,saved,trace:s.trace,jobs:s.jobs.map(j=>({id:j.id,status:j.status,spans:j.spans,error:j.error}))});
+          }
+        }
+        return out;
+      },{tests:chunk,includeDetail:wantReport});
+      for(let i=0;i<chunk.length;i++){
+        const test=chunk[i],result=batchResults[i];
+        if(!result.ok||wantReport)results.push({...test,...result});
+        if(result.ok)assert(true,`${live?'live Needle':'host'}: ${test.id}`);
+        else{failures.push(test.id);console.error(`  FAIL ${test.id}: ${JSON.stringify({matched:result.matched,record:result.recordOK,advanced:result.advancedOK,extras:result.extras,ready:result.ready,commit:result.commit,changes:result.changes,questions:result.unresolved})}`);}
+      }
     }
-    for(const test of guards.filter(t=>!process.env.FIELD_CASE||new RegExp(process.env.FIELD_CASE).test(t.id))){
-      const result=await page.evaluate(async test=>{
-        const s=coverageSeed(test),before=JSON.stringify(load());
-        for(const prompt of test.historySteps||[])await assistantFocusTurn(s,prompt,coverageOptions(test));
-        const kept=JSON.stringify(assistantFocusMaterialize(s));
-        await assistantFocusTurn(s,test.prompt,coverageOptions(test));
-        return {blocked:!assistantFocusCanSave(s),kept:kept===JSON.stringify(assistantFocusMaterialize(s)),unchanged:before===JSON.stringify(load()),questions:s.unresolved,changes:s.changes,trace:s.trace};
-      },test);
-      results.push({...test,...result});fs.writeFileSync(report,JSON.stringify(results,null,2));
-      if(result.blocked&&result.kept&&result.unchanged&&result.questions.some(q=>q.field===test.field||(test.field==='frequency'&&q.field==='timesPerPeriod')))assert(true,`${live?'live Needle':'host'}: ${test.id} asks without changing values`);
-      else{failures.push(test.id);console.error(`  FAIL ${test.id}: ${JSON.stringify(result)}`);}
+    const chosenGuards=guards.filter(t=>!process.env.FIELD_CASE||new RegExp(process.env.FIELD_CASE).test(t.id));
+    for(let offset=0;offset<chosenGuards.length;offset+=batchSize){
+      const chunk=chosenGuards.slice(offset,offset+batchSize);
+      const batchResults=await page.evaluate(async ({tests,includeDetail})=>{
+        const out=[];
+        for(const test of tests){
+          const s=coverageSeed(test),before=JSON.stringify(load());
+          for(const prompt of test.historySteps||[])await assistantFocusTurn(s,prompt,coverageOptions(test));
+          const kept=JSON.stringify(assistantFocusMaterialize(s));
+          await assistantFocusTurn(s,test.prompt,coverageOptions(test));
+          const blocked=!assistantFocusCanSave(s),keptOk=kept===JSON.stringify(assistantFocusMaterialize(s)),unchanged=before===JSON.stringify(load());
+          const ok=blocked&&keptOk&&unchanged&&s.unresolved.some(q=>q.field===test.field||(test.field==='frequency'&&q.field==='timesPerPeriod'));
+          if(ok&&!includeDetail)out.push({id:test.id,ok:true});
+          else out.push({id:test.id,ok,blocked,kept:keptOk,unchanged,questions:s.unresolved,changes:s.changes,trace:s.trace});
+        }
+        return out;
+      },{tests:chunk,includeDetail:wantReport});
+      for(let i=0;i<chunk.length;i++){
+        const test=chunk[i],result=batchResults[i];
+        if(!result.ok||wantReport)results.push({...test,...result});
+        if(result.ok)assert(true,`${live?'live Needle':'host'}: ${test.id} asks without changing values`);
+        else{failures.push(test.id);console.error(`  FAIL ${test.id}: ${JSON.stringify(result)}`);}
+      }
     }
     assert(!errors.length,`no page errors (${errors.join('; ')})`);
     assert(!failures.length,`${chosen.length} language cases; failures: ${failures.join(', ')}`);
     console.log(`\n${passed} passed`);
-  }finally{await browser.close();}
+  }finally{
+    if(live||failures.length||process.env.FIELD_REPORT){
+      fs.writeFileSync(report,JSON.stringify(results,null,2));
+    }
+    await browser.close();
+  }
 })().catch(e=>{console.error(e);process.exitCode=1;});

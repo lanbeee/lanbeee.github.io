@@ -185,7 +185,8 @@ function isoOffset(baseDate, deltaDays){
 
   // ── D. Snooze today + future days: hides today, returnTs spans contiguous days, show-now preserves future days ──
   console.log('\n[D] snooze today + tomorrow + day+3, unsnooze today preserves future days');
-  await page.locator('#snooze-cal-prev').click().catch(() => {});
+  const previousMonth = page.locator('#snooze-cal-prev');
+  if (await previousMonth.isEnabled()) await previousMonth.click();
   assert(await clickCalDay(todayKey), 'toggled today on in pick days mode');
   await page.locator('#snooze-dates-apply').click();
   await page.waitForFunction(() => !document.getElementById('snooze-sheet')?.classList.contains('open'));

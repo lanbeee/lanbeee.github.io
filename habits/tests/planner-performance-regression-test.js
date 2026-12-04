@@ -84,6 +84,19 @@ const EXPECTED_MODE = process.env.HABITS_PLANNER_MODE || (BASE.includes('planner
       allowedTimeStart:9 * 60,
       allowedTimeEnd:18 * 60
     });
+    tasks.push({
+      hid:'perf-tomorrow',
+      name:'Tomorrow review',
+      type:'task',
+      dueDate:dayBase + 86400000 + 10 * 60 * 60 * 1000,
+      eventTime:dayBase + 86400000 + 10 * 60 * 60 * 1000,
+      durationMinutes:30,
+      logs:[],
+      lastLog:null,
+      priority:2,
+      locationIds:['home'],
+      anywhereAllowed:false
+    });
 
     localStorage.clear();
     localStorage.setItem('tings_v2',JSON.stringify(tasks));
@@ -1040,6 +1053,203 @@ const EXPECTED_MODE = process.env.HABITS_PLANNER_MODE || (BASE.includes('planner
       memoDate.refreshed && memoDate.afterBase === memoDate.today && memoDate.beforeBase !== memoDate.today,
       JSON.stringify(memoDate));
   }
+
+  // ── Folded progressive-render / boot-resilience guards ──
+
+  // Ensure settings sheet is closed and establish a fresh settled baseline
+  // in the current clock minute before asserting zero-churn identical replan.
+  await page.evaluate(()=>{
+    if(typeof closeSheet === 'function')closeSheet('settings-sheet');
+    render();
+  });
+  await page.waitForFunction(()=>Boolean(
+    typeof _homeRenderedWeek !== 'undefined'
+    && Array.isArray(_homeRenderedWeek?.days)
+    && _homeRenderedWeek.days.length
+    && _optimizerHomeRequestKey === ''
+    && (sortSettings.agendaOptimizer === false || _homeRenderedWeek.optimized)
+  ),null,{timeout:70000});
+
+  // 1. Identical background solve keeps mounted cards (zero destructive DOM churn).
+  // Re-establish a fresh baseline solve right before measuring; if a real
+  // wall-clock minute boundary ticks between the baseline and test solve,
+  // nowMinute shifts legitimately so retry once inside the new minute.
+  let identicalBgBefore = null;
+  let identicalBgAfter = null;
+  for(let attempt = 0; attempt < 2; attempt++){
+    const minuteBefore = await page.evaluate(()=>{
+      _optimizerHomeReadyKey = '';
+      _optimizerHomeReadyWeek = null;
+      _homeListFingerprint = 'baseline-for-identical-bg-solve-test';
+      renderHomeIfChanged(true);
+      return Math.floor(Date.now() / 60000);
+    });
+    await page.waitForFunction(()=>_optimizerHomeRequestKey === '',null,{timeout:70000});
+
+    identicalBgBefore = await page.evaluate(()=>{
+      const list = document.getElementById('list');
+      window.__identicalBgDestructive = 0;
+      const obs = new MutationObserver(records=>{
+        for(const record of records){
+          if(record.type === 'childList' && record.removedNodes.length){
+            window.__identicalBgDestructive += 1;
+          }
+        }
+      });
+      if(list)obs.observe(list,{childList:true});
+      window.__identicalBgObs = obs;
+      window.__identicalBgNode = document.querySelector('#list .swipe-row');
+      _optimizerHomeReadyKey = '';
+      _optimizerHomeReadyWeek = null;
+      _homeListFingerprint = 'stale-for-identical-bg-solve-test';
+      const started = renderHomeIfChanged(true);
+      return {started,hasNode:Boolean(window.__identicalBgNode)};
+    });
+    await page.waitForFunction(()=>_optimizerHomeRequestKey === '',null,{timeout:70000});
+    identicalBgAfter = await page.evaluate(()=>{
+      if(window.__identicalBgObs)window.__identicalBgObs.disconnect();
+      return {
+        sameNode:window.__identicalBgNode === document.querySelector('#list .swipe-row'),
+        destructive:Number(window.__identicalBgDestructive || 0),
+        optimized:Boolean(_homeRenderedWeek?.optimized),
+        algorithm:_homeRenderedWeek && _homeRenderedWeek.fastPlannerAlgorithm,
+        minuteAfter:Math.floor(Date.now() / 60000)
+      };
+    });
+    if(identicalBgAfter.sameNode && identicalBgAfter.destructive === 0)break;
+    if(identicalBgAfter.minuteAfter === minuteBefore)break;
+  }
+  check('identical background solve keeps mounted cards',
+    identicalBgBefore.started
+      && identicalBgBefore.hasNode
+      && identicalBgAfter.sameNode
+      && identicalBgAfter.destructive === 0
+      && (EXPECTED_MODE === 'fast'
+        ? (!identicalBgAfter.optimized && identicalBgAfter.algorithm === 'bounded-state-graph')
+        : identicalBgAfter.optimized),
+    JSON.stringify({identicalBgBefore,identicalBgAfter}));
+
+  // 2. Genuine plan repaint preserves the day/anchor currently being read.
+  const scrollAnchor = await page.evaluate(()=>{
+    const tomorrow = dateKey(dayStart(Date.now()) + 86400000);
+    let header = document.querySelector(`#list .section-header[data-capacity-day="${tomorrow}"]`);
+    if(header){
+      header.scrollIntoView({block:'start',behavior:'instant'});
+    }
+    if(!header || window.scrollY <= 0){
+      const headers = [...document.querySelectorAll('#list .section-header[data-capacity-day]')];
+      for(let k = headers.length - 1; k >= 0; k--){
+        headers[k].scrollIntoView({block:'start',behavior:'instant'});
+        if(window.scrollY > 0){ header = headers[k]; break; }
+      }
+    }
+    if(!header)return {found:false};
+    const targetDay = header.dataset.capacityDay;
+    const beforeTop = header.getBoundingClientRect().top;
+    const beforeScroll = window.scrollY;
+    render({__fromOptimizer:true,__optimizedWeek:_homeRenderedWeek});
+    const afterHeader = document.querySelector(`#list .section-header[data-capacity-day="${targetDay}"]`);
+    return {
+      found:Boolean(afterHeader),
+      targetDay,
+      beforeTop,
+      afterTop:afterHeader ? afterHeader.getBoundingClientRect().top : null,
+      beforeScroll,
+      afterScroll:window.scrollY
+    };
+  });
+  check('genuine plan repaint preserves the day being read',
+    scrollAnchor.found
+      && scrollAnchor.beforeScroll > 0
+      && Math.abs(scrollAnchor.afterTop - scrollAnchor.beforeTop) <= 2
+      && scrollAnchor.afterScroll > 0,
+    JSON.stringify(scrollAnchor));
+
+  // 3. Early boot watchdog & script order for optional assistant loader.
+  const bootRecovery = await page.evaluate(()=>{
+    const scripts = [...document.querySelectorAll('script[src]')].map(node=>node.getAttribute('src'));
+    const assistantAfterBoot = scripts.indexOf('./js/assistant-loader.js') > scripts.indexOf('./js/main-runtime.js')
+      && typeof window.tingsLoadAssistant === 'function';
+    const hasBootRecovery = typeof window.tingsRecoverHomeBoot === 'function';
+    const week = _homeRenderedWeek;
+    document.getElementById('list').innerHTML = '<div class="home-loading"><span></span></div>';
+    const ran = hasBootRecovery ? window.tingsRecoverHomeBoot() : false;
+    const state = {
+      assistantAfterBoot,
+      hasBootRecovery,
+      ran,
+      loading:Boolean(document.querySelector('#list .home-loading')),
+      cards:document.querySelectorAll('#list .ting-card').length
+    };
+    if(week)render({__fromOptimizer:true,__optimizedWeek:week});
+    return state;
+  });
+  check('early boot watchdog replaces a stranded skeleton with a usable list',
+    bootRecovery.assistantAfterBoot
+      && bootRecovery.hasBootRecovery
+      && bootRecovery.ran
+      && !bootRecovery.loading
+      && bootRecovery.cards >= 3,
+    JSON.stringify(bootRecovery));
+
+  // 4. Stalled optional assistant script cannot strand the home skeleton.
+  const delayedContext = await browser.newContext({
+    viewport:{width:390,height:844},
+    serviceWorkers:'block'
+  });
+  const delayedPage = await delayedContext.newPage();
+  await delayedPage.addInitScript(({expectedMode})=>{
+    const today = Date.now();
+    localStorage.setItem('tings_v2',JSON.stringify([
+      {name:'Morning task',type:'task',dueDate:today,durationMinutes:30,locationIds:['home'],priority:2},
+      {name:'Office errand',type:'task',dueDate:today,durationMinutes:45,locationIds:['office'],priority:2},
+      {name:'Evening habit',type:'keepup',target:7,logs:[today - 2*86400000],durationMinutes:20,locationIds:['home'],priority:2}
+    ]));
+    localStorage.setItem('tings_app_settings_v2',JSON.stringify({
+      preset:'todayFirst',showWeekOnHome:true,agendaOptimizer:expectedMode !== 'fast',
+      topics:[],locations:[
+        {id:'home',name:'Home',lat:40.700,lng:-74.000},
+        {id:'office',name:'Office',lat:40.705,lng:-73.995}
+      ],
+      travel:{},defaultTravelMode:'walking',
+      availabilityMinutes:[600,600,600,600,600,600,600],
+      blockedTimes:[],lastKnownLocationId:'home',locationOptIn:false
+    }));
+  },{expectedMode:EXPECTED_MODE});
+  let releaseAssistant = null;
+  await delayedPage.route('**/js/assistant-schema.js',route=>new Promise(resolve=>{
+    releaseAssistant = ()=>{
+      void route.abort('failed');
+      resolve();
+    };
+  }));
+  let delayedAssistant = null;
+  try{
+    await delayedPage.goto(BASE,{waitUntil:'commit'});
+    await delayedPage.waitForFunction(()=>{
+      const list = document.getElementById('list');
+      return Boolean(list && !list.querySelector('.home-loading')
+        && (list.querySelectorAll('.ting-card').length > 0
+          || list.querySelector('.home-boot-recovery')));
+    },null,{timeout:12000});
+    delayedAssistant = await delayedPage.evaluate(()=>({
+      loading:Boolean(document.querySelector('#list .home-loading')),
+      cards:document.querySelectorAll('#list .ting-card').length,
+      recovery:Boolean(document.querySelector('#list .home-boot-recovery')),
+      renderReady:typeof render === 'function'
+    }));
+  }catch(error){
+    delayedAssistant = {error:String(error && error.message || error)};
+  }finally{
+    if(releaseAssistant)releaseAssistant();
+    await delayedContext.close();
+  }
+  check('a stalled optional assistant download cannot strand the home skeleton',
+    delayedAssistant
+      && !delayedAssistant.loading
+      && delayedAssistant.renderReady
+      && (delayedAssistant.cards > 0 || delayedAssistant.recovery),
+    JSON.stringify(delayedAssistant));
 
   check('no page errors',pageErrors.length === 0,JSON.stringify(pageErrors));
 

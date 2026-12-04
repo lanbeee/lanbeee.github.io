@@ -307,14 +307,18 @@ function task(name,dueDate,priority = 1){
     `Day audit text dump missing planner decision trace: ${JSON.stringify(copied)}`);
   assert(copied.weekLines > 5,`Week placements dump too short (${copied.weekLines} lines)`);
   assert(copied.dayLines > 20,`Day audit text dump too short (${copied.dayLines} lines)`);
-  await page.screenshot({path:'/private/tmp/habits-day-capacity-mobile.png',fullPage:true});
+  if(process.env.SAVE_UI_SCREENSHOTS === '1'){
+    await page.screenshot({path:'/private/tmp/habits-day-capacity-mobile.png',fullPage:true});
+  }
   await page.locator('#day-capacity-close').click();
 
   await tripleTap(`#list .section-header[data-capacity-day="${tomorrowKey}"]`);
   assert(await page.locator('#day-capacity-content').getByText('24h',{exact:true}).count() === 1,'Tomorrow overlay must use the full day');
   assert(await page.locator('#day-capacity-sheet').getAttribute('data-day-key') === tomorrowKey,'Tomorrow overlay used the wrong date');
   await page.setViewportSize({width:1280,height:900});
-  await page.screenshot({path:'/private/tmp/habits-day-capacity-desktop.png',fullPage:true});
+  if(process.env.SAVE_UI_SCREENSHOTS === '1'){
+    await page.screenshot({path:'/private/tmp/habits-day-capacity-desktop.png',fullPage:true});
+  }
   const overflow = await page.evaluate(()=>document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert(overflow <= 1,`Scorecard caused ${overflow}px horizontal overflow`);
   assert(errors.length === 0,errors.join('\n'));

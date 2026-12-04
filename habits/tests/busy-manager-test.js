@@ -1,11 +1,18 @@
+// Busy manager: filters/sort/search, bulk edit/duplicate/delete + undo, canonical
+// indices, Add draft & history return, responsive/keyboard layout, limits,
+// AND Home merged blocked-card groups (truncation, heights, expand/collapse).
 const assert = require('node:assert/strict');
 const {chromium,BASE} = require('./helpers/planner-test-helpers');
+
 (async()=>{
   const browser = await chromium.launch({headless:true});
   try{
-    const page = await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+    const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'});
+    await page.route('https://**/*',route=>route.abort());
     const errors = [];
     page.on('pageerror',error=>errors.push(error.message));
+    const rAF2 = ()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+
     await page.addInitScript(()=>{
       const viewport = new EventTarget();
       Object.assign(viewport,{height:844,width:390,offsetTop:0,offsetLeft:0,scale:1});
@@ -34,6 +41,10 @@ const {chromium,BASE} = require('./helpers/planner-test-helpers');
     await page.waitForFunction(()=>typeof openBusyManager === 'function' && typeof executeUndo === 'function');
     const blocks = ()=>page.evaluate(()=>normalizeBlockedTimes(sortSettings.blockedTimes));
     const before = await blocks();
+
+    // ════════════════════════════════════════════════════════════════════════
+    // PART 1: Busy manager filters, sort, search, bulk actions, undo, history, layout & limits
+    // ════════════════════════════════════════════════════════════════════════
     await page.locator('#open-about').click();
     await page.locator('#settings-blocked-head').click();
     await page.locator('#open-busy-manager').click();
@@ -109,6 +120,7 @@ const {chromium,BASE} = require('./helpers/planner-test-helpers');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#busy-manager-sheet.open',{state:'hidden'});
     await page.evaluate(()=>closeSettingsSheet());
+
     await page.locator('#open-add').click();
     await page.locator('#ting-message').fill('Draft survives');
     await page.evaluate(()=>openAddSettings('busy'));
@@ -130,7 +142,7 @@ const {chromium,BASE} = require('./helpers/planner-test-helpers');
     await page.goForward();
     await page.waitForSelector('#weather-manager-sheet.open');
     await page.locator('#weather-manager-close').click();
-    assert.equal(await page.locator('#ting-message').inputValue(),'Draft survives','Weather Forward also retains Add draft');
+    assert.equal(await page.locator('#ting-message').inputValue(),'Draft survives','Weather Forward retains Add draft');
     await page.evaluate(()=>{closeSheet('add-sheet');openLocationsManager();});
     await page.goBack();
     await page.waitForSelector('#locations-manager-sheet.open',{state:'hidden'});
@@ -155,31 +167,35 @@ const {chromium,BASE} = require('./helpers/planner-test-helpers');
     assert.equal(await page.locator('#weather-refresh').isDisabled(),false);
     assert.equal(await page.locator('#weather-refresh').getAttribute('title'),'');
     await page.evaluate(()=>{
-      window.__originalRefresh=refreshWeatherForecast;
-      refreshWeatherForecast=()=>new Promise(resolve=>{window.__finishRefresh=resolve;});
+      window.__originalRefresh = refreshWeatherForecast;
+      refreshWeatherForecast = ()=>new Promise(resolve=>{window.__finishRefresh = resolve;});
       openWeatherManager();
     });
     await page.locator('#weather-manager-refresh').click();
     await page.evaluate(()=>renderWeatherControls());
-    assert.equal(await page.locator('#weather-manager-refresh').isDisabled(),true,'rerender retains the active refresh state');
+    assert.equal(await page.locator('#weather-manager-refresh').isDisabled(),true,'rerender retains active refresh state');
     await page.evaluate(()=>window.__finishRefresh(false));
     await page.waitForFunction(()=>!$('weather-manager-refresh').disabled);
-    await page.evaluate(()=>{refreshWeatherForecast=window.__originalRefresh;closeWeatherManager();});
+    await page.evaluate(()=>{refreshWeatherForecast = window.__originalRefresh;closeWeatherManager();});
+
     await page.evaluate(()=>openBusyManager());
     for(const size of [{width:360,height:740},{width:740,height:360},{width:1280,height:900}]){
       await page.setViewportSize(size);
-      await page.waitForTimeout(180);
+      await rAF2();
       await page.evaluate(()=>openBusyManager());
       for(const theme of ['light','dark']){
-        await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+        await page.evaluate(theme=>document.documentElement.dataset.theme = theme,theme);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
         const geometry = await page.locator('#busy-manager-sheet .manager-head').boundingBox();
         assert.ok(geometry.width <= size.width && geometry.x >= 0);
       }
     }
-    await page.setViewportSize({width:390,height:844});await page.waitForTimeout(180);
-    await page.evaluate(()=>{document.documentElement.dataset.theme='light';openBusyManager();$('busy-manager-body').scrollTop=0;});
-    await page.screenshot({path:'test-results/busy-manager-phone.png'});
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(()=>document.body.dataset.paneCount==='1' && document.body.dataset.tier===computeTier());
+    await page.evaluate(()=>{document.documentElement.dataset.theme = 'light';openBusyManager();$('busy-manager-body').scrollTop = 0;});
+    if(process.env.SAVE_UI_SCREENSHOTS === '1'){
+      await page.screenshot({path:'test-results/busy-manager-phone.png'});
+    }
     await page.locator('[data-blocked-label="4"]').focus();
     const keyboard = await page.evaluate(async()=>{
       Object.assign(visualViewport,{height:440,offsetTop:35});
@@ -187,15 +203,16 @@ const {chromium,BASE} = require('./helpers/planner-test-helpers');
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       keepFocusedInputVisible();
       await new Promise(resolve=>requestAnimationFrame(resolve));
-      const r=document.activeElement.getBoundingClientRect();
+      const r = document.activeElement.getBoundingClientRect();
       return {top:r.top,bottom:r.bottom,sheetBottom:$('busy-manager-sheet').getBoundingClientRect().bottom};
     });
-    assert.ok(keyboard.top >= 35 && keyboard.bottom <= 475,'focused busy field remains above the simulated keyboard');
-    assert.ok(keyboard.sheetBottom <= 476,'manager fits the visual viewport');
+    assert.ok(keyboard.top >= 35 && keyboard.bottom <= 475,'focused busy field remains above simulated keyboard');
+    assert.ok(keyboard.sheetBottom <= 476,'manager fits visual viewport');
     await page.evaluate(()=>{
       document.activeElement.blur();Object.assign(visualViewport,{height:844,offsetTop:0});
       visualViewport.dispatchEvent(new Event('resize'));
     });
+
     await page.evaluate(()=>updateSortSetting({blockedTimes:Array.from({length:24},(_,i)=>({label:`Busy ${i}`,start:60,end:120,days:[]}))},{renderNow:false}));
     assert.equal(await page.locator('#blocked-time-add').isDisabled(),true);
     await page.evaluate(()=>addBlockedTime());
@@ -203,14 +220,82 @@ const {chromium,BASE} = require('./helpers/planner-test-helpers');
     await page.locator('#busy-bulk-toggle').click();
     await page.locator('#busy-bulk-all').click();
     await page.locator('#busy-bulk-action').selectOption('duplicate');
-    assert.equal(await page.locator('#busy-bulk-apply').isDisabled(),true,'duplication cannot silently truncate at the limit');
+    assert.equal(await page.locator('#busy-bulk-apply').isDisabled(),true,'duplication cannot silently truncate at limit');
     await page.locator('#busy-bulk-toggle').click();
     await page.locator('[data-blocked-remove="0"]').click();
     await page.evaluate(()=>saveBlockedTimePatch(0,{label:'Newer edit'}));
     await page.evaluate(()=>executeUndo());
-    assert.equal((await blocks()).length,23,'undo does not overwrite a subsequent edit');
+    assert.equal((await blocks()).length,23,'undo does not overwrite subsequent edit');
     assert.equal((await blocks())[0].label,'Newer edit');
+    await page.evaluate(()=>closeBusyManager());
+
+    // ════════════════════════════════════════════════════════════════════════
+    // PART 2: Merged blocked cards on Home list (truncation, heights, expand/collapse)
+    // ════════════════════════════════════════════════════════════════════════
+    await page.evaluate(()=>{
+      const now = new Date();
+      const futureStart = (Math.floor((now.getHours() * 60 + now.getMinutes()) / 30) + 2) * 30;
+      const blockStart = futureStart + 120 <= 1440 ? futureStart : 60;
+      save([
+        {name:'Morning exercise',type:'keepup',target:7,logs:[Date.now() - 86400000],durationMinutes:30,locationIds:['home'],priority:1},
+        {name:'Read book',type:'keepup',target:7,logs:[Date.now() - 2 * 86400000],durationMinutes:20,locationIds:['home'],priority:2}
+      ]);
+      saveSortSettings({
+        ...loadSortSettings(),
+        preset:'todayFirst',showWeekOnHome:true,agendaOptimizer:false,
+        locations:[{id:'home',name:'Home',lat:40.700,lng:-74.000,radiusM:75}],
+        defaultTravelMode:'walking',
+        availabilityMinutes:[600,600,600,600,600,600,600],
+        homeExtraMode:'cards',
+        blockedTimes:[
+          {label:'Morning Routine & Preparation Work',days:[0,1,2,3,4,5,6],start:blockStart,end:blockStart + 30,locationId:'home'},
+          {label:'Deep Work Session Project Alpha',days:[0,1,2,3,4,5,6],start:blockStart + 30,end:blockStart + 60,locationId:'home'},
+          {label:'Team Standup Meeting Sync Up',days:[0,1,2,3,4,5,6],start:blockStart + 60,end:blockStart + 90,locationId:'home'},
+          {label:'Project Planning & Documentation',days:[0,1,2,3,4,5,6],start:blockStart + 90,end:blockStart + 120,locationId:'home'}
+        ],
+        lastKnownLocationId:'home'
+      });
+      sortSettings = loadSortSettings();
+      render();
+    });
+
+    await page.waitForSelector('.blocked-card-merge',{timeout:5000});
+    assert.ok(await page.locator('.blocked-group').count() >= 1,'blocked-group rendered');
+    assert.ok(await page.locator('.blocked-card-merge').count() >= 1,'blocked-card-merge rendered');
+    const toggleText = await page.locator('.blocked-card-merge').first().textContent();
+    assert.ok(toggleText.includes('+2'),`text shows +N merge suffix: ${toggleText}`);
+    assert.ok(toggleText.includes('4 busy times'),`text shows block count: ${toggleText}`);
+
+    const mergeStyle = await page.locator('.blocked-card-merge').first().evaluate(el=>({
+      overflow:getComputedStyle(el).overflow,
+      flexWrap:getComputedStyle(el).flexWrap
+    }));
+    assert.equal(mergeStyle.overflow,'hidden');
+    assert.equal(mergeStyle.flexWrap,'nowrap');
+
+    const summary = page.locator('.blocked-card-merge .timeline-card-copy small').first();
+    const spanStyle = await summary.evaluate(el=>({
+      textOverflow:getComputedStyle(el).textOverflow,
+      whiteSpace:getComputedStyle(el).whiteSpace,
+      overflowing:el.scrollWidth > el.clientWidth
+    }));
+    assert.equal(spanStyle.textOverflow,'ellipsis');
+    assert.equal(spanStyle.whiteSpace,'nowrap');
+    assert.equal(spanStyle.overflowing,true,'span content overflows horizontally (truncation active)');
+
+    const heights = await page.locator('.blocked-card-merge').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height));
+    if(heights.length >= 2){
+      assert.ok(Math.max(...heights) - Math.min(...heights) <= 2,'merge card heights consistent');
+    }
+
+    await page.locator('.blocked-card-merge').first().click();
+    await page.waitForSelector('.blocked-group.is-expanded',{timeout:3000});
+    assert.equal(await page.locator('.blocked-group-detail .blocked-card').count(),4,'expanded shows 4 individual blocked cards');
+
+    await page.locator('.blocked-card-merge').first().click();
+    await page.waitForFunction(()=>document.querySelectorAll('.blocked-group.is-expanded').length === 0,{timeout:3000});
+
     assert.deepEqual(errors,[]);
-    console.log('Busy manager journeys, bulk edits/undo, canonical indices, draft/history, limits, responsive layouts, and manager regressions passed');
+    console.log('PASS busy manager & merged Home blocked groups');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

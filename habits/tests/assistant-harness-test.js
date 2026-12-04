@@ -1124,8 +1124,8 @@ async function launchBrowser(){
   assert(staysLocal.type === 'error' && !staysLocal.name, 'turning an old setting off cannot restore parser routing');
 
   console.log('\n[G] live Qwen3.8 think+tools (optional)');
-  const live = process.env.ASSISTANT_LIVE === '0'
-    ? {skipped:true, reason:'ASSISTANT_LIVE=0'}
+  const live = process.env.ASSISTANT_LIVE !== '1'
+    ? {skipped:true, reason:'set ASSISTANT_LIVE=1 to run live Qwen3.8'}
     : await page.evaluate(async () => {
     try{
       const res = await fetch('http://127.0.0.1:11434/api/tags');

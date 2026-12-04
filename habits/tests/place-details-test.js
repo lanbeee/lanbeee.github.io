@@ -31,12 +31,21 @@ async function openPicker(page){
   await page.waitForSelector('#location-picker-sheet.open');
 }
 
+const EMPTY_TILE_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64'
+);
+
 (async () => {
   const browser = await chromium.launch({ headless:true });
-  const page = await browser.newPage({ viewport:{ width:390, height:844 }, isMobile:true, hasTouch:true });
+  const page = await browser.newPage({ viewport:{ width:390, height:844 }, isMobile:true, hasTouch:true, reducedMotion:'reduce' });
 
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(String(e)));
+
+  await page.route(/^https:\/\/(?:[^/]+\.)?(?:tile\.openstreetmap\.org|arcgisonline\.com|cartocdn\.com)\//, route =>
+    route.fulfill({ status:200, contentType:'image/png', body:EMPTY_TILE_PNG })
+  );
 
   await page.addInitScript(() => {
     try{
@@ -80,7 +89,7 @@ async function openPicker(page){
   });
 
   await page.goto(baseUrl, { waitUntil:'load' });
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => typeof parseOsmOpeningHours === 'function');
 
   // ── A. parseOsmOpeningHours core cases ──
   console.log('\n[A] opening-hours parser');
@@ -130,14 +139,12 @@ async function openPicker(page){
   });
   await openPicker(page);
   await page.locator('#picker-search').fill('Esporta');
-  // Let the typeahead pass drain, then run the full search.
-  await page.waitForTimeout(700);
   await page.locator('#picker-search-btn').click();
-  await page.waitForSelector('#picker-results .location-result');
+  await page.waitForSelector('#picker-results:not([aria-busy="true"]) .location-result');
   const rowText = await page.locator('#picker-results .location-result').first().innerText();
   assert(/saved/i.test(rowText) === false, 'an unsaved result has no saved badge');
   await page.locator('#picker-results .location-result').first().click();
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => /Mon–Fri 9am–5pm/.test(document.querySelector('#picker-place-facts')?.innerText || ''));
   const hintAfterPick = await page.locator('#picker-scope-hint').innerText();
   assert(!/moved the map/i.test(hintAfterPick), 'picking a result does not flip the scope hint');
   const factsText = await page.locator('#picker-place-facts').innerText();
@@ -147,7 +154,7 @@ async function openPicker(page){
     '24/7 is shown as open around the clock');
   await page.locator('#picker-name').fill('Esporta');
   await page.locator('#picker-save').click();
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
   const saved = await page.evaluate(() => {
     const s = loadSortSettings();
     const loc = s.locations[0];
@@ -182,7 +189,7 @@ async function openPicker(page){
     'recents panel is labelled');
   assert(/Esporta/.test(recentRow) && /saved/i.test(recentRow), 'a recent pick of a saved place is badged saved');
   await page.locator('#picker-results .location-result').first().click();
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => Math.abs(Number(document.querySelector('#picker-lat').value) - 42.9826) < 1e-4);
   const rePinned = await page.evaluate(() => ({
     lat:Number(document.querySelector('#picker-lat').value),
     lng:Number(document.querySelector('#picker-lng').value)
@@ -192,7 +199,7 @@ async function openPicker(page){
   const savedBadgeOnMap = await page.evaluate(() => pickerSavedMarkers.length);
   assert(savedBadgeOnMap === 1, 'saved places show as map markers (' + savedBadgeOnMap + ')');
   await page.locator('#picker-cancel').click();
-  await page.waitForTimeout(200);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
 
   // ── D. Photon pick resolves type/hours through the OSM lookup ──
   console.log('\n[D] Photon pick -> Nominatim lookup for hours');
@@ -215,17 +222,16 @@ async function openPicker(page){
   await page.locator('#locations-manager-add').click();
   await page.waitForSelector('#location-picker-sheet.open');
   await page.locator('#picker-search').fill('Planet Fitness');
-  await page.waitForTimeout(700);
   await page.locator('#picker-search-btn').click();
-  await page.waitForSelector('#picker-results .location-result');
+  await page.waitForSelector('#picker-results:not([aria-busy="true"]) .location-result');
   await page.locator('#picker-results .location-result').first().click();
-  await page.waitForTimeout(600);
+  await page.waitForFunction(() => /11am/i.test(document.querySelector('#picker-place-facts')?.innerText || ''));
   const facts2 = await page.locator('#picker-place-facts').innerText();
   assert(/gym/i.test(facts2), 'lookup resolved the venue type (' + facts2.replace(/\n/g,' ') + ')');
   assert(/11am/i.test(facts2), 'per-day summary shows on the card (' + facts2.replace(/\n/g,' ') + ')');
   await page.locator('#picker-name').fill('Planet Fitness');
   await page.locator('#picker-save').click();
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
   const saved2 = await page.evaluate(() => {
     const loc = loadSortSettings().locations[1];
     return { placeType:loc.placeType, allowed:[loc.allowedTimeStart, loc.allowedTimeEnd],
@@ -249,9 +255,8 @@ async function openPicker(page){
   await page.locator('#locations-manager-add').click();
   await page.waitForSelector('#location-picker-sheet.open');
   await page.locator('#picker-search').fill('Other Gym');
-  await page.waitForTimeout(700);
   await page.locator('#picker-search-btn').click();
-  await page.waitForSelector('#picker-results .location-result');
+  await page.waitForSelector('#picker-results:not([aria-busy="true"]) .location-result');
   // Not picking — dismiss the search pane with a map tap (the card returns),
   // then drop the pin manually via apply coords (no hours source). The tap
   // point is computed below the panel's live bottom edge: the panel can grow
@@ -264,14 +269,14 @@ async function openPicker(page){
       return { x: map.left + 150, y };
     });
     await page.mouse.click(pt.x, pt.y);
-    await page.waitForTimeout(350);
+    await page.waitForFunction(() => $('picker-results').hidden, null, { timeout:1000 }).catch(() => {});
     return page.evaluate(() => $('picker-results').hidden);
   };
   if(!await tapBelowPanel())await tapBelowPanel();
   await page.locator('#picker-name').fill('Manual place');
   await page.evaluate(() => pickerSetCoords(42.985, -78.805, {reverse:false}));
   await page.locator('#picker-save').click();
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
   const manual = await page.evaluate(() => {
     const loc = loadSortSettings().locations[2];
     return { allowed:[loc.allowedTimeStart, loc.allowedTimeEnd], closedDays:loc.closedDays || [] };
@@ -293,13 +298,12 @@ async function openPicker(page){
   await page.locator('[data-loc-edit-pin="0"]').click();
   await page.waitForSelector('#location-picker-sheet.open');
   await page.locator('#picker-search').fill('Other Gym');
-  await page.waitForTimeout(700);
   await page.locator('#picker-search-btn').click();
-  await page.waitForSelector('#picker-results .location-result');
+  await page.waitForSelector('#picker-results:not([aria-busy="true"]) .location-result');
   await page.locator('#picker-results .location-result').first().click();
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => $('picker-results').hidden && Math.abs(Number($('picker-lat').value) - 42.99) < 1e-3);
   await page.locator('#picker-save').click();
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
   const preserved = await page.evaluate(() => {
     const loc = loadSortSettings().locations[0];
     return { allowed:[loc.allowedTimeStart, loc.allowedTimeEnd], type:loc.placeType };
@@ -317,7 +321,11 @@ async function openPicker(page){
   assert(fullMap >= 280, 'full map height when no field is focused (' + fullMap + ')');
   await page.locator('#picker-search').click();
   // Let the pane snap in (and the recents panel render) before measuring.
-  await page.waitForTimeout(400);
+  await page.waitForFunction(initialHeight =>
+    $('location-picker-sheet').classList.contains('searching')
+    && !document.querySelector('#picker-results').hidden
+    && document.querySelector('.picker-map').getBoundingClientRect().height > initialHeight, fullMap
+  );
   const searchState = await page.evaluate(() => {
     const sheet = $('location-picker-sheet');
     return {
@@ -343,7 +351,10 @@ async function openPicker(page){
     return { x: map.left + 200, y };
   });
   await page.mouse.click(tapPoint.x, tapPoint.y);
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() =>
+    document.querySelector('#picker-results').hidden
+    && !$('location-picker-sheet').classList.contains('searching')
+  );
   const dismissed = await page.evaluate(() => {
     const sheet = $('location-picker-sheet');
     return {
@@ -380,7 +391,7 @@ async function openPicker(page){
   assert(nameState.nameTop < nameState.viewport, 'name field inside the viewport (' + nameState.nameTop + ' < ' + nameState.viewport + ')');
   assert(nameState.saveTop < nameState.viewport, 'save button inside the viewport (' + nameState.saveTop + ' < ' + nameState.viewport + ')');
   await page.locator('#picker-cancel').click();
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !$('location-picker-sheet')?.classList.contains('open'));
   const afterClose = await page.evaluate(() => {
     const sheet = $('location-picker-sheet');
     return { kbOpen: sheet.classList.contains('kb-open'), searching: sheet.classList.contains('searching') };
@@ -414,9 +425,9 @@ async function openPicker(page){
   await page.waitForFunction(() => {
     const map = document.querySelector('.picker-map');
     if(!map)return false;
-    const target = Math.min(window.innerHeight * 0.5, 400);
+    const target = Math.min(Math.max(window.innerHeight * 0.48, 232), 400);
     return Math.abs(map.getBoundingClientRect().height - target) < 2;
-  }, { timeout: 4000 }).catch(() => {});
+  }, null, { timeout: 4000 }).catch(() => {});
   const startPin = await pin();
   assert(await page.locator('#picker-scope-near').isHidden(), 'search scopes stay out of the map until needed');
   assert(await inView(['picker-save','picker-cancel'],0,640), 'footer is visible on the narrow phone');

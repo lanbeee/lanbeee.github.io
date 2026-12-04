@@ -79,7 +79,7 @@ const {BASE, baseHabit, waitForAssistant} = require('./helpers/planner-test-help
     r=await measure();
     const result=await page.locator('#assistant-guide-results .assistant-guide').first().boundingBox();
     assert.ok(result.height>=40 && result.y+result.height<=r.input.top,'a complete search result survives a small keyboard viewport: '+JSON.stringify({result,r}));
-    await page.screenshot({path:`test-results/assistant-mobile-${engine}.png`});
+    if(process.env.SAVE_UI_SCREENSHOTS === '1')await page.screenshot({path:`test-results/assistant-mobile-${engine}.png`});
 
     // This also verifies that the guard permits real internal scrolling: a
     // middle-of-list touch is native, a pull past either end is cancelled.

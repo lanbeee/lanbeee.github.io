@@ -24,19 +24,18 @@ session when the page is not Fast-only.
 ./run-tests.sh data
 ./run-tests.sh integrations
 ./run-tests.sh ui data
+./run-tests.sh -j 1       # run sequentially (default is 4 concurrent jobs)
 ```
 
 - `planner`: production GLPK packing, plus Fast via `page-both` and `--mode fast`.
   Breakables, links, capacity, deferral, worker/refinement.
 - `ui`: general rendering, sheets, navigation, gestures, and card behavior.
   Does not include the assistant.
-- `assistant`: the assistant panel only — entry points, harness/tool turns,
-  batch/apply flows, item settings, LLM settings, the prompt corpus, queries,
-  and compound questions. Part of the default full run, but kept out of `ui`
-  because its live-Qwen checks are slower and environment-dependent (below).
+- `assistant`: deterministic assistant UI, semantic fields, tools, and workflows.
+  Real-model checks require explicit environment settings.
 - `data`: persistence, backups, normalization, retention, and blocked-time data.
 - `integrations`: calendars, locations/maps, prayer times, and offline behavior.
-- `diagnostics`: exploratory `zz-*` probes. This suite is deliberately excluded
+- `diagnostics`: planner audits and optional real-model probes. This suite is deliberately excluded
   from the default regression run because most probes print observations rather
   than assert product behavior.
 
@@ -82,12 +81,13 @@ Use `--verbose` to stream full output. Failure output is limited to the last 20
 lines by default; set `FAIL_TAIL_LINES=0` to print no excerpt or another value to
 change the bound.
 
-Live Qwen checks (Ollama / LM Studio on this machine) are optional inside the
-assistant suites: they skip when no `qwen3.8` tag is reachable. Set
-`ASSISTANT_LIVE=1` to fail instead of skip, or `ASSISTANT_LIVE=full` for the
-longer draft_item settings battery. Compound / follow-up / multi-part questions
-are `tests/assistant-compound-test.js` against the real model — not a scripted
-`complete()` mock. `tests/assistant-queries-test.js` also injects deliberately
+Set `ASSISTANT_LIVE=1` to enable the Qwen smoke check in the assistant harness.
+For the settings and compound-question batteries, use
+`ASSISTANT_LIVE=1 ./run-tests.sh diagnostics --test assistant-qwen-live-test.js`.
+Set `ASSISTANT_LIVE_FULL=1` as well to include the extended cases.
+Set `SAVE_UI_SCREENSHOTS=1` for optional snapshots in the consolidated UI flows.
+
+`tests/assistant-queries-test.js` also injects deliberately
 false model prose after correct tool calls and verifies that single and compound
 answers retain only authoritative tool output.
 `tests/assistant-harness-test.js` also covers dependent research-then-create
@@ -106,12 +106,8 @@ these local files through the normal download flow and verifies their hashes.
 and two complete add-screen runs of “Walk every other day before sunset”. It
 checks all three worker lanes, overlapping native inference, interpretation
 approval, confirmed saves, and recovery after terminating a real in-flight
-worker. Scripted cases cover schema subdivision, retained partial results,
-continuation, independent create jobs, stale replies, and follow-up grounding.
-The transport tests also cover the three-worker bound, isolated crashes,
-cancellation of active/queued jobs, and allocation fallback. Neither file is a
-held-out accuracy score. Live traces are written to
-`test-results/needle-focus-sunset-add-live.json` and
+worker. This live-only test is in the diagnostics suite.
+Its reports include `test-results/needle-focus-sunset-edit-live.json` and
 `test-results/needle-focus-worker-recovery-live.json`.
 
 ## Adding planner tests without copying the harness
@@ -145,17 +141,17 @@ and every GLPK reference must actually be optimized (`optimal` or `feasible`).
 Fallbacks cannot establish the target. Worker boot is separate; the first GLPK
 request includes lazy WASM loading after Fast has warmed the worker. These are
 corpus-specific placement metrics, not a proof of optimality or a battery test.
-The regular `fast-planner-specialization-test.js` covers task allocation,
+The regular `fast-graph-core-test.js` covers task allocation,
 transactional replay, cache isolation/revisions, route lookup counts, bounded
 selection recovery and deterministic legal 35/50-item weeks.
 
-`fast-linked-recovery-test.js` covers atomic due-day pair movement, subsequent
+`fast-graph-recovery-test.js` covers atomic due-day pair movement, subsequent
 cadence preservation, frozen neighbors, closed-window/no-space rollback and
 explicit future plans. Run `schedule-links-test.js` on both the regular page
 and `?planner=fast`: its travel-adjusted required chain and due optional
 successor cases must pass in Fast as well as GLPK.
 
-`fast-evening-packing-test.js` checks nine current-day items across sparse
+`fast-graph-core-test.js` checks nine current-day items across sparse
 cadence, hard weather, closing venue hours, flexible critical rows and return
 travel against a real GLPK incumbent. It also rejects a clustering replay that
 keeps the week count by postponing today's due occurrence. Week totals alone
@@ -189,27 +185,14 @@ Full extracted arguments and model traces are saved to
 
 ## Semantic field extraction
 
-`tests/assistant-saved-values-flow-test.js` replays saved-name edits through the
-411×826 detail search → Ask → Summary → Save → undo flow. It covers the reported
-“Change the location to home” failure, spelling and phrasing variants, unknown
-and tied names, Anywhere choices, topics, weather profiles, forecast locations,
-and a combined location/duration edit. It checks preserved unrelated data,
-names in previews, local choices, and bounded inference counts. Place-preference
-cases cover prioritizing, favoring, avoiding, unique typos, multiple places,
-preserved rankings, and combining a preference with another setting.
-List edits cover remove/add in either order, preserved partners, spelling errors,
-removed rankings, an empty result, topic additions/removals, and an unknown
-operand resolved through the final-list picker. Picker regressions also check
-removing a preference staged in an earlier turn, declining just one clause, and
-place/preference workers completing in either order.
-`tests/assistant-value-picker-test.js` also exercises searchable large catalogs,
-selections retained across filters, preference dropdowns, and declined or
-qualified reads. Set `ASSISTANT_TEST_BROWSER=webkit` to exercise those controls
+`tests/assistant-value-picker-test.js` covers Detail Search, picker choices,
+Anywhere, Save and undo, plus large catalogs, filtering and saved preferences.
+The scripted field catalog exercises additional wording variants. Set `ASSISTANT_TEST_BROWSER=webkit` to exercise those controls
 in WebKit. Set both pinned
 Needle asset variables to test the actual runtime; without them, evidence
 selection is scripted. Reports and screenshots land in `test-results/`.
 
-`tests/assistant-latency-test.js` checks that fully bounded everyday edits finish
+`tests/assistant-field-jobs-test.js` checks that fully bounded everyday edits finish
 after their field reads, while extra clauses, conflicts, suppressed/declined
 evidence, failures and invalid values retain the full audit. Uncertain values
 keep interpretation review. The optional `NEEDLE_MODEL_PATH` and
@@ -304,21 +287,8 @@ tap-to-start, conditional weather/location settings and native reminders/DND.
 It includes multi-setting edits, a weekday correction, and invalid-set/type
 guards. The same asset variables select actual Needle inference.
 
-`assistant-minimal-edit-test.js` audits the visible editable inputs in routine,
-task, stop, weather and location layouts against the assistant field map. It
-then uses the actual 390×844 minimal detail search → Ask → review → Save → undo
-flow, checking preserved unrelated fields, another item, and saved weekday chips.
-It uses real inference when both pinned assets are supplied:
-
-```bash
-NEEDLE_MODEL_PATH=test-results/needle-live/needle3.cact \
-NEEDLE_WASM_PATH=test-results/needle-live/needle.wasm \
-node tests/assistant-minimal-edit-test.js
-```
-
-Results are `test-results/needle-minimal-ui-{live,scripted}.json`. Native
-permission/reconciliation tests validate the persistence boundary; browser tests
-do not establish physical Android delivery or Do Not Disturb behavior.
+`assistant-summary-ui-test.js` checks the minimal-mode editable input inventory,
+Summary navigation, unsaved changes, Save and undo.
 
 `summary-iphone-flow-test.js` runs the Summary journey with WebKit's iPhone X
 profile (375×812, notch/home-indicator insets) and touch taps, including Send,
@@ -328,14 +298,14 @@ enable real inference. Keyboard resize/pan events are simulated; this does not
 verify the physical iOS keyboard animation. Screenshots and the report are in
 `test-results/summary-iphonex/{live,scripted}/`.
 
-`detail-tab-state-test.js` checks pill navigation in WebKit and Chromium
+`detail-pager-test.js` checks pill navigation in WebKit and Chromium
 with the iPhone X touch profile. It opens from fresh documents through the
 normal lazy Summary load, taps every pill repeatedly, and samples every
 animation frame for a blank or wrong panel. Viewport events must preserve the
 explicit destination, including short landscape layouts. Ordinary detail tabs
 are equal-width panels in a native horizontal scroll strip; explicit tab/pill
 navigation lands immediately so field reveal cannot race a scroll animation.
-`detail-tab-swipe-test.js` checks the native strip on phone and desktop profiles,
+`detail-pager-test.js` checks the native strip on phone and desktop profiles,
 repeated bidirectional scrolling after cold opens, section headings and their
 tap actions, pills after scrolling, keyboard-height/width changes, and nested
 horizontal lists. Chromium uses actual injected touch drags and verifies that
@@ -344,16 +314,10 @@ input. Mobile WebKit uses programmatic scroll/layout checks because Playwright
 does not expose native touch dragging there. Physical iPhone verification is
 still separate. Minimal mode retains its vertically stacked Settings page.
 
-`tests/assistant-monthly-create-test.js` covers the reported Family night
-dictation and variants with monthly weekday rules, solar/prayer offsets and
-independent session lengths. The ambiguous dictation must retain its known
-fields, ask only about the conflicting window, and save correctly after a
-window correction. Every case checks the complete change allowlist, storage
-before confirmation and confirmed persistence. The same pinned asset variables
-switch this test from a deterministic host adapter to real Needle inference;
-evidence is `test-results/needle-monthly-create-{live,scripted}.json`.
+`assistant-field-jobs-test.js` includes the monthly Family night dictation,
+solar offsets and a follow-up correction for an ambiguous window.
 
-Run every optional Needle section with the actual pinned assets:
+Run the assistant suite’s optional Needle sections with the actual pinned assets:
 
 ```bash
 ASSISTANT_LIVE=0 \
@@ -362,6 +326,6 @@ NEEDLE_WASM_PATH=test-results/needle-live/needle.wasm \
 ./run-tests.sh assistant
 ```
 
-`ASSISTANT_LIVE=0` skips the separate optional Qwen checks, not Needle. The live
+`ASSISTANT_LIVE=0` skips the separate optional Qwen checks, not Needle. Run `./run-tests.sh diagnostics --test "assistant-*"` with the same asset variables for live-only probes. The live
 recovery test terminates whichever worker lane receives the target extraction,
 including worker zero; it never substitutes an inference result.

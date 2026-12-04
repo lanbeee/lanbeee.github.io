@@ -290,11 +290,70 @@ const {chromium} = require('playwright');
     await page.locator('#calendar-filter-groups [data-overview-type="task"]').click();
     await page.locator('#calendar-filter-done').click();
     await page.locator('#overview-head-close').click();
+
+    // Narrow-header layout (320px / 260px, with & without assistant button) and Settings-shortcut filter retention.
+    for(const width of [320, 260]){
+      await page.setViewportSize({width, height:844});
+      for(const assistant of [false, true]){
+        await page.evaluate(assistant=>{
+          closeSearch();clearSharedFilters();render();renderOverview();
+          document.getElementById('open-assistant').hidden = !assistant;
+        }, assistant);
+        await page.locator('[data-open-home-filters]').tap();
+        await page.waitForSelector('#home-filter-sheet.open');
+        await page.locator('#home-filter-groups [data-home-topic="Health"]').tap();
+        await page.locator('#home-filter-groups [data-home-location="gym"]').tap();
+        await page.locator('#home-filter-close').tap();
+        await page.waitForFunction(()=>!document.getElementById('home-filter-sheet').classList.contains('open'));
+        const layout = await page.evaluate(()=>{
+          const header = document.querySelector('.topbar').getBoundingClientRect();
+          const primary = document.querySelector('[data-open-home-filters]').getBoundingClientRect();
+          const filters = [...document.querySelectorAll('#home-tag-filter .home-active-filter')].map(button=>{
+            const rect = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(rect.left + rect.width/2, rect.top + rect.height/2);
+            return {left:rect.left, right:rect.right, top:rect.top, bottom:rect.bottom, reachable:button.contains(hit)};
+          });
+          return {headerBottom:header.bottom, primaryBottom:primary.bottom, filters, listTop:document.getElementById('list').getBoundingClientRect().top};
+        });
+        assert.equal(layout.filters.length, 2, `both filters remain visible at ${width}`);
+        for(const filter of layout.filters){
+          assert.ok(filter.top >= layout.primaryBottom, `selected filters have their own row at ${width}: ${JSON.stringify(layout)}`);
+          assert.ok(filter.left >= 0 && filter.right <= width && filter.bottom <= layout.headerBottom, `filter fits inside header at ${width}`);
+          assert.ok(filter.reachable, `filter clear control is not clipped or covered at ${width}`);
+        }
+        assert.ok(layout.listTop >= layout.headerBottom, `header does not overlap list at ${width}`);
+        await page.locator('#home-tag-filter [data-clear-home-topic]').tap();
+        assert.equal(await page.evaluate(()=>homeTopicFilter), 'all');
+        assert.equal(await page.locator('#home-tag-filter [data-clear-home-location]').count(), 1, 'clearing topic retains place');
+        await page.locator('#home-tag-filter [data-clear-home-location]').tap();
+        assert.equal(await page.evaluate(()=>homeLocationFilter), 'all');
+        assert.equal(await page.locator('#home-tag-filter .home-active-filter').count(), 0);
+      }
+    }
+    await page.setViewportSize({width:390, height:844});
+    for(const id of ['home-filter-sheet','calendar-filter-sheet']){
+      await page.evaluate(id=>{
+        homeTopicFilter='Health';homeLocationFilter='gym';
+        overviewTopicFilter='Health';overviewLocationFilter='gym';
+        if(id === 'calendar-filter-sheet')renderOverview();
+        else renderHomeTagFilter(load());
+        openSheet(id);
+      }, id);
+      const settingsBtn = page.locator('#' + id + ' [data-filter-settings]');
+      assert.ok(await settingsBtn.isVisible(), 'filters include a quiet Settings shortcut');
+      await settingsBtn.click();
+      assert.equal(await page.locator('#' + id).evaluate(el=>el.classList.contains('open')), false, 'filter sheet closes before Settings');
+      assert.ok(await page.locator('#settings-sheet').evaluate(el=>el.classList.contains('open')), 'the shortcut opens Settings');
+      await page.locator('#settings-close').click();
+      assert.deepEqual(await page.evaluate(()=>[homeTopicFilter,homeLocationFilter,overviewTopicFilter,overviewLocationFilter]),
+        ['Health','gym','Health','gym'], 'Settings navigation retains selected filters');
+    }
+
     await page.evaluate(()=>setMinimalMode(true));
     assert.deepEqual(await page.evaluate(()=>[homeTypeFilter,overviewTypeFilter]),['all','all']);
     assert.ok((await names()).length > 1,'enabling Minimal Mode clears filters before hiding their controls');
     assert.deepEqual(errors, []);
-    console.log('PASS home filter dimensions, all priorities, multi-select, search, and full-page UI');
+    console.log('PASS home filter dimensions, narrow header layout, Settings filter retention, multi-select, search, and full-page UI');
   }finally{
     await browser.close();
   }

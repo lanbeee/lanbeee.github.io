@@ -18,7 +18,7 @@ const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16
     // request interception sees every attempt, and a relay counter shared by
     // every page in the case. The bridge shim installs before navigation.
     async function newCase({sharingEnabled,native=true,seed=null}){
-      const context=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}});
+      const context=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844},reducedMotion:'reduce'});
       const attempts=[];
       await context.route(RELAY_HOSTS,route=>{
         attempts.push({method:route.request().method(),url:route.request().url()});
@@ -201,9 +201,29 @@ const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16
       const {context,page,attempts,errors}=await newCase({sharingEnabled:true});
       await page.goto(base,{waitUntil:'load'});
       await seedItems(page);
-      const on=await page.evaluate(()=>({configured:shareConfigured(),worker:shareWorkerBaseUrl()}));
+      const on=await page.evaluate(async()=>{
+        const pairing=await shareNewAgendaPairingRequest();
+        const href=agendaPairingOwnerHref(pairing),parsed=parseHouseholdAgendaPairingUrl(href);
+        const altered=new URL(href);altered.hostname='example.test';
+        const path=new URL(href);path.pathname='/other/';
+        const query=new URL(href);query.search='?redirect=1';
+        const credentials=new URL(href);credentials.username='fake';
+        return {
+          configured:shareConfigured(),
+          worker:shareWorkerBaseUrl(),
+          href,
+          accepted:parsed?.pairingId===pairing.pairingId,
+          rejected:[altered,path,query,credentials].every(url=>parseHouseholdAgendaPairingUrl(url.href)===null),
+          localApp:shareAppDirectoryUrl().origin===location.origin,
+          join:document.getElementById('settings-agenda-join')?.getAttribute('href')
+        };
+      });
       assert.equal(on.configured,true,'a personal build configures sharing');
       assert.equal(on.worker,PRODUCTION_RELAY,'a personal build uses the production relay');
+      assert(on.href.startsWith('https://lanbeee.github.io/habits/#agendaPair='),'native pairing URL points at the canonical public origin');
+      assert(on.accepted && on.rejected,'native pairing accepts only the canonical public URL and rejects tampered host/path/query/credentials');
+      assert(on.localApp,'the full app stays inside the native local origin');
+      assert.equal(on.join,'./agenda-display.html','settings join control stays relative inside the native app');
 
       await page.evaluate(()=>openSettingsSheet());
       await page.waitForTimeout(150);

@@ -114,7 +114,7 @@ CORS to work around a pairing problem. Keep development servers on loopback.
   nonce uniqueness, ciphertext/AAD tampering, wrong keys/devices, transfer
   binding and glance/library key separation. It also verifies real fetch
   redirects do not forward request bodies and that unsafe relay targets fail.
-- `tests/native-clone-pairing-test.js` includes both real Capacitor detection
+- `tests/native-share-launch-gate-test.js` includes both real Capacitor detection
   and the native adapter flag, canonical QR validation and production selection.
 - Android's `SecureAppWebViewClientTest` covers origin/port/path/scheme attacks,
   external navigation and proxy subresource rejection. Packaging checks enforce

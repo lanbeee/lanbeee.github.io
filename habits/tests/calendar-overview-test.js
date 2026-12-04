@@ -17,6 +17,29 @@ function assert(cond, msg){
   else { fail += 1; console.error('  FAIL: ' + msg); }
 }
 
+async function cdpSwipe(client, x1, y1, x2, y2, steps = 6){
+  await client.send('Input.dispatchTouchEvent', {
+    type:'touchStart',
+    touchPoints:[{ x:x1, y:y1, radiusX:10, radiusY:10, force:0.5, id:0 }],
+    modifiers:0, timestamp:Date.now()
+  });
+  await new Promise(r => setTimeout(r, 10));
+  for(let i = 1; i <= steps; i++){
+    const t = i / steps;
+    await client.send('Input.dispatchTouchEvent', {
+      type:'touchMove',
+      touchPoints:[{ x:x1 + (x2 - x1) * t, y:y1 + (y2 - y1) * t, radiusX:10, radiusY:10, force:0.5, id:0 }],
+      modifiers:0, timestamp:Date.now()
+    });
+    await new Promise(r => setTimeout(r, 10));
+  }
+  await client.send('Input.dispatchTouchEvent', {
+    type:'touchEnd',
+    touchPoints:[{ x:x2, y:y2, id:0 }],
+    modifiers:0, timestamp:Date.now()
+  });
+}
+
 function seedScript(){
   return `(function(){
     const now = Date.now();
@@ -38,10 +61,10 @@ function seedScript(){
     localStorage.setItem('tings_v2', JSON.stringify([
       {
         name:'Scope Alpha', type:'keepup', target:3,
-        logs:[day(-2), {ts:day(2) + 10*3600000, plan:true}],
+        logs:[day(-20), day(-2), {ts:day(2) + 10*3600000, plan:true}],
         emoji:'🅰️', pinned:false, sample:false, snoozedUntil:null,
         topics:['qa'], locationIds:['home'], durationMinutes:20, priority:2,
-        planByDate: day(3), createdAt:now - 10*86400000, lastLog:day(-2)
+        planByDate: day(3), createdAt:now - 30*86400000, lastLog:day(-2)
       },
       {
         name:'Scope Beta', type:'task', target:null,
@@ -63,13 +86,14 @@ function seedScript(){
 
 (async () => {
   const browser = await chromium.launch({ headless:true });
-  const page = await browser.newPage({ viewport:{ width:390, height:844 }, isMobile:true, hasTouch:true });
+  const page = await browser.newPage({ viewport:{ width:390, height:844 }, isMobile:true, hasTouch:true, reducedMotion:'reduce' });
+  const client = await page.context().newCDPSession(page);
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(String(e)));
 
   await page.addInitScript(seedScript());
   await page.goto(baseUrl, { waitUntil:'load' });
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => typeof load === 'function' && typeof buildDayTally === 'function');
 
   // ── A. Shared markers / tally kinds ─────────────────────────────────────
   console.log('\n[A] habitPlanMarkers + buildDayTally kinds');
@@ -290,6 +314,93 @@ function seedScript(){
   await page.evaluate(() => {
     if(typeof closeSheet === 'function')closeSheet('free-time-sheet');
   });
+
+  // ── B2. Recent 14-day block navigation + offset reset ───────────────────
+  console.log('\n[B2] recent 14-day block navigation + offset reset');
+  const recentConsts = await page.evaluate(() => ({
+    past: typeof OVERVIEW_RECENT_PAST === 'number' ? OVERVIEW_RECENT_PAST : null,
+    ahead: typeof OVERVIEW_RECENT_AHEAD === 'number' ? OVERVIEW_RECENT_AHEAD : null
+  }));
+  assert(recentConsts.past === 7 && recentConsts.ahead === 6, 'OVERVIEW_RECENT_PAST/AHEAD constants are 7 and 6');
+  assert(await page.locator('#overview-prev-month').isVisible(), 'nav buttons are visible in recent mode');
+  assert(await page.locator('#overview-calendar .cal-day.has-entry').count() >= 1, 'default 14-day window has entries');
+
+  await page.locator('#overview-prev-month').click();
+  const prevLabel = await page.locator('#overview-calendar-label').textContent();
+  assert(prevLabel !== 'around today' && prevLabel.includes('–'), 'prev 14-day block shows date range');
+  assert(await page.locator('#overview-calendar .cal-day.has-entry').count() >= 1, 'prev 14-day block contains 20-days-ago log');
+
+  await page.locator('#overview-next-month').click();
+  await page.locator('#overview-next-month').click();
+  assert(await page.locator('#overview-calendar .cal-day.has-entry').count() === 0, 'future 14-day block (+14) has no entries');
+
+  await page.locator('#overview-prev-month').click();
+  assert(await page.locator('#overview-calendar-label').textContent() === 'around today', 'single prev from future block returns to around today');
+
+  await page.locator('#overview-prev-month').click();
+  await page.locator('[data-overview-range="month"]').click();
+  await page.locator('[data-overview-range="recent"]').click();
+  assert(await page.locator('#overview-calendar-label').textContent() === 'around today', 'switching range resets recent offset');
+
+  // ── B3. Mobile day-logs Open item closes day-logs over detail ───────────
+  console.log('\n[B3] mobile day-logs open item closes day-logs');
+  await page.locator('#overview-calendar [data-log-day]').filter({ has: page.locator('.cal-dot.plan') }).last().click();
+  await page.locator('#day-logs-sheet.open').waitFor();
+  await page.locator('#day-logs-body [data-day-item]', { hasText: 'Scope Alpha' }).click();
+  await page.locator('#day-logs-body [data-open-day-item]').click();
+  await page.locator('#detail-sheet.open').waitFor();
+  await page.locator('#detail-name', { hasText: 'Scope Alpha' }).waitFor();
+  assert(await page.locator('#day-logs-sheet.open').count() === 0, 'opening item from day-logs closes day-logs on mobile');
+  await page.evaluate(() => {
+    if(typeof closeDetail === 'function')closeDetail();
+    else if(typeof closeSheet === 'function')closeSheet('detail-sheet');
+  });
+
+  // ── B4. Vertical scroll guards on overview and day-logs sheets ──────────
+  console.log('\n[B4] vertical scroll guards on overview and day-logs');
+  await page.evaluate(() => openCalendarOverview({ range:'recent' }));
+  await page.locator('#overview-sheet.open').waitFor();
+  assert(await page.locator('#day-logs-sheet.open').count() === 0, 'day-logs sheet not open before vertical scroll');
+  const overviewBox = await page.locator('.overview-sheet').boundingBox();
+  assert(overviewBox !== null, 'overview sheet has bounding box');
+  const ovX = overviewBox.x + overviewBox.width / 2;
+  const ovStartY = overviewBox.y + overviewBox.height * 0.6;
+  const ovEndY = overviewBox.y + overviewBox.height * 0.2;
+  await cdpSwipe(client, ovX, ovStartY, ovX, ovEndY);
+  assert(await page.locator('#day-logs-sheet.open').count() === 0, 'day-logs sheet not opened by vertical scroll');
+
+  const paneBeforeScroll = await page.evaluate(() =>
+    document.querySelector('#overview-pane-filter .topic-filter.on')?.dataset.overviewPane
+  );
+  await cdpSwipe(client, ovX, ovEndY, ovX, ovStartY);
+  const paneAfterScroll = await page.evaluate(() =>
+    document.querySelector('#overview-pane-filter .topic-filter.on')?.dataset.overviewPane
+  );
+  assert(paneAfterScroll === paneBeforeScroll, 'pane filter unchanged after vertical scroll');
+
+  // Wait for the 500ms scroll guard to disarm, then verify normal taps still work.
+  await page.waitForFunction(() => !isScrollGuarded(document.querySelector('#overview-calendar')));
+  await page.locator('#overview-filter [data-overview-range="month"]').click();
+  const activeRangeAfterTap = await page.evaluate(() =>
+    document.querySelector('#overview-filter .overview-range-option.on')?.dataset.overviewRange
+  );
+  assert(activeRangeAfterTap === 'month', 'normal tap on month pill activates it after scroll guard disarms');
+  await page.locator('#overview-filter [data-overview-range="recent"]').click();
+
+  await page.locator('#overview-calendar .cal-day.pickable.today').click();
+  await page.locator('#day-logs-sheet.open').waitFor();
+  assert(await page.locator('#day-logs-sheet.open').count() === 1, 'normal tap on today cell opens day-logs sheet');
+
+  const stepBeforeSwipe = await page.evaluate(() => dayLogsStep);
+  const dayLogsBox = await page.locator('.day-logs-sheet').boundingBox();
+  assert(dayLogsBox !== null, 'day-logs sheet has bounding box');
+  const dlX = dayLogsBox.x + dayLogsBox.width / 2;
+  await cdpSwipe(client, dlX, dayLogsBox.y + dayLogsBox.height * 0.6, dlX, dayLogsBox.y + dayLogsBox.height * 0.2);
+  const stepAfterSwipe = await page.evaluate(() => dayLogsStep);
+  assert(stepAfterSwipe === stepBeforeSwipe, 'day-logs step unchanged after vertical scroll');
+  await page.waitForFunction(() => !isScrollGuarded(document.querySelector('#day-logs-overview')));
+  await page.locator('#day-logs-overview').click();
+  await page.locator('#day-logs-sheet.open').waitFor({ state:'hidden' });
 
   // ── C. Detail calendar scopes the day sheet to that habit ───────────────
   console.log('\n[C] detail calendar day sheet is habit-scoped');
@@ -821,10 +932,6 @@ function seedScript(){
     const afterSaveAddClosed = !document.getElementById('add-sheet')?.classList.contains('open');
     const afterSaveDetailTop = document.getElementById('detail-sheet')?.classList.contains('open') && hitIn('detail-sheet');
     if(typeof closeSheet === 'function')closeSheet('detail-sheet');
-    // Expand coming up if needed and check the new item appears immediately in overview
-    const expandBtn = document.querySelector('#overview-list [data-overview-expand]');
-    if(expandBtn)expandBtn.click();
-    const overviewHasNew = (document.getElementById('overview-list')?.innerText || '').includes('Fresh Calendar Task');
     return {
       addOpenFromHead,
       addHitTop,
@@ -833,9 +940,16 @@ function seedScript(){
       afterBackOverviewOpen,
       dayAddHitTop,
       afterSaveAddClosed,
-      afterSaveDetailTop,
-      overviewHasNew
+      afterSaveDetailTop
     };
+  });
+  // The overview refreshes after save on a debounce, so wait for the repaint
+  // instead of reading the list in the same tick as the save.
+  await page.waitForFunction(()=>(document.getElementById('overview-list')?.innerText || '').includes('Fresh Calendar Task'),null,{timeout:3000});
+  addStacking.overviewHasNew = await page.evaluate(()=>{
+    const expandBtn = document.querySelector('#overview-list [data-overview-expand]');
+    if(expandBtn)expandBtn.click();
+    return (document.getElementById('overview-list')?.innerText || '').includes('Fresh Calendar Task');
   });
   console.log('addStacking:', addStacking);
   assert(addStacking.addOpenFromHead && addStacking.addHitTop, '+ Add in Calendar Overview paints Add sheet above Overview sheet');

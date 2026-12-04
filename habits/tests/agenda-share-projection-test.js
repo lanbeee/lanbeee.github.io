@@ -15,7 +15,7 @@ function assert(cond,msg){
 (async () => {
   const browser = await chromium.launch({ headless:true });
   const ownerContext = await browser.newContext({
-    viewport:{ width:390,height:844 },isMobile:true,hasTouch:true,serviceWorkers:'block'
+    viewport:{ width:390,height:844 },isMobile:true,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'
   });
   const page = await ownerContext.newPage();
   const cspViolations = [];
@@ -432,8 +432,19 @@ function assert(cond,msg){
   assert(ownerFeed.currentInvite === undefined,'owner creates no enrollment link or fallback code');
   assert(ownerFeed.reauthDays === 30,'display reauthorization defaults to 30 days');
 
-  const displayContext = await browser.newContext({ timezoneId:'Asia/Tokyo',serviceWorkers:'block' });
+  const displayContext = await browser.newContext({ timezoneId:'Asia/Tokyo',serviceWorkers:'block',reducedMotion:'reduce' });
   const displayPage = await displayContext.newPage();
+  // Shorten only the 5-second undo window (AGENDA_COMPLETION_UNDO_MS = 5000) so
+  // expiry and cancel checks run fast without disturbing polling/fetch timers.
+  const FAST_UNDO_MS = 400;
+  await displayPage.addInitScript(fastMs => {
+    const origSetTimeout = window.setTimeout;
+    window.setTimeout = function(fn, delay, ...args){
+      const ms = Number(delay);
+      const mapped = (ms === 5000) ? fastMs : delay;
+      return origSetTimeout.call(window, fn, mapped, ...args);
+    };
+  }, FAST_UNDO_MS);
   let pairingRequest = null;
   let approvalRequest = null;
   let publishedSnapshot = null;
@@ -755,7 +766,11 @@ function assert(cond,msg){
 
   await displayPage.click('[data-complete-row]');
   await displayPage.waitForSelector('.agenda-mark.is-done');
-  await displayPage.waitForTimeout(5600);
+  await displayPage.waitForFunction(() => {
+    const key = typeof AGENDA_DISPLAY_KEY !== 'undefined' ? AGENDA_DISPLAY_KEY : 'tings_agenda_display_v4';
+    const stored = JSON.parse(localStorage.getItem(key) || 'null')?.completionRowIds || [];
+    return Boolean(document.getElementById('agenda-undo')?.hidden && stored.length > 0 && document.querySelector('.agenda-row.is-complete .agenda-mark.is-done:not(.is-saving)'));
+  }, null, { timeout:3000 });
   const completionUi = await displayPage.evaluate(()=>({
     done:Boolean(document.querySelector('.agenda-row.is-complete .agenda-mark.is-done')),
     label:document.querySelector('.agenda-row.is-complete .agenda-mark.is-done')?.getAttribute('aria-label'),
@@ -812,9 +827,9 @@ function assert(cond,msg){
   completionRequests.length = 0;
   completionRequest = null;
   const waitForRoute = async condition => {
-    for(let i = 0;i < 50;i++){
+    for(let i = 0;i < 200;i++){
       if(condition()) return true;
-      await displayPage.waitForTimeout(100);
+      await displayPage.waitForTimeout(25);
     }
     return false;
   };
@@ -840,7 +855,7 @@ function assert(cond,msg){
   robustnessState = await undoState();
   assert(robustnessState.doneRows === 3 && robustnessState.toastVisible,'the flushed row stays done while the newest mark stays undoable');
   await displayPage.click('#agenda-undo-button');
-  await displayPage.waitForTimeout(5600);
+  await displayPage.waitForTimeout(FAST_UNDO_MS + 250);
   robustnessState = await undoState();
   assert(completionRequests.length === 1 && robustnessState.doneRows === 2 && robustnessState.stored.length === 2 && !robustnessState.toastVisible,
     'undoing the newest mark never pushes it while the flushed one stays pushed');
@@ -851,7 +866,10 @@ function assert(cond,msg){
   await displayPage.evaluate(()=>refreshDisplay());
   robustnessState = await undoState();
   assert(robustnessState.doneRows === 3 && robustnessState.toastVisible,'a refresh during the undo window keeps the row marked and the toast up');
-  await displayPage.waitForTimeout(5600);
+  await displayPage.waitForFunction(key => {
+    const stored = JSON.parse(localStorage.getItem(key) || 'null')?.completionRowIds || [];
+    return stored.length === 3 && Boolean(document.getElementById('agenda-undo')?.hidden);
+  }, enrollmentKey, { timeout:3000 });
   assert(await waitForRoute(()=>completionRequests.length === 2) && completionRequest.completion.logId === rowIds[3]
     && completionRequest.completion.revision === 1 && (await undoState()).stored.length === 3,
     'after a mid-window refresh the delayed push still carries the displayed row and snapshot revision');
@@ -866,7 +884,7 @@ function assert(cond,msg){
   // Waiting for a publish renders no rows, so the dropped mark must also take
   // the optimistic done styling with it.
   assert(!robustnessState.toastVisible && robustnessState.doneRows === 0,'an unpublished snapshot drops a pending mark, its toast, and the done styling');
-  await displayPage.waitForTimeout(5600);
+  await displayPage.waitForTimeout(FAST_UNDO_MS + 250);
   assert(completionRequests.length === 2,'a pending mark dropped by an unpublished snapshot is never pushed');
   displayWaiting = false;
   await displayPage.evaluate(()=>refreshDisplay());
@@ -887,7 +905,6 @@ function assert(cond,msg){
     let gateRelease;
     completionGate = new Promise(resolve=>{ gateRelease = resolve; });
     await displayPage.click('.agenda-day article.agenda-row:nth-of-type(3) [data-complete-row]');
-    await displayPage.waitForTimeout(5600);
     await displayPage.waitForSelector('.agenda-mark.is-saving');
     assert(await waitForRoute(()=>completionRequests.length === pushesBefore + 1),'the delayed push is in flight');
     await displayPage.evaluate(()=>{
@@ -1583,6 +1600,12 @@ function assert(cond,msg){
   await displayPage.click('#agenda-passcode-submit');
   await displayPage.waitForFunction(key=>localStorage.getItem(key) === null,
     typeof AGENDA_DISPLAY_KEY !== 'undefined' ? AGENDA_DISPLAY_KEY : 'tings_agenda_display_v4');
+  // The revoke fetch and the failure counter settle independently of the local
+  // erase; give both a moment before reading the lockout state.
+  await displayPage.waitForFunction(()=>{
+    try{return (JSON.parse(localStorage.getItem('tings_agenda_passcode_v1') || 'null') || {}).failures === 3;}catch(_){return false;}
+  });
+  for(let i = 0; i < 100 && displayAccessRevokes === 0; i++)await new Promise(r=>setTimeout(r,20));
   const passcodeLockout = await displayPage.evaluate(()=>({
     enrollment:localStorage.getItem(typeof AGENDA_DISPLAY_KEY !== 'undefined' ? AGENDA_DISPLAY_KEY : 'tings_agenda_display_v4'),
     agendaHidden:document.getElementById('agenda-page').hidden,

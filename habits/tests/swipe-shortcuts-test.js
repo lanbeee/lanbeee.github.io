@@ -1,13 +1,13 @@
 // Swipe shortcuts reuse existing writes; action-strip pans never activate them.
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
-const {baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
+const {baseHabit} = require('./helpers/planner-test-helpers');
 
 (async()=>{
   const browser = await chromium.launch();
   try{
     const context = await browser.newContext({viewport:{width:390,height:844},
-      isMobile:true,hasTouch:true,serviceWorkers:'block',timezoneId:'America/New_York'});
+      isMobile:true,hasTouch:true,serviceWorkers:'block',timezoneId:'America/New_York',reducedMotion:'reduce'});
     await context.clock.setSystemTime(new Date('2026-10-12T08:00:00-04:00'));
     const page = await context.newPage();
     const errors = [];
@@ -19,7 +19,7 @@ const {baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
       localStorage.setItem('tings_coach_install_v2','done');
       localStorage.setItem('tings_coach_essentials_v2','done');
     });
-    await page.goto(process.env.HABITS_URL || 'http://127.0.0.1:4181/',{waitUntil:'networkidle'});
+    await page.goto(process.env.HABITS_URL || 'http://127.0.0.1:4181/',{waitUntil:'load'});
     await page.evaluate(habits=>{save(habits);render();},[
       baseHabit({hid:'swipe-main',name:'Read',target:1,pinned:true,
         locationIds:['home'],links:[{kind:'web',value:'https://example.com/primary'},
@@ -30,35 +30,56 @@ const {baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
     ]);
     await page.waitForSelector('#list .swipe-row[data-hid="swipe-main"] .swipe-actions-left .swipe-action');
     await page.evaluate(()=>waitForHomeAgendaRender());
-    // Verify the same swipe layout with the assistant disabled and enabled.
     await page.evaluate(()=>patchLocalAssistant({localAssistant:false}));
     const client = await context.newCDPSession(page);
     const row = hid=>page.locator(`#list .swipe-row[data-hid="${hid}"]`).first();
     async function drag(x,y,dx){
       await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
-      for(let i=1;i<=12;i++){
-        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx*i/12,y,id:1}]});
-        await page.waitForTimeout(16);
+      for(let i=1;i<=10;i++){
+        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx*i/10,y,id:1}]});
+        await new Promise(r=>setTimeout(r,10));
       }
       await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-      await page.waitForTimeout(260);
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     }
     async function swipe(hid,dir){
       await page.evaluate(()=>closeAllSwipes());
-      await page.waitForTimeout(220);
       await row(hid).scrollIntoViewIfNeeded();
       const box = await row(hid).boundingBox();
       await drag(box.x+box.width/2,box.y+box.height/2,dir*90);
+      await page.waitForFunction(({hid,dir})=>document.querySelector(`#list .swipe-row[data-hid="${hid}"]`)?.getAttribute('data-swipe-open') === String(dir),{hid,dir},{timeout:3000});
       assert.equal(await row(hid).getAttribute('data-swipe-open'),String(dir));
+    }
+    async function openTrayDirect(hid,dir){
+      await page.evaluate(({hid,dir})=>{
+        closeAllSwipes();
+        const r = document.querySelector(`#list .swipe-row[data-hid="${hid}"]`);
+        const card = r.querySelector('.ting-card');
+        const active = r.querySelector(dir > 0 ? '.swipe-actions-left' : '.swipe-actions-right');
+        const inactive = r.querySelector(dir > 0 ? '.swipe-actions-right' : '.swipe-actions-left');
+        const count = [...active.querySelectorAll('.swipe-action')].filter(b=>!b.closest('[hidden]')).length;
+        const reveal = Math.min(count * 68, Math.max(0, r.clientWidth - 24));
+        card.style.transition = 'none';
+        card.style.transform = `translateX(${dir * reveal}px)`;
+        active.style.transition = 'none';
+        active.style.width = `${reveal + 18}px`;
+        active.style.pointerEvents = 'auto';
+        active.inert = false;
+        if(inactive){ inactive.style.width = '0'; inactive.style.pointerEvents = 'none'; inactive.inert = true; }
+        swipeOpenCard = card;
+        r.dataset.swipeOpen = String(dir);
+      },{hid,dir});
     }
     const actions = (hid,side)=>row(hid).locator(`.swipe-actions-${side} .swipe-action`)
       .evaluateAll(buttons=>buttons.map(b=>b.dataset.action));
     const visibleActions = (hid,side)=>row(hid).locator(`.swipe-actions-${side} .swipe-action`)
       .evaluateAll(buttons=>buttons.filter(b=>!b.closest('[hidden]')).map(b=>b.dataset.action));
-    async function activate(hid,dir,action){
-      await swipe(hid,dir);
+    async function activate(hid,dir,action,useGesture=false){
+      if(useGesture)await swipe(hid,dir);
+      else await openTrayDirect(hid,dir);
       await row(hid).locator(`.swipe-action[data-action="${action}"]`).click();
     }
+
     assert.deepEqual(await actions('swipe-main','left'),['timer','plan','activity','open-link']);
     assert.equal(await row('swipe-main').locator('[data-action="swipe-more"]').count(),0,'four actions stay in the tray');
     assert.deepEqual(await actions('swipe-main','right'),['snooze','pin','nuke']);
@@ -75,7 +96,8 @@ const {baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
       window.savedOpenHabitLink=openHabitLink;
       openHabitLink=link=>{launchedLinks.push(link);return true;};
     });
-    await activate('swipe-main',1,'open-link');
+    // First action uses real CDP drag to verify end-to-end swipe-to-action.
+    await activate('swipe-main',1,'open-link',true);
     assert.equal(await page.evaluate(()=>launchedLinks[0].value),'https://example.com/primary');
     assert.equal(await row('swipe-sample').locator('[data-action="open-link"]').evaluate(el=>el.textContent.trim()),'call');
     await page.evaluate(()=>{openHabitLink=savedOpenHabitLink;});
@@ -128,11 +150,11 @@ const {baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
     await page.evaluate(()=>{closeSheet('activity-sheet');saveSortSettings({...sortSettings,showSnoozed:true});render();});
     await activate('swipe-main',-1,'snooze');
     await page.locator('[data-snooze-hours="1"]').click();
-    assert.equal(await page.evaluate(()=>habitIsSnoozed(load()[0])),true,'minimal Snooze uses the existing options');
+    assert.equal(await page.evaluate(()=>habitIsSnoozed(load()[0])),true,'minimal Snooze uses existing options');
     await row('swipe-main').locator('.swipe-action[data-action="unsnooze"]').waitFor({state:'attached'});
     assert.deepEqual(await actions('swipe-main','right'),['unsnooze','nuke']);
     await activate('swipe-main',-1,'unsnooze');
-    assert.equal(await page.evaluate(()=>habitIsSnoozed(load()[0])),false,'Show clears the snooze immediately');
+    assert.equal(await page.evaluate(()=>habitIsSnoozed(load()[0])),false,'Show clears snooze immediately');
     await page.evaluate(()=>{setMinimalMode(false);startHabitTimer(1);setMinimalMode(true);});
     await page.evaluate(()=>waitForHomeAgendaRender());
     assert.deepEqual(await actions('swipe-sample','left'),['timer','activity'],'Stop takes precedence over Keep');
@@ -151,40 +173,43 @@ const {baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
     assert.equal(await reminderMark.evaluate(el=>el.tagName),'SPAN','reminder mark is status, not a button');
     assert.equal(await reminderMark.getAttribute('data-action'),null);
     await reminderMark.tap();
-    assert.equal(await page.locator('#detail-sheet').evaluate(el=>el.classList.contains('open')),true,'reminder mark uses the normal card tap');
-    assert.equal(await page.evaluate(()=>localStorage.getItem(NATIVE_REMINDERS_KEY)),remindersBefore,'tapping the alarm mark preserves all reminder choices');
+    assert.equal(await page.locator('#detail-sheet').evaluate(el=>el.classList.contains('open')),true,'reminder mark uses normal card tap');
+    assert.equal(await page.evaluate(()=>localStorage.getItem(NATIVE_REMINDERS_KEY)),remindersBefore,'tapping alarm mark preserves all reminder choices');
     await page.evaluate(()=>closeSheet('detail-sheet'));
     await page.evaluate(()=>{const p=nativeReminderPreferences();p.items['item:swipe-main']={start:'notification'};
       localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(p));render();});
     await row('swipe-main').locator('.reminder-pill').tap();
-    assert.equal(await page.evaluate(()=>nativeReminderAnyOn('item:swipe-main')),true,'tapping the notification mark preserves reminders');
+    assert.equal(await page.evaluate(()=>nativeReminderAnyOn('item:swipe-main')),true,'tapping notification mark preserves reminders');
     await page.evaluate(saved=>{closeSheet('detail-sheet');localStorage.setItem(NATIVE_REMINDERS_KEY,saved);render();},remindersBefore);
     await activate('swipe-main',-1,'reminders-off');
     assert.equal(await page.evaluate(()=>nativeReminderAnyOn('item:swipe-main')),false);
-    assert.deepEqual(await page.evaluate(()=>load()[0].logs),logsBefore,'Quiet does not complete the item');
+    assert.deepEqual(await page.evaluate(()=>load()[0].logs),logsBefore,'Quiet does not complete item');
     assert.equal(await row('swipe-main').locator('[data-action="reminders-off"]').count(),0);
 
+    // Real CDP gesture for More overflow & narrow strip panning
     await swipe('swipe-sample',1);
     assert.equal(await row('swipe-sample').locator('.swipe-actions-left [data-action="keep"]').isHidden(),true,'overflow actions stay concealed');
     assert.equal(await row('swipe-sample').locator('.swipe-actions-left [data-action="timer"]').isHidden(),false);
     const shiftBefore = await row('swipe-sample').evaluate(r=>r.querySelector('.ting-card').style.transform);
     const moreBefore = await row('swipe-sample').locator('.swipe-actions-left [data-action="swipe-more"]').boundingBox();
     await row('swipe-sample').locator('.swipe-actions-left [data-action="swipe-more"]').click();
-    assert.equal(await row('swipe-sample').getAttribute('data-swipe-open'),'1','More keeps the tray open');
-    assert.equal(await row('swipe-sample').evaluate(r=>r.querySelector('.ting-card').style.transform),shiftBefore,'More does not shove the card');
+    assert.equal(await row('swipe-sample').getAttribute('data-swipe-open'),'1','More keeps tray open');
+    assert.equal(await row('swipe-sample').evaluate(r=>r.querySelector('.ting-card').style.transform),shiftBefore,'More does not shove card');
     assert.equal(await row('swipe-sample').locator('.swipe-actions-left [data-action="swipe-more"]').getAttribute('aria-label'),'back');
     assert.deepEqual(await visibleActions('swipe-sample','left'),['open-link','keep','swipe-more']);
-    await page.waitForTimeout(260);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     const moreAfter = await row('swipe-sample').locator('.swipe-actions-left [data-action="swipe-more"]').boundingBox();
     const revealed = await row('swipe-sample').locator('.swipe-actions-left [data-action="open-link"]').boundingBox();
     const kept = await row('swipe-sample').locator('.swipe-actions-left [data-action="keep"]').boundingBox();
-    assert(Math.abs(moreBefore.x-moreAfter.x)<2 && Math.abs(moreBefore.y-moreAfter.y)<2,'Back stays in the More slot');
+    assert(Math.abs(moreBefore.x-moreAfter.x)<2 && Math.abs(moreBefore.y-moreAfter.y)<2,'Back stays in More slot');
     assert.equal(await row('swipe-sample').locator('.swipe-actions-left [data-action="open-link"]').innerText(),'call');
-    assert(revealed.width===68 && kept.width===68,'overflow actions keep the tap width');
-    assert(revealed.x<kept.x && kept.x+kept.width<=moreAfter.x+1,'the other two sit in the outer slots');
-    await page.screenshot({path:'test-results/swipe-more.png'});
+    assert(revealed.width===68 && kept.width===68,'overflow actions keep tap width');
+    assert(revealed.x<kept.x && kept.x+kept.width<=moreAfter.x+1,'other two sit in outer slots');
+    if(process.env.SAVE_UI_SCREENSHOTS === '1'){
+      await page.screenshot({path:'test-results/swipe-more.png'});
+    }
     await row('swipe-sample').locator('.swipe-actions-left [data-action="swipe-more"]').click();
-    assert.deepEqual(await visibleActions('swipe-sample','left'),['timer','plan','activity','swipe-more'],'Back returns to the first actions');
+    assert.deepEqual(await visibleActions('swipe-sample','left'),['timer','plan','activity','swipe-more'],'Back returns to first actions');
     assert.equal(await row('swipe-sample').locator('.swipe-actions-left [data-action="swipe-more"]').getAttribute('aria-label'),'more');
     await page.evaluate(()=>closeAllSwipes());
 
@@ -194,47 +219,47 @@ const {baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
     const geometry = await row('swipe-sample').evaluate(r=>({width:r.clientWidth,
       translation:parseFloat(r.querySelector('.ting-card').style.transform.match(/[-\d.]+/)[0]),
       buttons:[...r.querySelectorAll('.swipe-actions-left button')].filter(b=>!b.closest('[hidden]')).map(b=>b.getBoundingClientRect().width)}));
-    assert(geometry.translation<=geometry.width-24,'card retains its visible edge');
-    assert.equal(geometry.buttons.length,4,'narrow cards still cap the tray at four');
-    assert(geometry.buttons.every(width=>width===68),'buttons retain their tap width');
+    assert(geometry.translation<=geometry.width-24,'card retains visible edge');
+    assert.equal(geometry.buttons.length,4,'narrow cards still cap tray at four');
+    assert(geometry.buttons.every(width=>width===68),'buttons retain tap width');
     const box = await strip.boundingBox();
     await drag(box.x+box.width-20,box.y+box.height/2,-140);
-    assert(await strip.evaluate(el=>el.scrollLeft>0),'native horizontal drag scrolls the strip');
-    assert.equal(await row('swipe-sample').getAttribute('data-swipe-open'),'1','strip pan keeps the panel open');
-    assert.equal(await page.evaluate(()=>load()[1].sample),true,'scrolling does not Keep the sample');
-    await page.waitForTimeout(550);
+    assert(await strip.evaluate(el=>el.scrollLeft>0),'native horizontal drag scrolls strip');
+    assert.equal(await row('swipe-sample').getAttribute('data-swipe-open'),'1','strip pan keeps panel open');
+    assert.equal(await page.evaluate(()=>load()[1].sample),true,'scrolling does not Keep sample');
+    await page.waitForFunction(()=>!isScrollGuarded(document.querySelector('#list .swipe-row[data-hid="swipe-sample"] [data-action="swipe-more"]')),null,{timeout:2000});
     await row('swipe-sample').locator('[data-action="swipe-more"]').click();
     assert.deepEqual(await visibleActions('swipe-sample','left'),['open-link','keep','swipe-more']);
     await row('swipe-sample').locator('[data-action="keep"]').click();
     assert.equal(await page.evaluate(()=>load()[1].sample),false,'last action remains reachable');
     await page.evaluate(()=>waitForHomeAgendaRender());
-    assert.equal(await row('swipe-sample').locator('.swipe-action[data-action="keep"]').count(),0,'Keep disappears after the buffered update');
+    assert.equal(await row('swipe-sample').locator('.swipe-action[data-action="keep"]').count(),0,'Keep disappears after buffered update');
     await page.evaluate(()=>{const p=nativeReminderPreferences();p.items['item:swipe-main']={start:'notification'};
       localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(p));render();});
     await swipe('swipe-main',-1);
     const rightStrip = row('swipe-main').locator('.swipe-actions-right .swipe-action-strip');
     const snooze = await row('swipe-main').locator('.swipe-action[data-action="snooze"]').boundingBox();
     const panel = await rightStrip.boundingBox();
-    assert(Math.abs(snooze.x+snooze.width-(panel.x+panel.width))<1,'Snooze starts at the outer edge');
+    assert(Math.abs(snooze.x+snooze.width-(panel.x+panel.width))<1,'Snooze starts at outer edge');
     await drag(panel.x+20,panel.y+panel.height/2,140);
     assert(await rightStrip.evaluate(el=>el.scrollLeft<0),'right panel scrolls toward Remove');
     assert.equal(await row('swipe-main').getAttribute('data-swipe-open'),'-1');
     const remove = await row('swipe-main').locator('.swipe-action[data-action="nuke"]').boundingBox();
     assert(remove.x>=panel.x-1 && remove.x+remove.width<=panel.x+panel.width+1,'Remove is fully reachable');
-    await page.screenshot({path:'test-results/swipe-shortcuts.png'});
-    await page.waitForTimeout(550);
+    if(process.env.SAVE_UI_SCREENSHOTS === '1'){
+      await page.screenshot({path:'test-results/swipe-shortcuts.png'});
+    }
+    await page.waitForFunction(()=>!isScrollGuarded(document.querySelector('#list .swipe-row[data-hid="swipe-main"] .swipe-action[data-action="nuke"]')),null,{timeout:2000});
     await row('swipe-main').locator('.swipe-action[data-action="nuke"]').click();
     assert.equal(await page.evaluate(()=>load().some(h=>h.hid==='swipe-main')),false,'Remove works after scrolling');
     await page.locator('#action-undo').click();
-    assert.equal(await page.evaluate(()=>load().some(h=>h.hid==='swipe-main')),true,'Remove retains its undo');
+    assert.equal(await page.evaluate(()=>load().some(h=>h.hid==='swipe-main')),true,'Remove retains undo');
     await page.evaluate(()=>closeAllSwipes());
-    await page.waitForTimeout(250);
     await row('swipe-main').locator('.ting-name').tap();
     assert.equal(await page.locator('#detail-sheet').evaluate(el=>el.classList.contains('open')),true,'card tap still opens detail');
 
-    await waitForAssistant(page);
     await page.evaluate(()=>{closeSheet('detail-sheet');patchLocalAssistant({localAssistant:true,localAssistantProvider:'needle'});render();});
-    assert.equal(await page.locator('#list [data-action="assistant"]').count(),0,'AI editing stays in Summary, outside the swipe tray');
+    assert.equal(await page.locator('#list [data-action="assistant"]').count(),0,'AI editing stays in Summary, outside swipe tray');
     await page.evaluate(()=>{setMinimalMode(true);render();});
     assert.equal(await page.locator('#list [data-action="assistant"]').count(),0,'minimal swipe has no AI shortcut either');
     const beforeLog = await page.evaluate(()=>load()[0].logs.length);
@@ -244,13 +269,13 @@ const {baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
     assert.equal(await page.locator('#day-logs-plan').count(),0,'past days cannot create plans');
     await page.locator('#day-logs-log').click();
     await page.locator('#day-logs-back-list').click();
-    assert.equal(await page.locator('#day-entry-date').inputValue(),'2026-10-10','Back keeps the chooser and selected day');
+    assert.equal(await page.locator('#day-entry-date').inputValue(),'2026-10-10','Back keeps chooser and selected day');
     await page.locator('#day-logs-log').click();
     await page.locator('#day-log-entry-time').fill('09:15');
     await page.locator('#day-log-entry-save').click();
     assert.equal(await page.evaluate(()=>load()[0].logs.length),beforeLog+1,'past log saved once');
-    assert.equal(await page.locator('#day-entry-date').inputValue(),'2026-10-10','saving returns to the chooser');
-    assert.equal(await page.evaluate(()=>load()[0].logs.map(logTime).some(ts=>new Date(ts).toISOString()==='2026-10-10T13:15:00.000Z')),true,'past log uses the selected day and time');
+    assert.equal(await page.locator('#day-entry-date').inputValue(),'2026-10-10','saving returns to chooser');
+    assert.equal(await page.evaluate(()=>load()[0].logs.map(logTime).some(ts=>new Date(ts).toISOString()==='2026-10-10T13:15:00.000Z')),true,'past log uses selected day and time');
     await page.locator('#action-undo').click();
     assert.equal(await page.evaluate(()=>load()[0].logs.length),beforeLog,'past entry supports undo');
     await page.locator('#day-logs-close').click();

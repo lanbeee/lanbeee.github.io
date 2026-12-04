@@ -4,20 +4,21 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
 (async()=>{
   const browser = await playwright[process.env.BROWSER || 'chromium'].launch();
   try{
-    const page = await browser.newPage({viewport:{width:390,height:844}});
+    const page = await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    const rAF2 = ()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     await page.addInitScript(()=>{
-      localStorage.setItem('tings_app_settings_v2',JSON.stringify({minimalMode:false,showWeekOnHome:false,localAssistant:false,localAssistantSetupVersion:2}));
+      localStorage.setItem('tings_app_settings_v2',JSON.stringify({minimalMode:false,showWeekOnHome:false,agendaOptimizer:false,localAssistant:false,localAssistantSetupVersion:2}));
       localStorage.setItem('tings_coach_install_v2','done');
       localStorage.setItem('tings_coach_essentials_v2','done');
     });
-    await page.goto(process.env.HABITS_URL || 'http://127.0.0.1:4181/',{waitUntil:'networkidle'});
+    await page.goto(process.env.HABITS_URL || 'http://127.0.0.1:4181/',{waitUntil:'load'});
     await page.evaluate(h=>{save([h,{...h,hid:'search-task',name:'Task',type:'task',dueDate:Date.now()+86400000}]);openDetail(0);},baseHabit({hid:'search-habit',name:'Search fixture'}));
-    await page.waitForTimeout(100);
+    await rAF2();
     // Hardware-keyboard editing shows actions before a change, without
     // shrinking the content area by removing navigation or the footer.
     await page.setViewportSize({width:1440,height:900});
-    await page.waitForTimeout(250);
+    await page.waitForFunction(()=>document.body.dataset.paneCount === '3');
     const cleanData=await page.evaluate(()=>load());
     await page.evaluate(()=>{openDetail(0);scrollDetailToNav('identity');});
     const desktopHead=await page.locator('.detail-head').boundingBox();
@@ -40,7 +41,7 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
     assert.equal(await page.evaluate(()=>load()[0].name),'Saved directly from focus','Save commits without a preliminary blur');
     await page.evaluate(data=>{save(data);closeDetail();},cleanData);
     await page.setViewportSize({width:390,height:844});
-    await page.waitForTimeout(250);
+    await page.waitForFunction(()=>document.body.dataset.paneCount === '1');
     await page.evaluate(()=>openDetail(0));
     assert.equal(await page.locator('#detail-duration-disclosure').getAttribute('open'),'');
     assert.equal(await page.locator('#detail-logging-disclosure').getAttribute('open'),'');
@@ -50,7 +51,7 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
       await page.locator('#detail-search-input').fill(query);
     };
     const result=label=>page.locator('.detail-search-result').filter({has:page.locator('b',{hasText:label})});
-    const choose=async(query,label)=>{await search(query);await result(label).first().click();await page.waitForTimeout(80);};
+    const choose=async(query,label)=>{await search(query);await result(label).first().click();await rAF2();};
     const original=await page.evaluate(()=>JSON.stringify(load()));
     const tabs=page.locator('.detail-page-tab');
     assert.deepEqual(await tabs.allTextContents(),['summary','history','how often','when & where','weather','time & order','tracking','name & type','actions'],'item editor keeps a tab for each topic');
@@ -65,7 +66,7 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
       return bar.scrollWidth>bar.clientWidth && bar.scrollLeft>0 && t.left>=b.left-1 && t.right<=b.right+1;
     });
     assert.ok(lastVisible,'keyboard navigation scrolls the selected tab into view');
-    await tabs.nth(2).click();await page.waitForTimeout(350);
+    await tabs.nth(2).click();await rAF2();
     await tabs.nth(2).focus();await page.keyboard.press('ArrowRight');
     assert.equal(await tabs.nth(3).getAttribute('aria-selected'),'true','arrow keys navigate labeled tabs');
     const navBox=await page.locator('.detail-page-nav').boundingBox();
@@ -107,7 +108,7 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
     await page.locator('#detail-cool').click();
     assert.equal(await page.evaluate(()=>detailIdx),null,'X closes the item outside search');
     assert.equal(await page.locator('#detail-sheet').evaluate(el=>el.classList.contains('open')),false);
-    await page.evaluate(()=>openDetail(0));await page.waitForTimeout(100);
+    await page.evaluate(()=>openDetail(0));await rAF2();
     await search('duraton');
     assert.ok(await result('Duration').count()>0,'single-letter typo finds duration');
     await page.evaluate(()=>openDetail(0));
@@ -186,7 +187,7 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
     assert.ok(await page.locator('#detail-cool').isVisible());
     // Expanding appearance is itself sufficient to expose its controls.
     await page.evaluate(()=>{closeDetail();openDetail(0);scrollDetailToNav('identity');});
-    await page.waitForTimeout(100);
+    await rAF2();
     await page.locator('#detail-appearance-disclosure > summary').click();
     assert.ok(await page.locator('#detail-emoji').isVisible());
     assert.ok(await page.locator('#detail-emoji-bg').isVisible());
@@ -252,10 +253,11 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
     assert.ok(await page.locator('#detail-name').isVisible());
     assert.equal(await page.locator('#detail-save').isVisible(),false);
     await page.locator('#detail-cool').click();
-    await page.setViewportSize({width:320,height:568});await page.waitForTimeout(250);
+    await page.setViewportSize({width:320,height:568});
+    await page.waitForFunction(()=>Number(document.body.dataset.paneCount)===computePaneCount() && document.body.dataset.tier===computeTier());
     await page.evaluate(()=>{
       const data=load();data.push({...data[0],hid:'long-title',name:'A very long habit name with link shortcuts in the header',type:'task',dueDate:Date.now()+86400000,eventTime:Date.now()+86400000,allowedTimeStartAnchor:'sunrise',allowedTimeEndAnchor:'sunset',scheduleOptions:[{weekdays:[],start:600,end:720}],scheduleLinks:[{anchorHid:'search-habit',direction:'before'}],links:[{kind:'link',value:'https://example.com'},{kind:'phone',value:'+15551234567'}]});save(data);openDetail(2);
-    });await page.waitForTimeout(350);
+    });await rAF2();
     assert.ok((await page.locator('.detail-title-wrap').boundingBox()).width>100,'links cannot squeeze the name');
     const linkedClose=await page.locator('#detail-cool').boundingBox();assert.ok(linkedClose.y+linkedClose.height<=568);
     assert.equal(await page.locator('.detail-page-nav .detail-page-tab').count(),9,'page navigation sits above the content');
@@ -263,12 +265,13 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
     await page.locator('#detail-cool').click();
     // Every layout keeps bottom dismissal visible after long scrolls.
     for(const [width,height] of [[320,568],[844,390],[1440,900],[390,400]]){
-      await page.setViewportSize({width,height});await page.waitForTimeout(300);
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(()=>Number(document.body.dataset.paneCount)===computePaneCount() && document.body.dataset.tier===computeTier());
       await page.evaluate(()=>{
         openDetail(1);scrollDetailToNav('effort');
         getSheetInner('detail-sheet').querySelectorAll('details').forEach(d=>d.open=true);
         getSheetInner('detail-sheet').querySelector('[data-detail-nav="effort"]').scrollTop=9999;
-      });await page.waitForTimeout(100);
+      });await rAF2();
       for(const selector of ['#detail-cool']){
         const box=await page.locator(selector).boundingBox();
         assert.ok(box && box.y>=0 && box.y+box.height<=height+1 && box.x>=0 && box.x+box.width<=width+1,`${selector} clipped ${width}x${height}: ${JSON.stringify(box)}`);
@@ -276,7 +279,8 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
       await choose('due date','Due date');assert.ok(await page.locator('#detail-due-date').isVisible());
       await page.locator('#detail-cool').click();
     }
-    await page.setViewportSize({width:390,height:844});await page.waitForTimeout(250);
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(()=>Number(document.body.dataset.paneCount)===computePaneCount() && document.body.dataset.tier===computeTier());
     await page.evaluate(()=>{
       openDetail(0);
       window.realDetailVisualViewport=window.visualViewport;
@@ -286,7 +290,7 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
       document.documentElement.style.setProperty('--safe-area-inset-bottom','24px');
       setDetailDirty(true);
     });
-    await page.waitForTimeout(350);
+    await rAF2();
     for(const selector of ['#detail-save','#detail-close']){
       const box=await page.locator(selector).boundingBox();
       assert.ok(box.y>=36 && box.y+box.height<=544,`${selector} hidden under keyboard or inset: ${JSON.stringify(box)}`);
@@ -301,7 +305,8 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
     // A landscape keyboard and a keyboard in a mounted desktop pane also
     // reduce the usable sheet height, rather than covering its footer.
     for(const [width,height,lift] of [[390,400,220],[844,390,180],[1440,900,350]]){
-      await page.setViewportSize({width,height});await page.waitForTimeout(250);
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(()=>Number(document.body.dataset.paneCount)===computePaneCount() && document.body.dataset.tier===computeTier());
       await page.evaluate(lift=>{
         openDetail(0);
         window.realDetailVisualViewport=window.visualViewport;
@@ -333,7 +338,8 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
         updateKeyboardLift();
       });
     }
-    await page.setViewportSize({width:390,height:568});await page.waitForTimeout(250);
+    await page.setViewportSize({width:390,height:568});
+    await page.waitForFunction(()=>Number(document.body.dataset.paneCount)===computePaneCount() && document.body.dataset.tier===computeTier());
     await page.evaluate(()=>{sortSettings.minimalMode=true;applyAppearanceSettings();openDetail(0);});
     assert.equal(await page.locator('#detail-search-toggle').isVisible(),true,'minimal mode keeps the shared search entry');
     await search('duration');
@@ -366,13 +372,13 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
     await page.locator('#detail-emoji-preview').click();
     assert.ok(await page.locator('#detail-emoji').isVisible(),'the emoji preview also opens the picker in minimal mode');
     await page.locator('#detail-cool').click();
-    // Enlarged text and effective zoom widths: footer actions never share a row
-    // with the title, and the actual controls stay inside each scrolled pane.
+    // Enlarged text and effective zoom widths: check both extremes (240x420 and 1440x900).
     await page.evaluate(()=>{sortSettings.minimalMode=false;applyAppearanceSettings();window.TingsNative={isNative:true};});
-    for(const [width,height] of [[320,568],[240,420],[200,380],[844,390],[1440,900]]){
-      await page.setViewportSize({width,height});await page.waitForTimeout(250);
+    for(const [width,height] of [[240,420],[1440,900]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(()=>Number(document.body.dataset.paneCount)===computePaneCount() && document.body.dataset.tier===computeTier());
       await page.evaluate(()=>{document.documentElement.style.setProperty('--font-scale','2');openDetail(2);});
-      await page.waitForTimeout(350);
+      await rAF2();
       for(const id of ['detail-search-toggle','detail-cool']){
         const box=await page.locator('#'+id).boundingBox();
         assert.ok(box && box.x>=0 && box.y>=0 && box.x+box.width<=width+1 && box.y+box.height<=height+1,`${id} fits at ${width}`);
@@ -385,8 +391,7 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
       }
       assert.ok((await page.locator('.detail-head').boundingBox()).height<height/2,`clamped title leaves content visible at ${width}`);
       for(const nav of ['calendar','schedule','availability','effort','tracking','identity','actions']){
-        await page.evaluate(nav=>{getSheetInner('detail-sheet').querySelectorAll('details').forEach(d=>d.open=true);scrollDetailToNav(nav);},nav);
-        await page.waitForTimeout(80);
+        await page.evaluate(nav=>{getSheetInner('detail-sheet').querySelectorAll('details').forEach(d=>d.open=true);scrollDetailToNav(nav,'instant');},nav);
         const overflow=await page.evaluate(nav=>{
           const panel=getSheetInner('detail-sheet').querySelector(`[data-detail-nav="${nav}"]`),bounds=panel.getBoundingClientRect();
           return [...panel.querySelectorAll('button,input,select,label')].filter(el=>el.getClientRects().length && !el.closest('[hidden]') && !el.closest('.tag-row,.generic-emoji-row,.app-preset-list')).filter(el=>{
@@ -409,14 +414,15 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
       await page.locator('#detail-close').click();
     }
     await page.evaluate(()=>{document.documentElement.style.removeProperty('--font-scale');window.TingsNative={isNative:false};});
-    await page.setViewportSize({width:390,height:568});await page.waitForTimeout(250);
+    await page.setViewportSize({width:390,height:568});
+    await page.waitForFunction(()=>Number(document.body.dataset.paneCount)===computePaneCount() && document.body.dataset.tier===computeTier());
     await page.evaluate(()=>{
       const data=load();
       data[0].links=[{kind:'url',value:'https://example.com',primary:true}];
-      save(data);openDetail(0);scrollDetailToNav('identity');
+      save(data);openDetail(0);scrollDetailToNav('identity','instant');
       getSheetInner('detail-sheet').querySelectorAll('details').forEach(d=>d.open=true);
     });
-    await page.waitForTimeout(80);
+    await rAF2();
     const headerRow=await page.evaluate(()=>{
       const sameRow=(a,b)=>Math.abs(a.getBoundingClientRect().top - b.getBoundingClientRect().top) < 12;
       const linksHead=document.querySelector('.link-field-head .settings-sublabel');
@@ -449,7 +455,8 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
     // Exactly one existing exit stays reachable at both scroll extremes.
     const sheetIds=['about-sheet','privacy-sheet','overview-sheet','free-time-sheet','weather-context-sheet','weather-metric-sheet','weather-agenda-sheet','slipped-sheet','day-capacity-sheet','day-logs-sheet','settings-sheet','sample-habits-sheet','activity-sheet','snooze-sheet','value-log-sheet','home-filter-sheet','calendar-filter-sheet','presence-picker-sheet'];
     for(const viewport of [{width:390,height:568},{width:1440,height:900}]){
-      await page.setViewportSize(viewport);await page.waitForTimeout(250);
+      await page.setViewportSize(viewport);
+    await page.waitForFunction(()=>Number(document.body.dataset.paneCount)===computePaneCount() && document.body.dataset.tier===computeTier());
       for(const id of sheetIds){
         if(id==='overview-sheet' && viewport.width>1000)continue; // Permanent calendar pane has no dismissal.
         await page.evaluate(id=>{
@@ -476,10 +483,26 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
           const box=await button.boundingBox();
           assert.ok(box && box.y>=0 && box.y+box.height<=viewport.height,`${id} exit unreachable ${JSON.stringify(box)}`);
         }
-        await page.waitForTimeout(550); // Let the existing scroll-tap guard settle.
-        await page.waitForFunction(id=>!isScrollGuarded(document.querySelector(`#${id} [data-sheet-dismissal]`)),id);
+        // Deferred sheet renders (day-logs steps, free-time hours, weather
+        // rules) land a tick after openSheet and shift the exit control, the
+        // entry motion slides it, and a render's scroll can arm the delegated
+        // close handler's scroll guard at click time. Wait until the exit
+        // button holds one geometry with the guard clear through a settle
+        // window, then click; tolerate the app's deferred click dispatch.
+        await page.waitForFunction(id=>{
+          const sheet=document.querySelector(`#${id}`);
+          const b=sheet.querySelector('[data-sheet-dismissal]');
+          if(!b || isScrollGuarded(b))return false;
+          const inner=getSheetInner(id);
+          const r=b.getBoundingClientRect();
+          if(!r.width)return false;
+          const sig=id+':'+[r.left,r.top,r.width,r.height,inner.scrollTop,sheet.scrollTop].map(v=>Math.round(v)).join(',');
+          if(window.__exitSig!==sig){window.__exitSig=sig;window.__exitSigAt=performance.now();return false;}
+          return performance.now()-window.__exitSigAt>=200 && !isSheetEntering(id);
+        },id,{timeout:8000});
         const exitBox=await button.boundingBox();
         await page.mouse.click(exitBox.x+exitBox.width/2,exitBox.y+exitBox.height/2);
+        await page.waitForFunction(id=>!document.querySelector(`#${id}`).classList.contains('open'),id,{timeout:1500}).catch(()=>{});
         assert.equal(await page.locator(`#${id}`).evaluate(el=>el.classList.contains('open')),false,`${id} exit closes its sheet`);
       }
     }

@@ -163,9 +163,21 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       openAddSettings('defaults');
       const defaultsOpen = !document.getElementById('settings-defaults-body').hidden;
       const defaultDayChips = document.querySelectorAll('#default-weekdays .schedule-chip').length;
+      // Mutating a setting inside an open collapsible section must not re-collapse it
+      const cardsHead = document.getElementById('settings-cards-head');
+      const cardsBody = document.getElementById('settings-cards-body');
+      cardsHead.click();
+      const cardsOpenBefore = !cardsBody.hidden;
+      const snoozedBtn = document.querySelector('[data-setting-toggle="showSnoozed"]');
+      const snoozedBefore = snoozedBtn.getAttribute('aria-pressed');
+      snoozedBtn.click();
+      const cardsOpenAfter = !cardsBody.hidden;
+      const cardsExpandedAfter = cardsHead.getAttribute('aria-expanded');
+      const snoozedAfter = snoozedBtn.getAttribute('aria-pressed');
+      snoozedBtn.click(); // restore
       closeSettingsSheet();
       closeSheet('add-sheet');
-      return { topicsOpen, topicChips, soundPressed, soundExpected: String(s.soundEffects), minimalPressed, topicsResetClosed, defaultsOpen, defaultDayChips };
+      return { topicsOpen, topicChips, soundPressed, soundExpected: String(s.soundEffects), minimalPressed, topicsResetClosed, defaultsOpen, defaultDayChips, cardsOpenBefore, cardsOpenAfter, cardsExpandedAfter, snoozedBefore, snoozedAfter };
     });
     assert.equal(settingsCheck.topicsOpen, true, 'clicking collapsible Settings head opens section');
     assert.ok(settingsCheck.topicChips >= 3, `expanding Topics section hydrates items (got ${settingsCheck.topicChips})`);
@@ -174,6 +186,10 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.equal(settingsCheck.topicsResetClosed, true, 'reopening Settings after interaction resets collapsed sections');
     assert.equal(settingsCheck.defaultsOpen, true, 'openAddSettings expands target section');
     assert.equal(settingsCheck.defaultDayChips, 7, 'openAddSettings hydrates weekday chips immediately');
+    assert.equal(settingsCheck.cardsOpenBefore, true, 'cards section opens on click');
+    assert.equal(settingsCheck.cardsOpenAfter, true, 'toggling a setting inside an open section does not re-collapse it');
+    assert.equal(settingsCheck.cardsExpandedAfter, 'true', 'section head stays aria-expanded=true after mutation');
+    assert.notEqual(settingsCheck.snoozedBefore, settingsCheck.snoozedAfter, 'toggle inside open section changes state');
 
     // 4. Week <-> Calendar Month rapid switching, off-screen column hydration, and cached event tap
     const calWeekCheck = await page.evaluate(async () => {

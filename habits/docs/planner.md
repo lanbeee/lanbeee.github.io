@@ -98,7 +98,7 @@ Cold-open budget stays at 4 seconds (`nativeLimitSeconds`). Do not raise it on f
 
 ## Tests
 
-- Mirror `tests/movable-non-overlap-deferral-test.js`.
+- Mirror `tests/movable-deferral-test.js`.
 - Freeze the clock inside `page.evaluate` (replace `globalThis.Date`). Call `buildWeekAgendaAsync` (GLPK) and `buildWeekAgenda` (fast) on the same data. Assert on the day summaries. Use a `glpkOk` guard to soft-skip GLPK when WASM cannot load.
 - Fixture helpers: `base(props)`, `openEveningSettings()`, `windowedSettings()` in `tests/helpers/planner-test-helpers.js`.
 - Run `./run-tests.sh planner` after planner changes. The smart matrix opens the production GLPK page. `page-both` files add a Fast pass. Use `--mode fast` when iterating on Fast quality. Dual-engine helpers may still call both entries in one session.

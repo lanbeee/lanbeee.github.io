@@ -500,7 +500,7 @@ function assert(ok, message){
       const toggle=document.getElementById('assistant-guide-more').getBoundingClientRect();
       return {inputTop:input.top,inputBottom:input.bottom,sendBottom:send.bottom,toggleLeft:toggle.left,resultTop:result.top,resultBottom:result.bottom,resultHeight:result.height,height:innerHeight,width:document.documentElement.scrollWidth};
     });
-    await page.screenshot({path:'/tmp/assistant-guides-short-phone.png'});
+    if(process.env.SAVE_UI_SCREENSHOTS === '1')await page.screenshot({path:'/tmp/assistant-guides-short-phone.png'});
     assert(shortScreen.inputBottom<=shortScreen.height&&shortScreen.sendBottom<=shortScreen.height
       &&shortScreen.toggleLeft>=0&&shortScreen.width<=320,
       `the message box and send stay on a shortened phone viewport (${JSON.stringify(shortScreen)})`);
@@ -511,7 +511,7 @@ function assert(ok, message){
     await page.setViewportSize({width:1280, height:844});
     await page.waitForFunction(() => paneTierActive());
     await fit(1280);
-    await page.screenshot({path:'/tmp/assistant-guides.png'});
+    if(process.env.SAVE_UI_SCREENSHOTS === '1')await page.screenshot({path:'/tmp/assistant-guides.png'});
     assert(errors.length === 0, `no page errors (${errors.join(' | ')})`);
     console.log(`\n${passed} passed`);
   }finally{

@@ -53,7 +53,7 @@ END:VEVENT`);
 (async()=>{
   const browser = await chromium.launch({headless:true});
   try{
-    const context = await browser.newContext({viewport:{width:390,height:844},isMobile:true,timezoneId:'America/New_York'});
+    const context = await browser.newContext({viewport:{width:390,height:844},isMobile:true,timezoneId:'America/New_York',reducedMotion:'reduce'});
     const page = await context.newPage();
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
@@ -154,7 +154,44 @@ END:VEVENT`);
     await page.waitForFunction(()=>document.getElementById('calendar-pdf-status').textContent.includes('extract'));
     await page.locator('#calendar-ics-clear').click();
     assert.equal(await page.evaluate(()=>load().filter(h=>h.source==='ics').length),0);
+
+    // Roundtrip UID determinism, overnight/DST credit splits, device calendar IDs, and delete/undo credit restoration.
+    const roundtrip = await page.evaluate(()=>{
+      localStorage.clear(); sortSettings=loadSortSettings();
+      const start=dayStart(Date.now())+86400000+9*3600000;
+      const h=normalize([{hid:'roundtrip',name:'Meeting',type:'task',eventTime:start,durationMinutes:60}])[0];
+      save([h]);
+      const one=icsForHabit(h),realNow=Date.now;
+      let two;
+      try{Date.now=()=>realNow()+1000;two=icsForHabit(h);}finally{Date.now=realNow;}
+      const uid=s=>s.match(/UID:([^\r\n]+)/)[1];
+      const events=parseCalendarIcsText(one,{from:dayStart(Date.now()),to:offsetCalendarDay(start,2)}).events;
+      applyCalendarImport(events,{source:'ics'});
+      const overnight=calendarCreditMinutesByDay([{start:dayStart(start)+23*3600000,end:dayStart(start)+26*3600000}]);
+      localStorage.setItem(DEVICE_CALENDARS_KEY,JSON.stringify({enabled:true,calendarIds:['ABC-123']}));
+      const ios=normalize([{...h,source:'device',calendarId:'ABC-123',calendarSeriesId:'device:ABC-123:event-uuid'}])[0];
+      return {same:uid(one)===uid(two),count:load().length,minutes:overnight.map(x=>x.minutes),ids:deviceCalendarPreferences().calendarIds,series:ios.calendarSeriesId};
+    });
+    assert.equal(roundtrip.same,true,'exported ICS UID is deterministic across timestamps');
+    assert.equal(roundtrip.count,1,'roundtrip ICS import deduplicates onto existing habit');
+    assert.deepEqual(roundtrip.minutes,[60,120],'overnight event splits credit minutes across midnight');
+    assert.deepEqual(roundtrip.ids,['ABC-123'],'device calendar preferences preserve string IDs');
+    assert.equal(roundtrip.series,'device:ABC-123:event-uuid','normalize preserves device calendar series ID');
+
+    const creditUndo = await page.evaluate(()=>{
+      localStorage.clear();sortSettings=loadSortSettings();
+      save([{hid:'work',name:'Work',type:'keepup',target:1,durationMinutes:420,breakable:true}]);
+      saveSortSettings({...loadSortSettings(),calendarCreditHabitId:'work'});sortSettings=loadSortSettings();
+      const start=dayStart(Date.now())+86400000+9*3600000;
+      applyCalendarImport([{id:'ics:undo-credit',subject:'Meeting',start,end:start+3600000}],{source:'ics'});
+      const minutes=()=>normalizeLogs(load().find(h=>h.hid==='work').logs).filter(isCalendarCreditLog).reduce((sum,l)=>sum+l.minutes,0);
+      const before=minutes();doNuke(load().findIndex(h=>h.source==='ics'));const removed=minutes();executeUndo();
+      const dstStart=new Date(2026,2,7,23).getTime(),dstEnd=new Date(2026,2,8,4).getTime();
+      return {before,removed,restored:minutes(),dst:calendarCreditMinutesByDay([{start:dstStart,end:dstEnd}]).map(x=>x.minutes)};
+    });
+    assert.deepEqual(creditUndo,{before:60,removed:0,restored:60,dst:[60,180]},'delete/undo restores credit and midnight splitting respects DST');
+
     assert.deepEqual(errors,[]);
-    console.log('ICS import: Google full export, time zones/DST, recurrence/exceptions, credits, backup, offline file UI and failures passed.');
+    console.log('ICS import: Google full export, time zones/DST, recurrence/exceptions, credits, roundtrip, backup, offline file UI and failures passed.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -171,6 +171,45 @@ function assert(cond, msg){
   state = await habitState();
   assert(state.isSnoozed, 'undo hide restores the snooze');
 
+  // ── H. snooze until planned date from toast ──
+  console.log('\n[H] snooze until planned date');
+  const future = new Date(Date.now() + 3 * 86400000);
+  const futureKey = future.toISOString().slice(0, 10);
+  const futureTs = new Date(futureKey + 'T12:00:00').getTime();
+  await page.evaluate(({ futureKey }) => {
+    const s = loadSortSettings();
+    s.showSnoozed = false;
+    saveSortSettings(s);
+    if(typeof sortSettings !== 'undefined')Object.assign(sortSettings, loadSortSettings());
+    const data = load();
+    const idx = data.findIndex(item => item.hid === 'snooze-item');
+    if(idx === -1)throw new Error('snooze-item not found');
+    data[idx].snoozedUntil = null;
+    save(data);
+    render();
+    const ok = planTingOnDay(idx, futureKey);
+    if(!ok)throw new Error('planTingOnDay returned false');
+  }, { futureKey });
+  const snoozePlannedBtn = page.locator('#snooze-until-planned');
+  await snoozePlannedBtn.waitFor({ state:'visible', timeout:5000 });
+  assert((await snoozePlannedBtn.textContent()) === 'snooze until planned', 'snooze-until-planned button text matches');
+  assert(await page.locator('#action-toast.show').isVisible(), 'undo toast visible with snooze-until-planned');
+  await snoozePlannedBtn.click();
+  await page.waitForFunction((expectedTs) => {
+    const h = load().find(item => item.hid === 'snooze-item');
+    return h && h.snoozedUntil === expectedTs;
+  }, futureTs, { timeout:5000 });
+  state = await habitState();
+  assert(state.snoozedUntil === futureTs, 'snooze-until-planned sets snoozedUntil to planned timestamp');
+  await page.waitForFunction(() => ![...document.querySelectorAll('#list .ting-card')]
+    .some(card => card.textContent.includes('Snooze item')), null, { timeout:5000 });
+  const emptyText = await page.locator('#empty').textContent();
+  assert(Boolean(emptyText && emptyText.includes('hidden for now')), 'empty state shows hidden for now');
+  await resetSnooze();
+  await page.locator('#list .ting-card', { hasText:'Snooze item' }).first().waitFor({ state:'visible', timeout:5000 });
+  state = await habitState();
+  assert(state.snoozedUntil === null, 'clearing snoozedUntil restores card visibility');
+
   if(pageErrors.length){
     fail += 1;
     console.error('  FAIL: page errors — ' + pageErrors.join(' | '));

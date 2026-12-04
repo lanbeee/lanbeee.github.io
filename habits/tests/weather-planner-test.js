@@ -1,6 +1,6 @@
 // Weather guidance is a shared placement score/filter used by Fast and GLPK.
 // This test exercises that shared boundary without making network requests.
-const { chromium, BASE } = require('./helpers/planner-test-helpers');
+const { chromium, BASE, FAST_ONLY } = require('./helpers/planner-test-helpers');
 
 let pass=0,fail=0;
 function assert(value,message){
@@ -942,6 +942,106 @@ function assert(value,message){
   });
   assert(batchFetch.needed===6 && batchFetch.cached===6,'all guided far locations are discovered and cached beyond the old four-place limit');
   assert(batchFetch.batched,'far-place forecasts use a bounded multi-coordinate request');
+  // Rolling-quota weather slack (folded from timed-breakable-weather-slack-test.js)
+  const rollingSlack = await page.evaluate(async fastOnly => {
+    const RealDate = Date;
+    const now = new RealDate(2026, 8, 13, 12, 24, 0, 0).getTime();
+    function FrozenDate(...args) { return args.length ? new RealDate(...args) : new RealDate(now); }
+    FrozenDate.now = () => now; FrozenDate.parse = RealDate.parse; FrozenDate.UTC = RealDate.UTC;
+    Object.setPrototypeOf(FrozenDate, RealDate); FrozenDate.prototype = RealDate.prototype;
+    globalThis.Date = FrozenDate;
+    try {
+      const day = dayStart(now);
+      const at = (offset, hour, minute = 0) => day + offset * 86400000 + (hour * 60 + minute) * 60000;
+      const settings = {
+        ...DEFAULT_SORT_SETTINGS, agendaOptimizer: true, showWeekOnHome: true,
+        availabilityMinutes: [1440, 1440, 1440, 1440, 1440, 1440, 1440], availabilityOverrides: {},
+        blockedTimes: [{ label: 'sleep', days: [], start: 0, end: 420 }, { label: 'night', days: [], start: 1380, end: 1440 }],
+        locations: [], travel: {}, weatherProfiles: []
+      };
+      const profile = {
+        id: 'comfy', name: 'Comfy',
+        rules: [
+          { metric: 'apparent_temperature', min: 10, max: 26.6666666667, hard: false, relative: 'high' },
+          { metric: 'uv_index', min: null, max: 4, hard: false, relative: 'low' }
+        ]
+      };
+      const samples = [];
+      for (let offset = 0; offset < 3; offset += 1) {
+        for (let hour = 12; hour <= 22; hour += 1) {
+          samples.push({
+            ts: at(offset, hour), apparent_temperature: offset === 0 ? 30 : 20,
+            uv_index: offset === 0 ? 8 : 0, precipitation_probability: 0, source: 'weekly'
+          });
+        }
+      }
+      const weatherSettings = {
+        ...settings, weatherProfiles: [profile],
+        _weatherContext: { profiles: [profile], timezone: 'America/New_York', samples, days: [], places: {}, locks: [], revision: 'test' }
+      };
+      const walk = normalize([{
+        hid: 'walk', name: 'Walk', type: 'keepup', target: 8 / 5, durationMinutes: 30, priority: 2,
+        logs: [at(-7, 12), at(-5, 12), at(-3, 12), at(-2, 12), at(-1, 12)], lastLog: at(-1, 12),
+        allowedTimeStart: 12 * 60, allowedTimeEnd: 22 * 60,
+        weatherProfileMode: 'profile', weatherProfileId: 'comfy', createdAt: day - 86400000
+      }])[0];
+      const firstWalk = week => {
+        const row = week.days.flatMap(item => item.timeline).find(item => item.kind === 'fill' && item.h.name === 'Walk');
+        return row ? { day: dateKey(row.start), start: row.start } : null;
+      };
+      const weatherFastWeek = buildWeekAgenda([walk], { ...weatherSettings, agendaOptimizer: false }, 3, { fullToday: true });
+      const weatherFast = firstWalk(weatherFastWeek);
+      let weatherGlpk = null, weatherGlpkWeek = null;
+      if (!fastOnly) {
+        weatherGlpkWeek = await buildWeekAgendaAsync([walk], weatherSettings, 3, { fullToday: true, nativeLimitSeconds: 4 });
+        weatherGlpk = firstWalk(weatherGlpkWeek);
+      }
+      const deadlineSamples = [];
+      for (let offset = 0; offset < 3; offset += 1) {
+        for (let hour = 12; hour <= 22; hour += 1) {
+          deadlineSamples.push({
+            ts: at(offset, hour), apparent_temperature: offset === 2 ? 20 : (offset === 1 ? 35 : 30),
+            uv_index: offset === 2 ? 0 : (offset === 1 ? 10 : 8), precipitation_probability: 0, source: 'weekly'
+          });
+        }
+      }
+      const deadlineWeatherSettings = { ...weatherSettings, _weatherContext: { ...weatherSettings._weatherContext, samples: deadlineSamples, revision: 'deadline-test' } };
+      const deadlineWalk = { ...walk, logs: [at(-7, 12), at(-6, 12), at(-5, 12), at(-3, 12), at(-2, 12)], lastLog: at(-2, 12) };
+      const deadlineFast = firstWalk(buildWeekAgenda([deadlineWalk], { ...deadlineWeatherSettings, agendaOptimizer: false }, 3, { fullToday: true }));
+      const deadlineGlpk = !fastOnly ? firstWalk(await buildWeekAgendaAsync([deadlineWalk], deadlineWeatherSettings, 3, { fullToday: true, nativeLimitSeconds: 4 })) : null;
+      const auditSummary = (week, auditHabit) => {
+        const report = buildDayCapacityScorecard([auditHabit], weatherSettings, day, now, { weekMode: true, weekSnapshot: week });
+        return {
+          missed: report.missedOpportunityCount, critical: report.criticalMissCount,
+          intentional: report.intentionalDeferralCount,
+          statuses: report.placementGaps.map(gap => gap.status),
+          reason: report.unplacedItems.find(item => item.i === 0)?.reason || '',
+          text: formatDayCapacityScorecardText(report, 'today', 'test audit')
+        };
+      };
+      return {
+        weatherFast, weatherGlpk, deadlineFast, deadlineGlpk,
+        weatherFastAudit: auditSummary(weatherFastWeek, deadlineWalk),
+        weatherGlpkAudit: weatherGlpkWeek ? auditSummary(weatherGlpkWeek, deadlineWalk) : null
+      };
+    } finally { globalThis.Date = RealDate; }
+  }, FAST_ONLY);
+  for (const [engine, value] of [['Fast', rollingSlack.weatherFast], ['GLPK', rollingSlack.weatherGlpk]]) {
+    if (!value) continue;
+    assert(value.day === '2026-09-14', `${engine}: rolling 5x/8d slack defers poor weather only to next required day`);
+  }
+  for (const [engine, value] of [['Fast', rollingSlack.deadlineFast], ['GLPK', rollingSlack.deadlineGlpk]]) {
+    if (!value) continue;
+    assert(value.day === '2026-09-13', `${engine}: distant good forecast cannot justify deferral past rolling-quota deadline`);
+  }
+  for (const [engine, audit] of [['Fast', rollingSlack.weatherFastAudit], ['GLPK', rollingSlack.weatherGlpkAudit]]) {
+    if (!audit) continue;
+    assert(audit.missed === 0 && audit.critical === 0 && audit.intentional === 1, `${engine}: audit treats better-weather assignment as intentional`);
+    assert(audit.statuses.includes('weather-deferred'), `${engine}: remaining-gap audit labels weather deferral`);
+    assert(audit.reason.includes('better weather') && audit.reason.includes('5×/8-day'), `${engine}: unplaced explanation includes forecast choice and rolling quota`);
+    assert(audit.text.includes('WEATHER DEFERRED') && audit.text.includes('no misses'), `${engine}: copied audit is explicit about explained gap`);
+  }
+
   assert(errors.length===0,'page has no JavaScript errors: '+errors.join(' | '));
 
   await browser.close();

@@ -1,11 +1,11 @@
 // Catalog spelling recovery and local, confirmed field-question controls.
-const {chromium, BASE, waitForAssistant}=require('./helpers/planner-test-helpers');
+const {chromium, BASE, baseHabit, waitForAssistant}=require('./helpers/planner-test-helpers');
 let passed=0;
 function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log(`  ok: ${message}`);}
 (async()=>{
-  let browser;
-  if(process.env.ASSISTANT_TEST_BROWSER==='webkit')browser=await require('playwright').webkit.launch();
-  else try{browser=await chromium.launch({headless:true,channel:'chrome'});}catch(_){browser=await chromium.launch({headless:true});}
+  const browser=process.env.ASSISTANT_TEST_BROWSER==='webkit'
+    ?await require('playwright').webkit.launch()
+    :await chromium.launch({headless:true});
   try{
     const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -201,7 +201,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     await box.locator('[data-focus-option="Work"]').click();await box.locator('[data-focus-option="Work"]').click();
     assert(await box.locator('[data-focus-pick]').textContent()==='Use 2 selected'&&await page.evaluate(()=>!assistantFocusMaterialize(_assistantSession.focus).topics.includes('Health')),
       'toggling chips counts the selection without staging it');
-    await page.screenshot({path:'test-results/assistant-value-picker-mobile.png'});
+    if(process.env.SAVE_UI_SCREENSHOTS==='1')await page.screenshot({path:'test-results/assistant-value-picker-mobile.png'});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'the mobile picker fits the viewport');
     await box.locator('[data-focus-pick]').click();
     assert(await page.evaluate(()=>{
@@ -228,7 +228,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     const summary=page.locator('[data-detail-proposal]:not(.is-retired)');
     assert(await summary.locator('[data-focus-option="home"]').getAttribute('aria-pressed')==='true','already-resolved places start selected');
     await summary.locator('[data-focus-option="a"]').click();
-    await page.screenshot({path:'test-results/assistant-summary-picker-mobile.png'});
+    if(process.env.SAVE_UI_SCREENSHOTS==='1')await page.screenshot({path:'test-results/assistant-summary-picker-mobile.png'});
     await summary.locator('[data-focus-pick]').click();
     const product=await page.evaluate(()=>{
       const s=detailSummary.session,r=assistantFocusMaterialize(s);
@@ -275,7 +275,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     assert(await prefs.locator('[data-focus-option]:visible').count()===30,'clearing search restores every saved choice');
     await prefs.locator('[data-focus-preference]').selectOption('little');
     await prefs.locator('[data-focus-pick]').scrollIntoViewIfNeeded();
-    await page.screenshot({path:'test-results/assistant-preferences-search-mobile.png'});
+    if(process.env.SAVE_UI_SCREENSHOTS==='1')await page.screenshot({path:'test-results/assistant-preferences-search-mobile.png'});
     await prefs.locator('[data-focus-pick]').click();
     assert(await page.evaluate(()=>{
       const s=detailSummary.session,r=assistantFocusMaterialize(s);
@@ -302,6 +302,93 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     assert(await profiles.locator('[data-focus-option]').count()===8&&await profiles.locator('[data-focus-filter]').count()===0,'the small weather profile catalog uses direct choices');
     await profiles.locator('[data-focus-option="profile-7"]').click();
     assert(await page.evaluate(()=>assistantFocusMaterialize(_assistantSession.focus).weatherProfileId==='profile-7'),'a profile choice stages its saved ID locally');
+
+    // Ported from assistant-saved-values-flow-test.js: representative Detail Search -> Picker -> Anywhere -> Save -> Undo UI flows.
+    const savedValueCases=[
+      {prompt:'Change the location to home',expected:{locationIds:['home'],anywhereAllowed:true},anywhere:'yes',bounded:true},
+      {prompt:'Change the location to Home Annex',pick:['work'],anywhere:'no',expected:{locationIds:['work'],anywhereAllowed:false}},
+      {prompt:'Remove Noor location and add Home Annex location',initialPlaces:['noor','work'],initialPrefs:{noor:'high',work:'little'},restricted:true,
+        pick:['home'],selection:['work'],expected:{locationIds:['home','work'],locationPrefs:{work:'little'},preferredLocationId:'work'}},
+      {prompt:'Avoid Home Annex location',preferences:true,pick:['home'],pickField:'locationPrefs',expected:{locationIds:['work','home'],locationPrefs:{work:'little',home:'avoid'}}}
+    ];
+    await page.evaluate(()=>{
+      closeAssistantSheet();hideActionToast();
+      localStorage.setItem('tings_coach_install_v2','done');
+      localStorage.setItem('tings_coach_essentials_v2','done');
+      patchLocalAssistant({localAssistant:true,localAssistantProvider:'needle'});
+      setMinimalMode(true);
+      assistantNeedleCanSend=()=>true;
+      const turn=assistantFocusTurn;
+      assistantFocusTurn=(session,text,options)=>turn(session,text,{...options,rank:async()=>({rankings:[]}),extract:async spec=>{
+        const [key,property]=Object.entries(spec.tool.parameters.properties)[0];
+        const args=spec.family==='families'?{evidence:'',outside:''}:spec.family==='completeness'?{missing:''}
+          :spec.family==='family-routing'?{family:'conversation'}:{[key]:property.enum?.[0]||''};
+        return {confidence:1,function_calls:[{name:spec.tool.name,arguments:args}]};
+      }});
+    });
+    for(const test of savedValueCases){
+      await page.evaluate(({fixture,test})=>{
+        hideActionToast();
+        saveSortSettings({...loadSortSettings(),locations:[
+          {id:'home',name:'Home',lat:40,lng:-74},{id:'work',name:'Work',lat:41,lng:-74},
+          {id:'a',name:'LocationA',lat:40,lng:-74},{id:'b',name:'LocationB',lat:41,lng:-74},{id:'noor',name:'Noor',lat:40,lng:-74}
+        ],topics:['Health','Work'],weatherProfiles:[{id:'dry',name:'Dry',rules:[{metric:'precipitation',max:1}]}]});
+        save([{...fixture,hid:'target',type:'keepup',anywhereAllowed:!test.restricted,locationIds:test.initialPlaces||['work'],locationPrefs:test.initialPrefs||(test.preferences?{work:'little'}:{}),topics:['Work']},
+          {...fixture,hid:'other',name:'Other item',durationMinutes:45}]);
+        openDetail(0);
+      },{fixture:baseHabit({name:'Reading',logs:[{ts:1}],priority:1,preferredWeekdays:[2],minGapMinutes:10}),test});
+      const before=await page.evaluate(()=>load());
+      await page.locator('#detail-search-toggle').click();
+      await page.locator('#detail-search-input').fill(test.prompt);
+      await page.locator('#detail-search-ask').click();
+      await page.waitForFunction(prompt=>detailSummary.session?.currentRequest===prompt&&!detailSummary.busy&&!detailAssistantOpening,test.prompt,{timeout:120000});
+      const snapshot=()=>page.evaluate(()=>{
+        const s=detailSummary.session;
+        return {record:assistantFocusMaterialize(s),questions:s.unresolved,changes:s.changes,trace:s.trace,
+          calls:s.trace.filter(row=>row.inference).length,ready:assistantFocusCanSave(s)};
+      });
+      const initial=await snapshot();
+      assert(JSON.stringify(await page.evaluate(()=>load()))===JSON.stringify(before),`${test.prompt}: reading must not write`);
+      const proposal=page.locator('[data-detail-proposal]:not(.is-retired)');
+      if(test.pick){
+        const field=test.pickField||'places';
+        assert(initial.changes.length===0,`${test.prompt}: unknown names cannot silently pick Home`);
+        assert(initial.questions.some(q=>q.field===field),`${test.prompt}: unknown name asks for ${field}`);
+        assert(!initial.questions.find(q=>q.field===field).question.includes(test.prompt),`${test.prompt}: question refers to unmatched name`);
+        assert(!initial.questions.some(q=>q.placeFollowup),`${test.prompt}: place selection precedes Anywhere`);
+        assert(await proposal.locator(`[data-focus-picker="${field}"] [data-focus-option]`).count()===5,`${test.prompt}: all 5 saved places are selectable`);
+        if(test.selection)assert(JSON.stringify(initial.questions.find(q=>q.field===field).selection)===JSON.stringify(test.selection),`${test.prompt}: retains confirmed selection`);
+        if(field==='locationPrefs')assert(await proposal.locator('[data-focus-preference]').inputValue()==='avoid',`${test.prompt}: retains requested preference`);
+        for(const id of test.pick)await proposal.locator(`[data-focus-option="${id}"]`).click();
+        await proposal.locator('[data-focus-pick]').click();
+      }
+      if(test.anywhere){
+        const mid=await snapshot();
+        assert(JSON.stringify(mid.record.locationIds)===JSON.stringify(test.expected.locationIds),`${test.prompt}: place stages before Anywhere`);
+        assert(mid.questions.some(q=>q.placeFollowup),`${test.prompt}: plain assignment asks Anywhere`);
+        assert(await proposal.locator('[data-focus-save]').isDisabled(),`${test.prompt}: Save waits for Anywhere`);
+        await proposal.locator(`[data-focus-choice="anywhereAllowed"][data-focus-value="${test.anywhere}"]`).click();
+      }
+      const staged=await snapshot();
+      assert(staged.questions.length===0,`${test.prompt}: every requested field is resolved`);
+      for(const [key,value] of Object.entries(test.expected)){
+        assert(JSON.stringify(staged.record[key])===JSON.stringify(value),`${test.prompt}: staged ${key}`);
+      }
+      if(test.expected.locationIds?.includes('home'))assert((await proposal.textContent()).includes('Home'),`${test.prompt}: preserves saved casing`);
+      assert(staged.calls===initial.calls,`${test.prompt}: picker and Anywhere require no inference`);
+      if(test.bounded)assert(initial.trace.some(row=>row.method==='closed-instructions'),`${test.prompt}: bounded assignment skips discovery/retrieval`);
+      assert(JSON.stringify(await page.evaluate(()=>load()))===JSON.stringify(before),`${test.prompt}: choices must not write`);
+      await proposal.locator('[data-focus-save]').click();
+      await page.waitForFunction(()=>!detailSummary.session&&$('detail-summary-thread').textContent.includes('Saved.'));
+      const after=await page.evaluate(()=>load());
+      assert(JSON.stringify(after[1])===JSON.stringify(before[1]),`${test.prompt}: other item survives`);
+      for(const [key,value] of Object.entries(test.expected))assert(JSON.stringify(after[0][key])===JSON.stringify(value),`${test.prompt}: persists ${key}`);
+      for(const key of Object.keys(before[0]))if(!(key in test.expected))assert(JSON.stringify(after[0][key])===JSON.stringify(before[0][key]),`${test.prompt}: preserves ${key}`);
+      await page.locator('#action-undo').click();
+      await page.waitForFunction(prev=>JSON.stringify(load())===JSON.stringify(prev),before);
+      assert(JSON.stringify(await page.evaluate(()=>load()))===JSON.stringify(before),`${test.prompt}: Undo restores item`);
+    }
+
     assert(!errors.length,`no browser errors (${errors.join('; ')})`);
     console.log(`\n${passed} passed`);
   }finally{await browser.close();}

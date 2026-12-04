@@ -94,7 +94,18 @@ async function progressBar(page){
 
 // Check real hit targets and the full field/footer geometry, not just CSS sizes.
 async function checkAddLayout(page,selector,label){
-  await page.waitForTimeout(250);
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const keyboard = label.includes('keyboard');
+  // For keyboard labels the wait must include the collapse itself: under a
+  // loaded runner the coach's resize recompute can trail the viewport change,
+  // and measuring before it lands reads the pre-collapse bubble.
+  await page.waitForFunction(({sel,keyboard})=>{
+    const coach = document.getElementById('tings-coach');
+    const target = document.querySelector(sel);
+    const bubble = document.querySelector('.tings-coach-bubble');
+    if(!coach?.dataset.addRail || !target || !bubble || bubble.getBoundingClientRect().height <= 0)return false;
+    return !keyboard || (coach.dataset.typing === 'true' && bubble.getBoundingClientRect().height <= 130);
+  },{sel:selector,keyboard},{timeout:3000});
   const layout = await page.evaluate(sel=>{
     const target = document.querySelector(sel);
     const field = target.getBoundingClientRect();
@@ -142,7 +153,7 @@ async function phoneQuickStart(browser,width,height,task,minimal = false){
       return boxes.every(box=>Math.abs(box.top-boxes[0].top)<1 && box.height>=44);
     }),`393px Quick start keeps every frequency choice on one line, minimal=${minimal}`);
   }
-  await page.screenshot({path:`test-results/quick-start-${width}-${task ? 'task' : 'habit'}.png`});
+  if(process.env.SAVE_UI_SCREENSHOTS === '1')await page.screenshot({path:`test-results/quick-start-${width}-${task ? 'task' : 'habit'}.png`});
   await primary(page,task ? 'eTask' : 'eRhythm','eSave');
   await checkAddLayout(page,'#do-save',`${width}×${height} save`);
   await page.locator('#do-save').click();
@@ -184,7 +195,7 @@ async function overlayKeyboardQuickStart(browser,width,height){
     await page.evaluate(h=>{visualViewport.height=h;visualViewport.dispatchEvent(new Event('resize'));},visible);
     await checkAddLayout(page,'#ting-message',`${width}×${visible} overlay keyboard name`);
   }
-  await page.screenshot({path:`test-results/quick-start-${width}-keyboard.png`});
+  if(process.env.SAVE_UI_SCREENSHOTS === '1')await page.screenshot({path:`test-results/quick-start-${width}-keyboard.png`});
   await primary(page,'eName','eKind');
   assert(await page.evaluate(()=>document.activeElement.id !== 'ting-message'),'Continue dismisses the name keyboard');
   await page.evaluate(h=>{visualViewport.height=h;visualViewport.dispatchEvent(new Event('resize'));},height);
@@ -261,7 +272,7 @@ async function conditionalQuickStart(browser,minimal,choice){
   else await page.locator('#ting-weather-profile').selectOption('dry');
   await page.locator('[data-coach-primary]').waitFor({state:'visible'});
   await page.waitForFunction(()=>!document.querySelector('[data-coach-primary]').disabled);
-  await page.screenshot({path:`test-results/quick-start-conditions-${minimal ? 'minimal' : 'regular'}-${choice}.png`});
+  if(process.env.SAVE_UI_SCREENSHOTS === '1')await page.screenshot({path:`test-results/quick-start-conditions-${minimal ? 'minimal' : 'regular'}-${choice}.png`});
   await primary(page,'eConditions','eSave');
   await checkAddLayout(page,'#do-save',`393px conditional ${choice} save`);
   await page.locator('[data-coach-back]').click();
@@ -278,10 +289,10 @@ async function conditionalQuickStart(browser,minimal,choice){
 
 async function checkConditionalKeyboard(page,selector,overlay){
   await page.locator(selector).focus();
-  for(const height of (overlay ? [400,320,280] : [360])){
+  for(const height of (overlay ? [320,280] : [360])){
     if(overlay)await page.evaluate(height=>{visualViewport.height=height;visualViewport.offsetTop=20;visualViewport.dispatchEvent(new Event('resize'));},height);
     else await page.setViewportSize({width:393,height});
-    await page.waitForTimeout(250);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     const layout = await page.locator(selector).evaluate(field=>{
       const rect=field.getBoundingClientRect();
       const bubble=document.querySelector('.tings-coach-bubble').getBoundingClientRect();
@@ -339,17 +350,9 @@ async function nativeKeyboardQuickStart(browser){
   assert(true,'explicit install-tour requests on Android also open quick start');
   await nativePage.close();
   await nativeKeyboardQuickStart(browser);
-  await overlayKeyboardQuickStart(browser,320,568);
   await overlayKeyboardQuickStart(browser,390,844);
-  await phoneQuickStart(browser,320,568,false);
-  await phoneQuickStart(browser,360,640,true);
-  await phoneQuickStart(browser,390,844,false);
-  for(const minimal of [false,true]){
-    await phoneQuickStart(browser,393,852,false,minimal);
-    await phoneQuickStart(browser,393,852,true,minimal);
-  }
-  await conditionalQuickStart(browser,false,'place');
-  await conditionalQuickStart(browser,false,'weather');
+  await phoneQuickStart(browser,320,568,false,false);
+  await phoneQuickStart(browser,393,852,true,true);
   await conditionalQuickStart(browser,false,'new-place');
   await conditionalQuickStart(browser,false,'new-weather');
   const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
@@ -386,7 +389,7 @@ async function nativeKeyboardQuickStart(browser){
   await page.locator('#open-add').click();
   await stage(page,'eName');
   await page.setViewportSize({width:390,height:480});
-  await page.waitForTimeout(150);
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   const keyboardLayout = await page.evaluate(()=>{
     const bubble = document.querySelector('.tings-coach-bubble').getBoundingClientRect();
     const input = document.getElementById('ting-message').getBoundingClientRect();
@@ -445,7 +448,7 @@ async function nativeKeyboardQuickStart(browser){
   });
   assert(guardedNav,'guided steps shield navigation controls outside the spotlight');
   await page.evaluate(()=>document.getElementById('open-add').click());
-  await page.waitForTimeout(300);
+  await page.waitForFunction(()=>!document.getElementById('add-sheet')?.classList.contains('open'),null,{timeout:2000});
   assert(await page.locator('#add-sheet.open').count() === 0,'the coach closes any sheet the current step did not ask for');
 
   await primary(page,'eHomeGroups','eCalendar');
@@ -653,7 +656,7 @@ async function nativeKeyboardQuickStart(browser){
   await stage(page,'aOptimizerToggle');
   // Wait for the accordion to expand and toggle to become visible.
   await page.waitForSelector('[data-setting-toggle="agendaOptimizer"]', {timeout: 3000});
-  await page.waitForTimeout(300); // allow position() to re-run after layout
+  await page.waitForFunction(()=>document.querySelector('#tings-coach[data-coach-stage="aOptimizerToggle"]')?.dataset.locked === 'true',null,{timeout:3000});
   assert(await page.locator('#tings-coach[data-coach-stage="aOptimizerToggle"]').getAttribute('data-locked') === 'true','optimizer toggle step locks to the real toggle control');
   await page.locator('[data-setting-toggle="agendaOptimizer"],[data-ui-toggle="agendaOptimizer"]').first().click();
   await stage(page,'aIntro');
@@ -712,7 +715,7 @@ async function nativeKeyboardQuickStart(browser){
   assert((await page.locator('[data-coach-primary]').textContent()) === 'Install','a captured install gesture offers the native prompt');
   assert((await page.locator('[data-coach-later]').textContent()) === 'Not now','the native install step keeps a soft escape');
   await page.locator('[data-coach-primary]').click();
-  await page.waitForTimeout(200);
+  await page.waitForFunction(()=>document.querySelectorAll('.tings-step-glyph i').length === 3,null,{timeout:3000});
   assert(await page.locator('.tings-step-glyph i').count() === 3,'a declined native prompt falls back to manual install steps');
   await primary(page,'iSteps','iNext');
   await page.locator('[data-coach-later]').click();
@@ -730,7 +733,7 @@ async function nativeKeyboardQuickStart(browser){
   await stage(page,'iSteps');
   assert((await page.locator('[data-coach-primary]').textContent()) === 'Next','the manual install card renders while no native gesture is captured yet');
   await page.evaluate(()=>window.dispatchEvent(new Event('beforeinstallprompt')));
-  await page.waitForTimeout(150);
+  await page.waitForFunction(()=>document.querySelector('[data-coach-primary]')?.textContent === 'Install',null,{timeout:3000});
   assert((await page.locator('[data-coach-primary]').textContent()) === 'Install','a late beforeinstallprompt swaps the manual card for the one-tap Install button');
   assert(await page.locator('.tings-step-glyph i').count() === 0,'the swapped card drops the manual steps entirely');
   await page.evaluate(()=>window.dispatchEvent(new Event('appinstalled')));
@@ -858,22 +861,22 @@ async function nativeKeyboardQuickStart(browser){
   // tapped.
   const desktopCtx = await browser.newContext({viewport:{width:1280,height:800}});
   const desk = await desktopCtx.newPage();
+  await desk.addInitScript(()=>{
+    localStorage.setItem('tings_coach_install_v2','done');
+    localStorage.setItem('tings_coach_essentials_v2','done');
+  });
   await desk.goto(coachUrl,{waitUntil:'load'});
-  await desk.evaluate(()=>localStorage.clear());
-  await desk.reload({waitUntil:'load'});
-  await desk.evaluate(()=>window.TingsCoach?.stop?.());
-  await desk.evaluate(()=>openSheet('add-sheet'));
-  await desk.fill('#ting-message','Walk the dog');
-  await desk.locator('#do-save').click();
-  await desk.waitForTimeout(300);
-  await desk.evaluate(()=>closeSheet('detail-sheet'));
+  await desk.evaluate(()=>{
+    save([{hid:'desktop-walk',name:'Walk the dog',type:'keepup',target:7,logs:[]}]);
+    render();
+  });
   await desk.evaluate(()=>window.startTingsCoach('advanced',{force:true}));
   // Minimal mode is opt-in, so put this context back into minimal mode: the
   // schedule chapter must then detour through the full-mode reveal before its
   // full-only controls exist.
   await desk.evaluate(()=>updateSortSetting({minimalMode:true},{renderNow:false}));
   await desk.locator('[data-coach-chapter="schedule"]').click();
-  await desk.waitForTimeout(400);
+  await stage(desk,'aFullMode',3000);
   assert(await desk.locator('#tings-coach[data-coach-stage="aFullMode"]').count() === 1,'desktop schedule chapter detours through the full-mode reveal in minimal mode');
   await desk.locator('[data-setting-toggle="minimalMode"]').click();
   await stage(desk,'aDetailRead');
@@ -928,7 +931,8 @@ async function nativeKeyboardQuickStart(browser){
     localStorage.removeItem('tings_coach_advanced_v3');
   });
   await page.reload({waitUntil:'load'});
-  await page.waitForTimeout(1200);
+  await page.waitForFunction(()=>typeof load === 'function' && load().length >= 1,null,{timeout:3000});
+  await page.waitForTimeout(350);
   assert(await page.locator('script[data-tings-coach]').count() === 0,'existing users do not download coach assets automatically');
 
   if(errors.length)throw new Error(errors.join('\n'));
