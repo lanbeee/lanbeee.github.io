@@ -1793,6 +1793,9 @@ function getHomeSearchSnapshot(settings){
 
 function render(opts){
   const o = opts || {};
+  if(!o.__quickLogPresolve && typeof cancelHomeQuickLogBatch === 'function'){
+    cancelHomeQuickLogBatch('direct render');
+  }
   const list = $('list');
   const empty = $('empty');
   if(!sortSettings && typeof loadSortSettings === 'function')sortSettings = loadSortSettings();

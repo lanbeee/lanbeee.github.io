@@ -38,6 +38,74 @@
 }
 @keyframes home-skeleton-sheen{from{transform:translateX(100%);}to{transform:translateX(-100%);}}
 #list.is-agenda-updating,#list.is-agenda-revealing{pointer-events:none;}
+.home-agenda-progress{
+  position:fixed;
+  top:var(--content-safe-top,0px);
+  left:50%;
+  transform:translateX(-50%);
+  width:min(100%,var(--pane-width));
+  height:0;
+  z-index:45;
+  pointer-events:none;
+  opacity:0;
+  transition:opacity var(--dur-fast) ease;
+}
+body[data-pane-count="2"] .home-agenda-progress,
+body[data-pane-count="3"] .home-agenda-progress{
+  position:sticky;
+  top:0;
+  left:auto;
+  transform:none;
+  width:auto;
+  margin:0 -20px;
+  z-index:15;
+}
+.home-agenda-progress-track{
+  display:block;
+  position:relative;
+  width:100%;
+  height:3px;
+  overflow:hidden;
+  background:color-mix(in srgb,var(--teal-icon) 14%,transparent);
+}
+.home-agenda-progress-bar{
+  display:block;
+  position:absolute;
+  inset:0;
+  background:var(--teal-icon);
+  transform-origin:left center;
+  transform:scaleX(0);
+  will-change:transform;
+}
+.home-agenda-progress[data-state="batch"],
+.home-agenda-progress[data-state="solving"]{
+  opacity:1;
+}
+.home-agenda-progress[data-state="batch"] .home-agenda-progress-bar{
+  animation:home-agenda-batch-fill var(--agenda-batch-ms,1050ms) linear forwards;
+}
+.home-agenda-progress[data-state="batch"][data-paused="true"] .home-agenda-progress-bar{
+  animation-play-state:paused;
+}
+.home-agenda-progress[data-state="solving"] .home-agenda-progress-bar{
+  width:38%;
+  animation:home-agenda-solving-slide 1.15s cubic-bezier(.4,0,.2,1) infinite;
+}
+@keyframes home-agenda-batch-fill{from{transform:scaleX(0);}to{transform:scaleX(1);}}
+@keyframes home-agenda-solving-slide{0%{transform:translateX(-110%);}100%{transform:translateX(360%);}}
+/* Stationary tap-tap-tap completion settles the card in place without changing
+   its height or shifting neighbors until the batch window closes. */
+.ting-card.is-batch-logged{
+  transition:opacity var(--dur-med) var(--ease-snappy),background var(--dur-fast) ease;
+}
+.ting-card.is-batch-logged.is-done .pulse-btn::after{
+  animation:home-batch-check-pop 220ms var(--ease-snappy) both;
+}
+@keyframes home-batch-check-pop{
+  0%{transform:scale(.68);}
+  65%{transform:scale(1.12);}
+  100%{transform:scale(1);}
+}
 #list > :not(.section-header,.home-loading){position:relative;}
 #list.is-agenda-updating .ting-card > *,
 #list.is-agenda-updating > .section-header .day-header-context,
@@ -61,7 +129,12 @@
 @keyframes home-agenda-conceal{to{opacity:0;}}
 @media (prefers-reduced-motion:reduce){
   .home-loading span,.agenda-skeleton-face::after{animation:none;}
-  .agenda-skeleton-face,.home-agenda-transition{transition:none;}
+  .agenda-skeleton-face,.home-agenda-transition,.home-agenda-progress,.ting-card.is-batch-logged{transition:none;}
+  .ting-card.is-batch-logged.is-done .pulse-btn::after{animation:none;}
+  .home-agenda-progress[data-state="batch"] .home-agenda-progress-bar,
+  .home-agenda-progress[data-state="solving"] .home-agenda-progress-bar{
+    animation:none;width:100%;transform:none;opacity:.55;
+  }
   #list.is-agenda-updating .ting-card > *,
   #list.is-agenda-updating > .section-header .day-header-context,
   #list.is-agenda-updating > :not(.swipe-row,.section-header,.home-loading) > :not(.agenda-skeleton-face),

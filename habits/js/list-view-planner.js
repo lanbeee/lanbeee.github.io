@@ -84,6 +84,7 @@ let _homeCardFaceSignature = '';
 let _homeRenderedWeek = null;
 let _optimizerHomeRequestKey = '';
 let _optimizerHomeRequestToken = 0;
+let _optimizerHomeWorkerInFlight = false;
 let _optimizerHomeRenderPromise = null;
 let _optimizerHomeRenderError = null;
 let _optimizerHomeReadyKey = '';
@@ -735,18 +736,22 @@ function captureHomeReadingPosition(list){
     return rect.bottom > top + 1 && rect.top < bottom;
   };
   // A sticky day heading stays at the same coordinate even when rows above
-  // the viewport disappear. Anchor the content being read before the heading.
-  const anchor = candidates.find(el=>!el.classList.contains('section-header') && visible(el))
+  // the viewport disappear. Anchor the content being read before the heading,
+  // preferring an undone survivor over cards just checked off in a batch.
+  const isBatchDone = el=>Boolean(el.querySelector?.('.ting-card.is-batch-logged.is-done'));
+  const anchor = candidates.find(el=>!el.classList.contains('section-header') && !isBatchDone(el) && visible(el))
+    || candidates.find(el=>!el.classList.contains('section-header') && visible(el))
     || candidates.find(visible);
   if(!anchor)return {host,scrollTop,key:'',offset:0};
   // If the first visible item is the one just completed, retain the next
   // visible survivor at its own offset instead of jumping to a day heading.
   const alternatives = [];
-  for(let i = candidates.indexOf(anchor)+1;i < candidates.length && alternatives.length < 3;i++){
+  for(let i = candidates.indexOf(anchor)+1;i < candidates.length && alternatives.length < 6;i++){
     const el = candidates[i];
     const rect = el.getBoundingClientRect();
     if(rect.top >= bottom)break;
     if(el.classList.contains('section-header') || rect.bottom <= top)continue;
+    if(isBatchDone(el))continue;
     alternatives.push({key:homeReadingElementKey(el),hid:el.dataset.hid,
       dayBase:el.dataset.dayBase,offset:rect.top-top});
   }
@@ -915,11 +920,210 @@ const HOME_AGENDA_CACHE_FRESH_MS = 10 * 60 * 1000;
 const HOME_COLD_BOOT_SKELETON_MAX_MS = 8 * 1000;
 const HOME_AGENDA_QUIET_MS = 600;
 const HOME_AGENDA_BUFFER_MS = 320;
+const HOME_QUICK_LOG_SETTLE_MS = 1050;
+const HOME_QUICK_LOG_SOLVE_DEBOUNCE_MS = 350;
+const HOME_QUICK_LOG_LAST_ITEM_SETTLE_MS = 220;
+const HOME_QUICK_LOG_SCROLL_EXTEND_MS = 750;
 let _homeAgendaLastInteraction = -Infinity;
 const _homeAgendaPointers = new Set();
 let _homeAgendaUpdateStarted = null;
 let _homeAgendaReveal = null;
 let _homeAgendaRevealPromise = Promise.resolve();
+let _homeQuickLogBatch = null;
+let _homeQuickLogBatchPromise = Promise.resolve();
+
+function setHomeAgendaProgress(state,{durationMs = null,paused = false,restart = false} = {}){
+  const el = $('home-agenda-progress');
+  if(!el)return;
+  if(!state){
+    el.removeAttribute('data-state');
+    el.removeAttribute('data-paused');
+    return;
+  }
+  if(state === 'batch'){
+    if(Number.isFinite(durationMs) && durationMs > 0){
+      el.style.setProperty('--agenda-batch-ms',`${Math.round(durationMs)}ms`);
+    }
+    if(restart){
+      el.removeAttribute('data-state');
+      void el.offsetWidth;
+    }
+    el.dataset.state = 'batch';
+    if(paused)el.dataset.paused = 'true';
+    else el.removeAttribute('data-paused');
+    return;
+  }
+  el.removeAttribute('data-paused');
+  el.dataset.state = state;
+}
+
+function homeQuickLogBatchActive(){
+  return Boolean(_homeQuickLogBatch);
+}
+
+function homeQuickLogBatchCanDefer(card){
+  if(!card || !card.isConnected)return false;
+  const list = $('list');
+  if(!list || !list.contains(card))return false;
+  if(typeof searchQuery === 'string' && searchQuery.trim())return false;
+  if(list.classList.contains('is-agenda-updating') || _homeAgendaReveal)return false;
+  return true;
+}
+
+function homeQuickLogBatchHolding(){
+  const focused = document.activeElement;
+  const sheet = focused?.closest('.sheet-wrap');
+  const editing = focused && (focused.matches('input,textarea,select') || focused.isContentEditable)
+    && !focused.closest('[inert]') && (!sheet || sheet.classList.contains('open'));
+  return _homeAgendaPointers.size > 0
+    || Boolean(typeof swipeOpenCard !== 'undefined' && swipeOpenCard)
+    || Boolean(editing);
+}
+
+function homeQuickLogRemainingUndoneCards(list){
+  if(!list)return 0;
+  return list.querySelectorAll('.ting-card:not(.is-done):not(.event-card) [data-pulse]').length;
+}
+
+function supersedeHomeOptimizerRequest(reason){
+  const wasInFlight = _optimizerHomeWorkerInFlight;
+  _optimizerHomeWorkerInFlight = false;
+  ++_optimizerHomeRequestToken;
+  _optimizerHomeRequestKey = '';
+  syncHomePlannerStatusIndicators();
+  // Only terminate the worker when it is still actively solving obsolete work.
+  // If a result already returned and is waiting at a UI gate (batch settle or
+  // paint buffer), keep the warm GLPK worker alive for the next solve.
+  if(wasInFlight && typeof cancelAgendaPlannerWorkerRequests === 'function'){
+    cancelAgendaPlannerWorkerRequests(reason);
+  }
+}
+
+function cancelHomeQuickLogBatch(reason){
+  if(!_homeQuickLogBatch)return false;
+  const batch = _homeQuickLogBatch;
+  _homeQuickLogBatch = null;
+  clearTimeout(batch.solveTimer);
+  clearTimeout(batch.settleTimer);
+  clearTimeout(batch.holdTimer);
+  clearTimeout(batch.scrollResumeTimer);
+  if(batch.gateResolve)batch.gateResolve(false);
+  if(batch.presolveStarted && _optimizerHomeRequestKey && reason !== 'commit'){
+    supersedeHomeOptimizerRequest(reason || 'quick-log batch cancelled');
+  }
+  if(_homeAgendaUpdateStarted == null)setHomeAgendaProgress('');
+  batch.resolveBatch();
+  return true;
+}
+
+function attemptHomeQuickLogCommit(token){
+  const batch = _homeQuickLogBatch;
+  if(!batch || batch.token !== token)return;
+  const remaining = batch.settleAt - performance.now();
+  if(remaining > 20){
+    clearTimeout(batch.settleTimer);
+    batch.settleTimer = setTimeout(()=>attemptHomeQuickLogCommit(token),remaining);
+    return;
+  }
+  if(homeQuickLogBatchHolding()){
+    batch.paused = true;
+    setHomeAgendaProgress('batch',{paused:true,restart:false});
+    clearTimeout(batch.holdTimer);
+    batch.holdTimer = setTimeout(()=>attemptHomeQuickLogCommit(token),90);
+    return;
+  }
+  _homeQuickLogBatch = null;
+  clearTimeout(batch.solveTimer);
+  clearTimeout(batch.settleTimer);
+  clearTimeout(batch.holdTimer);
+  clearTimeout(batch.scrollResumeTimer);
+  const searching = Boolean(typeof searchQuery === 'string' && searchQuery.trim());
+  const wantsPlanned = !searching
+    && sortSettings?.preset === 'todayFirst'
+    && typeof buildWeekAgendaOffMain === 'function';
+  if(wantsPlanned){
+    beginHomeAgendaUpdate();
+    if(batch.presolveStarted && _optimizerHomeRequestKey){
+      batch.gateResolve(true);
+    }else{
+      batch.gateResolve(false);
+      queueOptimizedHomeRender(load(),{});
+    }
+    batch.resolveBatch();
+    return;
+  }
+  batch.gateResolve(false);
+  if($('list')?.querySelector('.ting-card')){
+    beginHomeAgendaUpdate();
+    setTimeout(()=>{
+      render();
+      if(typeof refreshCompanionOpenViews === 'function')refreshCompanionOpenViews();
+      batch.resolveBatch();
+    },HOME_AGENDA_BUFFER_MS);
+    return;
+  }
+  render();
+  if(typeof refreshCompanionOpenViews === 'function')refreshCompanionOpenViews();
+  batch.resolveBatch();
+}
+
+// Hold the home list stationary during rapid tap-tap-tap completions so
+// subsequent cards stay under the user's thumb while a thin horizontal bar
+// communicates when the replan will take over.
+function queueHomeQuickLogSettle(card){
+  if(!homeQuickLogBatchCanDefer(card))return false;
+  if(!_homeQuickLogBatch){
+    let resolveBatch;
+    _homeQuickLogBatchPromise = new Promise(done=>{resolveBatch = done;});
+    _homeQuickLogBatch = {
+      token:0,resolveBatch,
+      solveTimer:null,settleTimer:null,holdTimer:null,scrollResumeTimer:null,
+      settleAt:0,gateResolve:null,gatePromise:null,presolveStarted:false,paused:false
+    };
+  }else{
+    clearTimeout(_homeQuickLogBatch.solveTimer);
+    clearTimeout(_homeQuickLogBatch.settleTimer);
+    clearTimeout(_homeQuickLogBatch.holdTimer);
+    clearTimeout(_homeQuickLogBatch.scrollResumeTimer);
+    if(_homeQuickLogBatch.gateResolve)_homeQuickLogBatch.gateResolve(false);
+  }
+  if(_optimizerHomeRefinementKey){
+    cancelHomeAgendaRefinement('quick-log batch started');
+  }
+  if(_optimizerHomeRequestKey){
+    supersedeHomeOptimizerRequest('quick-log batch superseded in-flight solve');
+  }
+  const batch = _homeQuickLogBatch;
+  const token = ++batch.token;
+  let gateResolve;
+  const gatePromise = new Promise(done=>{gateResolve = done;});
+  batch.gateResolve = gateResolve;
+  batch.gatePromise = gatePromise;
+  batch.presolveStarted = false;
+
+  const list = $('list');
+  const remainingUndone = homeQuickLogRemainingUndoneCards(list);
+  const settleMs = remainingUndone > 0 ? HOME_QUICK_LOG_SETTLE_MS : HOME_QUICK_LOG_LAST_ITEM_SETTLE_MS;
+  const solveDelayMs = remainingUndone > 0 ? HOME_QUICK_LOG_SOLVE_DEBOUNCE_MS : 0;
+  batch.settleAt = performance.now() + settleMs;
+  batch.paused = homeQuickLogBatchHolding();
+  setHomeAgendaProgress('batch',{durationMs:settleMs,paused:batch.paused,restart:true});
+
+  const status = $('home-agenda-update-status');
+  if(status)status.textContent = 'Holding list steady for more completions…';
+
+  const startPresolve = ()=>{
+    if(_homeQuickLogBatch !== batch || batch.token !== token)return;
+    const searching = Boolean(typeof searchQuery === 'string' && searchQuery.trim());
+    if(searching || sortSettings?.preset !== 'todayFirst' || typeof buildWeekAgendaOffMain !== 'function')return;
+    batch.presolveStarted = true;
+    queueOptimizedHomeRender(load(),{__quickLogPresolve:true,__quickLogGate:gatePromise});
+  };
+  if(solveDelayMs <= 0)startPresolve();
+  else batch.solveTimer = setTimeout(startPresolve,solveDelayMs);
+  batch.settleTimer = setTimeout(()=>attemptHomeQuickLogCommit(token),settleMs);
+  return true;
+}
 
 // Use measured slots rather than a second card template: wrapped names,
 // compact cards, timers, crowns and context pills keep their actual positions.
@@ -1101,12 +1305,27 @@ document.addEventListener('pointerdown',event=>{
   if(!event.isTrusted)return;
   _homeAgendaPointers.add(event.pointerId);
   _homeAgendaLastInteraction = performance.now();
+  if(_homeQuickLogBatch && !_homeQuickLogBatch.paused){
+    _homeQuickLogBatch.paused = true;
+    setHomeAgendaProgress('batch',{paused:true,restart:false});
+  }
 },{capture:true,passive:true});
 for(const name of ['pointerup','pointercancel']){
   document.addEventListener(name,event=>{
     if(!event.isTrusted)return;
     _homeAgendaPointers.delete(event.pointerId);
     _homeAgendaLastInteraction = performance.now();
+    if(_homeQuickLogBatch && _homeQuickLogBatch.paused && !homeQuickLogBatchHolding()){
+      const batch = _homeQuickLogBatch;
+      batch.paused = false;
+      const rem = Math.max(320,batch.settleAt - performance.now());
+      batch.settleAt = performance.now() + rem;
+      clearTimeout(batch.settleTimer);
+      clearTimeout(batch.holdTimer);
+      const tok = batch.token;
+      batch.settleTimer = setTimeout(()=>attemptHomeQuickLogCommit(tok),rem);
+      setHomeAgendaProgress('batch',{durationMs:rem,paused:false,restart:true});
+    }
   },{capture:true,passive:true});
 }
 for(const name of ['scroll','input','keydown','focusout']){
@@ -1115,6 +1334,30 @@ for(const name of ['scroll','input','keydown','focusout']){
     // this update, rather than a new gesture that needs another quiet period.
     if(name !== 'focusout' || !event.target.closest?.('[inert]')){
       _homeAgendaLastInteraction = performance.now();
+    }
+    if(name === 'scroll' && _homeQuickLogBatch){
+      const t = event.target;
+      const onHomeScroll = t === document || t === document.documentElement || t === document.body
+        || (t && t.classList && t.classList.contains('pane-list'));
+      if(onHomeScroll){
+        const batch = _homeQuickLogBatch;
+        const tok = batch.token;
+        const targetAt = performance.now() + HOME_QUICK_LOG_SCROLL_EXTEND_MS;
+        if(targetAt > batch.settleAt)batch.settleAt = targetAt;
+        clearTimeout(batch.settleTimer);
+        clearTimeout(batch.scrollResumeTimer);
+        batch.paused = true;
+        setHomeAgendaProgress('batch',{paused:true,restart:false});
+        const rem = Math.max(HOME_QUICK_LOG_SCROLL_EXTEND_MS,batch.settleAt - performance.now());
+        batch.settleTimer = setTimeout(()=>attemptHomeQuickLogCommit(tok),rem);
+        batch.scrollResumeTimer = setTimeout(()=>{
+          if(_homeQuickLogBatch !== batch || batch.token !== tok)return;
+          if(homeQuickLogBatchHolding())return;
+          batch.paused = false;
+          const left = Math.max(240,batch.settleAt - performance.now());
+          setHomeAgendaProgress('batch',{durationMs:left,paused:false,restart:true});
+        },90);
+      }
     }
     // The reveal never locks scrolling. Move the decorative snapshot with the
     // page using one composited transform, rather than leaving it floating.
@@ -1130,6 +1373,10 @@ window.addEventListener('blur',()=>{_homeAgendaPointers.clear();});
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     _homeAgendaPointers.clear();
+    if(_homeQuickLogBatch){
+      cancelHomeQuickLogBatch('document hidden');
+      render();
+    }
     cancelHomeAgendaReveal();
     if(!_optimizerHomeRequestKey)finishHomeAgendaUpdate();
   }
@@ -1144,7 +1391,8 @@ function homeAgendaInteractionActive(){
   // already protects the initiating tap. Only newer input extends the wait.
   const recentInput = performance.now() - _homeAgendaLastInteraction < HOME_AGENDA_QUIET_MS
     && (_homeAgendaUpdateStarted == null || _homeAgendaLastInteraction > _homeAgendaUpdateStarted);
-  return document.hidden || Boolean(_homeAgendaReveal) || _homeAgendaPointers.size > 0
+  return document.hidden || Boolean(_homeAgendaReveal) || Boolean(_homeQuickLogBatch)
+    || _homeAgendaPointers.size > 0
     || recentInput
     || Boolean(editing);
 }
@@ -1186,6 +1434,7 @@ function beginHomeAgendaUpdate(){
   // explain why its old controls are temporarily unavailable.
   status.textContent = 'Updating agenda…';
   _homeAgendaUpdateStarted = performance.now();
+  setHomeAgendaProgress('solving');
   // Establish the transparent overlay before starting its short crossfade.
   void list.offsetWidth;
   list.classList.add('is-agenda-updating');
@@ -1204,6 +1453,7 @@ function finishHomeAgendaUpdate(){
     else if(!_homeAgendaReveal){list.inert = false;list.removeAttribute('aria-busy');}
   }
   _homeAgendaUpdateStarted = null;
+  if(!_homeQuickLogBatch)setHomeAgendaProgress('');
 }
 
 // Older keys may contain a week solved by a previous Worker even when the page
@@ -1289,7 +1539,7 @@ function saveHomeAgendaCache(data,week){
 // even if travel-cache background writes changed the next optimizer key.
 function renderHomePresentationOnly(){
   if(!sortSettings && typeof loadSortSettings === 'function')sortSettings = loadSortSettings();
-  if(_homeAgendaUpdateStarted != null)return;
+  if(_homeAgendaUpdateStarted != null || _homeQuickLogBatch)return;
   if(_homeAgendaReveal){
     // Coalesce view changes during the fade; do not lose a setting change
     // merely because its first request arrived while controls were covered.
@@ -1499,7 +1749,8 @@ function queueOptimizedHomeRender(data,opts){
   const key = optimizerHomeStateKey(data);
   const dirtyKey = homePlannerDirtyKey(data);
   const exactMode = Boolean(sortSettings && sortSettings.agendaOptimizer);
-  if(_optimizerHomeReadyKey === key && _optimizerHomeReadyWeek){
+  const quickLogPresolve = Boolean(opts && opts.__quickLogPresolve);
+  if(!quickLogPresolve && _optimizerHomeReadyKey === key && _optimizerHomeReadyWeek){
     if(opts && opts.__backgroundRefresh
       && homeAgendaPlanSignature(_homeRenderedWeek,data) === homeAgendaPlanSignature(_optimizerHomeReadyWeek,data)
       && !homeCardFaceChanged(data)){
@@ -1522,6 +1773,7 @@ function queueOptimizedHomeRender(data,opts){
     return false;
   }
   if(_optimizerHomeRequestKey === key){
+    if(quickLogPresolve)return false;
     // Request de-dupe must not swallow a foreground presentation change made
     // while that solve is active. Repaint from the stable mounted plan; do not
     // start or publish another scheduling result.
@@ -1539,18 +1791,14 @@ function queueOptimizedHomeRender(data,opts){
   // foreground request start a fresh solve.
   if(_optimizerHomeRequestKey && _optimizerHomeRequestKey !== key
     && (!(opts && opts.__backgroundRefresh) || (opts && opts.__locationChanged))){
-    ++_optimizerHomeRequestToken;
-    _optimizerHomeRequestKey = '';
-    syncHomePlannerStatusIndicators();
-    if(typeof cancelAgendaPlannerWorkerRequests === 'function'){
-      cancelAgendaPlannerWorkerRequests('planner state changed during solve');
-    }
+    supersedeHomeOptimizerRequest('planner state changed during solve');
   }
 
-  // Background refreshes keep the current DOM. Direct/cold renders use the
-  // latest compatible plan, avoiding both a blank launch and reordered phases.
+  // Background refreshes and quick-log pre-solves keep the current DOM stationary.
+  // Direct/cold renders use the latest compatible plan, avoiding both a blank
+  // launch and reordered phases.
   let paintedFromCache = false;
-  if(!(opts && opts.__backgroundRefresh)){
+  if(!(opts && opts.__backgroundRefresh) && !quickLogPresolve){
     plannerPerfMark('planner-cache-read');
     const cached = cachedHomeAgenda(data);
     if(cached){
@@ -1575,7 +1823,7 @@ function queueOptimizedHomeRender(data,opts){
     _homeListFingerprint = homeListFingerprint();
     plannerPerfMark('planner-first-paint');
   }
-  if(opts && opts.__reopenRefresh && !paintedFromCache)beginHomeAgendaUpdate();
+  if(opts && opts.__reopenRefresh && !paintedFromCache && !quickLogPresolve)beginHomeAgendaUpdate();
 
   // Compatible same-day cache: paint now and let idle keep/shift or day-0
   // reuse own any clock update so cold open does not pay a full-week GLPK.
@@ -1639,6 +1887,7 @@ function queueOptimizedHomeRender(data,opts){
       : []
   };
   if(!exactMode)buildOpts.fastGraph = true;
+  _optimizerHomeWorkerInFlight = true;
   const optimizerBuild = typeof buildWeekAgendaOffMain === 'function'
     ? buildWeekAgendaOffMain(data,settings,7,exactMode ? 'exact' : 'fast',buildOpts)
     : buildWeekAgendaAsync(data,settings,7,buildOpts);
@@ -1655,6 +1904,11 @@ function queueOptimizedHomeRender(data,opts){
   _optimizerHomeRenderPromise = optimizerBuild.then(async week=>{
     if(coldBootTimer != null)clearTimeout(coldBootTimer);
     if(token !== _optimizerHomeRequestToken)return;
+    _optimizerHomeWorkerInFlight = false;
+    if(opts && opts.__quickLogGate){
+      const proceed = await opts.__quickLogGate;
+      if(!proceed || token !== _optimizerHomeRequestToken)return;
+    }
     if(!week || !Array.isArray(week.days)){
       _optimizerHomeRequestKey = '';
       finishHomeAgendaUpdate();
@@ -1670,8 +1924,11 @@ function queueOptimizedHomeRender(data,opts){
     const live = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : null);
     if(!live)return;
     if(key !== optimizerHomeStateKey(load())){
-      if(opts && opts.__backgroundRefresh)queueOptimizedHomeRender(load(),opts);
-      else render(opts);
+      const retryOpts = opts ? {...opts} : {};
+      delete retryOpts.__quickLogPresolve;
+      delete retryOpts.__quickLogGate;
+      if(retryOpts.__backgroundRefresh)queueOptimizedHomeRender(load(),retryOpts);
+      else render(retryOpts);
       return;
     }
     const liveData = load();
@@ -1724,9 +1981,14 @@ function queueOptimizedHomeRender(data,opts){
     _homeListFingerprint = homeListFingerprint();
     if(exactMode && !(opts && opts.__weatherChanged))scheduleHomeAgendaRefinement(stableData,settings,week);
     if(typeof plannerPerfDump === 'function')plannerPerfDump('home');
-  }).catch(error=>{
+  }).catch(async error=>{
     if(coldBootTimer != null)clearTimeout(coldBootTimer);
     if(token !== _optimizerHomeRequestToken)return;
+    _optimizerHomeWorkerInFlight = false;
+    if(opts && opts.__quickLogGate){
+      const proceed = await opts.__quickLogGate;
+      if(!proceed || token !== _optimizerHomeRequestToken)return;
+    }
     _optimizerHomeRenderError = error;
     _optimizerHomeRequestKey = '';
     syncHomePlannerStatusIndicators();
@@ -1746,9 +2008,14 @@ function queueOptimizedHomeRender(data,opts){
 // Follow superseding foreground solves too (for example a calendar change
 // arriving during a manual refresh), without waiting for idle refinement.
 async function waitForHomeAgendaRender(){
-  let pending;
-  do{pending=_optimizerHomeRenderPromise;await pending;await _homeAgendaRevealPromise;}
-  while(pending!==_optimizerHomeRenderPromise);
+  let pending, batch;
+  do{
+    batch = _homeQuickLogBatchPromise;
+    await batch;
+    pending = _optimizerHomeRenderPromise;
+    await pending;
+    await _homeAgendaRevealPromise;
+  }while(batch !== _homeQuickLogBatchPromise || pending !== _optimizerHomeRenderPromise);
   if(_optimizerHomeRenderError)throw _optimizerHomeRenderError;
 }
 
@@ -1867,7 +2134,7 @@ function homeAgendaTickPlan(week,now = Date.now()){
 
 function tickHomeAgendaWhileOpen(){
   if(!_homeRenderedWeek || !Array.isArray(_homeRenderedWeek.days))return false;
-  if(homeAgendaInteractionActive() || _homeAgendaUpdateStarted != null)return true;
+  if(homeAgendaInteractionActive() || _homeAgendaUpdateStarted != null || _homeQuickLogBatch)return true;
   const forecastData=typeof load==='function' ? load() : [];
   const currentDirtyKey = homePlannerDirtyKey(forecastData);
   // If planner inputs (location, coordinates, travel, habits, settings) changed
@@ -1950,6 +2217,7 @@ function tickHomeAgendaWhileOpen(){
 // (travel refresh, while-open loop, quiet location updates) should call this
 // instead of render() so an unchanged agenda never rebuilds the DOM.
 function renderHomeIfChanged(force,opts = {}){
+  if(_homeQuickLogBatch)return false;
   const fp = homeListFingerprint();
   if(!force && fp === _homeListFingerprint)return false;
   const data = load();

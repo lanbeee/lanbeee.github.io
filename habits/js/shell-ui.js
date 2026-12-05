@@ -1936,9 +1936,8 @@ function hideActionToast(){
   if($('snooze-until-planned'))$('snooze-until-planned').hidden = true;
 }
 
-// HYBRID: re-renders currently open views after data change
-function refreshOpenViews(opts){
-  render(opts);
+// HYBRID: refresh non-Home views (companion desktop panes, open sheets, reminders)
+function refreshCompanionOpenViews(){
   const detailOpen = $('detail-sheet').classList.contains('open') || (paneTierActive() && getPane()?.dataset.activeSheet === 'detail-sheet');
   if(detailIdx !== null && (detailOpen || paneTierActive())){
     // Nested settings and immediate actions must not overwrite a detail draft.
@@ -1949,6 +1948,12 @@ function refreshOpenViews(opts){
   if(dayLogsKey && $('day-logs-sheet').classList.contains('open'))renderDayLogs(dayLogsKey);
   if(typeof weekSheetOpen === 'function' && weekSheetOpen())renderWeekView();
   if(typeof checkReminders === 'function')checkReminders();
+}
+
+// HYBRID: re-renders currently open views after data change
+function refreshOpenViews(opts){
+  render(opts);
+  refreshCompanionOpenViews();
 }
 
 // RENDER: temporarily suppresses the bottom nav

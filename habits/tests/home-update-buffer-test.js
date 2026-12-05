@@ -46,7 +46,8 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       window.bufferPlanner = buildWeekAgendaOffMain;
     },{habits:[
       baseHabit({hid:'first',name:'First',type:'task',dueDate:now,createdAt:now-86400000}),
-      baseHabit({hid:'second',name:'Second',type:'task',dueDate:now,createdAt:now-86400000})
+      baseHabit({hid:'second',name:'Second',type:'task',dueDate:now,createdAt:now-86400000}),
+      baseHabit({hid:'third',name:'Third',type:'task',dueDate:now,createdAt:now-86400000})
     ],settings:plannerSettings([],{agendaOptimizer:false,minimalMode:false})});
     // Fixture population can reveal Calendar; measure navigation after that
     // initial appearance has settled, before exercising the log transition.
@@ -55,6 +56,7 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
     await page.evaluate(()=>{
       const list = $('list');
       window.beforeBufferNode = list.querySelector('.swipe-row');
+      window.beforeSecondTop = list.querySelectorAll('.swipe-row')[1].getBoundingClientRect().top;
       // A resting reorder grip occupies space even though it is transparent.
       // Exercise it on every layout, including cards without a natural grip.
       const card = window.beforeBufferNode.querySelector('.ting-card');
@@ -69,23 +71,105 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
         const rect = $(id).getBoundingClientRect();
         return {id,x:rect.x,y:rect.y};
       });
-      // Observe the end of the real click task: feedback and protection must
-      // already be in place, without waiting for a second refresh timer.
+      // Observe the end of the real click task: first tap marks the card done
+      // in place, keeps the list stationary and interactive for rapid follow-up
+      // taps, and shows the thin horizontal settling bar.
       list.querySelector('[data-pulse="0"]').addEventListener('click',()=>{
-        window.bufferTapSettled = list.inert && list.classList.contains('is-agenda-updating')
+        const firstCard = list.querySelector('.swipe-row[data-hid="first"] .ting-card');
+        window.batchTapImmediate = !list.inert && !list.classList.contains('is-agenda-updating')
+          && firstCard.classList.contains('is-done') && firstCard.classList.contains('is-batch-logged')
+          && $('home-agenda-progress').dataset.state === 'batch'
           && $('action-toast').classList.contains('show');
       },{once:true});
     });
     const logButton = page.locator('#list [data-pulse="0"]').first();
     if(layout === 'mobile')await logButton.tap();
     else await logButton.click();
+    const stationary = await page.evaluate(()=>{
+      const list = $('list');
+      // Presentation calls during the stationary batch window must not strip
+      // in-place completion marks or move cards under the user's thumb.
+      renderHomePresentationOnly();
+      const rows = list.querySelectorAll('.swipe-row');
+      return {
+        immediate:window.batchTapImmediate,
+        inert:list.inert,
+        masked:list.classList.contains('is-agenda-updating'),
+        batchActive:homeQuickLogBatchActive(),
+        progressState:$('home-agenda-progress').dataset.state,
+        progressHeight:$('home-agenda-progress').getBoundingClientRect().height,
+        sameNode:window.beforeBufferNode === rows[0],
+        secondDelta:rows[1].getBoundingClientRect().top - window.beforeSecondTop,
+        heightDelta:list.getBoundingClientRect().height - window.beforeBufferHeight,
+        shellStable:window.beforeShell.every(({id,x,y})=>{
+          const rect = $(id).getBoundingClientRect();
+          return Math.abs(rect.x-x)<1 && Math.abs(rect.y-y)<1 && !$(id).closest('[inert]');
+        })
+      };
+    });
+    assert(stationary.immediate,'first log tap marks card done in-place, starts batch bar, and leaves list tappable');
+    assert(!stationary.inert && !stationary.masked && stationary.batchActive,'list stays interactive during tap-tap-tap window');
+    assert.equal(stationary.progressState,'batch','thin horizontal settling bar is active');
+    assert.equal(stationary.progressHeight,0,'progress bar takes zero layout height');
+    assert(stationary.sameNode && Math.abs(stationary.secondDelta)<0.5 && Math.abs(stationary.heightDelta)<1,
+      'stationary window preserves mounted rows, neighbor positions, and list height');
+    assert(stationary.shellStable,'page navigation stays in place and usable during batch window');
+
+    // Accidental double-tap on the already checked-off card does not double-log
+    // and preserves the active Undo toast for that completion.
+    if(layout === 'mobile')await logButton.tap();
+    else await logButton.click();
+    const afterDoubleTap = await page.evaluate(()=>({
+      logs:actualLogs(load()[0].logs).length,
+      toastOpen:$('action-toast').classList.contains('show'),
+      toastText:$('action-text').textContent,
+      pendingHid:pendingAction?.hid || ''
+    }));
+    assert.equal(afterDoubleTap.logs,1,
+      'double-tapping an already-checked card during the batch window does not double-log');
+    assert(afterDoubleTap.toastOpen && afterDoubleTap.pendingHid === 'first'
+      && afterDoubleTap.toastText.includes('Already logged First'),
+      'accidental double-tap preserves the Undo action toast instead of dismissing it');
+
+    // Immediate second tap on the next card works with zero layout shift!
+    const secondButton = page.locator('#list [data-pulse="1"]').first();
+    if(layout === 'mobile')await secondButton.tap();
+    else await secondButton.click();
+    const afterSecond = await page.evaluate(()=>{
+      const list = $('list');
+      const secondCard = list.querySelector('.swipe-row[data-hid="second"] .ting-card');
+      return {
+        firstLogs:actualLogs(load()[0].logs).length,
+        secondLogs:actualLogs(load()[1].logs).length,
+        secondDone:secondCard.classList.contains('is-done') && secondCard.classList.contains('is-batch-logged'),
+        stillInteractive:!list.inert && !list.classList.contains('is-agenda-updating'),
+        secondDelta:list.querySelectorAll('.swipe-row')[1].getBoundingClientRect().top - window.beforeSecondTop
+      };
+    });
+    assert.equal(afterSecond.firstLogs,1);
+    assert.equal(afterSecond.secondLogs,1,'second rapid tap logs immediately');
+    assert(afterSecond.secondDone && afterSecond.stillInteractive && Math.abs(afterSecond.secondDelta)<0.5,
+      'rapid tap-tap-tap marks multiple items done without shifting the list');
+    await page.screenshot({path:`test-results/home-batch-stationary-${layout}.png`,animations:'disabled'});
+
+    // Hold a pointer down past the normal settle time: batch must pause and
+    // keep controls intact until the finger releases.
+    await page.mouse.move(2,300);
+    await page.mouse.down();
+    await page.waitForTimeout(1200);
+    assert(await page.evaluate(()=>!$('list').inert && homeQuickLogBatchActive()
+      && $('home-agenda-progress').dataset.paused === 'true'),
+      'holding a pointer pauses batch settling so skeletons never ambush an active gesture');
+    await page.mouse.up();
+
+    // Once the batch settles, skeletons cover the list and protect stale rows
+    // while the thin horizontal bar switches into solving state.
+    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:4000});
     const pending = await page.evaluate(()=>{
       const list = $('list');
-      // Repeated presentation calls must not uncover the intermediate plan.
       renderHomePresentationOnly();
-      refreshOpenViews();
       return {inert:list.inert,busy:list.getAttribute('aria-busy'),
-        immediate:window.bufferTapSettled,
+        progressState:$('home-agenda-progress').dataset.state,
         shellStable:window.beforeShell.every(({id,x,y})=>{
           const rect = $(id).getBoundingClientRect();
           return Math.abs(rect.x-x)<1 && Math.abs(rect.y-y)<1 && !$(id).closest('[inert]');
@@ -94,9 +178,9 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
         sameNode:window.beforeBufferNode === list.querySelector('.swipe-row'),
         delta:list.getBoundingClientRect().height-window.beforeBufferHeight};
     });
-    assert(pending.immediate,'a real log tap gives feedback, starts planning and protects stale controls in the same turn');
     assert(pending.shellStable,'page navigation stays in place and usable during the update');
-    assert(pending.inert && pending.busy === 'true' && pending.masked,'replanning visibly covers and disables old controls');
+    assert(pending.inert && pending.busy === 'true' && pending.masked,'settling visibly covers and disables old controls');
+    assert.equal(pending.progressState,'solving','thin bar switches cleanly into solving state under skeletons');
     assert(pending.sameNode && Math.abs(pending.delta)<1,'buffer preserves mounted rows and list height');
     const slots = await page.locator('#list .swipe-row').first().evaluate(row=>{
       const face = row.querySelector('.agenda-skeleton-face');
@@ -158,9 +242,12 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       'the old skeleton and incoming cards overlap while controls remain protected');
     await settle();
     await page.evaluate(()=>$('buffer-closed-editor').remove());
-    assert.equal(await page.locator('#list .swipe-row[data-hid="first"]').count(),0,'completed task leaves only when the finished plan appears');
+    assert.equal(await page.locator('#list .swipe-row[data-hid="first"]').count(),0,'first completed task leaves when the finished plan appears');
+    assert.equal(await page.locator('#list .swipe-row[data-hid="second"]').count(),0,'second completed task leaves in the same single settled transition');
+    assert.equal(await page.locator('#list .swipe-row[data-hid="third"]').count(),1,'untapped third task stays on the settled agenda');
     assert(await page.evaluate(()=>!$('list').inert && !$('list').hasAttribute('aria-busy')
-      && !$('list').classList.contains('is-agenda-updating')),'the finished agenda restores interaction');
+      && !$('list').classList.contains('is-agenda-updating')
+      && !$('home-agenda-progress').hasAttribute('data-state')),'the finished agenda restores interaction and hides progress bar');
     assert.equal(await page.locator('#home-agenda-update-status').textContent(),'Agenda ready.',
       'completion is announced when the agenda becomes usable');
     assert.equal(await page.locator('.home-agenda-transition,.agenda-skeleton-face').count(),0,
@@ -173,10 +260,10 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
 
     const superseded = await page.evaluate(()=>{
       const data = load();
-      data[1].name = 'Intermediate title';
+      data[2].name = 'Intermediate title';
       save(data);render();
       const oldResult = window.finishBufferSolve;
-      data[1].name = 'Final title';
+      data[2].name = 'Final title';
       save(data);render();
       window.latestBufferSolve = window.finishBufferSolve;
       oldResult();
@@ -245,17 +332,22 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       const list = $('list');
       const snapshot = captureHomeReadingPosition(list);
       const row = [...list.children].find(el=>homeReadingElementKey(el) === snapshot.key);
-      const next = row.nextElementSibling;
-      const survivor = {hid:next.dataset.hid,top:next.getBoundingClientRect().top};
+      const second = row.nextElementSibling;
+      const third = second.nextElementSibling;
+      const survivor = {hid:third.dataset.hid,top:third.getBoundingClientRect().top};
+      // Tap two consecutive visible items in a burst; the third surviving undone
+      // item must anchor the viewport after the single settled replan.
       quickLog(Number(row.dataset.realIdx),row.querySelector('.ting-card'));
-      window.finishBufferSolve();
+      quickLog(Number(second.dataset.realIdx),second.querySelector('.ting-card'));
       return survivor;
     });
+    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:4000});
+    await page.evaluate(()=>window.finishBufferSolve());
     await settle();
     const survivorTop = await page.locator(`#list .swipe-row[data-hid="${survivor.hid}"]`).first()
       .evaluate(row=>row.getBoundingClientRect().top);
     assert(Math.abs(survivorTop-survivor.top)<2,
-      'completing the first visible item keeps its visible neighbor in place instead of jumping to the heading');
+      'completing multiple visible items in a burst keeps the next undone neighbor in place instead of jumping to the heading');
     await page.evaluate(()=>{beginHomeAgendaUpdate();finishHomeAgendaUpdate();});
     await page.waitForFunction(()=>_homeAgendaReveal?.started);
     await page.evaluate(async()=>{
@@ -344,16 +436,161 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
     const lastButton = page.locator('#list [data-pulse="0"]').first();
     if(layout === 'mobile')await lastButton.tap();
     else await lastButton.click();
+    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:1500});
     await page.evaluate(()=>window.finishBufferSolve());
     await page.waitForFunction(()=>$('list').classList.contains('is-agenda-revealing'));
     assert(await page.evaluate(()=>$('empty').textContent.includes('all clear') && $('empty').inert
       && getComputedStyle($('empty')).animationName === 'home-agenda-reveal'),
-      'completing the final task reveals the empty state within the same protected transition');
+      'completing the final task settles briskly and reveals the empty state within the same protected transition');
     await settle();
     assert(await page.evaluate(()=>!$('empty').inert && !$('home-week-plan').inert && !$('list').inert),
       'all home content becomes usable when the transition finishes');
     assert.deepEqual(errors,[]);
     console.log('ok: actual final-item tap transitions into the empty state');
+
+    // Breakable in-place chunk taps and Undo during an active batch window.
+    await page.evaluate(({habits})=>{
+      buildWeekAgendaOffMain = window.bufferPlanner;
+      save(normalize(habits));
+      const data = load();
+      render({__optimizedWeek:buildWeekAgenda(data,sortSettings,7)});
+      adoptHomeAgendaReadyState(_homeRenderedWeek,data,true);
+      // Simulate a partial 20m agenda chunk so two rapid taps advance 20m -> 40m.
+      const brkRow = $('list').querySelector('.swipe-row[data-hid="brk-batch"]');
+      if(brkRow)brkRow.dataset.chunkMinutes = '20';
+    },{habits:[
+      baseHabit({hid:'brk-batch',name:'Study',target:1,durationMinutes:60,breakable:true,minChunkMinutes:15,createdAt:now-86400000}),
+      baseHabit({hid:'undo-batch',name:'Quick chore',type:'task',dueDate:now,createdAt:now-86400000})
+    ]});
+    const brkBtn = page.locator('#list .swipe-row[data-hid="brk-batch"] [data-pulse]').first();
+    if(layout === 'mobile'){await brkBtn.tap();await brkBtn.tap();}
+    else{await brkBtn.click();await brkBtn.click();}
+    const brkState = await page.evaluate(()=>{
+      const row = $('list').querySelector('.swipe-row[data-hid="brk-batch"]');
+      const card = row.querySelector('.ting-card');
+      return {
+        label:row.querySelector('.breakable-progress-label').textContent,
+        done:breakableProgressMinutes(load()[0]),
+        notDoneYet:!card.classList.contains('is-done'),
+        stillInteractive:!$('list').inert
+      };
+    });
+    assert.equal(brkState.done,40,'two rapid taps on a breakable item log two chunks immediately');
+    assert.equal(brkState.label,'40/60m','breakable progress label updates in place during the batch window');
+    assert(brkState.notDoneYet && brkState.stillInteractive,'partial breakable taps stay active and tappable');
+    const undoChoreBtn = page.locator('#list .swipe-row[data-hid="undo-batch"] [data-pulse]').first();
+    if(layout === 'mobile')await undoChoreBtn.tap();
+    else await undoChoreBtn.click();
+    assert.equal(await page.evaluate(()=>actualLogs(load()[1].logs).length),1,'chore logged during active batch');
+    await page.locator('#action-undo').click();
+    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:2000});
+    assert.equal(await page.evaluate(()=>actualLogs(load()[1].logs).length),0,'undo during batch immediately reverts the log');
+    assert.equal(await page.evaluate(()=>homeQuickLogBatchActive()),false,'undo cancels the stationary batch timer');
+    await page.evaluate(()=>window.finishBufferSolve());
+    await settle();
+    assert.equal(await page.locator('#list .swipe-row[data-hid="undo-batch"]').count(),1,'undone task stays on the agenda');
+    assert.deepEqual(errors,[]);
+    console.log('ok: breakable rapid chunk taps and undo during active batch window');
+
+    // Logging a secondary breakable chunk updates the primary card's visible
+    // progress dial in place during the stationary window.
+    await page.evaluate(({habits,settingsWithLunch})=>{
+      sortSettings = settingsWithLunch;
+      save(normalize(habits));
+      const data = load();
+      render({__optimizedWeek:buildWeekAgenda(data,settingsWithLunch,7)});
+      adoptHomeAgendaReadyState(_homeRenderedWeek,data,true);
+    },{habits:[
+      baseHabit({hid:'split-brk',name:'Deep work',target:1,durationMinutes:120,breakable:true,minChunkMinutes:30,createdAt:now-86400000})
+    ],settingsWithLunch:plannerSettings([
+      {label:'Lunch',days:[],start:660,end:720}
+    ],{agendaOptimizer:false,minimalMode:false})});
+    const splitSetup = await page.evaluate(()=>{
+      const rows = [...$('list').querySelectorAll('.swipe-row[data-hid="split-brk"]')];
+      return {
+        count:rows.length,
+        primaryHasDial:Boolean(rows[0]?.querySelector('.breakable-crown')),
+        secondaryHasDial:Boolean(rows[1]?.querySelector('.breakable-crown')),
+        secondaryChunk:Number(rows[1]?.dataset.chunkMinutes || 0)
+      };
+    });
+    assert(splitSetup.count >= 2 && splitSetup.primaryHasDial && !splitSetup.secondaryHasDial && splitSetup.secondaryChunk > 0,
+      `split breakable fixture should render a primary dial card and secondary chunk card (${JSON.stringify(splitSetup)})`);
+    const secondaryPulse = page.locator('#list .swipe-row[data-hid="split-brk"]').nth(1).locator('[data-pulse]');
+    if(layout === 'mobile')await secondaryPulse.tap();
+    else await secondaryPulse.click();
+    const afterSecondaryChunk = await page.evaluate(({expectedChunk})=>{
+      const rows = [...$('list').querySelectorAll('.swipe-row[data-hid="split-brk"]')];
+      return {
+        primaryLabel:rows[0].querySelector('.breakable-progress-label')?.textContent,
+        primaryCommitted:Number(rows[0].querySelector('.breakable-crown')?.dataset.committed || 0),
+        secondaryDone:rows[1].querySelector('.ting-card').classList.contains('is-done'),
+        expectedLabel:`${expectedChunk}/120m`
+      };
+    },{expectedChunk:splitSetup.secondaryChunk});
+    assert.equal(afterSecondaryChunk.primaryLabel,afterSecondaryChunk.expectedLabel,
+      'logging a secondary chunk updates the primary card visible progress label in place');
+    assert.equal(afterSecondaryChunk.primaryCommitted,splitSetup.secondaryChunk,
+      'logging a secondary chunk updates the primary crown dial committed value in place');
+    assert.equal(afterSecondaryChunk.secondaryDone,true,'the claimed secondary chunk card marks itself done');
+    await page.evaluate(baseSettings=>{
+      cancelHomeQuickLogBatch('split test cleanup');
+      sortSettings = baseSettings;
+    },plannerSettings([],{agendaOptimizer:false,minimalMode:false}));
+    console.log('ok: secondary breakable chunk syncs primary progress dial in place');
+
+    // Warm worker preservation: superseding a presolve whose result has already
+    // returned (waiting at the batch settle gate) must NOT terminate the worker.
+    // Superseding a solve that is genuinely still in flight MUST cancel it.
+    await page.evaluate(({habits})=>{
+      buildWeekAgendaOffMain = window.bufferPlanner;
+      save(normalize(habits));
+      const data = load();
+      render({__optimizedWeek:buildWeekAgenda(data,sortSettings,7)});
+      adoptHomeAgendaReadyState(_homeRenderedWeek,data,true);
+      window._origCancelWorker = cancelAgendaPlannerWorkerRequests;
+      window._workerCancelCalls = 0;
+      cancelAgendaPlannerWorkerRequests = (...args)=>{
+        window._workerCancelCalls += 1;
+        return window._origCancelWorker(...args);
+      };
+    },{habits:[
+      baseHabit({hid:'warm-a',name:'Warm A',type:'task',dueDate:now,createdAt:now-86400000}),
+      baseHabit({hid:'warm-b',name:'Warm B',type:'task',dueDate:now,createdAt:now-86400000}),
+      baseHabit({hid:'warm-c',name:'Warm C',type:'task',dueDate:now,createdAt:now-86400000})
+    ]});
+    const warmA = page.locator('#list .swipe-row[data-hid="warm-a"] [data-pulse]').first();
+    const warmB = page.locator('#list .swipe-row[data-hid="warm-b"] [data-pulse]').first();
+    const warmC = page.locator('#list .swipe-row[data-hid="warm-c"] [data-pulse]').first();
+    if(layout === 'mobile')await warmA.tap();
+    else await warmA.click();
+    // Wait for background presolve to start (~350ms), then let it finish while
+    // the stationary batch window is still open.
+    await page.waitForFunction(()=>Boolean(_optimizerHomeRequestKey),null,{timeout:1500});
+    await page.evaluate(async()=>{
+      window.finishBufferSolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await page.waitForFunction(()=>!_optimizerHomeWorkerInFlight,null,{timeout:1000});
+    if(layout === 'mobile')await warmB.tap();
+    else await warmB.click();
+    assert.equal(await page.evaluate(()=>window._workerCancelCalls),0,
+      'a follow-up tap after presolve already returned keeps the warm planner worker alive');
+    // Now wait for presolve #2 to start and tap item C WHILE it is still in flight.
+    await page.waitForFunction(()=>Boolean(_optimizerHomeRequestKey) && _optimizerHomeWorkerInFlight,null,{timeout:1500});
+    if(layout === 'mobile')await warmC.tap();
+    else await warmC.click();
+    assert.equal(await page.evaluate(()=>window._workerCancelCalls),1,
+      'a follow-up tap while a solve is genuinely in flight cancels the obsolete worker run');
+    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:2000});
+    await page.evaluate(()=>{
+      cancelAgendaPlannerWorkerRequests = window._origCancelWorker;
+      window.finishBufferSolve();
+    });
+    await settle();
+    assert.deepEqual(errors,[]);
+    console.log('ok: warm planner worker preserved when presolve already returned');
 
     for(const minimal of [true,false]){
       await page.evaluate(({habits,minimal})=>{

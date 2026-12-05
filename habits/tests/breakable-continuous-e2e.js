@@ -1267,6 +1267,7 @@ assert(weekChunk === 60,
     return h && breakableProgressMinutes(h) === 60;
   }, null, { timeout:5000 });
   await page.waitForFunction(() => {
+    if(typeof homeQuickLogBatchActive === 'function' && homeQuickLogBatchActive())return false;
     const data = typeof load === 'function' ? load() : [];
     const h = data.find(x => x.name === 'Week work');
     if(!h || breakableProgressMinutes(h) !== 60)return false;
@@ -1278,6 +1279,7 @@ assert(weekChunk === 60,
       .find(Boolean);
     return label === '60/720m';
   }, null, { timeout:8000 });
+  await page.evaluate(() => waitForHomeAgendaRender());
   const afterPulseWeek = await page.evaluate(() => {
     const data = load();
     const h = data.find(x => x.name === 'Week work');

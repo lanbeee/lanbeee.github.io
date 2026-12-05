@@ -40,9 +40,9 @@ function setupBreakableCrown(row,_realIdx){
   const barCalendar = row.querySelector('.bar-calendar');
   const barAdding = row.querySelector('.bar-adding');
   const total = Math.max(1,Math.round(Number(crown.dataset.total) || 1));
-  const committed = Math.max(0,Math.min(total,Math.round(Number(crown.dataset.committed) || 0)));
-  const calendarMin = Math.max(0,Math.round(Number(crown.dataset.calendar) || 0));
-  const manualMin = Math.max(0,Math.round(Number(crown.dataset.manual) || 0));
+  let committed = Math.max(0,Math.min(total,Math.round(Number(crown.dataset.committed) || 0)));
+  let calendarMin = Math.max(0,Math.round(Number(crown.dataset.calendar) || 0));
+  let manualMin = Math.max(0,Math.round(Number(crown.dataset.manual) || 0));
 
   const PX_PER_MIN = 3;
   crown._scroll = committed * 10;
@@ -91,8 +91,27 @@ function setupBreakableCrown(row,_realIdx){
   let startX,startY,prevX,velX = 0,momentumId = null,smoothAnimId = null,scrubRaf = null;
   let dragging = false,pointerId = null,pendingDx = 0,pendingTarget = null;
   const friction = 0.92;
-  const minScroll = committed * 10;
+  let minScroll = committed * 10;
   const progressRoot = row.querySelector('.breakable-progress');
+
+  row._syncBreakableProgress = habit=>{
+    if(!habit)return;
+    const rawDone = typeof breakableProgressMinutes === 'function' ? breakableProgressMinutes(habit) : committed;
+    const nextDone = Math.max(0,Math.min(total,Math.round(rawDone)));
+    const bd = typeof breakableProgressBreakdown === 'function'
+      ? breakableProgressBreakdown(habit)
+      : {manual:nextDone,calendar:0,total};
+    committed = nextDone;
+    manualMin = Math.min(Math.max(0,Math.round(bd.manual || 0)),total);
+    calendarMin = Math.min(Math.max(0,Math.round(bd.calendar || 0)),total - manualMin);
+    minScroll = committed * 10;
+    crown.dataset.committed = String(committed);
+    crown.dataset.manual = String(manualMin);
+    crown.dataset.calendar = String(calendarMin);
+    crown._scroll = minScroll;
+    if(canvas && typeof drawCrownRidges === 'function')drawCrownRidges(canvas,crown._scroll);
+    setTarget(committed);
+  };
 
   const cancelMomentum = () => {
     if(momentumId){cancelAnimationFrame(momentumId);momentumId=null;}
@@ -1411,6 +1430,65 @@ function commitBreakableFromCard(i,card){
   return commitBreakableProgress(i,intent.done + suggested,undefined,occurrenceOptsFromCard(card));
 }
 
+// WRITE: reflect a quick-log completion directly on its mounted card without
+// altering card height or shifting neighboring cards during a tap-tap-tap burst.
+function applyQuickLogCardVisual(card,i,loggedDelta = null){
+  if(!card)return false;
+  const h = load()[i];
+  if(!h)return false;
+  const row = card.closest('.swipe-row');
+  card.classList.remove('logged');
+  void card.offsetWidth;
+  card.classList.add('logged');
+  clearTimeout(card._loggedFlashTimer);
+  card._loggedFlashTimer = setTimeout(()=>card.classList.remove('logged'),380);
+  if(h.breakable){
+    const done = typeof breakableProgressMinutes === 'function' ? breakableProgressMinutes(h) : 0;
+    const total = typeof breakableTotalMinutes === 'function' ? breakableTotalMinutes(h) : clampDuration(h.durationMinutes);
+    const siblingRows = h.hid
+      ? [...document.querySelectorAll(`#list .swipe-row[data-hid="${CSS.escape(h.hid)}"]`)]
+      : (row ? [row] : []);
+    // Only the primary chunk card carries the visible crown/progress dial;
+    // sync every mounted row for this habit so logging a secondary chunk
+    // updates the visible dial immediately during the stationary window.
+    for(const sibling of siblingRows){
+      if(typeof sibling._syncBreakableProgress === 'function')sibling._syncBreakableProgress(h);
+    }
+    const fullyDone = total > 0 && done >= total;
+    const sameDaySiblings = row && h.hid && row.dataset.dayBase
+      ? siblingRows.filter(s=>s.dataset.dayBase === row.dataset.dayBase)
+      : siblingRows;
+    const chunkMin = row && row.dataset.chunkMinutes ? Math.round(Number(row.dataset.chunkMinutes)) : 0;
+    const chunkDone = sameDaySiblings.length > 1 && chunkMin > 0 && Number.isFinite(loggedDelta) && loggedDelta >= chunkMin;
+    if(fullyDone){
+      for(const sibling of sameDaySiblings){
+        const siblingCard = sibling.querySelector('.ting-card');
+        if(!siblingCard)continue;
+        siblingCard.classList.add('is-done','is-batch-logged');
+        const btn = siblingCard.querySelector('.pulse-btn');
+        if(btn)btn.setAttribute('aria-pressed','true');
+      }
+    }else if(chunkDone){
+      card.classList.add('is-done','is-batch-logged');
+      const btn = card.querySelector('.pulse-btn');
+      if(btn)btn.setAttribute('aria-pressed','true');
+    }
+    return fullyDone || chunkDone;
+  }
+  if(h.type === 'zero')return false;
+  const occKey = row && row.dataset && row.dataset.occurrenceKey || '';
+  const logs = normalizeLogs(h.logs);
+  const doneForCard = (h.type === 'task' && isTaskDone(h))
+    || (occKey && logs.some(log=>!isPlanLog(log) && logOccurrenceKey(log) === occKey))
+    || (!occKey && typeof completedToday === 'function' && completedToday(h));
+  if(doneForCard){
+    card.classList.add('is-done','is-batch-logged');
+    const btn = card.querySelector('.pulse-btn');
+    if(btn)btn.setAttribute('aria-pressed','true');
+  }
+  return Boolean(doneForCard);
+}
+
 // HYBRID: log entry and flash card
 function quickLog(i,card){
   if(isEventItem(load()[i]))return;
@@ -1420,14 +1498,31 @@ function quickLog(i,card){
     else startHabitTimer(i);
     return;
   }
-  const go = ()=>{
-    if(card){
-      card.classList.add('logged');
-      setTimeout(()=>card.classList.remove('logged'),380);
+  // Guard accidental double-taps on a card already checked off during the
+  // stationary batch window (before the replan removes or settles it).
+  // Preserve the active Undo action toast rather than overwriting it.
+  if(card && card.classList.contains('is-batch-logged') && card.classList.contains('is-done')){
+    if(typeof pendingAction !== 'undefined' && pendingAction?.type === 'entry' && !pendingAction.plan
+      && pendingAction.hid && pendingAction.hid === item?.hid && typeof showActionToast === 'function'){
+      showActionToast(`Already logged ${toastItemName(item)}`,pendingAction);
+    }else if(!$('action-toast')?.classList.contains('show') && typeof showToast === 'function'){
+      showToast('already done');
     }
-    // Start the solve and its gentle loading fade in the same turn as the
-    // saved-log feedback. A delayed refresh leaves stale controls tappable
-    // and adds waiting before the worker can even start.
+    return;
+  }
+  const beforeBreakableDone = item?.breakable && typeof breakableProgressMinutes === 'function'
+    ? breakableProgressMinutes(item)
+    : null;
+  const finish = (deferStationary = true)=>{
+    const afterH = load()[i];
+    const loggedDelta = beforeBreakableDone != null && afterH?.breakable && typeof breakableProgressMinutes === 'function'
+      ? Math.max(0,breakableProgressMinutes(afterH) - beforeBreakableDone)
+      : null;
+    if(card)applyQuickLogCardVisual(card,i,loggedDelta);
+    if(deferStationary && typeof queueHomeQuickLogSettle === 'function' && queueHomeQuickLogSettle(card)){
+      if(typeof refreshCompanionOpenViews === 'function')refreshCompanionOpenViews();
+      return;
+    }
     refreshOpenViews();
   };
   const data = load();
@@ -1445,19 +1540,19 @@ function quickLog(i,card){
         showToast('already done');
         return;
       }
-      requestLogTing(i,go,{ minutes,...occurrenceOpts });
+      requestLogTing(i,()=>finish(false),{ minutes,...occurrenceOpts });
       return;
     }
     if(!commitBreakableFromCard(i,card))return;
-    go();
+    finish(true);
     return;
   }
   if(typeof requestLogTing === 'function'){
-    requestLogTing(i,go,occurrenceOpts);
+    requestLogTing(i,()=>finish(!h?.trackValue),occurrenceOpts);
     return;
   }
   if(!logTing(i,occurrenceOpts))return;
-  go();
+  finish(true);
 }
 
 // HYBRID: toggle pin and re-render
