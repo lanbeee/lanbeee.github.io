@@ -88,6 +88,17 @@
     grid-column:1;grid-row:3;align-self:start;justify-content:flex-start;
     flex-wrap:wrap;gap:4px;max-width:100%;max-height:none;overflow:visible;
   }
+  .ting-info.no-trail{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto;
+    grid-auto-rows:auto;
+    align-content:center;
+    row-gap:3px;
+  }
+  .ting-info.no-trail .ting-cue{grid-column:1;grid-row:auto;align-self:start;}
+  .ting-info.no-trail .ting-meta{
+    grid-column:1;grid-row:auto;align-self:start;justify-content:flex-start;
+  }
   .context-pill{font-size:calc(9px * var(--font-scale));padding:2px 4px;max-width:100%;}
   .plan-field-main{flex-wrap:wrap;}
   .ting-visual{margin-top:0;}

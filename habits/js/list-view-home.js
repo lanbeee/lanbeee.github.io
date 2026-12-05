@@ -2275,7 +2275,7 @@ function limitCue(h,days,target){
 
 // PURE: compute card status cue text
 function cardCue(h){
-  if(isLocalAppointment(h))return h.appointment.repeat==='once' ? scheduledWhenLabel(h.eventTime) : `every ${h.appointment.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')}`;
+  if(isEventItem(h))return eventCue(h);
   if(isOpportunityHabit(h) && !hasPlannedToday(h)){
     if(habitIsSnoozed(h))return 'Snoozed for now';
     if(completedToday(h))return 'Done today';
@@ -2318,6 +2318,53 @@ function cardCue(h){
   if(days === 0)return 'Clean today';
   if(days === 1)return '1 day clean';
   return `${days} days clean`;
+}
+
+// PURE: event status cue (local appointments and synced calendar meetings).
+// Matches taskCue/cardCue sentence case, surfaces live progress, and avoids
+// repeating the start clock when the top-right agenda pill already shows it.
+function eventCue(h,agendaRow = null,options = {}){
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  const hasClockPill = Boolean(options.hasClockPill);
+  const start = agendaRow && Number.isFinite(agendaRow.start)
+    ? agendaRow.start
+    : (Number.isFinite(h?.eventTime) ? h.eventTime : null);
+  const durationMs = Math.max(0,Number(agendaRow?.durationMinutes ?? h?.durationMinutes) || 0) * 60000;
+  const end = agendaRow && Number.isFinite(agendaRow.end)
+    ? agendaRow.end
+    : (start != null && durationMs > 0 ? start + durationMs : null);
+  if(start != null){
+    const endLabel = end != null && end > start
+      ? new Date(end).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})
+      : '';
+    if(start <= now && end != null && end > now){
+      return endLabel ? `Now · until ${endLabel}` : 'Happening now';
+    }
+    if((end != null && end <= now) || (end == null && start < now)){
+      const left = daysUntil(start);
+      if(left === 0)return endLabel ? `Ended at ${endLabel}` : 'Ended';
+      return capitalizeFirst(scheduledWhenLabel(start)) || 'Ended';
+    }
+    if(hasClockPill){
+      const left = daysUntil(start);
+      const dayPart = left === 0 ? 'Today'
+        : left === 1 ? 'Tomorrow'
+        : left != null && left > 1 ? `In ${left}d`
+        : 'Scheduled';
+      return endLabel ? `${dayPart} · until ${endLabel}` : dayPart;
+    }
+    return capitalizeFirst(scheduledWhenLabel(start)) || 'Scheduled';
+  }
+  if(isLocalAppointment(h)){
+    const a = h.appointment;
+    if(a.repeat === 'monthly' && typeof ordinalWeekdaySummary === 'function'){
+      return capitalizeFirst(ordinalWeekdaySummary(a.ordinalWeekdays)) || 'Scheduled';
+    }
+    if(a.repeat === 'weekly' && a.weekdays?.length){
+      return `Every ${a.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')}`;
+    }
+  }
+  return 'Scheduled';
 }
 
 // PURE: task status cue
@@ -2374,13 +2421,42 @@ function cardTone(h){
 // PURE: build card meta pills markup
 function cardMeta(h,options = {}){
   if(isLocalAppointment(h)){
-    if(options.suppressScheduled)return options.extraPills || '';
-    const a=h.appointment,label=a.repeat==='weekly' ? `every ${a.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')} · ${compactHomeDuration(h.durationMinutes)}` : appointmentSummary(h);
-    return `${options.extraPills || ''}<span class="context-pill scheduled"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(label)}</span>`;
+    if(options.minimalOnly){
+      if(options.suppressScheduled)return options.extraPills || '';
+      const a=h.appointment,label=a.repeat==='weekly' ? `every ${a.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')} · ${compactHomeDuration(h.durationMinutes)}` : appointmentSummary(h);
+      return `${options.extraPills || ''}<span class="context-pill scheduled"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(label)}</span>`;
+    }
+    const parts = [];
+    if(options.extraPills)parts.push(options.extraPills);
+    if(!options.suppressScheduled){
+      const a=h.appointment,label=a.repeat==='weekly' ? `every ${a.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')} · ${compactHomeDuration(h.durationMinutes)}` : appointmentSummary(h);
+      parts.push(`<span class="context-pill scheduled"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(label)}</span>`);
+    }else if((options.forceDuration || sortSettings.showDurationOnCards) && h.durationMinutes){
+      parts.push(`<span class="context-pill" title="duration ${Math.round(h.durationMinutes)} minutes"><i class="ti ti-clock" aria-hidden="true"></i>${compactHomeDuration(h.durationMinutes)}</span>`);
+    }
+    const topics = normalizeTopics(h.topics);
+    if(options.forceTopics || sortSettings.showTopicsOnCards){
+      topics.slice(0,2).forEach(topic=>{
+        parts.push(`<span class="context-pill quiet" title="${escapeHtml(`topic: ${topic}`)}"><i class="ti ti-tag" aria-hidden="true"></i>${escapeHtml(compactPillText(topic,10))}</span>`);
+      });
+      if(topics.length > 2)parts.push(`<span class="context-pill quiet" title="more topics">+${topics.length - 2}</span>`);
+    }
+    if(options.forceLocation || sortSettings.showLocationOnCards){
+      const registry = locationOptions();
+      const locIds = normalizeLocationIds(h.locationIds,registry);
+      locIds.slice(0,2).forEach(id=>{
+        const loc = locationById(id,registry);
+        if(!loc)return;
+        parts.push(`<span class="context-pill quiet" title="${escapeHtml(`location: ${loc.name}`)}"><i class="ti ti-map-pin" aria-hidden="true"></i>${escapeHtml(compactPillText(loc.name,10))}</span>`);
+      });
+      if(locIds.length > 2)parts.push(`<span class="context-pill quiet" title="more locations">+${locIds.length - 2}</span>`);
+    }
+    return parts.join('');
   }
   if(options.minimalOnly){
     if(h.type === 'task'){
-      if(h.eventTime !== null && !options.suppressScheduled){
+      if(h.eventTime !== null){
+        if(options.suppressScheduled)return '';
         return `<span class="context-pill scheduled" title="${escapeHtml(entryWhen(h.eventTime))}"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(compactScheduledLabel(h.eventTime))}</span>`;
       }
       if(h.dueDate === null)return '<span class="context-pill due icon-only" title="no due date"><i class="ti ti-flag" aria-hidden="true"></i></span>';
@@ -2395,11 +2471,13 @@ function cardMeta(h,options = {}){
   if(h.sample && (options.forceSample || sortSettings.showSampleOnCards))parts.push('<span class="context-pill quiet" title="sample habit"><i class="ti ti-test-pipe" aria-hidden="true"></i>sample</span>');
   if(h.pinned && (options.forcePinned || sortSettings.showPinnedOnCards))parts.push('<span class="context-pill pin" title="pinned"><i class="ti ti-pin" aria-hidden="true"></i></span>');
   if(h.type === 'task' && (options.forceTaskDate || sortSettings.showTaskDateOnCards)){
-    if(h.eventTime !== null && !options.suppressScheduled){
+    if(h.eventTime !== null){
       // When today's agenda already renders a "scheduled at HH:MM" pill for
       // this card (see agendaCardPill), skip the duplicate here so the time
       // never appears twice with an identical calendar icon.
-      parts.push(`<span class="context-pill scheduled" title="${escapeHtml(entryWhen(h.eventTime))}"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(compactScheduledLabel(h.eventTime))}</span>`);
+      if(!options.suppressScheduled){
+        parts.push(`<span class="context-pill scheduled" title="${escapeHtml(entryWhen(h.eventTime))}"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(compactScheduledLabel(h.eventTime))}</span>`);
+      }
     }else if(h.dueDate === null){
       parts.push('<span class="context-pill due icon-only" title="no due date"><i class="ti ti-flag" aria-hidden="true"></i></span>');
     }else{

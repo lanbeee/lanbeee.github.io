@@ -1961,14 +1961,12 @@ function render(opts){
     const c = habitColors(h,days);
     const cardScore = progressScore(h);
     const cardScoreTone = cardTone(h);
-    const cue = event && agendaRow ? (agendaRow.start<=Date.now() && agendaRow.end>Date.now()
-      ? `until ${new Date(agendaRow.end).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`
-      : scheduledWhenLabel(agendaRow.start)) : cardCue(h);
     const agendaPill = minimal
       ? (sortSettings.minimalShowAgendaTimeOnCards ? agendaCardPill(agendaRow,h,Date.now(),'time') : '')
       : agendaCardPill(agendaRow,h);
-    const showCue = (minimal ? sortSettings.minimalShowCueOnCards !== false : sortSettings.showCueOnCards !== false)
-      && !(event && agendaPill);
+    const hasAgendaClock = Boolean(agendaPill) && !agendaPill.includes('icon-only');
+    const cue = event ? eventCue(h,agendaRow,{hasClockPill:hasAgendaClock}) : cardCue(h);
+    const showCue = minimal ? sortSettings.minimalShowCueOnCards !== false : sortSettings.showCueOnCards !== false;
     const weatherPill = weatherCardPill(agendaRow,h);
     const earlyPill = earlyCardPill(earlyReasonText || '');
     const showOrderPills = sortSettings.showOrderPillsOnCards !== false;
@@ -1990,10 +1988,11 @@ function render(opts){
       : cardMeta(h,{appointmentOccurrence:appointment,extraPills:[appointmentPill,reminderPill,statusPill,gatedEarlyPill,weatherPill,orderPill,nowPill,scheduleLinkPill].filter(Boolean).join(''),suppressScheduled: agendaRow?.kind === 'scheduled' && !agendaTimeHidden});
     // Minimal hides dots unless opted in for minimal specifically
     // (minimalShowTrailOnCards, default off); full keeps its own toggle.
+    // Tasks are one-off items and never show multi-day activity dots.
     const showTrail = minimal
       ? sortSettings.minimalShowTrailOnCards === true
       : sortSettings.showTrailOnCards !== false;
-    const trail = !event && showTrail ? cardTrail(h) : '';
+    const trail = !event && h.type !== 'task' && showTrail ? cardTrail(h) : '';
     const showBreakableSlider = !minimal && isBreakableSliderRow(realIdx,agendaRow);
     const timerRunning = typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === realIdx;
     // Timer bar always shows while running — even on breakable crown cards —
@@ -2092,7 +2091,7 @@ function render(opts){
         <${event?'span':'button'} class="pulse-btn ${h.emoji ? 'emoji-pulse' : ''}${normalizeEmojiBgColor(h.emojiBgColor) ? ' has-emoji-bg' : ''}" ${event?'aria-hidden="true"':`data-pulse="${realIdx}" aria-label="${h.tapStartsSession ? (timerRunning ? 'stop session for' : 'start session for') : (h.type === 'task' ? 'complete' : 'log')} ${escapeHtml(h.name)}, priority P${effectivePriority(h)}" data-log-label="${h.type === 'task' ? 'done' : 'log'}"`} style="${typeof emojiBgInlineStyle === 'function' ? emojiBgInlineStyle(h,c.bg,c.icon) : `background:${c.bg};color:${c.icon};`}">
           ${h.tapStartsSession && timerRunning ? '<i class="ti ti-player-stop" aria-hidden="true"></i>' : iconHtml(h,c)}
         </${event?'span':'button'}>
-        <div class="ting-info${isBreakable ? ' has-breakable-progress' : ''}${hasSession ? ' has-session-progress' : ''}${minimal || visualHtml ? '' : ' no-trail'}">
+        <div class="ting-info${isBreakable ? ' has-breakable-progress' : ''}${hasSession ? ' has-session-progress' : ''}${visualHtml ? '' : ' no-trail'}">
           <div class="ting-main">
             <span class="ting-title">
               <span class="ting-name">${escapeHtml(h.name)}</span>

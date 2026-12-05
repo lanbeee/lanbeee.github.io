@@ -26,7 +26,12 @@ const assert=require('node:assert/strict');
       assert.equal(await row.locator('[data-action="activity"],[data-action="plan"],[data-action="snooze"],[data-action="timer"],[data-pulse]').count(),0,'events have no habit or completion actions');
       assert.equal(await row.getByText('Fixed time',{exact:true}).count(),0,'no duplicate fixed-time pill');
       assert.equal(await row.getByText('new',{exact:true}).count(),0,'events have no progress status');
+      assert.equal(await row.locator('.ting-meta .context-pill.due').count(),0,'events never show a bogus due-date flag');
+      const cueText=(await row.locator('.ting-cue').textContent() || '').trim();
+      assert.match(cueText,/^Today · until /,'events show a consistent status line alongside their agenda time');
     }
+    assert.equal(await page.locator('.swipe-row[data-hid="task"] .ting-meta .context-pill.due').count(),0,'timed tasks skip bogus no-due-date flag when agenda time is shown');
+    assert.equal((await page.evaluate(()=>eventCue(load()[0],{start:Date.now()-15*60000,end:Date.now()+45*60000},{hasClockPill:true}))).startsWith('Now · until '),true,'live event cue shows Now · until end time');
     assert.equal(await page.locator('.swipe-row[data-hid="class"] [data-action="open-link"]').count()>0,true,'meeting link stays available');
     assert.equal(await page.locator('.swipe-row[data-hid="task"] [data-pulse]').count()>0,true,'ordinary timed tasks keep completion');
     assert.equal(await page.locator('.swipe-row[data-hid="all-day"] [data-pulse]').count()>0,true,'all-day calendar tasks keep completion');

@@ -1108,9 +1108,9 @@ async function breakableFillRows(page, name){
   assert(multiUi.sliders[0] === true, 'first instance should show slider');
   assert(multiUi.sliders.slice(1).every(v => v === false),
     `later instances must not show slider: ${JSON.stringify(multiUi.sliders)}`);
-  assert(multiUi.trails.slice(1).every(v => v === true),
-    `later instances keep trail dots: ${JSON.stringify(multiUi.trails)}`);
-  console.log('  first-only slider + secondary trails: OK');
+  assert(multiUi.trails.every(v => v === false),
+    `task instances do not render activity dots: ${JSON.stringify(multiUi.trails)}`);
+  console.log('  first-only slider + no task trails: OK');
 
   // Pulse on secondary card → suggested chunk advance (no slider needed).
   const secondaryPulse = await page.evaluate(() => {
@@ -1155,8 +1155,8 @@ async function breakableFillRows(page, name){
   assert(afterSecondary.sliders.filter(Boolean).length === 1,
     `exactly one slider after re-render, got ${JSON.stringify(afterSecondary.sliders)}`);
   if(afterSecondary.cardCount > 1){
-    assert(afterSecondary.trails.slice(1).every(Boolean),
-      `secondary trails remain: ${JSON.stringify(afterSecondary.trails)}`);
+    assert(afterSecondary.trails.every(v => v === false),
+      `task instances stay without activity dots: ${JSON.stringify(afterSecondary.trails)}`);
   }
   console.log('  secondary pulse suggested-chunk: OK');
 

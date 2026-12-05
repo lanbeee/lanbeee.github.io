@@ -105,6 +105,110 @@ const {BASE,baseHabit} = require('./helpers/planner-test-helpers');
     await page.locator('#do-cancel').click();
     assert.equal(await page.evaluate(()=>load().length),1,'mode switching never saves a draft');
 
+    // Home card trail visibility & compact no-trail height (full tasks/events + minimal cards).
+    await page.evaluate(({habit,task,appt})=>{
+      save([habit,task,appt]);
+      setMinimalMode(false);
+      updateSortSetting({showTrailOnCards:true,showCueOnCards:true,compactMode:false},{renderNow:true});
+    },{
+      habit:baseHabit({hid:'card-habit',name:'Card habit',target:1,durationMinutes:20,lastLog:Date.parse('2026-10-10T09:00:00-04:00'),logs:[Date.parse('2026-10-10T09:00:00-04:00')]}),
+      task:baseHabit({hid:'card-task',name:'Card task',type:'task',durationMinutes:20,dueDate:Date.parse('2026-10-11T00:00:00-04:00'),lastLog:null,logs:[]}),
+      appt:baseHabit({hid:'card-event',name:'Card event',type:'keepup',durationMinutes:45,appointment:{repeat:'once',startDate:'2026-10-11',weekdays:[],ordinalWeekdays:[],startMinute:11*60,until:'',exceptions:{}}})
+    });
+    await page.waitForFunction(()=>document.querySelectorAll('#list .ting-card').length >= 3);
+    const fullCards = await page.evaluate(()=>[...document.querySelectorAll('#list .ting-card')].map(card=>{
+      const cb = card.getBoundingClientRect();
+      const info = card.querySelector('.ting-info');
+      const mb = card.querySelector('.ting-main')?.getBoundingClientRect();
+      const cueEl = card.querySelector('.ting-cue');
+      const cueb = cueEl?.getBoundingClientRect();
+      const metaEl = card.querySelector('.ting-meta');
+      const metab = metaEl && metaEl.children.length ? metaEl.getBoundingClientRect() : null;
+      const pb = card.querySelector('.pulse-btn')?.getBoundingClientRect();
+      return {
+        name:card.querySelector('.ting-name')?.textContent?.trim(),
+        cueText:cueEl?.textContent?.trim() || '',
+        hasTrail:!!card.querySelector('.ting-trail'),
+        noTrail:info.classList.contains('no-trail'),
+        pulseW:Math.round(pb.width),
+        pulseH:Math.round(pb.height),
+        titleLeft:Math.round(mb.left),
+        rowGap:cueb && mb ? Math.round(cueb.top - mb.bottom) : null,
+        metaAligned:cueb && metab ? Math.abs((cueb.top + cueb.height/2) - (metab.top + metab.height/2)) <= 3 : null,
+        cardH:Math.round(cb.height)
+      };
+    }));
+    const fullHabit = fullCards.find(c=>c.name==='Card habit');
+    const fullTask = fullCards.find(c=>c.name==='Card task');
+    const fullEvent = fullCards.find(c=>c.name==='Card event');
+    assert.equal(fullHabit?.hasTrail,true,'full-mode habit keeps activity dots');
+    assert.equal(fullHabit?.noTrail,false,'full-mode habit with dots does not use no-trail layout');
+    assert.equal(fullTask?.hasTrail,false,'full-mode task hides activity dots');
+    assert.equal(fullTask?.noTrail,true,'full-mode task uses no-trail layout');
+    assert.ok(fullTask.cardH < fullHabit.cardH,`no-trail task card shrinks below 3-row habit height (${fullTask.cardH} < ${fullHabit.cardH})`);
+    assert.ok(fullTask.rowGap <= 8,`task title-to-cue gap stays tight (${fullTask.rowGap}px)`);
+    assert.equal(fullTask.metaAligned,true,'task cue and meta align on row 2');
+    assert.equal(fullTask.pulseW,fullHabit.pulseW,'task and habit icon tiles share constant width');
+    assert.equal(fullTask.titleLeft,fullHabit.titleLeft,'task and habit titles align vertically');
+    assert.equal(fullEvent?.hasTrail,false,'full-mode event hides activity dots');
+    assert.equal(fullEvent?.noTrail,true,'full-mode event uses no-trail layout');
+    assert.match(fullEvent?.cueText || '',/^Today · until /,'full-mode event shows a status line');
+    assert.ok(fullEvent.cardH < fullHabit.cardH,`event card shrinks cleanly below 3-row habit height (${fullEvent.cardH} < ${fullHabit.cardH})`);
+    assert.ok(fullEvent.rowGap <= 8,`event title-to-cue gap stays tight (${fullEvent.rowGap}px)`);
+    assert.equal(fullEvent.pulseW,fullHabit.pulseW,'event icon tile shares constant width');
+    assert.equal(fullEvent.titleLeft,fullHabit.titleLeft,'event title aligns vertically with habits and tasks');
+
+    await page.evaluate(()=>{
+      setMinimalMode(true);
+      updateSortSetting({minimalShowTrailOnCards:false,minimalShowCueOnCards:true,minimalShowAgendaTimeOnCards:true},{renderNow:true});
+    });
+    const minimalCards = await page.evaluate(()=>[...document.querySelectorAll('#list .ting-card')].map(card=>{
+      const cb = card.getBoundingClientRect();
+      const info = card.querySelector('.ting-info');
+      const mb = card.querySelector('.ting-main')?.getBoundingClientRect();
+      const cueEl = card.querySelector('.ting-cue');
+      const cueb = cueEl?.getBoundingClientRect();
+      const metaEl = card.querySelector('.ting-meta');
+      const metab = metaEl && metaEl.children.length ? metaEl.getBoundingClientRect() : null;
+      const pb = card.querySelector('.pulse-btn')?.getBoundingClientRect();
+      return {
+        name:card.querySelector('.ting-name')?.textContent?.trim(),
+        cueText:cueEl?.textContent?.trim() || '',
+        hasTrail:!!card.querySelector('.ting-trail'),
+        noTrail:info.classList.contains('no-trail'),
+        pulseW:Math.round(pb.width),
+        pulseH:Math.round(pb.height),
+        titleLeft:Math.round(mb.left),
+        rowGap:cueb && mb ? Math.round(cueb.top - mb.bottom) : null,
+        metaAligned:cueb && metab ? Math.abs((cueb.top + cueb.height/2) - (metab.top + metab.height/2)) <= 3 : null,
+        cardH:Math.round(cb.height)
+      };
+    }));
+    for(const c of minimalCards){
+      assert.equal(c.hasTrail,false,`minimal ${c.name} hides activity dots by default`);
+      assert.equal(c.noTrail,true,`minimal ${c.name} uses no-trail layout`);
+      assert.ok(c.cueText.length > 0,`minimal ${c.name} shows a status line`);
+      assert.ok(c.cardH < fullHabit.cardH,`minimal ${c.name} shrinks cleanly (${c.cardH} < ${fullHabit.cardH})`);
+      assert.ok(c.rowGap <= 8,`minimal ${c.name} has no awkward middle gap (${c.rowGap}px)`);
+      if(c.metaAligned !== null)assert.equal(c.metaAligned,true,`minimal ${c.name} cue and meta align on row 2`);
+      assert.equal(c.pulseW,fullHabit.pulseW,`minimal ${c.name} keeps constant tile width`);
+      assert.equal(c.titleLeft,fullHabit.titleLeft,`minimal ${c.name} title stays vertically aligned`);
+    }
+    await page.evaluate(()=>{
+      updateSortSetting({minimalShowTrailOnCards:true},{renderNow:true});
+    });
+    const minimalTrailCheck = await page.evaluate(()=>[...document.querySelectorAll('#list .ting-card')].map(card=>({
+      name:card.querySelector('.ting-name')?.textContent?.trim(),
+      hasTrail:!!card.querySelector('.ting-trail')
+    })));
+    assert.equal(minimalTrailCheck.find(c=>c.name==='Card habit')?.hasTrail,true,'minimal habit shows dots when opted in');
+    assert.equal(minimalTrailCheck.find(c=>c.name==='Card task')?.hasTrail,false,'minimal task never shows dots even when opted in');
+    assert.equal(minimalTrailCheck.find(c=>c.name==='Card event')?.hasTrail,false,'minimal event never shows dots even when opted in');
+    await page.evaluate(h=>{
+      updateSortSetting({minimalShowTrailOnCards:false},{renderNow:false});
+      save([h]);
+    },saved);
+
     const beforeNavigation = await page.evaluate(()=>load());
     await page.evaluate(()=>openDetail(0));
     const fields = await page.locator('#detail-summary [data-summary-field]').evaluateAll(nodes=>[...new Set(nodes.map(el=>el.dataset.summaryField))]);
