@@ -249,6 +249,16 @@ body[data-pane-count="1"] #detail-sheet:not(.minimal-detail) .detail-pager > .de
   content-visibility:auto;
   contain-intrinsic-size:auto 500px;
 }
+/* WebKit (iPhone PWA) mis-snaps a programmatic tab jump while the target page
+   is still skipped: the pager rests between pages and a sliver of the next tab
+   stays visible. The skip is a Chromium-only win, so keep every page rendered
+   on WebKit (the -apple-system-body gate matches only WebKit engines). */
+@supports (font: -apple-system-body){
+  body[data-pane-count="1"] #detail-sheet:not(.minimal-detail) .detail-pager > .detail-page:not(.is-active){
+    content-visibility:visible;
+    contain-intrinsic-size:none;
+  }
+}
 /* Only the pager/search results scroll. Footer space belongs to the layout,
    so it cannot cover a field, including when a keyboard reduces the height. */
 body .detail-sheet{
