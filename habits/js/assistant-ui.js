@@ -210,6 +210,8 @@ function syncAssistantLocalLlmControls(){
   document.querySelectorAll('[data-local-llm-panel]').forEach(panel=>{
     panel.hidden = !available;
     if(!available)return;
+    const caps = typeof assistantLocalLlmCapabilities === 'function' ? assistantLocalLlmCapabilities() : null;
+    const engineMissing = Boolean(caps && caps.available === false);
     const state = assistantLocalLlmState();
     const downloading = state.phase === 'downloading';
     const downloaded = state.phase === 'ready' || state.phase === 'loaded';
@@ -219,7 +221,8 @@ function syncAssistantLocalLlmControls(){
     const gb = model && Number.isFinite(model.sizeBytes) ? (model.sizeBytes / 1e9).toFixed(1) : '';
     const status = panel.querySelector('[data-local-llm-status]');
     if(status){
-      status.textContent = state.error || (downloading
+      status.textContent = engineMissing ? 'On-device engine is not included in this build.'
+        : state.error || (downloading
         ? `Downloading fallback model… ${state.progress}%${state.bytesDownloaded && state.totalBytes ? ` (${(state.bytesDownloaded / 1e6).toFixed(0)} of ${(state.totalBytes / 1e6).toFixed(0)} MB)` : ''}`
         : _assistantLocalLlmTestNote ? _assistantLocalLlmTestNote
         : downloaded ? `${model && model.label ? `${model.label} ready` : 'Fallback model ready'} on this device.`
@@ -228,13 +231,13 @@ function syncAssistantLocalLlmControls(){
     const progress = panel.querySelector('progress');
     if(progress){ progress.hidden = !downloading; progress.value = state.progress; }
     const download = panel.querySelector('[data-local-llm-download]');
-    if(download){ download.hidden = downloaded || downloading; download.textContent = state.phase === 'error' ? 'retry download' : 'download fallback model'; }
+    if(download){ download.hidden = engineMissing || downloaded || downloading; download.textContent = state.phase === 'error' ? 'retry download' : 'download fallback model'; }
     const cancel = panel.querySelector('[data-local-llm-cancel]');
     if(cancel)cancel.hidden = !downloading;
     const remove = panel.querySelector('[data-local-llm-remove]');
     if(remove)remove.hidden = !downloaded;
     const test = panel.querySelector('[data-local-llm-test]');
-    if(test)test.hidden = !downloaded;
+    if(test)test.hidden = engineMissing || !downloaded;
     const fallback = panel.querySelector('#setting-local-llm-fallback');
     if(fallback){
       const on = assistantSettings().fallback !== 'off';
@@ -1968,10 +1971,13 @@ function assistantFocusLiveStream(isCurrent){
       live.dataset.focusLiveAnswer = 'true';
       const text = document.createElement('p');
       text.dataset.focusLiveText = 'true';
-      const source = document.createElement('p');
-      source.className = 'focus-answer-source';
-      source.textContent = 'thinking on device…';
-      live.append(text, source);
+      live.append(text);
+      if(!review.closest('#detail-summary-thread')){
+        const source = document.createElement('p');
+        source.className = 'focus-answer-source';
+        source.textContent = 'thinking on device…';
+        live.append(source);
+      }
       const head = review.querySelector('.focus-review-head');
       if(head && head.nextSibling)review.insertBefore(live, head.nextSibling);
       else review.prepend(live);

@@ -54,14 +54,18 @@ function assistantOriginFor(provider, url){
   return ASSISTANT_OLLAMA_ORIGIN;
 }
 
-function assistantAbortInFlight(){
-  if(typeof assistantFocusInvalidate === 'function')assistantFocusInvalidate();
+function assistantAbortInference(){
   if(typeof assistantNeedleStop === 'function')assistantNeedleStop();
   if(typeof assistantLocalLlmAbort === 'function')assistantLocalLlmAbort();
   if(_assistantAbort){
     try{ _assistantAbort.abort(); }catch(_){}
     _assistantAbort = null;
   }
+}
+
+function assistantAbortInFlight(){
+  if(typeof assistantFocusInvalidate === 'function')assistantFocusInvalidate();
+  assistantAbortInference();
 }
 
 function assistantContextFromShow(body){

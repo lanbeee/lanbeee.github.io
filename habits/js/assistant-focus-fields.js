@@ -3010,8 +3010,21 @@ function assistantFieldReportProgress(state, opts, phase, step){
 
 async function assistantFieldSchedule(state,extract,opts){
   const active=new Set();
+  const stepLabel=job=>{
+    if(!job)return '';
+    if(job.def && job.def.label)return `Checking ${job.def.label}`;
+    if(job.id === '$discover')return 'Scanning request';
+    if(job.id === '$retrieve')return 'Finding related settings';
+    if(job.id === '$coverage')return 'Double-checking coverage';
+    if(job.id === '$scope')return 'Checking which dates';
+    return '';
+  };
   const launch=job=>{
     job.status='running';
+    const label=stepLabel(job);
+    if(label && typeof assistantFocusThinkStep === 'function'){
+      assistantFocusThinkStep(state.session, `job:${job.id}`, label, {status:'active', engine:'needle'});
+    }
     assistantFieldReportProgress(state, opts, 'think', job.def?.label || job.family);
     const task=(async()=>{
       try{
@@ -3048,6 +3061,15 @@ async function assistantFieldSchedule(state,extract,opts){
       assistantFocusEnsure(state.session,state.revision);
       for(const waiting of state.jobs.filter(j=>j.status==='waiting')){
         if(!assistantFieldDependencies(waiting,state).length)assistantFieldMerge(state,waiting,waiting.result);
+      }
+      if(label && typeof assistantFocusThinkStep === 'function'){
+        if(job.def){
+          if(job.proposal)assistantFocusThinkStep(state.session, `job:${job.id}`, `Read ${job.def.label}`, {status:'done', detail:'staged', engine:'needle'});
+          else if(job.status === 'needs_input')assistantFocusThinkStep(state.session, `job:${job.id}`, `Read ${job.def.label}`, {status:'done', detail:job.parseFailure ? 'needs clearer wording' : 'needs detail', engine:'needle'});
+          else if(typeof assistantFocusThinkDrop === 'function')assistantFocusThinkDrop(state.session, `job:${job.id}`);
+        }else{
+          assistantFocusThinkStep(state.session, `job:${job.id}`, label, {status:'done', engine:'needle'});
+        }
       }
       const activeJob = state.jobs.find(row => row.status === 'running');
       assistantFieldReportProgress(state, opts, 'staged', activeJob && (activeJob.def?.label || activeJob.family) || job.def?.label || job.family);
@@ -3092,16 +3114,24 @@ async function assistantFocusRunFieldTurn(session,text,opts){
           // in read-only mode; the fallback cannot stage anything anywhere.
           if(typeof assistantLocalLlmCanHandleQuestion === 'function'
             && assistantLocalLlmCanHandleQuestion(request, session, {allowOtherTarget:true})){
+            if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
+            session.currentRequest = request;
             return await assistantLocalLlmRunFocusedTurn(session, request, {...opts, mode:'read_only'});
           }
+          session.stopped = null;
+          session.thinkingSteps = [];
           session.answer={text:`This chat only answers for ${session.source.name}. Open ${other.name} — its Summary has the same answers and assistant.`,kind:'help'};
           return {type:'focus',session,html:assistantFocusReviewHtml(session)};
         }
         if(intent.kind === 'unknown'
           && typeof assistantLocalLlmCanHandleQuestion === 'function'
           && assistantLocalLlmCanHandleQuestion(request, session)){
+          if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
+          session.currentRequest = request;
           return await assistantLocalLlmRunFocusedTurn(session, request, {...opts, mode:'read_only'});
         }
+        session.stopped = null;
+        session.thinkingSteps = [];
         const answer=assistantFocusQuestionAnswer(intent,session,request);
         session.answer={text:answer.text,kind:intent.kind};
         return {type:'focus',session,html:assistantFocusReviewHtml(session)};
@@ -3114,9 +3144,12 @@ async function assistantFocusRunFieldTurn(session,text,opts){
       if(!intent && !hasEdit
         && typeof assistantLocalLlmCanHandleQuestion === 'function'
         && assistantLocalLlmCanHandleQuestion(request, session, {allowOtherTarget:Boolean(other)})){
+        if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
+        session.currentRequest = request;
         return await assistantLocalLlmRunFocusedTurn(session, request, {...opts, mode:'read_only'});
       }
     }
+    if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
     if(typeof assistantFocusLoadSounds === 'function')await assistantFocusLoadSounds();
     session._guideRevision={request,requestCount:session.requests.length,state,
       savedResult:session.savedResult,
@@ -3141,6 +3174,9 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     session._fieldState=state;session.jobs=state.jobs;session.trace=session.trace||[];
     state.coverage=false;
   }else if(state){
+    session.stopped = null;
+    session._turnStartedAt = Date.now();
+    if(typeof assistantFocusThinkStep === 'function')assistantFocusThinkStep(session, 'resume', 'Resuming request', {status:'done', engine:'needle'});
     state.jobs.filter(j=>j.status==='retryable_failed').forEach(j=>{j.status='queued';});
   }
   if(!state)return {type:'focus',empty:true};
@@ -3246,6 +3282,13 @@ async function assistantFocusRunFieldTurn(session,text,opts){
         ? assistantLocalLlmIsReadOnlyFallback(state.request)
         : (assistantFocusAsksQuestion(state.request)
           && !assistantFocusEditSignal(state.request) && !assistantActionCue(state.request)));
+      if(typeof assistantFocusThinkStep === 'function'){
+        assistantFocusThinkStep(session, 'handoff', 'Handing off to on-device model', {
+          status:'done',
+          detail:questionOnly ? 'checking app data' : 're-reading wording',
+          engine:'local-llm'
+        });
+      }
       const escalated=await assistantLocalLlmRunFocusedTurn(session,state.request,{...opts,mode:questionOnly?'read_only':'rescue',needleState:state,retryPending});
       session.timing.total+=Math.round(performance.now()-started);
       return escalated;
@@ -3263,11 +3306,15 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     session.trace.push({family:'scheduler',error:String(error.message||error)});
     if(session.operation==='edit' && typeof assistantLocalLlmReady === 'function' && assistantLocalLlmReady()){
       const questionOnly=typeof assistantLocalLlmIsReadOnlyFallback === 'function' && assistantLocalLlmIsReadOnlyFallback(state.request);
+      if(typeof assistantFocusThinkStep === 'function'){
+        assistantFocusThinkStep(session, 'handoff', 'Handing off to on-device model', {status:'done', detail:'recovering', engine:'local-llm'});
+      }
       const escalated=await assistantLocalLlmRunFocusedTurn(session,state.request,{...opts,mode:questionOnly?'read_only':'rescue',needleState:state,retryPending:true});
       session.timing.total+=Math.round(performance.now()-started);
       return escalated;
     }
   }
+  if(typeof assistantFocusThinkFinish === 'function')assistantFocusThinkFinish(session, 'done');
   session.timing.total+=Math.round(performance.now()-started);
   return {type:'focus',session,html:assistantFocusReviewHtml(session)};
 }

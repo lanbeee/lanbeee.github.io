@@ -845,6 +845,7 @@ function detailSummaryShowProposal(opts){
   const thread = detailSummaryThread();
   if(!session || !thread)return;
   let card = thread.querySelector('[data-detail-proposal]:not(.is-retired)');
+  const thoughtOpen = Boolean(card && card.querySelector('[data-focus-thought]')?.open);
   if(!card){
     card = document.createElement('div');
     card.className = 'assistant-bubble assistant-bubble-say assistant-bubble-review';
@@ -856,11 +857,18 @@ function detailSummaryShowProposal(opts){
     canOpenNav:nav=>Boolean(detailSummaryNavPage(nav)),
     navLabel:nav=>typeof detailPageLabel === 'function' ? detailPageLabel(nav) : nav
   });
-  if(opts?.live)card.querySelectorAll('button,input,select').forEach(control=>{control.disabled = true;});
+  if(thoughtOpen){
+    const details = card.querySelector('[data-focus-thought]');
+    if(details)details.open = true;
+  }
+  if(opts?.live){
+    card.querySelectorAll('button:not([data-focus-stop]),input,select').forEach(control=>{control.disabled = true;});
+  }
   thread.append(card);
   $('detail-summary-chat').hidden = false;
   if(!opts?.live)detailSummary.feedback = session;
   if(!opts?.live)syncDetailSummaryDock();
+  else detailSummarySyncBusyPlaceholder();
   detailSummaryScrollToEnd();
 }
 
@@ -870,13 +878,13 @@ function detailSummaryRetireProposal(label){
   card.classList.add('is-retired');
   const heading = card.querySelector('.focus-kicker');
   if(heading && label)heading.textContent = label;
-  card.querySelectorAll('.btn-row,[data-focus-drop]').forEach(row=>row.remove());
+  card.querySelectorAll('.btn-row,[data-focus-drop],[data-focus-stop],[data-focus-stopped],[data-focus-dismiss-issue],.focus-head-badge,.focus-uncertain-note').forEach(row=>row.remove());
   card.querySelectorAll('button,input,select').forEach(control=>{control.disabled = true;});
 }
 
 function detailSummaryHasWork(){
   const session = detailSummary.session;
-  return Boolean(session && (session.changes.length || session.unresolved.length || session.continuationError || session.pendingFamilies.length || (session.itemActions || []).length));
+  return Boolean(session && (session.changes.length || session.unresolved.length || session.continuationError || session.pendingFamilies.length || (session.itemActions || []).length || session.stopped));
 }
 
 // Setting chips answer a clarification; a notice (another item, a question)
@@ -918,6 +926,7 @@ function detailSummaryReset(hid = null,preserve = false){
       occurrenceDate:detailSummary.occurrenceDate});
   }else if(!preserve && detailSummary.hid)detailSummaryDrafts.delete(detailSummary.hid);
   if(detailSummary.busy && typeof assistantAbortInFlight === 'function')assistantAbortInFlight();
+  detailSummaryClearElapsed();
   detailSummary.turn += 1;
   detailSummary.busy = false;
   detailSummary.session = null;
@@ -1080,7 +1089,7 @@ function syncDetailSummaryDock(){
   askEntry.hidden = !onSummary || sortSettings.localAssistantProvider === 'needle' || !detailAssistantAvailable();
   askEntry.disabled = dirty;
   input.disabled = detailSummary.busy || dirty;
-  input.placeholder = detailSummary.busy ? 'Assistant is reading…'
+  input.placeholder = detailSummary.busy ? detailSummaryBusyLabel()
     : dirty ? 'Save or cancel first'
     : !canSend ? 'Download the assistant first'
     : detailSummaryTagName() ? 'Type the new value'
@@ -1258,20 +1267,76 @@ function detailSummaryReviseLast(){
   $('detail-ask-input').focus({preventScroll:true});
 }
 
+let detailSummaryElapsedTimer = 0;
+
+function detailSummaryBusyLabel(){
+  const session = detailSummary.session;
+  if(session && session._focusLocalLlmStatus)return session._focusLocalLlmStatus;
+  if(session && typeof assistantFocusRunProgress === 'function'){
+    const progress = assistantFocusRunProgress(session);
+    if(progress.what)return `Reading ${progress.what}…`;
+  }
+  return 'Assistant is reading…';
+}
+
+function detailSummarySyncBusyPlaceholder(){
+  if(!detailSummary.busy)return;
+  const input = $('detail-ask-input');
+  if(input)input.placeholder = detailSummaryBusyLabel();
+}
+
+function detailSummaryClearElapsed(){
+  if(detailSummaryElapsedTimer){
+    clearInterval(detailSummaryElapsedTimer);
+    detailSummaryElapsedTimer = 0;
+  }
+}
+
+function detailSummaryStartElapsed(){
+  detailSummaryClearElapsed();
+  detailSummaryElapsedTimer = setInterval(()=>{
+    if(!detailSummary.busy || !detailSummary.session){
+      detailSummaryClearElapsed();
+      return;
+    }
+    const started = detailSummary.session._turnStartedAt || 0;
+    if(!started)return;
+    const sec = Math.floor((Date.now() - started) / 1000);
+    const el = detailSummaryThread()?.querySelector('[data-detail-proposal]:not(.is-retired) [data-focus-elapsed]');
+    if(el && sec >= 1){
+      el.hidden = false;
+      el.textContent = `${sec}s`;
+    }
+    detailSummarySyncBusyPlaceholder();
+  }, 1000);
+}
+
 function detailSummaryStop(){
+  if(!detailSummary.busy)return;
+  const session = detailSummary.session;
+  const liveNode = detailSummaryThread()?.querySelector('[data-detail-proposal]:not(.is-retired) [data-focus-live-text]');
+  const partialText = String((liveNode && liveNode.textContent) || (session && session._liveAnswerText) || '').trim();
   detailSummary.turn += 1;
-  if(typeof assistantAbortInFlight === 'function')assistantAbortInFlight();
+  detailSummaryClearElapsed();
+  if(session && typeof assistantFocusStopTurn === 'function'){
+    assistantFocusStopTurn(session, {partialText});
+  }
+  if(typeof assistantAbortInference === 'function')assistantAbortInference();
+  else if(typeof assistantAbortInFlight === 'function')assistantAbortInFlight();
   detailSummarySetBusy(false);
-  if(detailSummary.session)detailSummaryShowProposal();
+  if(session)detailSummaryShowProposal();
 }
 
 function detailSummarySetBusy(on){
   detailSummary.busy = on;
+  if(on)detailSummaryStartElapsed();
+  else detailSummaryClearElapsed();
   syncDetailSummaryDock();
 }
 
 async function detailSummaryRead(session,text,opts){
   const turn = ++detailSummary.turn;
+  if(!session._turnStartedAt)session._turnStartedAt = Date.now();
   detailSummarySetBusy(true);
   detailSummaryShowProposal({live:true});
   try{
@@ -1307,6 +1372,15 @@ async function detailSummarySend(text){
   }
   const session = detailSummaryEnsureSession();
   if(!session)return false;
+  // Keep completed pure answers and notices tucked under their own question
+  // instead of moving and overwriting them when the user asks a follow-up.
+  const hasPureAnswer = Boolean(session.answer && session.answer.text);
+  const hasNoticeOnly = Boolean((session.unresolved || []).length && session.unresolved.every(row => row && row.notice));
+  if((hasPureAnswer || hasNoticeOnly) && !session.changes.length && !(session.itemActions || []).length && !session.stopped && !(!hasNoticeOnly && (session.unresolved || []).length)){
+    detailSummaryRetireProposal();
+    session.answer = null;
+    if(hasNoticeOnly)session.unresolved = [];
+  }
   const outgoing = typeof assistantGuideOutgoing === 'function' ? assistantGuideOutgoing(value,session) : value;
   const bubble = detailSummaryUserBubble(outgoing,session);
   const requestIndex = session.requests.length;
@@ -1358,6 +1432,10 @@ function detailSummaryReveal(field,session,focus = true){
 }
 
 async function detailSummaryHandleProposal(target){
+  if(target.closest('[data-focus-stop]')){
+    detailSummaryStop();
+    return;
+  }
   const session = detailSummary.session;
   const button = target.closest('button');
   if(!session || detailSummary.busy || !button || button.disabled)return;
@@ -1365,6 +1443,37 @@ async function detailSummaryHandleProposal(target){
     const line = button.closest('[data-focus-review]')?.querySelector('[data-focus-status]');
     if(line)line.textContent = text;
   };
+  const dismiss = target.closest('[data-focus-dismiss-issue]');
+  if(dismiss){
+    if(typeof assistantFocusDismissIssue === 'function' && assistantFocusDismissIssue(session, dismiss.dataset.focusDismissIssue || '')){
+      detailSummaryShowProposal();
+    }
+    return;
+  }
+  if(target.closest('[data-focus-discard]')){
+    if(typeof assistantFocusDiscardDraft === 'function')assistantFocusDiscardDraft(session);
+    detailSummaryThread()?.querySelector('[data-detail-proposal]:not(.is-retired)')?.remove();
+    detailSummary.session = null;
+    detailSummaryBubble('say','Discarded staged changes.');
+    syncDetailSummaryDock();
+    return;
+  }
+  if(target.closest('[data-focus-retry]')){
+    const req = String(session.stopped && session.stopped.request || session.currentRequest || '').trim();
+    if(!req)return;
+    session.stopped = null;
+    await detailSummaryRead(session, req);
+    return;
+  }
+  if(target.closest('[data-focus-revise-stopped]')){
+    const req = String(session.stopped && session.stopped.request || session.currentRequest || '').trim();
+    if(!req)return;
+    detailSummaryComposer(req);
+    const input = $('detail-ask-input');
+    input?.focus({preventScroll:true});
+    try{ input?.setSelectionRange(input.value.length, input.value.length); }catch(_){}
+    return;
+  }
   const picked = assistantFocusPickerClick(target);
   if(picked){
     if(!picked.values)return;
@@ -1400,6 +1509,7 @@ async function detailSummaryHandleProposal(target){
     if(fields.includes('topics'))session.dependencies.topics = [];
     if(fields.includes('weatherRules'))session.dependencies.weatherProfile = null;
     session.savedFingerprint = '';session.interpretationApproved = null;
+    if(session.stopped)session.stopped = {...session.stopped, hasChanges:session.changes.length > 0};
     detailSummaryShowProposal();
     return;
   }
@@ -1506,7 +1616,7 @@ $('detail-summary').addEventListener('click',event=>{
 });
 detailSummaryThread().addEventListener('input',event=>assistantFocusPickerFilter(event.target));
 detailSummaryThread().addEventListener('click',event=>{
-  if(!event.target.closest('[data-focus-save],[data-focus-edit],[data-focus-choice],[data-focus-field],[data-focus-open-item],[data-focus-open-nav],[data-focus-drop],[data-focus-pick],[data-focus-option]'))return;
+  if(!event.target.closest('[data-focus-stop],[data-focus-save],[data-focus-edit],[data-focus-discard],[data-focus-dismiss-issue],[data-focus-retry],[data-focus-revise-stopped],[data-focus-choice],[data-focus-field],[data-focus-open-item],[data-focus-open-nav],[data-focus-drop],[data-focus-pick],[data-focus-option]'))return;
   event.preventDefault();
   void detailSummaryHandleProposal(event.target);
 });

@@ -557,12 +557,180 @@ async function runSummaryEditFlow(browser){
   }
 }
 
+async function runSummaryInterruptAndThinking(browser){
+  const page = await browser.newPage({ viewport:{ width:390, height:844 }, serviceWorkers:'block', timezoneId:'America/New_York' });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  try{
+    await page.addInitScript(() => {
+      localStorage.setItem('tings_app_settings_v2', JSON.stringify({ minimalMode:false, localAssistant:true, localAssistantProvider:'needle', showWeekOnHome:false }));
+      localStorage.setItem('tings_coach_install_v2', 'done');
+      localStorage.setItem('tings_coach_essentials_v2', 'done');
+    });
+    await page.clock.setFixedTime(new Date('2026-11-16T12:00:00-05:00'));
+    await page.goto(BASE);
+    await waitForAssistant(page);
+    await page.locator('#launch-screen').waitFor({ state:'hidden' });
+    await page.evaluate(h => {
+      save([
+        h,
+        { ...h, hid:'event', name:'Piano lesson', appointment:{ repeat:'weekly', startDate:'2026-11-03', startMinute:1050, weekdays:[2], exceptions:{} } }
+      ]);
+      assistantNeedleCanSend = () => true;
+      openDetail(0);
+    }, baseHabit({ hid:'gym', name:'Gym workout', durationMinutes:60, priority:2 }));
+    await page.waitForFunction(() => detailSummaryOnScreen());
+
+    const active = '#detail-summary-thread [data-detail-proposal]:not(.is-retired)';
+
+    // 1. Mid-turn Stop preserves landed partial changes, drops wrong chip, saves kept change
+    await page.evaluate(() => {
+      let release;
+      window.__interruptRelease = () => release && release();
+      assistantFocusTurn = (session, text, opts) => {
+        session._focusInFlight = true;
+        assistantFocusThinkStart(session);
+        session.currentRequest = text;
+        session.requests.push(text);
+        assistantFocusThinkStep(session, 'job:durationMinutes', 'Read Duration', { status:'done', detail:'staged', engine:'needle' });
+        assistantFocusStage(session, { field:'durationMinutes', value:30, origin:'extracted' });
+        assistantFocusStage(session, { field:'priority', value:1, origin:'extracted' });
+        assistantFocusUnresolve(session, { field:'allowedWindow', family:'schedule', parseFailure:true, question:'Could not parse hours.' });
+        assistantFocusThinkStep(session, 'llm-round-0', 'Understanding wording on device', { status:'active', engine:'local-llm' });
+        session._focusLocalLlmStatus = 'Understanding wording on device…';
+        if(opts && opts.onProgress)opts.onProgress({ phase:'think', family:'local-llm', label:'Understanding wording on device…' });
+        return new Promise(resolve => {
+          release = () => {
+            session._focusInFlight = null;
+            resolve({ type:'focus', cancelled:true, session });
+          };
+        });
+      };
+    });
+
+    await page.locator('#detail-ask-input').fill('make it 30 minutes, high priority, after dinner');
+    await page.locator('#detail-ask-send').click();
+    await page.locator(`${active} [data-focus-stop]`).waitFor({ state:'visible' });
+    assert.equal(await page.locator(`${active} [data-focus-stop]`).isEnabled(), true, 'inline Stop button stays clickable while busy');
+    assert.equal(await page.locator('#detail-ask-stop').isVisible(), true, 'composer Stop button is visible while busy');
+    assert.equal(await page.locator(`${active} .focus-steps-live`).isVisible(), true, 'live thinking steps strip shows while running');
+
+    // Interrupt mid-flight via the inline card Stop button
+    await page.locator(`${active} [data-focus-stop]`).click();
+    await page.waitForFunction(() => !detailSummary.busy);
+    assert.equal(await page.evaluate(() => assistantFocusAlive(detailSummary.session)), true, 'Stop keeps the Summary session alive');
+    assert.equal(await page.evaluate(() => detailSummary.session._focusInFlight), null, 'Stop clears in-flight lock immediately');
+    assert.equal(await page.locator(`${active} [data-focus-review]`).getAttribute('data-focus-state'), 'stopped', 'card enters stopped state');
+    assert.equal(await page.locator(`${active} [data-focus-save]`).isEnabled(), true, 'Save immediately unlocks for landed changes after Stop');
+    assert.equal(await page.locator(`${active} [data-focus-thought]`).evaluate(el => el.open), false, 'thinking disclosure starts collapsed so it never shadows changes');
+
+    // Expand thinking disclosure to verify steps are visible on demand
+    await page.locator(`${active} [data-focus-thought] summary`).click();
+    assert.equal(await page.locator(`${active} [data-focus-thought]`).evaluate(el => el.open), true);
+    assert.match(await page.locator(`${active} .focus-thought-list`).innerText(), /Read Duration/);
+    assert.match(await page.locator(`${active} .focus-thought-list`).innerText(), /stopped/i);
+
+    // Drop the unwanted staged change (priority) and save the good one (durationMinutes)
+    await page.locator(`${active} [data-focus-drop="priority"]`).click();
+    await page.locator(`${active} [data-focus-save]`).click();
+    await page.waitForFunction(() => load()[0].durationMinutes === 30);
+    assert.equal(await page.evaluate(() => load()[0].priority), 2, 'dropped chip kept original priority');
+    await page.evaluate(() => { window.__interruptRelease(); hideActionToast(); });
+
+    // 2. Partial streamed answer survives Stop + edit request puts prompt back in composer
+    await page.evaluate(() => {
+      let release;
+      window.__streamRelease = () => release && release();
+      assistantFocusTurn = (session, text, opts) => {
+        session._focusInFlight = true;
+        assistantFocusThinkStart(session);
+        session.currentRequest = text;
+        session._focusLocalLlmStatus = 'Writing answer on device…';
+        assistantFocusThinkStep(session, 'llm-read-0-0', 'Checked your schedule', { status:'done', detail:'today · 45m', engine:'local-llm' });
+        if(opts && opts.onProgress)opts.onProgress({ phase:'think', family:'local-llm', label:'Writing answer on device…' });
+        session._liveAnswerText = 'Yes — you have 45 minutes free';
+        if(opts && opts.onToken)opts.onToken('Yes — you have 45 minutes free');
+        return new Promise(resolve => {
+          release = () => { session._focusInFlight = null; resolve({ type:'focus', cancelled:true, session }); };
+        });
+      };
+    });
+    await page.locator('#detail-ask-input').fill('Do I have 45 minutes free tonight?');
+    await page.locator('#detail-ask-send').click();
+    await page.locator(`${active} [data-focus-live-text]`).waitFor({ state:'visible' });
+    await page.locator('#detail-ask-stop').click();
+    await page.waitForFunction(() => !detailSummary.busy);
+    assert.match(await page.locator(`${active} .focus-answer`).innerText(), /Yes — you have 45 minutes free/, 'partial streamed answer survives Stop');
+    assert.match(await page.locator(`${active} .focus-answer-source`).innerText(), /stopped early/);
+    await page.locator(`${active} [data-focus-revise-stopped]`).click();
+    assert.equal(await page.locator('#detail-ask-input').inputValue(), 'Do I have 45 minutes free tonight?', 'edit request restores stopped prompt into composer');
+    await page.evaluate(() => { window.__streamRelease(); detailSummaryComposer(''); detailSummaryReset(detailSummary.hid); });
+
+    // 3. Skip & keep staged unlocks Save on non-essential blocking issues, but never on recurring eventScope
+    await page.evaluate(() => {
+      const s = detailSummaryEnsureSession();
+      assistantFocusStage(s, { field:'durationMinutes', value:45, origin:'extracted', uncertain:true });
+      assistantFocusUnresolve(s, { field:'allowedWindow', family:'schedule', question:'Which hours?' });
+      detailSummaryShowProposal();
+    });
+    assert.equal(await page.locator(`${active} .focus-change.is-uncertain`).count(), 1, 'uncertain change gets subtle amber cue');
+    assert.equal(await page.locator(`${active} .focus-uncertain-note`).isVisible(), true, 'uncertain note explains estimated chip');
+    assert.equal(await page.locator(`${active} [data-focus-save]`).isDisabled(), true, 'unresolved issue blocks Save until resolved or skipped');
+    await page.locator(`${active} [data-focus-dismiss-issue="allowedWindow"]`).click();
+    assert.equal(await page.locator(`${active} [data-focus-save]`).isEnabled(), true, 'skip & keep staged immediately unlocks Save');
+    // Discard removes the entire draft cleanly
+    await page.locator(`${active} [data-focus-discard]`).click();
+    assert.equal(await page.locator(active).count(), 0, 'discard clears active proposal');
+    assert.equal(await page.evaluate(() => load()[0].durationMinutes), 30, 'discard never writes data');
+
+    // Recurring event scope cannot be skipped
+    await page.evaluate(() => {
+      openDetail(1);
+    });
+    await page.waitForFunction(() => detailSummaryOnScreen());
+    await page.evaluate(() => {
+      const s = detailSummaryEnsureSession();
+      assistantFocusStage(s, { field:'appointmentStartMinute', value:1080, origin:'extracted' });
+      assistantFocusUnresolve(s, { field:'eventScope', family:'event', question:'Change just this date or all dates?', choices:[{ id:'series', label:'All dates' }, { id:'occurrence', label:'This date' }] });
+      detailSummaryShowProposal();
+    });
+    assert.equal(await page.locator(`${active} [data-focus-dismiss-issue]`).count(), 0, 'recurring event scope cannot be skipped');
+
+    // 4. Consecutive pure answers stay attached to their own questions instead of being overwritten
+    await page.evaluate(() => {
+      openDetail(0);
+      detailSummaryReset(detailSummary.hid);
+      let n = 0;
+      assistantFocusTurn = async (session, text) => {
+        n += 1;
+        session.answer = { text:`Answer #${n} for ${text}`, kind:'local-llm' };
+        return { type:'focus', session, html:assistantFocusReviewHtml(session) };
+      };
+    });
+    await page.locator('#detail-ask-input').fill('First question');
+    await page.locator('#detail-ask-send').click();
+    await page.waitForFunction(() => !detailSummary.busy);
+    await page.locator('#detail-ask-input').fill('Second question');
+    await page.locator('#detail-ask-send').click();
+    await page.waitForFunction(() => !detailSummary.busy);
+    const threadText = await page.locator('#detail-summary-thread').innerText();
+    assert.match(threadText, /Answer #1 for First question/, 'first answer stays visible in retired card');
+    assert.match(threadText, /Answer #2 for Second question/, 'second answer renders under second question');
+
+    assert.deepEqual(errors, []);
+    console.log('PASS [4/4] Summary interrupt/Stop with partial changes, streamed Stop recovery, skip-issue, uncertain chip, discard, collapsed thinking, and multi-turn answers');
+  }finally{
+    await page.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch({ headless:true });
   try{
     await runDetailEntry(browser);
     await runSummaryNavigationAndMinimalInventory(browser);
     await runSummaryEditFlow(browser);
+    await runSummaryInterruptAndThinking(browser);
   }finally{
     await browser.close();
   }

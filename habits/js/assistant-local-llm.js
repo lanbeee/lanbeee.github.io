@@ -46,6 +46,7 @@ function assistantLocalLlmReady(){
   const s = typeof assistantSettings === 'function' ? assistantSettings() : {};
   if(s.provider !== 'needle' || s.fallback === 'off')return false;
   if(!assistantLocalLlmSupported())return false;
+  if(_assistantLocalLlmCaps && _assistantLocalLlmCaps.available === false)return false;
   const phase = _assistantLocalLlmState.phase;
   return phase === 'ready' || phase === 'loaded';
 }
@@ -753,14 +754,50 @@ function assistantLocalLlmCompact(result){
   return text;
 }
 
+function assistantLocalLlmToolDetail(call){
+  const args = assistantLocalLlmParseArgs(call);
+  const name = call && call.name;
+  if(name === 'answer_schedule'){
+    const bits = [];
+    if(args.date)bits.push(String(args.date));
+    if(args.minutes)bits.push(`${args.minutes}m`);
+    if(args.after)bits.push(`after ${args.after}`);
+    else if(args.start)bits.push(args.end ? `${args.start}–${args.end}` : String(args.start));
+    return bits.join(' · ');
+  }
+  if(name === 'lookup_item'){
+    const bits = [];
+    if(args.name)bits.push(String(args.name));
+    if(args.query)bits.push(String(args.query));
+    return bits.join(' · ');
+  }
+  if(name === 'answer_items'){
+    const bits = [];
+    if(args.status && args.status !== 'all')bits.push(String(args.status));
+    if(args.kind && args.kind !== 'all')bits.push(String(args.kind));
+    if(args.search)bits.push(String(args.search));
+    return bits.join(' · ');
+  }
+  if(name === 'answer_weather')return [args.date, args.query].filter(Boolean).join(' · ');
+  if(name === 'answer_settings')return String(args.kind || '');
+  if(name === 'patch_open_item'){
+    const edits = Array.isArray(args.edits) ? args.edits : [];
+    return edits.map(e => (typeof assistantFocusField === 'function' && assistantFocusField(e && e.field)?.label) || (e && e.field) || '').filter(Boolean).slice(0, 2).join(', ');
+  }
+  return '';
+}
+
 async function assistantLocalLlmRunFocusedTurn(session, request, opts){
   opts = opts || {};
   const mode = opts.mode === 'rescue' ? 'rescue' : 'read_only';
   const bridge = assistantLocalLlmBridge();
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if(!session._turnStartedAt && typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
+  if(request && !session.currentRequest)session.currentRequest = request;
   const state = {request, spans:typeof assistantFieldSpans === 'function' ? assistantFieldSpans(request) : []};
   const finish = extra => {
     const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - started);
+    if(typeof assistantFocusThinkFinish === 'function')assistantFocusThinkFinish(session, 'done');
     session.trace = session.trace || [];
     session.trace.push({family:'local-llm', mode, ms, ...(extra || {})});
     return {type:'focus', session, html:typeof assistantFocusReviewHtml === 'function' ? assistantFocusReviewHtml(session) : ''};
@@ -775,7 +812,15 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
     onToken:typeof opts.onToken === 'function' ? opts.onToken : null,
     rounds:0, promptTokens:0, completionTokens:0, cacheHitTokens:0, tools:[], rejected:[], staged:[], outcome:''};
   _assistantLocalLlmActive = {requestId, epoch:_assistantLocalLlmEpoch, onToken:delta => {
-    if(ctx.onToken && ctx.epoch === _assistantLocalLlmEpoch)ctx.onToken(delta);
+    if(ctx.epoch !== _assistantLocalLlmEpoch)return;
+    const text = String(delta || '');
+    if(text){
+      session._liveAnswerText = (session._liveAnswerText || '') + text;
+      if(typeof assistantFocusThinkStep === 'function'){
+        assistantFocusThinkStep(session, 'llm-write', 'Writing answer', {status:'active', engine:'local-llm'});
+      }
+    }
+    if(ctx.onToken)ctx.onToken(text);
   }};
   assistantLocalLlmEnsureTokenListener();
   const modelId = assistantLocalLlmChosenModelId();
@@ -790,6 +835,11 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
   let finalText = '';
   let repairUsed = false;
   let stagedWrites = false;
+  const thinkStep = (id, label, extra) => {
+    if(typeof assistantFocusThinkStep === 'function'){
+      assistantFocusThinkStep(session, id, label, {engine:'local-llm', ...(extra || {})});
+    }
+  };
   const notifyProgress = label => {
     session._focusLocalLlmStatus = label;
     if(typeof opts.onProgress === 'function'){
@@ -798,16 +848,23 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
   };
   try{
     assistantLocalLlmPrepareRam();
-    if(_assistantLocalLlmLoadedModelId !== modelId || _assistantLocalLlmState.phase !== 'loaded'){
+    const needsLoad = _assistantLocalLlmLoadedModelId !== modelId || _assistantLocalLlmState.phase !== 'loaded';
+    if(needsLoad){
+      thinkStep('llm-load', 'Loading on-device model', {status:'active'});
       notifyProgress('Loading on-device model…');
     }else{
       notifyProgress('Thinking on device…');
     }
     await assistantLocalLlmEnsureLoaded(modelId);
     if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
+    if(needsLoad)thinkStep('llm-load', 'Loaded on-device model', {status:'done'});
     for(let round = 0; round < ASSISTANT_LOCAL_LLM_MAX_ROUNDS; round += 1){
       ctx.rounds = round + 1;
-      notifyProgress(round === 0 ? 'Thinking on device…' : 'Writing answer on device…');
+      const roundLabel = round === 0
+        ? (mode === 'rescue' ? 'Understanding wording on device…' : 'Thinking on device…')
+        : (repairUsed && mode === 'rescue' ? 'Refining wording on device…' : 'Writing answer on device…');
+      thinkStep(`llm-round-${round}`, roundLabel.replace(/…$/, ''), {status:'active'});
+      notifyProgress(roundLabel);
       const res = await bridge.complete({
         requestId, modelId, messages, tools,
         maxTokens:ASSISTANT_LOCAL_LLM_MAX_TOKENS, temperature:0, enableThinking:false
@@ -817,7 +874,15 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
       ctx.completionTokens += Number(res && res.completionTokens) || 0;
       ctx.cacheHitTokens += Number(res && res.cacheHitTokens) || 0;
       if(res && res.cancelled)return {type:'focus', cancelled:true, session};
-      finalText = String(res && res.text || '').replace(/<think>[\s\S]*?<\/think>\s*/gi, '').trim();
+      const rawText = String(res && res.text || '');
+      const thinkBlocks = [...rawText.matchAll(/<think>([\s\S]*?)<\/think>/gi)].map(m => m[1].trim()).filter(Boolean);
+      const reasoning = String(res && res.reasoning || '').trim();
+      const extraThought = [reasoning, ...thinkBlocks].filter(Boolean).join('\n');
+      if(extraThought){
+        session.thinkingText = session.thinkingText ? `${session.thinkingText}\n${extraThought}` : extraThought;
+      }
+      finalText = rawText.replace(/<think>[\s\S]*?<\/think>\s*/gi, '').trim();
+      thinkStep(`llm-round-${round}`, roundLabel.replace(/…$/, ''), {status:'done'});
       const calls = Array.isArray(res && res.toolCalls) ? res.toolCalls : [];
       const callIdFor = (call, idx) => String(call && call.id || `call-${round}-${idx}`);
       const reads = calls.filter(call => ASSISTANT_LOCAL_LLM_READ_TOOL_NAMES.has(call && call.name)).slice(0, 3);
@@ -859,13 +924,20 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
         let clarified = false;
         const errors = [];
         const perCallError = [];
-        for(const call of writes){
+        for(let idx = 0; idx < writes.length; idx += 1){
+          const call = writes[idx];
+          const detail = assistantLocalLlmToolDetail(call);
           const verdict = call.name === 'patch_open_item'
             ? assistantLocalLlmVerifyPatch(call, state, session)
             : assistantLocalLlmVerifyAction(call, state, session, call.name === 'complete_open_item' ? 'complete' : 'plan');
           if(verdict.staged){
             stagedWrites = true;
             ctx.staged.push(call.name);
+            thinkStep(`llm-write-${round}-${idx}`, call.name === 'patch_open_item' ? 'Staged setting change' : call.name === 'complete_open_item' ? 'Prepared completion' : 'Prepared day plan', {
+              status:'done', detail
+            });
+          }else{
+            thinkStep(`llm-write-${round}-${idx}`, 'Checked wording', {status:'done', detail:detail || 'needs clearer format'});
           }
           if(verdict.clarified)clarified = true;
           errors.push(...verdict.errors);
@@ -913,9 +985,16 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
       if(reads.length && round + 1 < ASSISTANT_LOCAL_LLM_MAX_ROUNDS){
         const now = Date.now();
         const localCtx = assistantLocalLlmLocalContext(now);
-        const toolLabels = {answer_schedule:'Checking your schedule…', answer_items:'Checking your items…',
-          lookup_item:'Checking item details…', answer_weather:'Checking the forecast…', answer_settings:'Checking saved settings…'};
-        notifyProgress(toolLabels[reads[0] && reads[0].name] || 'Checking app data…');
+        const toolLabels = {answer_schedule:'Checking your schedule', answer_items:'Checking your items',
+          lookup_item:'Checking item details', answer_weather:'Checking the forecast', answer_settings:'Checking saved settings'};
+        const firstLabel = toolLabels[reads[0] && reads[0].name] || 'Checking app data';
+        for(let idx = 0; idx < reads.length; idx += 1){
+          const call = reads[idx];
+          thinkStep(`llm-read-${round}-${idx}`, toolLabels[call.name] || 'Checking app data', {
+            status:'active', detail:assistantLocalLlmToolDetail(call)
+          });
+        }
+        notifyProgress(`${firstLabel}…`);
         messages.push({role:'assistant', content:finalText || '',
           tool_calls:reads.map((call, idx) => ({id:callIdFor(call, idx), type:'function',
             function:{name:String(call.name), arguments:JSON.stringify(assistantLocalLlmParseArgs(call))}}))});
@@ -924,6 +1003,9 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
           const result = await assistantLocalLlmReadAdapter(call, session, localCtx);
           if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
           ctx.tools.push(`used:${call.name}`);
+          thinkStep(`llm-read-${round}-${idx}`, (toolLabels[call.name] || 'Checking app data').replace(/^Checking /, 'Checked '), {
+            status:'done', detail:assistantLocalLlmToolDetail(call)
+          });
           messages.push({role:'tool', tool_call_id:callIdFor(call, idx), name:String(call.name), content:assistantLocalLlmCompact(result)});
         }
         continue;
@@ -937,6 +1019,7 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
     if(error && error.name === 'AbortError')return {type:'focus', cancelled:true, session};
     if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
     ctx.outcome = 'error';
+    if(typeof assistantFocusThinkFinish === 'function')assistantFocusThinkFinish(session, 'error');
     assistantFocusUnresolve(session, {field:'request', family:'request', notice:'question', blocking:false,
       question:'The on-device model could not answer that. Rephrase, or try again in a moment.'});
     session.trace = session.trace || [];
