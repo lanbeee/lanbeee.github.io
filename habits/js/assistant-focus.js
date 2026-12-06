@@ -416,7 +416,9 @@ function assistantFocusUnresolve(session, item){
     // A notice explains a request this session cannot do; it never blocks Save.
     notice:item.notice || '',
     openItem:item.openItem || null,
-    openNav:item.openNav || ''
+    openNav:item.openNav || '',
+    genericFallback:Boolean(item.genericFallback),
+    parseFailure:Boolean(item.parseFailure)
   });
   session.interpretationApproved = null;
   session.savedFingerprint = '';
@@ -596,6 +598,7 @@ function assistantFocusNormalize(fieldId, raw, session){
   if(fieldId === 'allowedWindow' || fieldId === 'preferredWindow'){
     const window = typeof assistantParseWindowFromText === 'function' ? (assistantParseWindowFromText(text,true) || (/^\d/.test(text) ? assistantParseWindowFromText(`from ${text}`,true) : null)) : null;
     if(!window)return fail('I couldn’t read that time window.');
+    if(window.start && window.start.kind === 'unset' && window.end && window.end.kind === 'unset')return {ok:true, op:'clear', value:null};
     return {ok:true, op:'set', value:window};
   }
   if(fieldId === 'allowedTimeFixedStart'){
@@ -2085,8 +2088,8 @@ function assistantFocusEmbedBits(session, bits){
   }
 }
 
-function assistantFocusEmbedKicker(session){
-  if(session._focusInFlight)return 'Reading';
+function assistantFocusEmbedKicker(session, inFlight){
+  if(inFlight || session._focusInFlight)return session._focusLocalLlmStatus || 'Reading…';
   if(session.changes.length)return 'Proposed change';
   if((session.itemActions || []).some(action => action.ready))return 'Confirm';
   if(session.answer && session.answer.text)return 'Question';
@@ -2149,30 +2152,36 @@ function assistantFocusReviewHtml(session, opts){
     const label = typeof choice === 'string' ? choice : choice.label;
     return `<button type="button" class="btn" data-focus-choice="${assistantFocusEscape(asked.field || 'choice')}" data-focus-value="${assistantFocusEscape(id)}">${assistantFocusEscape(label)}</button>`;
   }).join('')}${openItem}${openNav}</div>` : '';
-  const save = `<button type="button" class="btn primary" data-focus-save ${model.canSave ? '' : 'disabled'}>save</button>`;
-  const editing = !session._focusInFlight && (session.operation === 'edit' || String(model.title || '').trim());
+  const inFlight = Boolean(session._focusInFlight || opts.live);
+  const save = `<button type="button" class="btn primary" data-focus-save ${model.canSave && !inFlight ? '' : 'disabled'}>save</button>`;
+  const editing = !inFlight && (session.operation === 'edit' || String(model.title || '').trim());
   const edit = `<button type="button" class="btn" data-focus-edit ${editing ? '' : 'disabled'}>${opts.embedded ? 'adjust in editor' : 'edit'}</button>`;
   // Save writes a staged change. Edit opens those staged changes. Neither
   // applies to the summary shown before the user has asked for anything.
   // Embedded cards offer Save and Edit only once something is staged; a
   // question or notice alone has nothing for either button to act on.
-  const readyForActions = !session._focusInFlight && (opts.embedded
+  const readyForActions = !inFlight && (opts.embedded
     ? session.changes.length
     : session.changes.length || session.unresolved.length);
   const actions = readyForActions ? `<div class="btn-row">${save}${edit}</div>` : '';
-  const empty = opts.embedded && !session._focusInFlight && !session.changes.length && !session.unresolved.length
+  const empty = opts.embedded && !inFlight && !session.changes.length && !session.unresolved.length
     && !(session.itemActions || []).length && !pending && !(session.answer && session.answer.text)
     ? '<p class="focus-note">Nothing to change yet. Name the setting and the new value, like “make it 30 minutes”.</p>' : '';
   const head = opts.embedded
-    ? `<div class="focus-review-head"><p class="focus-kicker">${assistantFocusEmbedKicker(session)}</p></div>`
+    ? `<div class="focus-review-head"><p class="focus-kicker">${assistantFocusEscape(assistantFocusEmbedKicker(session, inFlight))}</p></div>`
     : `<div class="focus-review-head">
         <p class="focus-kicker">${assistantFocusEscape(model.operation === 'create' ? 'New' : 'Edit')} ${assistantFocusEscape(model.kind)}</p>
         <p class="assistant-preview-name">${assistantFocusFieldHtml('name', model.title, 'focus-name', session)}</p>
       </div>`;
   // A question's answer. Built from app data, so it reads like the app:
   // saved value first, staged value flagged separately when one is waiting.
-  const answer = session.answer && session.answer.text && !session._focusInFlight
-    ? `<div class="focus-answer"><p>${assistantFocusEscape(session.answer.text)}</p></div>` : '';
+  // On-device fallback answers carry a muted source tag so the origin is
+  // never disguised as the deterministic local answer table. While the turn
+  // streams, the live node in the UI owns the text (always textContent).
+  const answerSource = session.answer && session.answer.kind === 'local-llm'
+    ? '<p class="focus-answer-source">answered on device</p>' : '';
+  const answer = session.answer && session.answer.text && !inFlight
+    ? `<div class="focus-answer"><p>${assistantFocusEscape(session.answer.text)}</p>${answerSource}</div>` : '';
   return `<div class="focus-review" data-focus-review>
       ${head}
       ${answer}${essentials}${changes}${pending}${itemActions}${question}${notes}${empty}

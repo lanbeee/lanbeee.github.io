@@ -852,6 +852,7 @@ function detailSummaryShowProposal(opts){
   }
   card.innerHTML = assistantFocusReviewHtml(session,{
     embedded:true,
+    live:Boolean(opts?.live),
     canOpenNav:nav=>Boolean(detailSummaryNavPage(nav)),
     navLabel:nav=>typeof detailPageLabel === 'function' ? detailPageLabel(nav) : nav
   });
@@ -1085,7 +1086,10 @@ function syncDetailSummaryDock(){
     : detailSummaryTagName() ? 'Type the new value'
     : 'Ask assistant';
   $('detail-ask-tag-remove').disabled = input.disabled;
+  $('detail-ask-send').hidden = detailSummary.busy;
   $('detail-ask-send').disabled = input.disabled || !canSend || !detailSummaryDraft().trim();
+  const stopBtn = $('detail-ask-stop');
+  if(stopBtn)stopBtn.hidden = !detailSummary.busy;
   if(!show && document.activeElement === input)input.blur();
   $('detail-summary-setup').hidden = !ready || canSend;
   const feedback = $('detail-summary-feedback');
@@ -1254,6 +1258,13 @@ function detailSummaryReviseLast(){
   $('detail-ask-input').focus({preventScroll:true});
 }
 
+function detailSummaryStop(){
+  detailSummary.turn += 1;
+  if(typeof assistantAbortInFlight === 'function')assistantAbortInFlight();
+  detailSummarySetBusy(false);
+  if(detailSummary.session)detailSummaryShowProposal();
+}
+
 function detailSummarySetBusy(on){
   detailSummary.busy = on;
   syncDetailSummaryDock();
@@ -1268,7 +1279,9 @@ async function detailSummaryRead(session,text,opts){
       ...opts,
       onProgress:info=>{
         if(turn === detailSummary.turn && info && (info.phase === 'staged' || info.phase === 'think'))detailSummaryShowProposal({live:true});
-      }
+      },
+      onToken:typeof assistantFocusLiveStream === 'function'
+        ? assistantFocusLiveStream(() => turn === detailSummary.turn) : null
     });
     if(turn === detailSummary.turn && !out?.cancelled)detailSummaryShowProposal();
   }catch(error){
@@ -1525,6 +1538,8 @@ $('detail-ask-input').addEventListener('keydown',event=>{
 });
 $('detail-ask-send').addEventListener('pointerdown',event=>{if(event.pointerType !== 'touch')event.preventDefault();});
 $('detail-ask-send').addEventListener('click',()=>void detailSummarySend(detailSummaryDraft()));
+$('detail-ask-stop')?.addEventListener('pointerdown',event=>{if(event.pointerType !== 'touch')event.preventDefault();});
+$('detail-ask-stop')?.addEventListener('click',()=>detailSummaryStop());
 $('detail-ask-tag-remove').addEventListener('pointerdown',event=>{if(event.pointerType !== 'touch')event.preventDefault();});
 $('detail-ask-tag-remove').addEventListener('click',()=>{
   detailSummarySetTag('');

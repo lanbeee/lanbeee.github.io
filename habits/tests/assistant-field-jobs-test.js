@@ -249,18 +249,99 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     const windowOwnership=await page.evaluate(async()=>{
       const t=fieldTest,results=[];
       for(const [prompt,field] of [
-        ['Not at night','allowedWindow'],['Only at night','allowedWindow'],
-        ['Prefer not at night','preferredWindow'],['Prefer at night','preferredWindow']
+        ['Not at night','allowedWindow'],
+        ['Prefer not at night','preferredWindow']
       ]){
         t.seed();const s=t.open(),before=JSON.stringify(load()),baseline=JSON.stringify(assistantFocusMaterialize(s));
         await assistantFocusTurn(s,prompt,t.options());
         results.push({prompt,ok:!assistantFocusCanSave(s)&&s.unresolved.some(q=>q.field===field)
-          &&!s.jobs.some(j=>j.id===(field==='preferredWindow'?'allowedWindow':'preferredWindow'))
+          &&!s.jobs.some(j=>j.id===(field==='preferredWindow'?'allowedWindow':'preferredWindow')||j.id==='places')
           &&before===JSON.stringify(load())&&baseline===JSON.stringify(assistantFocusMaterialize(s)),questions:s.unresolved});
+      }
+      for(const [prompt,field] of [
+        ['Only at night','allowedWindow'],
+        ['Prefer at night','preferredWindow']
+      ]){
+        t.seed();const s=t.open(),before=JSON.stringify(load());
+        await assistantFocusTurn(s,prompt,t.options());
+        const r=assistantFocusMaterialize(s);
+        const start=field==='preferredWindow'?r.preferredTimeStart:r.allowedTimeStart;
+        const end=field==='preferredWindow'?r.preferredTimeEnd:r.allowedTimeEnd;
+        const otherStart=field==='preferredWindow'?r.allowedTimeStart:r.preferredTimeStart;
+        results.push({prompt,ok:assistantFocusCanSave(s)&&start===1200&&end===0&&otherStart==null
+          &&!s.jobs.some(j=>j.id===(field==='preferredWindow'?'allowedWindow':'preferredWindow')||j.id==='places')
+          &&before===JSON.stringify(load()),changes:s.changes,questions:s.unresolved});
       }
       return results;
     });
-    assert(windowOwnership.every(r=>r.ok),`unsupported day-part windows ask on their own setting without changing another window (${JSON.stringify(windowOwnership)})`);
+    assert(windowOwnership.every(r=>r.ok),`negative day-part windows ask and positive nighttime windows stage on their own setting without touching places or sibling windows (${JSON.stringify(windowOwnership)})`);
+    const naturalSchedules=await page.evaluate(async()=>{
+      const t=fieldTest,runs=[];
+      saveSortSettings({...loadSortSettings(),locations:[{id:'home',name:'Home',lat:40,lng:-74}]});
+      // 1. Temporal vs locative disambiguation (places must stay silent on "at night"/"in the morning", active on "at Home only").
+      for(const [prompt,expectFn] of [
+        ['I do this at night only.',(s,r)=>assistantFocusCanSave(s)&&r.allowedTimeStart===1200&&r.allowedTimeEnd===0&&!s.jobs.some(j=>j.id==='places'||j.id==='anywhereAllowed')],
+        ['I do this in the morning only.',(s,r)=>assistantFocusCanSave(s)&&r.allowedTimeStart===360&&r.allowedTimeEnd===720&&!s.jobs.some(j=>j.id==='places'||j.id==='anywhereAllowed')],
+        ['I do this at Home only.',(s,r)=>assistantFocusCanSave(s)&&r.locationIds.join()==='home'&&r.anywhereAllowed===false],
+        ['I do this at night only. Allowed hours: After 8 PM till 12.',(s,r)=>assistantFocusCanSave(s)&&r.allowedTimeStart===1200&&r.allowedTimeEnd===0&&!s.unresolved.length&&!s.jobs.some(j=>j.id==='places')],
+        ['I do this at night only. Allowed hours: 9 PM to 11 PM.',(s,r)=>assistantFocusCanSave(s)&&r.allowedTimeStart===1260&&r.allowedTimeEnd===1380&&!s.unresolved.length],
+        ['I do this in the morning, from 7am to 9am.',(s,r)=>assistantFocusCanSave(s)&&r.allowedTimeStart===420&&r.allowedTimeEnd===540&&!s.unresolved.length],
+        ['Allowed hours: from 9am to 5',(s,r)=>assistantFocusCanSave(s)&&r.allowedTimeStart===540&&r.allowedTimeEnd===1020],
+        ['Allowed hours: from 10pm until 2',(s,r)=>assistantFocusCanSave(s)&&r.allowedTimeStart===1320&&r.allowedTimeEnd===120],
+        ['Allowed hours: 9 to 5 pm',(s,r)=>assistantFocusCanSave(s)&&r.allowedTimeStart===540&&r.allowedTimeEnd===1020],
+        ['I do this in the morning. Allowed hours: 8 PM to 10 PM.',(s)=>!assistantFocusCanSave(s)&&s.unresolved.some(q=>q.field==='allowedWindow')],
+        ["I'm allowed to do this at any time for all the days of the week, but on Friday I'm allowed to do this only from morning sunrise to noon.",
+          (s,r)=>assistantFocusCanSave(s)&&r.allowedWeekdays.join()==='0,1,2,3,4,6'&&r.allowedTimeStart==null&&r.allowedTimeEnd==null
+            &&r.scheduleOptions.length===1&&r.scheduleOptions[0].weekdays.join()==='5'&&r.scheduleOptions[0].startAnchor==='sunrise'&&r.scheduleOptions[0].end===720
+            &&!s.jobs.some(j=>j.id==='places')],
+        ['Weekdays 9am to 5pm, but on Saturday 10am to 2pm.',
+          (s,r)=>assistantFocusCanSave(s)&&r.allowedWeekdays.join()==='1,2,3,4,5'&&r.allowedTimeStart===540&&r.allowedTimeEnd===1020
+            &&r.scheduleOptions.length===1&&r.scheduleOptions[0].weekdays.join()==='6'&&r.scheduleOptions[0].start===600&&r.scheduleOptions[0].end===840],
+        ['Monday to Friday 9am to 5pm, but any time on weekends.',
+          (s,r)=>assistantFocusCanSave(s)&&r.allowedWeekdays.join()==='0,6'&&r.allowedTimeStart==null&&r.allowedTimeEnd==null
+            &&r.scheduleOptions.length===1&&r.scheduleOptions[0].weekdays.join()==='1,2,3,4,5'&&r.scheduleOptions[0].start===540&&r.scheduleOptions[0].end===1020],
+        ['Any time, except on Friday only from sunrise to noon.',
+          (s,r)=>assistantFocusCanSave(s)&&r.allowedWeekdays.join()==='0,1,2,3,4,6'&&r.allowedTimeStart==null&&r.allowedTimeEnd==null
+            &&r.scheduleOptions.length===1&&r.scheduleOptions[0].weekdays.join()==='5'&&r.scheduleOptions[0].startAnchor==='sunrise'&&r.scheduleOptions[0].end===720]
+      ]){
+        t.seed();const s=t.open(),before=JSON.stringify(load());
+        await assistantFocusTurn(s,prompt,t.options({extract:async spec=>{
+          if(spec.family==='families'&&prompt.includes('Allowed hours:'))return {confidence:0.05,function_calls:[{arguments:{evidence:'I do this at night only',outside:'Allowed hours: After 8 PM till 12'}}]};
+          return t.reply(spec);
+        }}));
+        const r=assistantFocusMaterialize(s);
+        runs.push({prompt,ok:expectFn(s,r)&&before===JSON.stringify(load()),changes:s.changes,unresolved:s.unresolved});
+      }
+      // 2. Conditional schedule preserves restricted saved place instead of widening to anywhere.
+      save([{hid:'gym',name:'Gym',type:'keepup',target:7,durationMinutes:45,priority:2,logs:[{ts:1}],locationIds:['home'],anywhereAllowed:false}]);
+      const restricted=t.open();
+      await assistantFocusTurn(restricted,"I'm allowed to do this at any time for all the days of the week, but on Friday I'm allowed to do this only from morning sunrise to noon.",t.options());
+      const restrictedRecord=assistantFocusMaterialize(restricted);
+      runs.push({prompt:'conditional-preserves-place',ok:assistantFocusCanSave(restricted)&&restrictedRecord.scheduleOptions[0]?.locationId==='home',options:restrictedRecord.scheduleOptions});
+      // 3. Natural spoken snooze durations hit the single-call closed fast path.
+      const baseNow=new Date('2026-12-06T15:00:00-05:00').getTime();
+      for(const [prompt,deltaMs] of [
+        ['Snooze for a day.',86400000],
+        ['Snooze for a couple of days.',2*86400000],
+        ['Snooze for half a day.',12*3600000],
+        ['Snooze for one and a half weeks.',10.5*86400000],
+        ['Snooze for a fortnight.',14*86400000]
+      ]){
+        t.seed();const s=assistantFocusOpen({operation:'edit',kind:'habit',targetId:'gym',now:baseNow}),seen=[];
+        await assistantFocusTurn(s,prompt,t.options({extract:async spec=>{seen.push(spec.jobId||spec.family);return t.reply(spec);}}));
+        const r=assistantFocusMaterialize(s);
+        runs.push({prompt,ok:assistantFocusCanSave(s)&&r.snoozedUntil===baseNow+deltaMs&&seen.length===1&&seen[0]==='snoozedUntil',seen,snoozedUntil:r.snoozedUntil});
+      }
+      // 4. Dead-on-arrival embedding nominations skip wasted model calls.
+      t.seed();const s=t.open(),called=[];
+      await assistantFocusTurn(s,'I do this at night only; keep everything else unchanged.',t.options({
+        rank:async()=>({rankings:[[{id:'snoozedUntil',score:0.9},{id:'reminderTravelLead',score:0.85},{id:'allowedMonthDays',score:0.8}]]}),
+        extract:async spec=>{if(spec.jobId)called.push(spec.jobId);return t.reply(spec);}
+      }));
+      runs.push({prompt:'skip-doa-embeddings',ok:assistantFocusCanSave(s)&&called.join()==='allowedWindow',called});
+      return runs;
+    });
+    assert(naturalSchedules.every(r=>r.ok),`natural schedules, temporal/locative disambiguation, snooze phrases, and dead-on-arrival embedding pruning work cleanly (${JSON.stringify(naturalSchedules.filter(r=>!r.ok))})`);
     const separateOrder=await page.evaluate(async()=>{
       const t=fieldTest;t.seed();save([...load(),{hid:'meeting',name:'Meeting',type:'keepup',target:7,durationMinutes:30,logs:[]}]);
       const s=t.open(),before=JSON.stringify(load());
@@ -967,7 +1048,12 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         {id:'create-name-only-defaults',operation:'create',kind:'habit',prompt:'Walk',expected:{name:'Walk',durationMinutes:35},rhythm:[1,2],settings:{defaultDurationMinutes:35,defaultTarget:2}},
         {id:'create-frequency-default-duration',operation:'create',kind:'habit',prompt:'Walk every other day before sunset',expected:{name:'Walk',durationMinutes:35,allowedTimeEndAnchor:'maghrib'},rhythm:[1,2]},
         {id:'create-task-default-duration',operation:'create',kind:'task',prompt:'Call mom',expected:{name:'Call mom',durationMinutes:20},settings:{taskDefaults:{durationMinutes:20}}},
-        {id:'edit-defaults-do-not-overwrite',operation:'edit',kind:'habit',prompt:'Pin it.',expected:{name:'Gym',durationMinutes:45,pinned:true},rhythm:[1,7]}
+        {id:'edit-defaults-do-not-overwrite',operation:'edit',kind:'habit',prompt:'Pin it.',expected:{name:'Gym',durationMinutes:45,pinned:true},rhythm:[1,7]},
+        {id:'edit-night-only',operation:'edit',kind:'habit',prompt:'I do this at night only.',expected:{name:'Gym',allowedTimeStart:1200,allowedTimeEnd:0}},
+        {id:'edit-night-with-hours',operation:'edit',kind:'habit',prompt:'I do this at night only. Allowed hours: After 8 PM till 12.',expected:{name:'Gym',allowedTimeStart:1200,allowedTimeEnd:0}},
+        {id:'edit-night-refined-hours',operation:'edit',kind:'habit',prompt:'I do this at night only. Allowed hours: 9 PM to 11 PM.',expected:{name:'Gym',allowedTimeStart:1260,allowedTimeEnd:1380}},
+        {id:'edit-conditional-friday-sunrise',operation:'edit',kind:'habit',prompt:"I'm allowed to do this at any time for all the days of the week, but on Friday I'm allowed to do this only from morning sunrise to noon.",expected:{name:'Gym',allowedWeekdays:[0,1,2,3,4,6],allowedTimeStart:null,allowedTimeEnd:null},option:{weekdays:[5],startAnchor:'sunrise',end:720}},
+        {id:'edit-snooze-for-a-day',operation:'edit',kind:'habit',prompt:'Snooze for a day.',expected:{name:'Gym',snoozedUntil:new Date('2026-11-01T12:00:00-05:00').getTime()+86400000}}
       ];
       const results=[],failures=[];
       for(const test of cases){
@@ -987,11 +1073,13 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
           const allowed=new Set(Object.keys(test.expected).map(fieldForKey));
           if(test.rhythm){allowed.add('timesPerPeriod');allowed.add('periodDays');}
           if(test.link)allowed.add('links');
+          if(test.option)allowed.add('scheduleOptions');
           for(const key of Object.keys(test.appointment||{}))allowed.add('appointment'+key[0].toUpperCase()+key.slice(1));
           const extras=s.changes.filter(change=>!allowed.has(change.field));
           const rhythm=rhythmParts(r.target),rhythmOK=!test.rhythm||(rhythm.times===test.rhythm[0]&&rhythm.days===test.rhythm[1]);
           const linkOK=!test.link||r.links.some(link=>link.value===test.link);
-          const appointmentOK=linkOK&&(!test.appointment||Object.entries(test.appointment).every(([k,v])=>r.appointment?.[k]===v));
+          const optionOK=!test.option||(r.scheduleOptions?.length===1&&Object.entries(test.option).every(([k,v])=>JSON.stringify(r.scheduleOptions[0][k]??null)===JSON.stringify(v)));
+          const appointmentOK=linkOK&&optionOK&&(!test.appointment||Object.entries(test.appointment).every(([k,v])=>r.appointment?.[k]===v));
           if(matches&&rhythmOK&&appointmentOK&&ready&&!extras.length)committed=await assistantFocusCommit(s);
           return {record:r,preserved,extras,changes:s.changes,unresolved:s.unresolved,pending:s.pendingFamilies,trace:s.trace,jobs:s.jobs.map(j=>({id:j.id,status:j.status,attempts:j.attempts,spans:j.spans,error:j.error})),timing:s.timing,unchanged,initialCanSave,ready,matches,rhythmOK,appointmentOK,committed,saved:load()};
         },test);

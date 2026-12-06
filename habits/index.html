@@ -365,6 +365,7 @@
       </div>
       <div class="assistant-thread" id="assistant-thread"></div>
       <p class="assistant-waiting" id="assistant-waiting" hidden>thinking…</p>
+      <button type="button" class="btn" id="assistant-stop" hidden>stop</button>
       <div class="assistant-debug-dock" id="assistant-debug-dock" hidden>
         <div class="assistant-debug-bar">
           <button type="button" class="assistant-debug-fold" id="assistant-debug-fold" aria-expanded="true" aria-controls="assistant-debug-log" aria-label="compact trace">
@@ -926,6 +927,7 @@
             </span>
             <textarea id="detail-ask-input" rows="1" maxlength="12000" placeholder="Ask assistant" autocomplete="off" enterkeyhint="send"></textarea>
             <button type="button" id="detail-ask-send" class="detail-ask-send" aria-label="send to assistant" disabled><span>Send</span><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
+            <button type="button" id="detail-ask-stop" class="detail-ask-send" aria-label="stop assistant" hidden><span>Stop</span><i class="ti ti-player-stop" aria-hidden="true"></i></button>
           </div>
           <button type="button" class="detail-head-btn" id="detail-cool" aria-label="close details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
@@ -1594,6 +1596,23 @@
                   <button type="button" class="btn" data-needle-remove hidden>remove download</button>
                 </div>
                 <p class="field-hint">Saved in this browser or app. If device storage is cleared, you can download again. The assistant works best with short requests; complex requests may need a larger model.</p>
+              </div>
+              <div class="assistant-needle-panel" data-local-llm-panel hidden>
+                <button class="setting-toggle setting-switch" type="button" id="setting-local-llm-fallback" aria-pressed="false">
+                  <span>
+                    <b>on-device Q&amp;A &amp; fallback model</b>
+                    <small>Answers questions this chat cannot yet, and rescues edits it misreads, with a tiny model on this phone. Writes still preview before anything is saved.</small>
+                  </span>
+                  <span class="switch-ui" aria-hidden="true"></span>
+                </button>
+                <p class="field-hint" data-local-llm-status role="status" aria-live="polite"></p>
+                <progress max="100" value="0" aria-label="fallback model download" hidden></progress>
+                <div class="btn-row" style="flex-wrap:wrap">
+                  <button type="button" class="btn primary" data-local-llm-download>download fallback model</button>
+                  <button type="button" class="btn" data-local-llm-cancel hidden>cancel download</button>
+                  <button type="button" class="btn" data-local-llm-remove hidden>remove download</button>
+                  <button type="button" class="btn" data-local-llm-test hidden>test model</button>
+                </div>
               </div>
               <div id="assistant-server-fields" hidden>
               <div data-settings-help-title="address" data-settings-help-for="assistant-url" data-settings-help-id="settings-assistant-address-help">

@@ -3360,19 +3360,37 @@ async function assistantAnswerSchedule(args, context){
   if(!window){
     if(query === 'conflict')return {ok:true, text:`Tell me the time window, like "tomorrow 5 to 6 pm", and I will check what it would displace. ${assistantQueryCapabilities()}`};
     if(!gapsInfo)return {ok:true, text:'I could not read the plan for that day yet — open the home view once, then ask again.'};
+    // "after 5pm" / "before 7pm" are day bounds, not an exact window: they
+    // slice the authoritative whole-day gap list and keep searching inside
+    // the remaining part of the day ("45 minutes free after 5pm").
+    const afterMin = query === 'free' && typeof assistantParseClock === 'function' ? assistantParseClock(args && args.after) : null;
+    const beforeMin = query === 'free' && typeof assistantParseClock === 'function' ? assistantParseClock(args && args.before) : null;
+    const bounded = afterMin != null || beforeMin != null;
+    const scoped = !bounded ? gapsInfo : (() => {
+      const lo = afterMin != null ? dayBase + afterMin * 60000 : Number.NEGATIVE_INFINITY;
+      const hi = beforeMin != null ? dayBase + beforeMin * 60000 : Number.POSITIVE_INFINITY;
+      const gaps = gapsInfo.gaps.map(gap => ({start:Math.max(gap.start, lo), end:Math.min(gap.end, hi)}))
+        .filter(gap => gap.end - gap.start > 60000);
+      return {
+        gaps,
+        totalFreeMinutes:Math.round(gaps.reduce((n, gap) => n + (gap.end - gap.start) / 60000, 0)),
+        largestGapMinutes:gaps.reduce((n, gap) => Math.max(n, Math.round((gap.end - gap.start) / 60000)), 0)
+      };
+    })();
+    const boundsText = !bounded ? '' : ` ${assistantFriendlyClock(afterMin != null ? afterMin : 0)}–${assistantFriendlyClock(beforeMin != null ? beforeMin : 1439)}`;
     const requestedMinutes = typeof assistantParseDuration === 'function'
       ? assistantParseDuration(args && args.minutes)
       : Math.round(Number(args && args.minutes));
     if(Number.isFinite(requestedMinutes) && requestedMinutes > 0){
-      const fitting = gapsInfo.gaps.find(gap => Math.round((gap.end - gap.start) / 60000) >= requestedMinutes);
+      const fitting = scoped.gaps.find(gap => Math.round((gap.end - gap.start) / 60000) >= requestedMinutes);
       if(fitting){
         const start = assistantFriendlyClock((fitting.start - dayBase) / 60000);
         const end = assistantFriendlyClock((fitting.end - dayBase) / 60000);
         return {ok:true, text:`Yes — ${dayLabel} has a contiguous ${assistantQueryDurationText(requestedMinutes)} opening from ${start} to ${end}.`};
       }
-      return {ok:true, text:`No single ${assistantQueryDurationText(requestedMinutes)} block is open on ${dayLabel}; the longest stretch is ${assistantQueryDurationText(gapsInfo.largestGapMinutes)}.`};
+      return {ok:true, text:`No single ${assistantQueryDurationText(requestedMinutes)} block is open on ${dayLabel}${boundsText}; the longest stretch is ${assistantQueryDurationText(scoped.largestGapMinutes)}.`};
     }
-    return {ok:true, text:`${dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)} has ${assistantQueryDurationText(gapsInfo.totalFreeMinutes)} open across ${gapsInfo.gaps.length} gap${gapsInfo.gaps.length === 1 ? '' : 's'}; the longest stretch is ${assistantQueryDurationText(gapsInfo.largestGapMinutes)}.`};
+    return {ok:true, text:`${dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)} has ${assistantQueryDurationText(scoped.totalFreeMinutes)} open${boundsText} across ${scoped.gaps.length} gap${scoped.gaps.length === 1 ? '' : 's'}; the longest stretch is ${assistantQueryDurationText(scoped.largestGapMinutes)}.`};
   }
   if(!gapsInfo)return {ok:true, text:'I could not read the plan for that day yet — open the home view once, then ask again.'};
   const duration = Math.round((window.end - window.start) / 60000);

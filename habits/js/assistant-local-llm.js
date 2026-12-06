@@ -1,0 +1,1044 @@
+// Tier 2: on-device tiny-LLM fallback behind the native llama.cpp bridge
+// (window.TingsNative.localLlm). Two separated modes for the open-item
+// Summary chat only:
+//   read_only — 5 slim read tools answer grounded questions; the dispatcher
+//               rejects any write tool, and only session.answer + trace move.
+//   rescue    — the same reads plus 3 open-item write tools that must cite a
+//               host-computed span (spanIndex into assistantFieldSpans) so a
+//               negation or qualifier can never be stripped. Valid writes
+//               stage into the existing Save / Edit / Undo review card and
+//               never persist before that confirmation.
+// The bridge is ID-only: model URLs, sizes and SHA-256 digests live in native
+// code, never here. Every write re-validates through the same host normalizers
+// the Needle field pipeline uses.
+const ASSISTANT_LOCAL_LLM_CONTEXT_SIZE = 4096;
+const ASSISTANT_LOCAL_LLM_MAX_TOKENS = 380;
+const ASSISTANT_LOCAL_LLM_TOOL_RESULT_CHARS = 2400; // ≈600 tokens
+const ASSISTANT_LOCAL_LLM_IDLE_UNLOAD_MS = 90000;
+const ASSISTANT_LOCAL_LLM_MAX_ROUNDS = 3;   // total complete() calls per turn
+const ASSISTANT_LOCAL_LLM_WRITE_TOOLS = new Set(['patch_open_item', 'complete_open_item', 'plan_open_item']);
+
+let _assistantLocalLlmState = {phase:'missing', progress:0, bytesDownloaded:0, totalBytes:0, modelId:'', error:''};
+let _assistantLocalLlmCaps = null;
+let _assistantLocalLlmCapsAt = 0;
+let _assistantLocalLlmInitPromise = null;
+let _assistantLocalLlmTokenListener = false;
+let _assistantLocalLlmDownloadProgress = false;
+let _assistantLocalLlmLoadedModelId = '';
+let _assistantLocalLlmActive = null;
+let _assistantLocalLlmSerial = 0;
+let _assistantLocalLlmEpoch = 0;
+let _assistantLocalLlmUnloadTimer = null;
+
+function assistantLocalLlmBridge(){
+  const bridge = typeof window !== 'undefined' && window.TingsNative && window.TingsNative.localLlm;
+  return bridge && typeof bridge.complete === 'function' ? bridge : null;
+}
+
+function assistantLocalLlmSupported(){
+  return Boolean(assistantLocalLlmBridge());
+}
+
+// The fallback answers only when the native bridge exists, the assistant is on
+// the Needle provider, the user has not turned the fallback off, and a model
+// is downloaded (or already loaded).
+function assistantLocalLlmReady(){
+  const s = typeof assistantSettings === 'function' ? assistantSettings() : {};
+  if(s.provider !== 'needle' || s.fallback === 'off')return false;
+  if(!assistantLocalLlmSupported())return false;
+  const phase = _assistantLocalLlmState.phase;
+  return phase === 'ready' || phase === 'loaded';
+}
+
+function assistantLocalLlmState(next){
+  if(next){
+    _assistantLocalLlmState = {..._assistantLocalLlmState, ...next};
+    document.dispatchEvent(new CustomEvent('tings-local-llm-state'));
+  }
+  return _assistantLocalLlmState;
+}
+
+function assistantLocalLlmModels(){
+  return Array.isArray(_assistantLocalLlmCaps && _assistantLocalLlmCaps.models)
+    ? _assistantLocalLlmCaps.models : [];
+}
+
+function assistantLocalLlmCapabilities(){
+  return _assistantLocalLlmCaps;
+}
+
+function assistantLocalLlmChosenModelId(){
+  const s = typeof assistantSettings === 'function' ? assistantSettings() : {};
+  const models = assistantLocalLlmModels();
+  if(s.fallbackModel && models.some(row => row && row.id === s.fallbackModel))return s.fallbackModel;
+  return (_assistantLocalLlmCaps && _assistantLocalLlmCaps.recommendedModelId)
+    || (models[0] && models[0].id) || '';
+}
+
+async function assistantLocalLlmRefresh(){
+  const bridge = assistantLocalLlmBridge();
+  if(!bridge || typeof bridge.capabilities !== 'function')return _assistantLocalLlmCaps;
+  const caps = await bridge.capabilities();
+  _assistantLocalLlmCaps = caps || null;
+  _assistantLocalLlmCapsAt = Date.now();
+  return _assistantLocalLlmCaps;
+}
+
+function assistantLocalLlmInitIfNeeded(){
+  if(!assistantLocalLlmSupported())return Promise.resolve(_assistantLocalLlmState);
+  if(_assistantLocalLlmCapsAt)return Promise.resolve(_assistantLocalLlmState);
+  if(!_assistantLocalLlmInitPromise){
+    _assistantLocalLlmInitPromise = assistantLocalLlmRefresh()
+      .then(() => assistantLocalLlmCheckStatus())
+      .catch(() => _assistantLocalLlmState)
+      .finally(() => { _assistantLocalLlmInitPromise = null; });
+  }
+  return _assistantLocalLlmInitPromise;
+}
+
+async function assistantLocalLlmCheckStatus(){
+  const bridge = assistantLocalLlmBridge();
+  if(!bridge)return _assistantLocalLlmState;
+  if(!_assistantLocalLlmCaps)await assistantLocalLlmRefresh();
+  try{
+    const status = await bridge.status();
+    if(status)assistantLocalLlmState({
+      phase:status.phase || 'missing',
+      progress:Number.isFinite(status.progress) ? status.progress : 0,
+      bytesDownloaded:Number.isFinite(status.bytesDownloaded) ? status.bytesDownloaded : 0,
+      totalBytes:Number.isFinite(status.totalBytes) ? status.totalBytes : 0,
+      modelId:status.modelId || '',
+      error:status.error || ''
+    });
+  }catch(error){
+    assistantLocalLlmState({phase:'error', error:String(error && error.message || error)});
+  }
+  return _assistantLocalLlmState;
+}
+
+function assistantLocalLlmDownload(modelId){
+  const bridge = assistantLocalLlmBridge();
+  if(!bridge || typeof bridge.download !== 'function')return Promise.resolve(false);
+  const id = modelId || assistantLocalLlmChosenModelId();
+  if(!id)return Promise.reject(new Error('No fallback model is available for this device.'));
+  assistantLocalLlmEnsureDownloadProgress();
+  return bridge.download({modelId:id}).then(() => assistantLocalLlmCheckStatus(), error => {
+    assistantLocalLlmState({phase:'error', error:String(error && error.message || error)});
+    throw error;
+  });
+}
+
+function assistantLocalLlmCancelDownload(){
+  const bridge = assistantLocalLlmBridge();
+  if(bridge && typeof bridge.cancelDownload === 'function')bridge.cancelDownload();
+}
+
+async function assistantLocalLlmRemove(modelId){
+  const bridge = assistantLocalLlmBridge();
+  if(!bridge || typeof bridge.remove !== 'function')return;
+  await bridge.remove({modelId:modelId || assistantLocalLlmChosenModelId()});
+  _assistantLocalLlmLoadedModelId = '';
+  await assistantLocalLlmCheckStatus();
+}
+
+// Stop must not wait behind a running decode. The native abort flips an
+// atomic flag out-of-band; bumping the epoch here also orphans every late
+// token and tool result this turn could still produce.
+function assistantLocalLlmAbort(){
+  _assistantLocalLlmEpoch += 1;
+  const active = _assistantLocalLlmActive;
+  _assistantLocalLlmActive = null;
+  if(active){
+    const bridge = assistantLocalLlmBridge();
+    if(bridge && typeof bridge.abort === 'function'){
+      try{ bridge.abort({requestId:active.requestId}); }catch(_){}
+    }
+  }
+}
+
+function assistantLocalLlmEnsureTokenListener(){
+  const bridge = assistantLocalLlmBridge();
+  if(!bridge || _assistantLocalLlmTokenListener || typeof bridge.onToken !== 'function')return;
+  _assistantLocalLlmTokenListener = true;
+  bridge.onToken(event => {
+    const active = _assistantLocalLlmActive;
+    if(!active || !event || event.requestId !== active.requestId)return;
+    if(active.epoch !== _assistantLocalLlmEpoch)return;
+    if(active.onToken && event.delta)active.onToken(String(event.delta));
+  });
+}
+
+function assistantLocalLlmEnsureDownloadProgress(){
+  const bridge = assistantLocalLlmBridge();
+  if(!bridge || _assistantLocalLlmDownloadProgress || typeof bridge.onDownloadProgress !== 'function')return;
+  _assistantLocalLlmDownloadProgress = true;
+  bridge.onDownloadProgress(event => {
+    if(!event)return;
+    assistantLocalLlmState({
+      phase:event.phase || 'downloading',
+      progress:Number.isFinite(event.progress) ? event.progress : 0,
+      bytesDownloaded:Number.isFinite(event.bytesDownloaded) ? event.bytesDownloaded : 0,
+      totalBytes:Number.isFinite(event.totalBytes) ? event.totalBytes : 0,
+      modelId:event.modelId || '',
+      error:event.error || ''
+    });
+  });
+}
+
+// llama.cpp maps the model file; Needle's WASM heap is the biggest competing
+// allocation. On low-RAM devices release it first (per the memory plan) so the
+// GGUF load cannot push the WebView into a kill.
+function assistantLocalLlmPrepareRam(){
+  let totalRamMb = 0;
+  try{
+    totalRamMb = Number(_assistantLocalLlmCaps && _assistantLocalLlmCaps.totalRamMb) || 0;
+  }catch(_){}
+  if(totalRamMb && totalRamMb < 7500 && typeof assistantNeedleResetRuntime === 'function'){
+    assistantNeedleResetRuntime(new Error('Paused while the on-device fallback model runs.'));
+  }
+}
+
+async function assistantLocalLlmEnsureLoaded(modelId){
+  const bridge = assistantLocalLlmBridge();
+  if(!bridge || typeof bridge.load !== 'function')return;
+  if(_assistantLocalLlmLoadedModelId === modelId && _assistantLocalLlmState.phase === 'loaded'){
+    // Native onPause/onTrimMemory can unload the GGUF while JS still thinks it
+    // is resident; verify live native status (<1 ms) before skipping load().
+    if(typeof bridge.status === 'function'){
+      try{
+        const live = await bridge.status(modelId);
+        if(live && live.phase === 'loaded')return;
+      }catch(_){}
+    }else return;
+    _assistantLocalLlmLoadedModelId = '';
+  }
+  const status = await bridge.load({modelId, contextSize:ASSISTANT_LOCAL_LLM_CONTEXT_SIZE});
+  _assistantLocalLlmLoadedModelId = modelId;
+  if(status && status.phase)assistantLocalLlmState({phase:status.phase, modelId, error:status.error || ''});
+}
+
+if(typeof document !== 'undefined'){
+  document.addEventListener('visibilitychange', () => {
+    if(document.hidden){
+      _assistantLocalLlmLoadedModelId = '';
+      if(_assistantLocalLlmState.phase === 'loaded')assistantLocalLlmState({phase:'ready'});
+    }
+  });
+}
+
+function assistantLocalLlmScheduleUnload(){
+  const bridge = assistantLocalLlmBridge();
+  if(!bridge || typeof bridge.unload !== 'function')return;
+  if(_assistantLocalLlmUnloadTimer)clearTimeout(_assistantLocalLlmUnloadTimer);
+  _assistantLocalLlmUnloadTimer = setTimeout(() => {
+    _assistantLocalLlmUnloadTimer = null;
+    if(_assistantLocalLlmActive)return;
+    try{ bridge.unload(); }catch(_){}
+    _assistantLocalLlmLoadedModelId = '';
+    if(_assistantLocalLlmState.phase === 'loaded')assistantLocalLlmState({phase:'ready'});
+  }, ASSISTANT_LOCAL_LLM_IDLE_UNLOAD_MS);
+}
+
+// One live snapshot per turn keeps the initial prompt under the ~950-token
+// budget: system rules, the open item, staged work, and catalog names.
+function assistantLocalLlmSystemPrompt(mode){
+  if(mode === 'rescue'){
+    return [
+      'You stage changes on the open Tings item when the first parser could not handle or parse the wording. Call a tool immediately; do not just explain in prose.',
+      'patch_open_item: setting edits. Cite spanIndex from User spans. Add optional value with concise canonical wording (e.g. "8pm to 12am", "1 day", "Mon, Wed, Fri", "every 2 days") ONLY when the raw span wording needs rephrasing to parse.',
+      'complete_open_item: user already did/finished/logged it (action="log") or wants to undo a log (action="undo").',
+      'plan_open_item: add/put on a day plan (action="add") or take/remove off a day plan (action="remove").',
+      'Never call any tool for negations ("don\'t...", "never mind", "keep as is"), other items, or delete (say deletion is in the item menu).'
+    ].join(' ');
+  }
+  return [
+    'Tings assistant for the open item. Be brief and factual; never invent data.',
+    'Answer directly without calling any tool whenever the Open item snapshot already answers the question.',
+    'Otherwise call a read tool: answer_schedule (free time, freest day, agenda, missed), answer_items (lists, counts, overdue), lookup_item (summary, history, stats, why), answer_weather (forecast, best weather), answer_settings (places, topics, busy, etc.).',
+    'For past dates or completion checks call lookup_item(query="history"); never apply overall stats to a past date or year with no logs.',
+    'For "at 5pm" use answer_schedule(start="5pm"); use after="5pm" ONLY when user says "after 5pm".',
+    'Glossary: routine=scores streak; opportunity=only when day fits; one-day plan=one attempt, not due date. When data is missing, say so plainly.'
+  ].join(' ');
+}
+
+function assistantLocalLlmLogDates(source, count){
+  try{
+    const logs = typeof normalizeLogs === 'function' ? normalizeLogs(source && source.logs) : [];
+    return logs.filter(log => !(typeof isPlanLog === 'function' && isPlanLog(log)))
+      .map(log => typeof logTime === 'function' ? logTime(log) : null)
+      .filter(ts => ts != null)
+      .sort((a, b) => b - a)
+      .slice(0, count || 3)
+      .map(ts => new Date(ts).toLocaleDateString());
+  }catch(_){ return []; }
+}
+
+function assistantLocalLlmOnAgenda(session){
+  try{
+    const data = typeof load === 'function' ? load() : [];
+    const settings = typeof loadSortSettings === 'function' ? loadSortSettings() : {};
+    const week = typeof assistantQueryWeek === 'function' ? assistantQueryWeek(data, settings) : null;
+    const day = week && Array.isArray(week.days) ? week.days[0] : null;
+    if(!day)return false;
+    return (typeof assistantQueryDayRows === 'function' ? assistantQueryDayRows(day, data) : [])
+      .some(row => row.hid && row.hid === session.targetId);
+  }catch(_){ return false; }
+}
+
+function assistantLocalLlmSnapshot(session, request, mode, state){
+  const now = Date.now();
+  const lines = [];
+  try{
+    lines.push(`Now: ${new Date(now).toLocaleString(undefined, {weekday:'long', year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})} (${Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time'})`);
+  }catch(_){ lines.push(`Now: ${new Date(now).toLocaleString()}`); }
+  const source = session.source || (typeof assistantFocusFound === 'function' ? assistantFocusFound(session) : null);
+  if(source){
+    const summary = typeof assistantFocusItemSummary === 'function' ? assistantFocusItemSummary(source) : null;
+    const rows = summary ? [...(summary.essentials || []), ...(summary.custom || [])] : [];
+    lines.push(`Open item: ${source.name || 'this item'}${rows.length ? ` — ${rows.map(row => `${row.label}: ${row.text}`).join('; ')}` : ''}`);
+    const logDates = assistantLocalLlmLogDates(source, 3);
+    if(logDates.length)lines.push(`Last completions: ${logDates.join(', ')}`);
+    lines.push(`On today's agenda: ${(session.targetId && assistantLocalLlmOnAgenda(session)) ? 'yes' : 'no'}`);
+    const staged = (session.changes || []).map(change => {
+      const field = typeof assistantFocusField === 'function' ? assistantFocusField(change.field) : null;
+      return `${(field && field.label) || change.field} (${change.source || 'staged'})`;
+    });
+    if(staged.length)lines.push(`Staged, not saved: ${staged.join('; ')}`);
+    if((session.itemActions || []).length)lines.push(`Staged actions, not saved: ${(session.itemActions || []).map(action => action.summary || '').filter(Boolean).join('; ')}`);
+  }
+  if(mode === 'rescue'){
+    try{
+      const settings = typeof assistantFocusSettings === 'function' ? assistantFocusSettings() : {};
+      const places = (settings.locations || []).map(row => row && row.name).filter(Boolean).slice(0, 20);
+      const topics = (settings.topics || []).slice(0, 20);
+      if(places.length)lines.push(`Saved places: ${places.join(', ')}`);
+      if(topics.length)lines.push(`Topics: ${topics.join(', ')}`);
+    }catch(_){}
+    const spans = (state && state.spans && state.spans.length) ? state.spans
+      : (typeof assistantFieldSpans === 'function' ? assistantFieldSpans(request) : []);
+    lines.push(`User spans: ${spans.map((span, index) => `[${index}] "${span.text}"`).join(' | ')}`);
+    const unresolved = (session.unresolved || []).filter(row => row && (row.parseFailure || row.genericFallback || row.field === 'request'));
+    if(unresolved.length){
+      lines.push(`Needs rescue: ${unresolved.map(row => `${row.field || 'request'}: ${row.question || ''}`).slice(0, 3).join('; ')}`);
+    }
+  }else{
+    lines.push(`User question: ${String(request || '').trim()}`);
+  }
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Slim read tools and their deterministic adapters onto the real
+// js/assistant-tools.js handlers. Adapters never mutate draft or focus state.
+
+const ASSISTANT_LOCAL_LLM_READ_TOOL_NAMES = new Set(['answer_schedule', 'answer_items', 'lookup_item', 'answer_weather', 'answer_settings']);
+
+function assistantLocalLlmReadTools(){
+  return [
+    {name:'answer_schedule', description:'Plan: day/week agenda, free time, freest day, conflict, missed.',
+      parameters:{type:'object', required:['query'], properties:{
+        query:{type:'string', enum:['day','week','free','freest','conflict','missed']},
+        date:{type:'string', description:'today, tomorrow, weekday, or YYYY-MM-DD'},
+        start:{type:'string', description:'exact window start ("at 5pm")'},
+        end:{type:'string', description:'exact window end'},
+        after:{type:'string', description:'free only: open search ONLY for "after 5pm"'},
+        before:{type:'string', description:'free only: search before clock'},
+        minutes:{type:'integer', description:'duration in minutes (always pass when user names a length like 45)'},
+        select:{type:'string', enum:['most_important','most_frequent','longest']}
+      }}},
+    {name:'answer_items', description:'List, filter, or count items; today progress.',
+      parameters:{type:'object', required:['query'], properties:{
+        query:{type:'string', enum:['list','progress']},
+        kind:{type:'string', enum:['all','task','habit']},
+        status:{type:'string', enum:['all','open','done','overdue']},
+        search:{type:'string'},
+        priority:{type:'integer'},
+        dueWithinDays:{type:'integer'},
+        countOnly:{type:'boolean'}
+      }}},
+    {name:'lookup_item', description:'Item summary, history, stats, or why not planned. Omit name for open item.',
+      parameters:{type:'object', required:['query'], properties:{
+        name:{type:'string'},
+        query:{type:'string', enum:['summary','history','stats','why']},
+        date:{type:'string'}
+      }}},
+    {name:'answer_weather', description:'Forecast: day, window, hours, item fit, or best weather.',
+      parameters:{type:'object', required:['query'], properties:{
+        query:{type:'string', enum:['day','window','hours','item','best']},
+        date:{type:'string'},
+        start:{type:'string'}, end:{type:'string'},
+        name:{type:'string'},
+        sortBy:{type:'string', enum:['temperature','feels','rain','wind','gusts','uv']},
+        sortOrder:{type:'string', enum:['asc','desc']}
+      }}},
+    {name:'answer_settings', description:'Saved places, weather, topics, busy, calendar, reminders, sharing, widgets.',
+      parameters:{type:'object', required:['kind'], properties:{
+        kind:{type:'string', enum:['places','weather','topics','busy','calendar','reminders','sharing','widgets']}
+      }}}
+  ];
+}
+
+function assistantLocalLlmWriteTools(session){
+  const allFieldIds = ['frequency','durationMinutes','dueDate','dueTime','hardDue','planByDate','earlyWindowDays','delayAllowanceDays',
+    'allowedWeekdays','allowedWindow','allowedTimeFixedStart','preferredWeekdays','preferredWindow','allowedMonthDays','allowedOrdinalWeekdays',
+    'scheduleOptions','priority','pinned','breakable','minChunkMinutes','minGapMinutes','timerAutoStopMinutes','autoMarkMinutes',
+    'tapStartsSession','trackValue','habitKind','places','anywhereAllowed','locationPrefs','topics','snoozedUntil','scheduleLinks',
+    'reminderStart','reminderStartLead','reminderDnd','reminderSound'];
+  const catalog = typeof assistantFieldCatalog === 'function' ? assistantFieldCatalog() : [];
+  const fieldIds = session && catalog.length && typeof assistantFieldApplicable === 'function'
+    ? allFieldIds.filter(id => {
+      const def = catalog.find(row => row.id === id);
+      return def && assistantFieldApplicable(def, session);
+    })
+    : allFieldIds;
+  return [
+    {name:'complete_open_item', description:'Log a completion ("did", "finished", "done") or undo a completion on the open item.',
+      parameters:{type:'object', required:['action','spanIndex'], properties:{
+        action:{type:'string', enum:['log','undo']},
+        spanIndex:{type:'integer'},
+        dateSpanIndex:{type:'integer'},
+        minutesSpanIndex:{type:'integer'}, valueSpanIndex:{type:'integer'}, noteSpanIndex:{type:'integer'}
+      }}},
+    {name:'plan_open_item', description:'Add ("put on plan", "schedule for Friday") or remove ("take off plan") a one-day plan on the open item.',
+      parameters:{type:'object', required:['action','spanIndex'], properties:{
+        action:{type:'string', enum:['add','remove']},
+        spanIndex:{type:'integer'},
+        dateSpanIndex:{type:'integer'}, timeSpanIndex:{type:'integer'}, placeSpanIndex:{type:'integer'}
+      }}},
+    {name:'patch_open_item', description:'Change saved settings ONLY (never for completions or one-day plans). Cite spanIndex; add canonical value only if the raw span needs rephrasing.',
+      parameters:{type:'object', required:['edits'], properties:{edits:{type:'array', items:{type:'object', required:['field','spanIndex'], properties:{
+        field:{type:'string', enum:fieldIds},
+        spanIndex:{type:'integer'},
+        value:{type:'string', description:'Optional canonical wording when the raw span failed to parse (e.g. "8pm to 12am", "1 day", "Mon, Wed, Fri").'}
+      }}}}}}
+  ];
+}
+
+function assistantLocalLlmParseArgs(call){
+  let args = call && call.arguments;
+  if(typeof args === 'string'){
+    try{ args = JSON.parse(args); }catch(_){ args = {}; }
+  }
+  return args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+}
+
+function assistantLocalLlmLocalContext(now){
+  if(typeof assistantBuildContext === 'function')return assistantBuildContext(now);
+  return {
+    data:typeof load === 'function' ? load() : [],
+    settings:typeof loadSortSettings === 'function' ? loadSortSettings() : {},
+    now:now != null ? now : Date.now(),
+    catalog:{}
+  };
+}
+
+async function assistantLocalLlmReadAdapter(call, session, ctx){
+  const args = assistantLocalLlmParseArgs(call);
+  const name = call && call.name;
+  try{
+    if(name === 'answer_schedule'){
+      const mapped = {
+        query:args.query === 'today' ? 'day' : args.query,
+        date:args.date != null ? args.date : (args.query === 'today' ? 'today' : undefined),
+        after:args.after || undefined,
+        before:args.before || undefined,
+        start:args.start || undefined,
+        end:args.end || undefined,
+        minutes:args.minutes != null ? args.minutes : undefined,
+        select:args.select || undefined
+      };
+      return await assistantAnswerSchedule(mapped, ctx);
+    }
+    if(name === 'answer_items'){
+      const conditions = [];
+      if(args.priority != null && Number.isFinite(Number(args.priority)))conditions.push({field:'priority', op:'eq', value:Number(args.priority)});
+      if(args.dueWithinDays != null && Number.isFinite(Number(args.dueWithinDays)))conditions.push({field:'due_in_days', op:'lte', value:Number(args.dueWithinDays)});
+      const mapped = {
+        query:args.query === 'progress' ? 'progress' : 'list',
+        kind:args.kind || 'all',
+        status:args.status || 'all',
+        search:args.search || undefined,
+        aggregate:args.countOnly ? 'count' : undefined
+      };
+      if(conditions.length)mapped.conditions = conditions;
+      return assistantAnswerItems(mapped, ctx);
+    }
+    if(name === 'lookup_item'){
+      return assistantLocalLlmLookup(args, session, ctx);
+    }
+    if(name === 'answer_weather'){
+      const pronoun = value => {
+        const text = String(value || '').trim().toLowerCase();
+        return !text || ['this','it','that','this item','this habit','this task','current'].includes(text);
+      };
+      const mapped = {
+        query:args.query,
+        date:args.date || undefined,
+        start:args.start || undefined,
+        end:args.end || undefined,
+        sortBy:args.sortBy || undefined,
+        sortOrder:args.sortOrder || undefined
+      };
+      if((args.query === 'item' || args.query === 'best') && (pronoun(args.name) || !args.name)){
+        mapped.name = (session.source && session.source.name) || args.name || undefined;
+      }else if(args.name)mapped.name = args.name;
+      return assistantAnswerWeather(mapped, ctx);
+    }
+    if(name === 'answer_settings'){
+      return assistantAnswerSettings({kind:args.kind}, ctx);
+    }
+  }catch(error){
+    return {ok:false, error:String(error && error.message || error)};
+  }
+  return {ok:false, error:`Unknown tool ${name}`};
+}
+
+const ASSISTANT_LOCAL_LLM_OPEN_PRONOUNS = new Set(['', 'this', 'it', 'that', 'this item', 'this habit', 'this task', 'current']);
+
+// Open-item identity is preserved: omitted names and pronouns resolve by
+// session.targetId, never by fuzzy search, so two saved "Walk" items can never
+// collide. An explicit name goes through the normal ranked lookup, and a
+// missing or ambiguous name returns a clean structured answer without
+// reaching the text readers or hijacking focus.
+function assistantLocalLlmLookup(args, session, ctx){
+  const query = ['summary','history','stats','why'].includes(args.query) ? args.query : 'summary';
+  const rawName = String(args.name || '').trim();
+  const data = ctx.data;
+  if(ASSISTANT_LOCAL_LLM_OPEN_PRONOUNS.has(rawName.toLowerCase())){
+    const index = (Array.isArray(data) ? data : []).findIndex(item => item && item.hid === session.targetId);
+    if(index < 0)return {ok:false, error:'The open item is no longer in your list.'};
+    const found = {ok:true, index, hid:data[index].hid, name:data[index].name, habit:data[index]};
+    return {ok:true, text:assistantLookupText(found, ctx, {query, date:args.date}, '')};
+  }
+  const found = assistantFindHabit(data, rawName);
+  if(!found.ok){
+    return {ok:false, error:found.error || 'UNKNOWN', text:found.ask || `I could not find “${rawName}” on your list.`,
+      choices:(found.choices || []).slice(0, 6)};
+  }
+  return {ok:true, text:assistantLookupText(found, ctx, {query, date:args.date}, rawName)};
+}
+
+// ---------------------------------------------------------------------------
+// Host-span-grounded write verification. Everything here mirrors the Needle
+// field pipeline: the model only nominates a field and a span; the host owns
+// the value.
+
+// A clause that negates or preserves the setting can never stage, because the
+// guard sees the whole enclosing span, not a model-chosen excerpt.
+const ASSISTANT_LOCAL_LLM_NEGATION = /\b(?:don['’]?t|do not|didn['’]?t|doesn['’]?t|haven['’]?t|hasn['’]?t|not yet|never|stop)\b/i;
+const ASSISTANT_LOCAL_LLM_UNDO_NEGATION = /\b(?:don['’]?t|do not|never)\s+(?:undo|unlog|un-?check|remove)\b|\b(?:never\s*mind|keep\s+(?:it|everything))\b/i;
+const ASSISTANT_LOCAL_LLM_DONT_SPLIT = /^\s*(?:don['’]?t|do not|never)\s+split\b/i;
+const ASSISTANT_LOCAL_LLM_PRESERVE = /\b(?:keep (?:the |its )?(?:current |existing |same)|preserve|unchanged|leave\s+\S+\s*(?:alone|same|as is)|stay(?:s)? (?:as it is|the same))\b/i;
+const ASSISTANT_LOCAL_LLM_AFFIRMATIVE_DONE = /\b(?:did|done|finished|complete[ds]?|logged|checked (?:it |this |that )?off|accomplished|went|attended)\b/i;
+const ASSISTANT_LOCAL_LLM_AFFIRMATIVE_UNDO = /\b(?:undo|unlog|un-?check(?:ed)?|remove (?:the |my |today'?s )?(?:log|completion|entry)|mark(?:ing|ed)? (?:it|this|that|me)? ?(?:as )?not done|wasn['’]?t done|didn['’]?t (?:do|happen|run)|shouldn'?t (?:count|be logged))\b/i;
+const ASSISTANT_LOCAL_LLM_PLAN_CUE = /\b(?:plan|schedule|put|add|place)\b[^.!?;]*\b(?:on|for|at|to|in)\b\s*\S+/i;
+const ASSISTANT_LOCAL_LLM_UNPLAN_CUE = /\b(?:remove|unplan|unschedule|take .* off|drop)\b[^.!?;]*\b(?:plan|schedule|agenda|the day|from)\b|\bunplan\b/i;
+
+function assistantLocalLlmSpanAt(state, spanIndex){
+  const spans = state.spans || [];
+  const index = Number(spanIndex);
+  if(!Number.isInteger(index) || index < 0 || index >= spans.length)return null;
+  const span = spans[index];
+  if(!span || typeof span.start !== 'number' || typeof span.end !== 'number')return null;
+  if(state.request.slice(span.start, span.end) !== span.text)return null;
+  return span;
+}
+
+// Field relevance, preference routing, and the shared ASSISTANT_FIELD_OWNERSHIP
+// policies all live inside assistantFieldRelevant, exactly as the Needle
+// extraction pipeline applies them. A span claimed by a sibling field's
+// policy never stages through a permissive parser here.
+function assistantLocalLlmStageChanges(session, request, def, changes, spanText, uncertain=false){
+  const context = {...session, currentRequest:request, _fieldSource:spanText};
+  const staged = [];
+  for(const change of changes){
+    if(!assistantFocusStageParsed(context, change.field, {...change, ok:true}, spanText, uncertain ? 0 : 1, false))return {ok:false, error:`${def.label} could not be staged from that wording.`};
+    staged.push(change.field);
+    session.changes = context.changes;
+    session.unresolved = context.unresolved;
+    session.interpretationApproved = null;
+    session.savedFingerprint = '';
+  }
+  if(typeof assistantFocusAskAnywhere === 'function')assistantFocusAskAnywhere(session);
+  return {ok:true, staged};
+}
+
+function assistantLocalLlmVerifyPatch(call, state, session){
+  const result = {staged:false, clarified:false, errors:[], fields:[]};
+  const args = assistantLocalLlmParseArgs(call);
+  const edits = Array.isArray(args.edits) ? args.edits.slice(0, 6) : [];
+  if(!edits.length){
+    result.errors.push('patch_open_item needs at least one edit with a field and spanIndex.');
+    return result;
+  }
+  const catalog = typeof assistantFieldCatalog === 'function' ? assistantFieldCatalog() : [];
+  for(const edit of edits){
+    const fieldId = String(edit && edit.field || '');
+    const def = catalog.find(row => row.id === fieldId);
+    if(!def || !assistantFieldApplicable(def, session)){
+      result.errors.push(`“${fieldId || '?'}” is not an editable setting here.`);
+      continue;
+    }
+    const span = assistantLocalLlmSpanAt(state, edit.spanIndex);
+    if(!span){
+      result.errors.push(`${fieldId}: spanIndex ${JSON.stringify(edit.spanIndex)} does not name a span in the request.`);
+      continue;
+    }
+    const spanText = span.text;
+    const target = typeof assistantFocusPreferField === 'function' ? (assistantFocusPreferField(def.id, spanText) || def.id) : def.id;
+    const effective = target !== def.id ? catalog.find(row => row.id === target) || def : def;
+    const allowDontSplit = effective.id === 'breakable'
+      && ASSISTANT_LOCAL_LLM_DONT_SPLIT.test(spanText)
+      && !/\b(?:change|edit|touch|modify|keep|preserve)\b/i.test(spanText);
+    if((!allowDontSplit && ASSISTANT_LOCAL_LLM_NEGATION.test(spanText)) || ASSISTANT_LOCAL_LLM_PRESERVE.test(spanText)){
+      result.errors.push(`“${spanText}” keeps the current setting, so no change was staged. Do not call a write tool for it.`);
+      continue;
+    }
+    const relevantRaw = typeof assistantFieldRelevant !== 'function' || assistantFieldRelevant(effective, spanText);
+    const normalizedRaw = relevantRaw
+      ? assistantFieldNormalize(effective, spanText, {...session, currentRequest:state.request, _fieldSource:spanText})
+      : null;
+    let normalized = normalizedRaw && normalizedRaw.ok ? normalizedRaw : null;
+    let usedCanonical = false;
+    const hardNormalizedError = normalizedRaw && !normalizedRaw.ok
+      && typeof assistantFieldIsParseFailure === 'function' && !assistantFieldIsParseFailure(normalizedRaw);
+    if(!normalized && !hardNormalizedError && typeof edit.value === 'string' && edit.value.trim()){
+      const candidate = edit.value.trim();
+      if(effective.id === 'name' && (typeof assistantFieldExplicitRename !== 'function' || !assistantFieldExplicitRename(spanText))){
+        result.errors.push('Name cannot be changed unless the user explicitly asked to rename the item.');
+        continue;
+      }
+      const rawDur = (typeof ASSISTANT_FIELD_LENGTHS !== 'undefined' && ASSISTANT_FIELD_LENGTHS.has(effective.id)
+        && typeof assistantDurationHits === 'function' && assistantDurationHits(spanText).length)
+        ? assistantParseDuration(spanText) : null;
+      const candParsed = assistantFieldNormalize(effective, candidate, {...session, currentRequest:state.request, _fieldSource:spanText});
+      if(candParsed && candParsed.ok){
+        const candDur = rawDur != null && candParsed.changes?.[0]?.op === 'set' ? Number(candParsed.changes[0].value) : null;
+        if(rawDur != null && candDur != null && candDur !== rawDur){
+          result.errors.push(`${effective.label}: value "${candidate}" does not match the duration in "${spanText}".`);
+          continue;
+        }
+        normalized = candParsed;
+        usedCanonical = true;
+      }else{
+        result.errors.push(`${effective.label}: ${candParsed && candParsed.error || (normalizedRaw && normalizedRaw.error) || 'the value could not be read from that wording.'}`);
+        continue;
+      }
+    }
+    if(!normalized || !normalized.ok){
+      result.errors.push(`${effective.label}: ${normalizedRaw && normalizedRaw.error || (relevantRaw ? `“${spanText}” could not be read as ${effective.label.toLowerCase()}. Pass a concise canonical value if rephrasing is needed.` : `“${spanText}” does not read as a ${effective.label.toLowerCase()} change.`)}`);
+      continue;
+    }
+    const staged = assistantLocalLlmStageChanges(session, state.request, effective, normalized.changes, spanText, usedCanonical);
+    if(!staged.ok){ result.errors.push(staged.error); continue; }
+    result.staged = true;
+    result.fields.push(...staged.staged);
+  }
+  if(!result.staged && state.spans && state.spans.length){
+    const text = state.spans.map(s => s.text).join(' ');
+    if(!ASSISTANT_LOCAL_LLM_NEGATION.test(text)){
+      if(ASSISTANT_LOCAL_LLM_AFFIRMATIVE_DONE.test(text)){
+        result.errors.unshift('That wording logs a completion — call complete_open_item(action="log", spanIndex=...) instead of patch_open_item.');
+      }else if(ASSISTANT_LOCAL_LLM_UNPLAN_CUE.test(text)){
+        result.errors.unshift('That wording removes a one-day plan — call plan_open_item(action="remove", spanIndex=...) instead of patch_open_item.');
+      }else if(ASSISTANT_LOCAL_LLM_PLAN_CUE.test(text)){
+        result.errors.unshift('That wording adds a one-day plan — call plan_open_item(action="add", spanIndex=...) instead of patch_open_item.');
+      }
+    }
+  }
+  return result;
+}
+
+function assistantLocalLlmVerifyAction(call, state, session, kind){
+  const result = {staged:false, clarified:false, errors:[]};
+  const args = assistantLocalLlmParseArgs(call);
+  const action = String(args.action || '');
+  if(kind === 'complete' && !['log', 'undo'].includes(action)){
+    result.errors.push('complete_open_item action must be log or undo.');
+    return result;
+  }
+  if(kind === 'plan' && !['add', 'remove'].includes(action)){
+    result.errors.push('plan_open_item action must be add or remove.');
+    return result;
+  }
+  if(args.spanIndex == null){
+    result.errors.push('A spanIndex is required so Tings can verify the request wording.');
+    return result;
+  }
+  const span = assistantLocalLlmSpanAt(state, args.spanIndex);
+  if(!span){
+    result.errors.push(`spanIndex ${JSON.stringify(args.spanIndex)} does not name a span in the request.`);
+    return result;
+  }
+  const spanText = span.text;
+  const negated = kind === 'complete' && action === 'undo'
+    ? ASSISTANT_LOCAL_LLM_UNDO_NEGATION.test(spanText)
+    : ASSISTANT_LOCAL_LLM_NEGATION.test(spanText);
+  if(negated){
+    result.errors.push(`“${spanText}” declines the action, so nothing was staged. Do not call a write tool for it.`);
+    return result;
+  }
+  let cued = false;
+  if(kind === 'complete'){
+    cued = action === 'undo'
+      ? (ASSISTANT_LOCAL_LLM_AFFIRMATIVE_UNDO.test(spanText) || (typeof assistantActionCue === 'function' && assistantActionCue(spanText) === 'undo'))
+      : (ASSISTANT_LOCAL_LLM_AFFIRMATIVE_DONE.test(spanText) || (typeof assistantActionCue === 'function' && assistantActionCue(spanText) === 'log'));
+  }else{
+    cued = action === 'remove'
+      ? (ASSISTANT_LOCAL_LLM_UNPLAN_CUE.test(spanText) || (typeof assistantActionCue === 'function' && assistantActionCue(spanText) === 'unplan'))
+      : (ASSISTANT_LOCAL_LLM_PLAN_CUE.test(spanText) || (typeof assistantActionCue === 'function' && assistantActionCue(spanText) === 'plan'));
+  }
+  if(!cued){
+    result.errors.push(`“${spanText}” does not affirmatively request that action, so nothing was staged.`);
+    return result;
+  }
+  const hostKind = kind === 'complete' ? (action === 'undo' ? 'undo' : 'log') : (action === 'remove' ? 'unplan' : 'plan');
+  if(typeof assistantFocusBuildAction !== 'function'){
+    result.errors.push('Actions are unavailable in this session.');
+    return result;
+  }
+  // Collect optional secondary modifier spans (date, time, minutes, value,
+  // note, place), validated through the same host span table and joined in
+  // original request order so multi-clause logs/plans keep their modifiers.
+  const extraKeys = kind === 'complete'
+    ? ['dateSpanIndex', 'minutesSpanIndex', 'valueSpanIndex', 'noteSpanIndex']
+    : ['dateSpanIndex', 'timeSpanIndex', 'placeSpanIndex'];
+  const picked = new Map([[Number(args.spanIndex), span]]);
+  for(const key of extraKeys){
+    if(args[key] == null)continue;
+    const extraSpan = assistantLocalLlmSpanAt(state, args[key]);
+    if(extraSpan && !ASSISTANT_LOCAL_LLM_NEGATION.test(extraSpan.text)){
+      picked.set(Number(args[key]), extraSpan);
+    }
+  }
+  const actionText = [...picked.values()]
+    .sort((a, b) => a.start - b.start)
+    .map(row => row.text)
+    .join(', ');
+  const built = assistantFocusBuildAction(session, hostKind, actionText);
+  if(!built){
+    // The host raised its own specific clarification (item-action). Surface
+    // that question; a repair retry must never override it.
+    result.clarified = true;
+    return result;
+  }
+  if(!built.ready){
+    result.errors.push(String(built.summary || 'That action could not be staged.'));
+    return result;
+  }
+  session.itemActions = session.itemActions || [];
+  session.itemActions.push(built);
+  result.staged = true;
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// The bounded turn. Read-only turns can only move session.answer and trace;
+// rescue turns stage through the verified host paths above. A stale turn
+// (Stop, item switch, revision change) discards every late event.
+
+function assistantLocalLlmIsCurrent(ctx){
+  if(ctx.epoch !== _assistantLocalLlmEpoch)return false;
+  if(_assistantLocalLlmActive && _assistantLocalLlmActive.requestId !== ctx.requestId)return false;
+  if(ctx.session.targetId !== ctx.targetId)return false;
+  if(ctx.session.requestRevision !== ctx.revision)return false;
+  if(typeof assistantFocusAlive === 'function' && !assistantFocusAlive(ctx.session))return false;
+  return true;
+}
+
+function assistantLocalLlmCompact(result){
+  let text = '';
+  try{ text = JSON.stringify(result); }catch(_){ text = String(result && result.text || ''); }
+  if(text.length > ASSISTANT_LOCAL_LLM_TOOL_RESULT_CHARS)return text.slice(0, ASSISTANT_LOCAL_LLM_TOOL_RESULT_CHARS);
+  return text;
+}
+
+async function assistantLocalLlmRunFocusedTurn(session, request, opts){
+  opts = opts || {};
+  const mode = opts.mode === 'rescue' ? 'rescue' : 'read_only';
+  const bridge = assistantLocalLlmBridge();
+  const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const state = {request, spans:typeof assistantFieldSpans === 'function' ? assistantFieldSpans(request) : []};
+  const finish = extra => {
+    const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - started);
+    session.trace = session.trace || [];
+    session.trace.push({family:'local-llm', mode, ms, ...(extra || {})});
+    return {type:'focus', session, html:typeof assistantFocusReviewHtml === 'function' ? assistantFocusReviewHtml(session) : ''};
+  };
+  if(!bridge || !assistantLocalLlmReady()){
+    assistantFocusUnresolve(session, {field:'request', family:'request', notice:'question', blocking:false,
+      question:'I mainly help edit this item. You can also ask about its saved settings or open History to see your logs.'});
+    return finish({outcome:'not-ready'});
+  }
+  const requestId = `llm-${++_assistantLocalLlmSerial}`;
+  const ctx = {requestId, epoch:_assistantLocalLlmEpoch, session, targetId:session.targetId, revision:session.requestRevision, mode,
+    onToken:typeof opts.onToken === 'function' ? opts.onToken : null,
+    rounds:0, promptTokens:0, completionTokens:0, cacheHitTokens:0, tools:[], rejected:[], staged:[], outcome:''};
+  _assistantLocalLlmActive = {requestId, epoch:_assistantLocalLlmEpoch, onToken:delta => {
+    if(ctx.onToken && ctx.epoch === _assistantLocalLlmEpoch)ctx.onToken(delta);
+  }};
+  assistantLocalLlmEnsureTokenListener();
+  const modelId = assistantLocalLlmChosenModelId();
+  const tools = mode === 'rescue'
+    ? assistantLocalLlmWriteTools(session)
+    : assistantLocalLlmReadTools();
+  const messages = [
+    {role:'system', content:assistantLocalLlmSystemPrompt(mode)},
+    {role:'user', content:assistantLocalLlmSnapshot(session, request, mode, state)}
+  ];
+  ctx.tools = tools.map(tool => tool.name);
+  let finalText = '';
+  let repairUsed = false;
+  let stagedWrites = false;
+  const notifyProgress = label => {
+    session._focusLocalLlmStatus = label;
+    if(typeof opts.onProgress === 'function'){
+      try{ opts.onProgress({phase:'think', family:'local-llm', label}); }catch(_){}
+    }
+  };
+  try{
+    assistantLocalLlmPrepareRam();
+    if(_assistantLocalLlmLoadedModelId !== modelId || _assistantLocalLlmState.phase !== 'loaded'){
+      notifyProgress('Loading on-device model…');
+    }else{
+      notifyProgress('Thinking on device…');
+    }
+    await assistantLocalLlmEnsureLoaded(modelId);
+    if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
+    for(let round = 0; round < ASSISTANT_LOCAL_LLM_MAX_ROUNDS; round += 1){
+      ctx.rounds = round + 1;
+      notifyProgress(round === 0 ? 'Thinking on device…' : 'Writing answer on device…');
+      const res = await bridge.complete({
+        requestId, modelId, messages, tools,
+        maxTokens:ASSISTANT_LOCAL_LLM_MAX_TOKENS, temperature:0, enableThinking:false
+      });
+      if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
+      ctx.promptTokens += Number(res && res.promptTokens) || 0;
+      ctx.completionTokens += Number(res && res.completionTokens) || 0;
+      ctx.cacheHitTokens += Number(res && res.cacheHitTokens) || 0;
+      if(res && res.cancelled)return {type:'focus', cancelled:true, session};
+      finalText = String(res && res.text || '').replace(/<think>[\s\S]*?<\/think>\s*/gi, '').trim();
+      const calls = Array.isArray(res && res.toolCalls) ? res.toolCalls : [];
+      const callIdFor = (call, idx) => String(call && call.id || `call-${round}-${idx}`);
+      const reads = calls.filter(call => ASSISTANT_LOCAL_LLM_READ_TOOL_NAMES.has(call && call.name)).slice(0, 3);
+      let writes = calls.filter(call => ASSISTANT_LOCAL_LLM_WRITE_TOOLS.has(call && call.name)).slice(0, 3);
+      const unknown = calls.filter(call => !ASSISTANT_LOCAL_LLM_READ_TOOL_NAMES.has(call && call.name)
+        && !ASSISTANT_LOCAL_LLM_WRITE_TOOLS.has(call && call.name));
+      for(const call of unknown)ctx.rejected.push({tool:String(call && call.name), reason:'unknown-tool'});
+      if(mode !== 'rescue'){
+        for(const call of writes)ctx.rejected.push({tool:String(call && call.name), reason:'read-only-mode'});
+        // The dispatcher rejects every write tool in read-only mode without
+        // touching session.changes or session.itemActions. One bounded retry
+        // without write tools lets the model finish as prose or a read call.
+        if(writes.length && !repairUsed && round + 1 < ASSISTANT_LOCAL_LLM_MAX_ROUNDS){
+          repairUsed = true;
+          const batch = [...reads, ...writes];
+          const localCtx = reads.length ? assistantLocalLlmLocalContext(Date.now()) : null;
+          messages.push({role:'assistant', content:finalText || '',
+            tool_calls:batch.map((call, idx) => ({id:callIdFor(call, idx), type:'function',
+              function:{name:String(call.name), arguments:JSON.stringify(assistantLocalLlmParseArgs(call))}}))});
+          for(let idx = 0; idx < batch.length; idx += 1){
+            const call = batch[idx];
+            const id = callIdFor(call, idx);
+            if(ASSISTANT_LOCAL_LLM_WRITE_TOOLS.has(call.name)){
+              messages.push({role:'tool', tool_call_id:id, name:String(call.name),
+                content:JSON.stringify({ok:false, error:'Write tools are unavailable in this read-only chat. Use a read tool or answer in prose.'})});
+            }else{
+              const result = await assistantLocalLlmReadAdapter(call, session, localCtx);
+              if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
+              ctx.tools.push(`used:${call.name}`);
+              messages.push({role:'tool', tool_call_id:id, name:String(call.name), content:assistantLocalLlmCompact(result)});
+            }
+          }
+          finalText = '';
+          continue;
+        }
+        writes = [];
+      }
+      if(writes.length){
+        let clarified = false;
+        const errors = [];
+        const perCallError = [];
+        for(const call of writes){
+          const verdict = call.name === 'patch_open_item'
+            ? assistantLocalLlmVerifyPatch(call, state, session)
+            : assistantLocalLlmVerifyAction(call, state, session, call.name === 'complete_open_item' ? 'complete' : 'plan');
+          if(verdict.staged){
+            stagedWrites = true;
+            ctx.staged.push(call.name);
+          }
+          if(verdict.clarified)clarified = true;
+          errors.push(...verdict.errors);
+          perCallError.push(verdict.errors.join(' ') || 'That call was rejected.');
+        }
+        if(stagedWrites){
+          ctx.outcome = 'staged';
+          session.continuationError = '';
+          if(opts.needleState && Array.isArray(opts.needleState.jobs)){
+            for(const job of opts.needleState.jobs){
+              if(job && (job.status === 'retryable_failed' || (job.status === 'needs_input' && (job.parseFailure || job.unextracted)))){
+                job.status = 'superseded';
+              }
+            }
+          }
+          session.pendingFamilies = [];
+          session.unresolved = (session.unresolved || []).filter(row => row.field !== 'request' && !row.genericFallback && !row.parseFailure);
+          break;
+        }
+        // A host clarification (invalid action wording) is specific and must
+        // not be overridden by a rescue retry. Everything else feeds the exact
+        // validation message back for one repair retry; still-invalid spans
+        // surface through the normal clarification UI instead of a guess.
+        if(!clarified && !repairUsed && round + 1 < ASSISTANT_LOCAL_LLM_MAX_ROUNDS){
+          repairUsed = true;
+          messages.push({role:'assistant', content:finalText || '',
+            tool_calls:writes.map((call, idx) => ({id:callIdFor(call, idx), type:'function',
+              function:{name:String(call.name), arguments:JSON.stringify(assistantLocalLlmParseArgs(call))}}))});
+          for(let idx = 0; idx < writes.length; idx += 1){
+            const call = writes[idx];
+            messages.push({role:'tool', tool_call_id:callIdFor(call, idx), name:String(call.name),
+              content:JSON.stringify({ok:false, error:perCallError[idx]})});
+          }
+          finalText = '';
+          continue;
+        }
+        ctx.outcome = 'write-rejected';
+        if(!clarified){
+          session.unresolved = (session.unresolved || []).filter(row => row.field !== 'request' && !row.genericFallback);
+          assistantFocusUnresolve(session, {field:'request', family:'request',
+            question:errors[0] || 'I could not safely read that change. Please rephrase it.'});
+        }
+        break;
+      }
+      if(reads.length && round + 1 < ASSISTANT_LOCAL_LLM_MAX_ROUNDS){
+        const now = Date.now();
+        const localCtx = assistantLocalLlmLocalContext(now);
+        const toolLabels = {answer_schedule:'Checking your schedule…', answer_items:'Checking your items…',
+          lookup_item:'Checking item details…', answer_weather:'Checking the forecast…', answer_settings:'Checking saved settings…'};
+        notifyProgress(toolLabels[reads[0] && reads[0].name] || 'Checking app data…');
+        messages.push({role:'assistant', content:finalText || '',
+          tool_calls:reads.map((call, idx) => ({id:callIdFor(call, idx), type:'function',
+            function:{name:String(call.name), arguments:JSON.stringify(assistantLocalLlmParseArgs(call))}}))});
+        for(let idx = 0; idx < reads.length; idx += 1){
+          const call = reads[idx];
+          const result = await assistantLocalLlmReadAdapter(call, session, localCtx);
+          if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
+          ctx.tools.push(`used:${call.name}`);
+          messages.push({role:'tool', tool_call_id:callIdFor(call, idx), name:String(call.name), content:assistantLocalLlmCompact(result)});
+        }
+        continue;
+      }
+      ctx.outcome = ctx.outcome || (reads.length ? 'answered' : 'answered-direct');
+      break;
+    }
+    if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
+  }catch(error){
+    if(_assistantLocalLlmActive && _assistantLocalLlmActive.requestId === requestId)_assistantLocalLlmActive = null;
+    if(error && error.name === 'AbortError')return {type:'focus', cancelled:true, session};
+    if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
+    ctx.outcome = 'error';
+    assistantFocusUnresolve(session, {field:'request', family:'request', notice:'question', blocking:false,
+      question:'The on-device model could not answer that. Rephrase, or try again in a moment.'});
+    session.trace = session.trace || [];
+    session.trace.push({family:'local-llm', error:String(error && error.message || error)});
+    return finish({outcome:'error'});
+  }finally{
+    session._focusLocalLlmStatus = '';
+    if(_assistantLocalLlmActive && _assistantLocalLlmActive.requestId === requestId)_assistantLocalLlmActive = null;
+  }
+  assistantLocalLlmScheduleUnload();
+  if(finalText){
+    session.answer = {text:finalText, kind:'local-llm'};
+    // Clear stale generic fallback notices and transient Needle errors once
+    // Tier 2 produces a grounded answer; leave non-fallback clarifications untouched.
+    session.continuationError = '';
+    session.unresolved = (session.unresolved || []).filter(row => !row.genericFallback && !row.parseFailure);
+  }else if(!stagedWrites && ctx.outcome !== 'write-rejected' && !(session.unresolved || []).length){
+    session.answer = {text:'I could not read that reliably on device. Please rephrase it.', kind:'help'};
+  }
+  return finish({
+    outcome:ctx.outcome || (stagedWrites ? 'staged' : 'answered'),
+    rounds:ctx.rounds, promptTokens:ctx.promptTokens, completionTokens:ctx.completionTokens,
+    cacheHitTokens:ctx.cacheHitTokens, toolsRequested:ctx.tools, rejected:ctx.rejected, staged:ctx.staged
+  });
+}
+
+const ASSISTANT_LOCAL_LLM_QUESTION_LEAD = /^(?:(?:hi|hey|hello)[,!]?\s+)?(?:do\s+i|does\s+(?:this|it)|am\s+i|can\s+i|could\s+i|would\s+i|will\s+(?:this|it|i)|should\s+(?:i|this|it)|is\s+(?:there|this|it)|are\s+(?:there|any)|was\s+(?:this|it)|were\s+there|did\s+i|have\s+i|has\s+(?:this|it)|what(?:'s|s)?|when(?:'s|s)?|where(?:'s|s)?|which|who(?:'s|s)?|why|how\s+(?!about\b))\b/i;
+const ASSISTANT_LOCAL_LLM_READ_ASK = /^(?:(?:hi|hey|hello)[,!]?\s+)?(?:please\s+)?(?:(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+)?)?(?:check|tell\s+me|show\s+me|let\s+me\s+know|find\s+out|see\s+if)\b/i;
+const ASSISTANT_LOCAL_LLM_DIRECT_EDIT_LEAD = /^(?:(?:hi|hey|hello)[,!]?\s+)?(?:please\s+)?(?:(?:can|could|would|will)\s+(?:you|u|we)\s+(?:please\s+)?)?(?:set|change|make|switch|turn|move|keep|rename|convert|reset|clear|remove|drop|delete|add|include|exclude|tag|mark|restrict|limit|put|push|bump|snooze|pin|unpin|plan|unplan|log|complete|finish|undo)\b/i;
+
+function assistantLocalLlmLooksLikeQuestion(request){
+  const text = String(request || '').trim();
+  if(!text)return false;
+  if(typeof assistantFocusAsksQuestion === 'function' && assistantFocusAsksQuestion(text))return true;
+  if(ASSISTANT_LOCAL_LLM_READ_ASK.test(text))return true;
+  if(ASSISTANT_LOCAL_LLM_QUESTION_LEAD.test(text))return true;
+  return false;
+}
+
+// Decide whether a post-Needle escalation should run in read_only mode (all 5
+// read tools, zero writes) vs rescue mode (open-item write tools). Questions
+// that slipped past the pre-Needle gate (e.g. "Should I change this to 45
+// minutes?" or "Can you check if I'm free at 5pm?") need read tools, not writes.
+function assistantLocalLlmIsReadOnlyFallback(request){
+  const text = String(request || '').trim();
+  if(!text || !assistantLocalLlmLooksLikeQuestion(text))return false;
+  if(ASSISTANT_LOCAL_LLM_DIRECT_EDIT_LEAD.test(text))return false;
+  if(typeof assistantActionCue === 'function' && assistantActionCue(text) && !ASSISTANT_LOCAL_LLM_READ_ASK.test(text))return false;
+  return true;
+}
+
+// Pre-Needle question gate. A pure question reaches Tier 2 only when every
+// guard holds: the model is ready, the text asks rather than edits, no action
+// cue waits, and no blocking clarification is open.
+function assistantLocalLlmCanHandleQuestion(request, session, opts){
+  if(!assistantLocalLlmReady())return false;
+  void opts;
+  const intent = typeof assistantFocusQuestionIntent === 'function' ? assistantFocusQuestionIntent(request, session) : null;
+  const asks = (intent && intent.kind === 'unknown')
+    || assistantLocalLlmLooksLikeQuestion(request);
+  if(!asks)return false;
+  if(typeof assistantFocusEditSignal === 'function' && assistantFocusEditSignal(request))return false;
+  if(typeof assistantActionCue === 'function' && assistantActionCue(request))return false;
+  if((session.unresolved || []).some(row => row.blocking !== false))return false;
+  return true;
+}
+
+// Post-Needle escalation gate. Escalate to Tier 2 when Needle could not handle
+// the turn, failed to parse part or all of it (parseFailure / unextracted /
+// genericFallback), or hit a runtime failure (retryPending / continuationError).
+// Hard range bounds, explicit conflicts, wrong-item notices, and multi-choice
+// ambiguity pickers stay with their exact deterministic clarifications.
+function assistantLocalLlmCanRescueTurn(session, state, opts){
+  if(!assistantLocalLlmReady())return false;
+  if(!session || session.operation !== 'edit')return false;
+  if(state && state.revision != null && session.requestRevision !== state.revision)return false;
+  const o = opts || {};
+  if(session.answer)return false;
+  const unresolved = session.unresolved || [];
+  // Never override wrong-item boundaries, multi-choice ambiguity pickers, or
+  // explicit non-fallback guidance pickers.
+  if(unresolved.some(row => {
+    if(row.notice === 'other')return true;
+    if(row.choices && row.choices.length > 1)return true;
+    if(!row.genericFallback && row.choices && row.choices.length)return true;
+    return false;
+  }))return false;
+  const retryPending = o.retryPending != null ? o.retryPending
+    : Boolean(state && (state.jobs || []).some(job => job.status === 'retryable_failed'));
+  if(retryPending || session.continuationError)return true;
+  const hasHardJobFailure = Boolean(state && (state.jobs || []).some(job => job.status === 'needs_input'
+    && !job.unextracted && !job.parseFailure
+    && (state.revision == null || job.revision === state.revision)));
+  const hasHardUnresolved = unresolved.some(row => !row.genericFallback && !row.parseFailure
+    && row.field && row.field !== 'request' && row.blocking !== false);
+  if(hasHardJobFailure || hasHardUnresolved)return false;
+  if(!o.handled && !o.acted)return true;
+  // Partial turn: Needle staged at least one field, but another clause failed to
+  // parse or went unhandled — rescue the failed part while keeping staged edits.
+  const hasRecoverableFailure = unresolved.some(row => row.parseFailure || row.genericFallback)
+    || Boolean(state && (state.jobs || []).some(job => job.status === 'needs_input'
+      && (job.unextracted || job.parseFailure)
+      && (state.revision == null || job.revision === state.revision)));
+  return hasRecoverableFailure;
+}

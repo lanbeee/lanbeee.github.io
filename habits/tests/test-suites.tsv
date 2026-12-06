@@ -123,6 +123,7 @@ bulk-add-test.js	ui	once
 bulk-edit-test.js	ui	once
 place-details-test.js	integrations	once
 assistant-questions-test.js	assistant	once
+assistant-local-llm-test.js	assistant	once
 places-refinement-test.js	integrations	once
 busy-manager-test.js	ui	once
 typing-smoothness-test.js	ui	once

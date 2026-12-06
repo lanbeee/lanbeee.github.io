@@ -401,6 +401,8 @@ const ASSISTANT_TOOL_DEFS = {
         date:{type:['string','null'], description:'today, tomorrow, a weekday, or YYYY-MM-DD. Default today'},
         start:{type:['string','null'], description:'window start: 5pm or 17:00'},
         end:{type:['string','null'], description:'window end: 6pm or 18:00'},
+        after:{type:['string','null'], description:'free only: search only after this clock, such as "after 5pm". Not an exact window'},
+        before:{type:['string','null'], description:'free only: search only before this clock, such as "before 7pm"'},
         minutes:{type:['integer','string','null'], description:'The user\'s words or a minute count, such as "1.5 hours" or "45 minutes"'},
         select:{type:['string','null'], enum:['most_important','most_frequent','longest',null], description:'Compute one ranked choice from query day or missed. Omit for the full list.'},
         ...ASSISTANT_QUERY_PROPERTIES,
