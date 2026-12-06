@@ -42,33 +42,10 @@ async function runTabState(browser, name){
     await historyTab.tap();
     await waitPanel('calendar');
     assert.deepEqual(await visiblePanels(),['calendar'],`${name}: the second tab fills the pager after opening detail`);
+    assert.equal(await page.locator('.detail-pager').evaluate(el=>getComputedStyle(el).scrollSnapType),'x mandatory',
+      `${name}: tab jumps keep native horizontal scroll-snap active`);
     await summaryTab.tap();
     await waitPanel('summary');
-
-    if(name === 'webkit'){
-      await page.locator('.detail-pager').evaluate(pager=>{
-        // Emulate an off-target native jump on the next tab tap.
-        const scrollTo = pager.scrollTo;
-        pager.scrollTo = function(options){
-          delete pager.scrollTo;
-          pager.style.scrollSnapType = 'none';
-          scrollTo.call(pager,{...options,left:options.left + 60});
-        };
-      });
-      await historyTab.tap();
-      await waitPanel('calendar');
-      // The recording also shows History aligned before it drifts. The
-      // next-frame check has already run when this second movement starts.
-      await rAF2(page);
-      await page.locator('.detail-pager').evaluate(pager=>{
-        pager.scrollBy({left:60,behavior:'instant'});
-      });
-      await waitPanel('calendar');
-      await page.locator('.detail-pager').evaluate(pager=>pager.style.removeProperty('scroll-snap-type'));
-      assert.deepEqual(await visiblePanels(),['calendar'],'WebKit recovers from a landing that exposes the next tab');
-      await summaryTab.tap();
-      await waitPanel('summary');
-    }
     await rAF2(page);
     await summaryTab.tap({trial:true});
     const summaryStart = await summaryTab.boundingBox();
@@ -187,6 +164,8 @@ async function runSwipe(browser, name, phone){
     };
     async function dragOn(selector,dx){
       const box = await page.locator(selector).boundingBox();assert.ok(box,selector);
+      const checkHeight = selector === '.detail-summary-page' && await page.evaluate(()=>!detailIsSingleView());
+      const startHeight = checkHeight && await pager.evaluate(el=>el.clientHeight);
       const from = {x:box.x+box.width*.6,y:box.y+Math.min(box.height/2,40)};
       await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...from,id:1,radiusX:1,radiusY:1}]});
       // Pace the gesture like a real drag (16ms/step): a compressed flick gets
@@ -197,6 +176,8 @@ async function runSwipe(browser, name, phone){
         if(step===7)assert.ok(await pager.evaluate(el=>Math.abs(el.scrollLeft/el.clientWidth-Math.round(el.scrollLeft/el.clientWidth))>.02),
           'content follows the finger before release');
       }
+      if(checkHeight)assert.equal(await pager.evaluate(el=>el.clientHeight),startHeight,
+        'Summary keeps the same pager height throughout the drag to History');
       await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     }
     async function move(direction,key,selector='.detail-summary-note'){
@@ -226,6 +207,11 @@ async function runSwipe(browser, name, phone){
     await heading.click();assert.equal(await heading.evaluate(el=>el.parentElement.open),open);
 
     await select('summary');await settled('summary');
+    if(client){
+      await waitForAssistant(page);
+      await page.evaluate(()=>{assistantNeedleCanSend=()=>true;syncDetailSummaryDock();});
+      await page.locator('#detail-ask-input').waitFor({state:'visible'});
+    }
     await move(1,'calendar','.detail-summary-page');
     await move(-1,'summary','.detail-calendar-page');
     await page.locator('#detail-summary [data-summary-field="priority"]').click();

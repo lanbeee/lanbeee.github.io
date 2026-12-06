@@ -287,13 +287,11 @@ function scrollDetailToNav(navKey,behavior = 'auto'){
     animateDetailNavigation(previousNav,previousDock,behavior);
     return;
   }
-  // Explicit navigation lands synchronously. Field reveal/focus and a queued
-  // Save restore must never compete with an unfinished horizontal animation.
+  // Explicit navigation lands synchronously. Update tab/dock chrome before
+  // scrolling so the pager already has its final height, and never compete
+  // with an unfinished horizontal animation.
   getSheetInner('detail-sheet').dataset.fullNav = navKey;
   updateDetailPagerDots();
-  // A tab tap owns its landing until the next horizontal gesture. Re-enabling
-  // native snapping during the jump lets iOS start a second scroll later.
-  pager.classList.add('detail-tab-jump');
   pager.scrollTo({left:fullDetailPageLeft(pager,page),behavior:'instant'});
   _detailPagerScrolled = navKey !== 'summary';
   animateDetailNavigation(previousNav,previousDock,behavior);
@@ -322,17 +320,20 @@ function bindDetailPagerScroll(pager){
     const pages = detailIsSingleView() ? [...pager.children] : visibleDetailPages(pager);
     const signature = pages.map(page=>page.dataset.detailNav).join('|');
     if(!pager.clientWidth || (width === pager.clientWidth && signature === pageSignature))return false;
+    const firstMeasure = !width;
     width = pager.clientWidth;
     pageSignature = signature;
+    if(firstMeasure && _detailPagerScrolled)return false;
     const index = detailIsSingleView() ? Number(detailMinimalView() === 'settings') : Math.max(0,pages.findIndex(page=>page.dataset.detailNav === detailCurrentNav()));
     const left = detailIsSingleView() ? index * width : fullDetailPageLeft(pager,pages[index]);
     pager.scrollTo({left,behavior:'instant'});
     _detailPagerScrolled = index > 0;
     return true;
   };
-  pager.addEventListener('scroll',()=>{
-    _detailPagerScrolled = pager.scrollLeft > 1;
-    if(_detailPagerScrolled && typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
+  // Sync tab/dock state only after a swipe settles. Switching Summary's
+  // in-flow phone composer mid-swipe resizes the pager while iOS is snapping.
+  const syncFromScroll = ()=>{
+    if(!$('detail-sheet')?.classList.contains('open') && getPane()?.dataset.activeSheet !== 'detail-sheet')return;
     if(align() || !width)return;
     if(detailIsSingleView()){
       const view = pager.scrollLeft >= width / 2 ? 'settings' : 'summary';
@@ -346,8 +347,7 @@ function bindDetailPagerScroll(pager){
       return;
     }
     const pages = visibleDetailPages(pager);
-    const index = Math.max(0,Math.min(pages.length - 1,Math.round(pager.scrollLeft / width)));
-    const nav = pages[index]?.dataset.detailNav;
+    const nav = pages[Math.max(0,Math.min(pages.length - 1,Math.round(pager.scrollLeft / width)))]?.dataset.detailNav;
     if(!nav || nav === detailCurrentNav())return;
     const previousNav = detailCurrentNav();
     const previousDock = pager.parentElement.querySelector('.sheet-search-dock')?.getBoundingClientRect();
@@ -355,27 +355,19 @@ function bindDetailPagerScroll(pager){
     getSheetInner('detail-sheet').dataset.fullNav = nav;
     updateDetailPagerDots();
     animateDetailNavigation(previousNav,previousDock);
-  },{passive:true});
-  const settle = ()=>{
-    if(detailIsSingleView() || !pager.clientWidth)return;
-    if(!$('detail-sheet').classList.contains('open') && getPane()?.dataset.activeSheet !== 'detail-sheet')return;
-    const nav = detailCurrentNav();
-    const page = visibleDetailPages(pager).find(page=>page.dataset.detailNav === nav);
-    if(!page)return;
-    const left = fullDetailPageLeft(pager,page);
-    if(Math.abs(left - pager.scrollLeft) <= 1)return;
-    pager.classList.add('detail-tab-jump');
-    pager.scrollTo({left,behavior:'instant'});
   };
-  const resumeSnap = ()=>pager.classList.remove('detail-tab-jump');
-  for(const event of ['touchstart','wheel','keydown'])pager.addEventListener(event,resumeSnap,{passive:true});
-  if('onscrollend' in pager)pager.addEventListener('scrollend',settle);
+  pager.addEventListener('scroll',()=>{
+    _detailPagerScrolled = pager.scrollLeft > 1;
+    if(_detailPagerScrolled && typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
+    align();
+  },{passive:true});
+  if('onscrollend' in pager)pager.addEventListener('scrollend',syncFromScroll);
   else{
-    // Older iOS has no scrollend. Wait for both release and idle momentum.
+    // Older WebKit/iOS has no scrollend. Wait for release and idle momentum.
     let idle, touching = false;
     const onIdle = ()=>{
       clearTimeout(idle);
-      if(!touching)idle = setTimeout(settle,150);
+      if(!touching)idle = setTimeout(syncFromScroll,120);
     };
     pager.addEventListener('scroll',onIdle,{passive:true});
     pager.addEventListener('touchstart',()=>{touching = true;clearTimeout(idle);},{passive:true});
