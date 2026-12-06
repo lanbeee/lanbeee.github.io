@@ -193,6 +193,7 @@
   margin:0;padding:0;
   scrollbar-width:none;
 }
+.detail-sheet:not(.minimal-detail) > .detail-pager.detail-tab-jump{scroll-snap-type:none;}
 .detail-pager::-webkit-scrollbar{display:none;}
 .detail-page{
   flex:1 1 auto;

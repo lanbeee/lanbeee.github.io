@@ -291,21 +291,11 @@ function scrollDetailToNav(navKey,behavior = 'auto'){
   // Save restore must never compete with an unfinished horizontal animation.
   getSheetInner('detail-sheet').dataset.fullNav = navKey;
   updateDetailPagerDots();
+  // A tab tap owns its landing until the next horizontal gesture. Re-enabling
+  // native snapping during the jump lets iOS start a second scroll later.
+  pager.classList.add('detail-tab-jump');
   pager.scrollTo({left:fullDetailPageLeft(pager,page),behavior:'instant'});
   _detailPagerScrolled = navKey !== 'summary';
-  const revision = detailNavigationRevision;
-  requestAnimationFrame(()=>{
-    if(revision !== detailNavigationRevision || detailIsSingleView() || page.hidden || !pager.clientWidth)return;
-    if(!$('detail-sheet').classList.contains('open') && getPane()?.dataset.activeSheet !== 'detail-sheet')return;
-    const left = fullDetailPageLeft(pager,page);
-    if(Math.abs(left - pager.scrollLeft) <= 1)return;
-    // WebKit can leave a programmatic jump between snap points during layout.
-    // Correct the landing once, then return control to native swipe snapping.
-    const snapType = pager.style.scrollSnapType;
-    pager.style.scrollSnapType = 'none';
-    pager.scrollTo({left,behavior:'instant'});
-    pager.style.scrollSnapType = snapType;
-  });
   animateDetailNavigation(previousNav,previousDock,behavior);
 }
 
@@ -366,6 +356,34 @@ function bindDetailPagerScroll(pager){
     updateDetailPagerDots();
     animateDetailNavigation(previousNav,previousDock);
   },{passive:true});
+  const settle = ()=>{
+    if(detailIsSingleView() || !pager.clientWidth)return;
+    if(!$('detail-sheet').classList.contains('open') && getPane()?.dataset.activeSheet !== 'detail-sheet')return;
+    const nav = detailCurrentNav();
+    const page = visibleDetailPages(pager).find(page=>page.dataset.detailNav === nav);
+    if(!page)return;
+    const left = fullDetailPageLeft(pager,page);
+    if(Math.abs(left - pager.scrollLeft) <= 1)return;
+    pager.classList.add('detail-tab-jump');
+    pager.scrollTo({left,behavior:'instant'});
+  };
+  const resumeSnap = ()=>pager.classList.remove('detail-tab-jump');
+  for(const event of ['touchstart','wheel','keydown'])pager.addEventListener(event,resumeSnap,{passive:true});
+  if('onscrollend' in pager)pager.addEventListener('scrollend',settle);
+  else{
+    // Older iOS has no scrollend. Wait for both release and idle momentum.
+    let idle, touching = false;
+    const onIdle = ()=>{
+      clearTimeout(idle);
+      if(!touching)idle = setTimeout(settle,150);
+    };
+    pager.addEventListener('scroll',onIdle,{passive:true});
+    pager.addEventListener('touchstart',()=>{touching = true;clearTimeout(idle);},{passive:true});
+    for(const event of ['touchend','touchcancel'])pager.addEventListener(event,e=>{
+      touching = e.touches.length > 0;
+      onIdle();
+    },{passive:true});
+  }
   new ResizeObserver(align).observe(pager);
   _detailPagerMutationObserver = new MutationObserver(align);
   _detailPagerMutationObserver.observe(pager,{subtree:true,attributes:true,attributeFilter:['hidden']});

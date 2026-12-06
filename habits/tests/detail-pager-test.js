@@ -57,6 +57,13 @@ async function runTabState(browser, name){
       });
       await historyTab.tap();
       await waitPanel('calendar');
+      // The recording also shows History aligned before it drifts. The
+      // next-frame check has already run when this second movement starts.
+      await rAF2(page);
+      await page.locator('.detail-pager').evaluate(pager=>{
+        pager.scrollBy({left:60,behavior:'instant'});
+      });
+      await waitPanel('calendar');
       await page.locator('.detail-pager').evaluate(pager=>pager.style.removeProperty('scroll-snap-type'));
       assert.deepEqual(await visiblePanels(),['calendar'],'WebKit recovers from a landing that exposes the next tab');
       await summaryTab.tap();
