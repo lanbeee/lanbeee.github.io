@@ -917,6 +917,7 @@ $('snooze-hours')?.addEventListener('keydown',e=>{
 });
 $('snooze-cancel').addEventListener('click',closeSnoozeSheet);
 
+$('reminder-quick-close').addEventListener('click',()=>closeSheet('reminder-quick-sheet'));
 $('activity-close').addEventListener('click',()=>{activityIdx = null;closeSheet('activity-sheet');});
 $('activity-calendar').addEventListener('click',()=>{
   if(activityIdx === null)return;

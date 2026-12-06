@@ -2035,11 +2035,12 @@ function render(opts){
       : minimal
         ? [timerRunning ? timerAction : (h.sample ? keepAction : planAction), activityAction]
         : [timerAction, planAction, activityAction, linkAction, keepAction]);
-    const reminderOn = !minimal && window.TingsNative?.isNative && typeof nativeReminderAnyOn === 'function'
-      && nativeReminderAnyOn(`item:${h.hid}`);
-    const reminderAction = reminderOn
-      ? `<button class="swipe-action sa-reminder" data-action="reminders-off" aria-label="turn off phone reminders"><i class="ti ti-bell-off" aria-hidden="true"></i>quiet</button>`
-      : '';
+    const nativeReminders = !minimal && window.TingsNative?.isNative && h.type !== 'zero' && typeof nativeReminderAnyOn === 'function';
+    const reminderOn = nativeReminders && nativeReminderAnyOn(`item:${h.hid}`);
+    const reminderAction = !nativeReminders ? ''
+      : reminderOn
+        ? `<button class="swipe-action sa-reminder" data-action="reminders-off" aria-label="turn off phone reminders"><i class="ti ti-bell-off" aria-hidden="true"></i>quiet</button>`
+        : `<button class="swipe-action sa-reminder" data-action="reminders-on" aria-label="turn on phone reminders"><i class="ti ti-bell" aria-hidden="true"></i>remind</button>`;
     const rightSwipeHtml = packSwipeActions([
       snoozeAction,
       pinAction,
@@ -2569,6 +2570,9 @@ function render(opts){
       if(btn.dataset.action === 'reminders-off'){
         const hid = load()[idx]?.hid;
         if(hid && typeof nativeClearItemReminders === 'function')nativeClearItemReminders(`item:${hid}`);
+      }
+      if(btn.dataset.action === 'reminders-on'){
+        if(typeof openQuickReminders === 'function')openQuickReminders(idx);
       }
     });
   });

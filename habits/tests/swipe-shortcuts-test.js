@@ -185,6 +185,30 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     assert.equal(await page.evaluate(()=>nativeReminderAnyOn('item:swipe-main')),false);
     assert.deepEqual(await page.evaluate(()=>load()[0].logs),logsBefore,'Quiet does not complete item');
     assert.equal(await row('swipe-main').locator('[data-action="reminders-off"]').count(),0);
+    assert.deepEqual(await actions('swipe-main','right'),['snooze','pin','reminders-on','nuke']);
+    await page.evaluate(()=>{window.TingsNative={isNative:true,
+      notifications:{permissions:async()=>({display:'granted'}),requestPermissions:async()=>({display:'granted'}),
+        exactAlarmPermission:async()=>({exact_alarm:'granted'}),requestExactAlarmPermission:async()=>({exact_alarm:'granted'})}};
+      reconcileNativeReminders=async()=>{};});
+    await activate('swipe-main',-1,'reminders-on');
+    assert.equal(await page.locator('#reminder-quick-sheet').evaluate(el=>el.classList.contains('open')),true,'Remind opens the quick reminder sheet');
+    await page.locator('#reminder-quick-body .native-reminder-list .native-reminder-row').first()
+      .locator('.seg-opt[data-value="alarm"]').click();
+    await page.waitForFunction(()=>nativeReminderAnyOn('item:swipe-main'));
+    assert.equal(await page.evaluate(()=>nativeReminderPreferences().items['item:swipe-main'].start),'alarm','quick sheet stages an alarm');
+    assert.equal(await page.evaluate(()=>nativeReminderPreferences().enabled),true,'Remind enables phone reminders');
+    await page.waitForFunction(()=>document.querySelectorAll('#list .swipe-row[data-hid="swipe-main"] [data-action="reminders-off"]').length > 0,null,{timeout:3000});
+    await page.evaluate(()=>closeSheet('reminder-quick-sheet'));
+    await page.evaluate(()=>{window.TingsNative.notifications.permissions=async()=>({display:'denied'});
+      window.TingsNative.notifications.requestPermissions=async()=>({display:'denied'});});
+    await activate('swipe-main',-1,'reminders-off');
+    const afterQuiet = await page.evaluate(()=>localStorage.getItem(NATIVE_REMINDERS_KEY));
+    await activate('swipe-main',-1,'reminders-on');
+    await page.locator('#reminder-quick-body .native-reminder-list .native-reminder-row').first()
+      .locator('.seg-opt[data-value="notification"]').click();
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(()=>localStorage.getItem(NATIVE_REMINDERS_KEY)),afterQuiet,'denied permission leaves choices untouched');
+    await page.evaluate(()=>closeSheet('reminder-quick-sheet'));
 
     // Real CDP gesture for More overflow & narrow strip panning
     await swipe('swipe-sample',1);

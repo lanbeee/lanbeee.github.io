@@ -409,6 +409,7 @@ function nativeItemReminderControls(owner,name,opts = {}){
         nativeSaveReminderPatch(prefs,owner,{[edge]:mode},opts.dayKey);
         document.querySelector('#native-reminder-controls [aria-label="enable phone reminders"]')?.setAttribute('aria-pressed',String(prefs.enabled));
         nativeReminderLastSignature = '';await reconcileNativeReminders();
+        if(typeof render === 'function')render();
         showToast('reminder saved', 2800);
       }catch(error){select.value = choices()[edge] || 'off';showToast(error.message, 5000);}
       finally{select.disabled = false;nativeSyncReminderControl(select);}
@@ -573,6 +574,23 @@ function nativeClearItemReminders(owner){
   void reconcileNativeReminders();
   if(typeof render === 'function')render();
   showToast('phone reminders off for this item', 2800);
+}
+// Quick reminder setup behind the swipe tray's remind shortcut: the same
+// controls as the detail editor, opened without leaving home.
+let quickReminderHid = '';
+function openQuickReminders(i){
+  const h = load()[i];
+  if(!h || !h.hid)return;
+  quickReminderHid = h.hid;
+  const nameEl = document.getElementById('reminder-quick-name');
+  if(nameEl)nameEl.textContent = h.name;
+  const body = document.getElementById('reminder-quick-body');
+  if(body)body.replaceChildren(nativeItemReminderControls(`item:${h.hid}`,h.name,
+    {hideMissed:isEventItem(h) || isOpportunityHabit(h),meeting:isEventItem(h)}));
+  openSheet('reminder-quick-sheet',{reopen:()=>{
+    const idx = load().findIndex(item=>item.hid === quickReminderHid);
+    if(idx >= 0)openQuickReminders(idx);
+  }});
 }
 function nativeMeetingLeadMinutes(choices,second=false){
   const n=Number(choices?.[second?'secondStartLeadMinutes':'startLeadMinutes']);
