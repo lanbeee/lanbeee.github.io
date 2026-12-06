@@ -550,7 +550,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       const rescueStaged=sRescue.changes.some(c=>c.field==='priority'&&c.value===1);
       const staleFallback=(sRescue.unresolved||[]).some(r=>r.genericFallback||r.field==='request');
 
-      // 3. Voice-style question without "?" & "Can you check..." bypass Needle in read_only mode.
+      // 3. Voice-style question without "?" & "Can you check..." / "Explain" bypass Needle in read_only mode.
       llmTest.reset();
       llmTest.script([{text:'You have 60 minutes free after 6pm.',toolCalls:[]}]);
       const sVoice=llmTest.open('walk1');
@@ -558,6 +558,14 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       const voiceCalls=window.__llmCalls.length;
       const voiceReadOnly=Boolean(window.__llmCalls[0]&&!window.__llmCalls[0].rescue);
       const voiceNeedle=(sVoice.trace||[]).filter(row=>row.family&&row.family!=='local-llm').length;
+
+      llmTest.reset();
+      llmTest.script([{text:'Walk is a daily 30-minute habit.',toolCalls:[]}]);
+      const sExplain=llmTest.open('walk1');
+      await assistantFocusTurn(sExplain,'Explain',llmTest.decliningOptions());
+      const explainCalls=window.__llmCalls.length;
+      const explainReadOnly=Boolean(window.__llmCalls[0]&&!window.__llmCalls[0].rescue);
+      const explainNeedle=(sExplain.trace||[]).filter(row=>row.family&&row.family!=='local-llm').length;
 
       // 4. Question with incidental edit words ("Should I change this to 45 minutes?")
       // tries Needle first, then escalates to Tier 2 in read_only mode (NOT rescue).
@@ -569,7 +577,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       const shouldReadOnly=Boolean(window.__llmCalls[0]&&!window.__llmCalls[0].rescue);
 
       return {genericAllowed,multiBlocked,invalidBlocked,rescueCalls,rescueMode,rescueStaged,staleFallback,
-        voiceCalls,voiceReadOnly,voiceNeedle,shouldCalls,shouldReadOnly};
+        voiceCalls,voiceReadOnly,voiceNeedle,explainCalls,explainReadOnly,explainNeedle,shouldCalls,shouldReadOnly};
     });
     assert(fallbackChecks.genericAllowed,'generic Needle fallback/unextracted dead-ends allow Tier 2 rescue');
     assert(fallbackChecks.multiBlocked,'multi-choice ambiguity still blocks Tier 2 rescue');
@@ -578,6 +586,8 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       `unhandled Needle edit escalated to Tier 2 rescue, staged the change, and cleared stale fallback notices: ${JSON.stringify(fallbackChecks)}`);
     assert(fallbackChecks.voiceCalls===1&&fallbackChecks.voiceReadOnly&&fallbackChecks.voiceNeedle===0,
       '"Can you check..." bypassed Needle directly to Tier 2 read_only');
+    assert(fallbackChecks.explainCalls===1&&fallbackChecks.explainReadOnly&&fallbackChecks.explainNeedle===0,
+      '"Explain" bypassed Needle directly to Tier 2 read_only');
     assert(fallbackChecks.shouldCalls===1&&fallbackChecks.shouldReadOnly,
       '"Should I change this to 45 minutes?" escalated to Tier 2 in read_only mode (with read tools, zero writes)');
 

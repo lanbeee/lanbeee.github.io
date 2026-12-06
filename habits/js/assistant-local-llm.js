@@ -621,7 +621,7 @@ function assistantLocalLlmVerifyPatch(call, state, session){
         normalized = candParsed;
         usedCanonical = true;
       }else{
-        result.errors.push(`${effective.label}: ${candParsed && candParsed.error || (normalizedRaw && normalizedRaw.error) || 'the value could not be read from that wording.'}`);
+        result.errors.push(`${effective.label}: ${candParsed && candParsed.error || (normalizedRaw && normalizedRaw.error) || 'the value could not be read from that wording.'} Do not repeat "${candidate}" — translate it into concrete canonical wording (e.g. clock hours like "7pm to 10pm", a date like "2026-12-01", or weekdays like "Mon, Wed, Fri"), or answer in prose asking the user to clarify.`);
         continue;
       }
     }
@@ -904,7 +904,7 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
         }
         ctx.outcome = 'write-rejected';
         if(!clarified){
-          session.unresolved = (session.unresolved || []).filter(row => row.field !== 'request' && !row.genericFallback);
+          session.unresolved = (session.unresolved || []).filter(row => row.field !== 'request' && !row.genericFallback && !row.parseFailure);
           assistantFocusUnresolve(session, {field:'request', family:'request',
             question:errors[0] || 'I could not safely read that change. Please rephrase it.'});
         }
@@ -964,7 +964,7 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
 }
 
 const ASSISTANT_LOCAL_LLM_QUESTION_LEAD = /^(?:(?:hi|hey|hello)[,!]?\s+)?(?:do\s+i|does\s+(?:this|it)|am\s+i|can\s+i|could\s+i|would\s+i|will\s+(?:this|it|i)|should\s+(?:i|this|it)|is\s+(?:there|this|it)|are\s+(?:there|any)|was\s+(?:this|it)|were\s+there|did\s+i|have\s+i|has\s+(?:this|it)|what(?:'s|s)?|when(?:'s|s)?|where(?:'s|s)?|which|who(?:'s|s)?|why|how\s+(?!about\b))\b/i;
-const ASSISTANT_LOCAL_LLM_READ_ASK = /^(?:(?:hi|hey|hello)[,!]?\s+)?(?:please\s+)?(?:(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+)?)?(?:check|tell\s+me|show\s+me|let\s+me\s+know|find\s+out|see\s+if)\b/i;
+const ASSISTANT_LOCAL_LLM_READ_ASK = /^(?:(?:hi|hey|hello)[,!]?\s+)?(?:please\s+)?(?:(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+)?)?(?:check|tell\s+me|show\s+me|let\s+me\s+know|find\s+out|see\s+if|explain|summari[sz]e|describe|overview|list|compare)\b/i;
 const ASSISTANT_LOCAL_LLM_DIRECT_EDIT_LEAD = /^(?:(?:hi|hey|hello)[,!]?\s+)?(?:please\s+)?(?:(?:can|could|would|will)\s+(?:you|u|we)\s+(?:please\s+)?)?(?:set|change|make|switch|turn|move|keep|rename|convert|reset|clear|remove|drop|delete|add|include|exclude|tag|mark|restrict|limit|put|push|bump|snooze|pin|unpin|plan|unplan|log|complete|finish|undo)\b/i;
 
 function assistantLocalLlmLooksLikeQuestion(request){
