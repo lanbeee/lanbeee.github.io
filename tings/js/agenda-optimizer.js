@@ -26,7 +26,7 @@ const AGENDA_OPTIMIZER_WEEK_SOLVE_BUDGET_MS = 45000;
 const AGENDA_OPTIMIZER_DAY_SOLVE_MIN_MS = 1000;
 const AGENDA_OPTIMIZER_DAY_SOLVE_MAX_MS = 12000;
 const AGENDA_PLANNER_WORKER_REQUEST_TIMEOUT_MS = 65000;
-const AGENDA_PLANNER_WORKER_ASSET_VERSION = 'v127';
+const AGENDA_PLANNER_WORKER_ASSET_VERSION = 'v129';
 const AGENDA_OPTIMIZER_REFINEMENT_BUDGET_MS = 40000;
 let _glpkPromise = null;
 let _glpkInstance = null;
@@ -278,7 +278,7 @@ function buildWeekAgendaOffMain(data,settings,numDays = 7,mode = 'fast',opts = {
         // nowTs pins the worker realm's clock to the caller's (they must agree
         // on "now" or the projection diverges from the main-thread build).
         greedy:Boolean(opts.greedy),
-        nowTs:Number.isFinite(opts.nowTs) ? opts.nowTs : null,
+        nowTs:Number.isFinite(opts.nowTs) ? opts.nowTs : Date.now(),
         dirtyKey:opts.dirtyKey || (typeof homePlannerDirtyKey === 'function' ? homePlannerDirtyKey(data) : ''),
         day0Only:Boolean(opts.day0Only),
         refine:Boolean(opts.refine),

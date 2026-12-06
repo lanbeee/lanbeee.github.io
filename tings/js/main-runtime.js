@@ -510,6 +510,10 @@ bindDetailTimerTap($('detail-timer-toggle'),()=>{
     showToast(h.type === 'zero' ? 'timer not available' : 'already done');
   }
 });
+$('detail-auto-visit')?.addEventListener('click',function(){
+  this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed') !== 'true'));
+  setDetailDirty();
+});
 $('detail-breakable')?.addEventListener('click',function(){
   const pressed = this.getAttribute('aria-pressed') === 'true';
   this.setAttribute('aria-pressed',String(!pressed));
@@ -548,9 +552,14 @@ bindCompactNumber('detail-min-gap',clampMinGapMinutes,{maxLength:3});
 function openDayLogsAfterCalendarGesture(key,{refreshOverview = false,hideAgenda = false} = {}){
   if(!key)return;
   dayLogsKey = key;
+  if(typeof _dayLogsOpenedRev !== 'undefined' && typeof plannerDataRevision === 'function'){
+    _dayLogsOpenedRev = plannerDataRevision();
+  }
   $('day-logs-sheet').dataset.hideAgenda = hideAgenda ? '1' : '0';
   resetDayLogsStep(); // clears habit scope — overview shows all matching items
-  if(refreshOverview)renderOverview();
+  if(refreshOverview){
+    if(typeof syncOverviewSelectedDay !== 'function' || !syncOverviewSelectedDay(key))renderOverview();
+  }
   renderDayLogs(key);
   // WebKit may synthesize its click after pointerup/touchend. Mounting the
   // backdrop during pointerup makes that tail click land on the new backdrop
@@ -813,7 +822,11 @@ function applySnoozeSheetChoice(kind,value){
     if(!doSnoozeHours(snoozeIdx,value))return false;
   }else if(kind === 'eod')doSnoozeEndOfDay(snoozeIdx);
   else if(kind === 'repetitions')doSnoozeRepetitions(snoozeIdx,value);
-  else if(kind === 'show')doUnsnooze(snoozeIdx);
+  else if(kind === 'until-date'){
+    if(!doSnoozeUntilDate(snoozeIdx,value?.date,value?.time))return false;
+  }else if(kind === 'snooze-dates'){
+    if(!doSnoozeDates(snoozeIdx,value))return false;
+  }else if(kind === 'show')doUnsnooze(snoozeIdx);
   else return false;
   closeSnoozeSheet();
   return true;
@@ -821,6 +834,64 @@ function applySnoozeSheetChoice(kind,value){
 $('snooze-sheet').addEventListener('click',e=>{
   if(e.target === e.currentTarget){
     closeSnoozeSheet();
+    return;
+  }
+  const calMode = e.target.closest('[data-snooze-cal-mode]');
+  if(calMode){
+    snoozeCalMode = calMode.dataset.snoozeCalMode === 'days' ? 'days' : 'until';
+    renderSnoozeCalendar();
+    return;
+  }
+  if(e.target.closest('#snooze-cal-prev')){
+    if(snoozeCalOffset > 0){
+      snoozeCalOffset -= 1;
+      renderSnoozeCalendar();
+    }
+    return;
+  }
+  if(e.target.closest('#snooze-cal-next')){
+    snoozeCalOffset += 1;
+    renderSnoozeCalendar();
+    return;
+  }
+  const calDay = e.target.closest('[data-snooze-cal-day]');
+  if(calDay && !calDay.disabled){
+    const key = calDay.dataset.snoozeCalDay;
+    if(snoozeCalMode === 'until'){
+      snoozeCalUntilKey = snoozeCalUntilKey === key ? '' : key;
+    }else{
+      if(snoozeCalSelectedDates.has(key))snoozeCalSelectedDates.delete(key);
+      else snoozeCalSelectedDates.add(key);
+    }
+    renderSnoozeCalendar();
+    return;
+  }
+  if(e.target.closest('#snooze-until-time-clear')){
+    const input = $('snooze-until-time');
+    if(input)input.value = '';
+    renderSnoozeCalendar();
+    return;
+  }
+  if(e.target.closest('#snooze-dates-clear')){
+    if(snoozeCalMode === 'until'){
+      snoozeCalUntilKey = '';
+      const input = $('snooze-until-time');
+      if(input)input.value = '';
+    }else{
+      snoozeCalSelectedDates.clear();
+    }
+    renderSnoozeCalendar();
+    return;
+  }
+  if(e.target.closest('#snooze-dates-apply')){
+    if(snoozeCalMode === 'until'){
+      applySnoozeSheetChoice('until-date',{
+        date:snoozeCalUntilKey,
+        time:$('snooze-until-time')?.value || ''
+      });
+    }else{
+      applySnoozeSheetChoice('snooze-dates',[...snoozeCalSelectedDates].sort());
+    }
     return;
   }
   const days = e.target.closest('[data-snooze-days]');
@@ -837,6 +908,8 @@ $('snooze-sheet').addEventListener('click',e=>{
   else if(showNow)applySnoozeSheetChoice('show');
   else if(hoursApply)applySnoozeSheetChoice('hours',$('snooze-hours')?.value);
 });
+$('snooze-until-time')?.addEventListener('input',()=>renderSnoozeCalendar());
+$('snooze-until-time')?.addEventListener('change',()=>renderSnoozeCalendar());
 $('snooze-hours')?.addEventListener('keydown',e=>{
   if(e.key !== 'Enter')return;
   e.preventDefault();
@@ -844,6 +917,7 @@ $('snooze-hours')?.addEventListener('keydown',e=>{
 });
 $('snooze-cancel').addEventListener('click',closeSnoozeSheet);
 
+$('reminder-quick-close').addEventListener('click',()=>closeSheet('reminder-quick-sheet'));
 $('activity-close').addEventListener('click',()=>{activityIdx = null;closeSheet('activity-sheet');});
 $('activity-calendar').addEventListener('click',()=>{
   if(activityIdx === null)return;
@@ -938,6 +1012,9 @@ restoreHabitTimer();
 plannerPerfMark('app-boot-render');
 if(typeof render === 'function')render();
 plannerPerfMark('app-first-render-returned');
+// Prime resting keyboard/viewport CSS variables behind the launch cover so the
+// very first sheet open after launch never pays a full-document style recalc.
+if(typeof updateKeyboardLift === 'function')updateKeyboardLift();
 if(typeof startWeatherLifecycle === 'function')setTimeout(startWeatherLifecycle,0);
 // Pre-homeCityCountry installs: resolve the home city's country once so the
 // 'auto' temperature unit can infer. Deferred: never competes with first
@@ -1034,6 +1111,13 @@ window.addEventListener('pageshow',e=>{
   if(e && e.persisted)scheduleReopenRefresh();
 });
 
+window.addEventListener('online',()=>{
+  if(document.hidden)return;
+  if(typeof resumeLocationWatchIfOptedIn === 'function'){
+    resumeLocationWatchIfOptedIn({fresh:true});
+  }
+});
+
 // WHILE OPEN: keep the home agenda fresh without a cold-open-length GLPK
 // solve. Most 60s ticks only slide the next pending fill; a real re-solve
 // runs only when that row is a couple of minutes away, using the last plan
@@ -1064,9 +1148,10 @@ function startHomeAgendaRefreshLoop(){
   if(_homeAgendaRefreshId != null)return;
   _homeAgendaRefreshId = setInterval(()=>{
     _homeAgendaRefreshTick += 1;
-    // Every ~5 min, nudge the location watch in case the OS paused it.
-    if(_homeAgendaRefreshTick % 5 === 0 && typeof resumeLocationWatchIfOptedIn === 'function'){
-      resumeLocationWatchIfOptedIn();
+    // Every ~3 min, request a fresh location fix in case the OS paused the
+    // watch or the user connected to a new Wi-Fi network while open.
+    if(_homeAgendaRefreshTick % 3 === 0 && typeof resumeLocationWatchIfOptedIn === 'function'){
+      resumeLocationWatchIfOptedIn({fresh:true});
     }
     refreshHomeAgendaWhileOpen();
   },HOME_AGENDA_REFRESH_MS);

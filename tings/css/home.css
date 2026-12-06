@@ -38,6 +38,74 @@
 }
 @keyframes home-skeleton-sheen{from{transform:translateX(100%);}to{transform:translateX(-100%);}}
 #list.is-agenda-updating,#list.is-agenda-revealing{pointer-events:none;}
+.home-agenda-progress{
+  position:fixed;
+  top:var(--content-safe-top,0px);
+  left:50%;
+  transform:translateX(-50%);
+  width:min(100%,var(--pane-width));
+  height:0;
+  z-index:45;
+  pointer-events:none;
+  opacity:0;
+  transition:opacity var(--dur-fast) ease;
+}
+body[data-pane-count="2"] .home-agenda-progress,
+body[data-pane-count="3"] .home-agenda-progress{
+  position:sticky;
+  top:0;
+  left:auto;
+  transform:none;
+  width:auto;
+  margin:0 -20px;
+  z-index:15;
+}
+.home-agenda-progress-track{
+  display:block;
+  position:relative;
+  width:100%;
+  height:3px;
+  overflow:hidden;
+  background:color-mix(in srgb,var(--teal-icon) 14%,transparent);
+}
+.home-agenda-progress-bar{
+  display:block;
+  position:absolute;
+  inset:0;
+  background:var(--teal-icon);
+  transform-origin:left center;
+  transform:scaleX(0);
+  will-change:transform;
+}
+.home-agenda-progress[data-state="batch"],
+.home-agenda-progress[data-state="solving"]{
+  opacity:1;
+}
+.home-agenda-progress[data-state="batch"] .home-agenda-progress-bar{
+  animation:home-agenda-batch-fill var(--agenda-batch-ms,1050ms) linear forwards;
+}
+.home-agenda-progress[data-state="batch"][data-paused="true"] .home-agenda-progress-bar{
+  animation-play-state:paused;
+}
+.home-agenda-progress[data-state="solving"] .home-agenda-progress-bar{
+  width:38%;
+  animation:home-agenda-solving-slide 1.15s cubic-bezier(.4,0,.2,1) infinite;
+}
+@keyframes home-agenda-batch-fill{from{transform:scaleX(0);}to{transform:scaleX(1);}}
+@keyframes home-agenda-solving-slide{0%{transform:translateX(-110%);}100%{transform:translateX(360%);}}
+/* Stationary tap-tap-tap completion settles the card in place without changing
+   its height or shifting neighbors until the batch window closes. */
+.ting-card.is-batch-logged{
+  transition:opacity var(--dur-med) var(--ease-snappy),background var(--dur-fast) ease;
+}
+.ting-card.is-batch-logged.is-done .pulse-btn::after{
+  animation:home-batch-check-pop 220ms var(--ease-snappy) both;
+}
+@keyframes home-batch-check-pop{
+  0%{transform:scale(.68);}
+  65%{transform:scale(1.12);}
+  100%{transform:scale(1);}
+}
 #list > :not(.section-header,.home-loading){position:relative;}
 #list.is-agenda-updating .ting-card > *,
 #list.is-agenda-updating > .section-header .day-header-context,
@@ -61,7 +129,12 @@
 @keyframes home-agenda-conceal{to{opacity:0;}}
 @media (prefers-reduced-motion:reduce){
   .home-loading span,.agenda-skeleton-face::after{animation:none;}
-  .agenda-skeleton-face,.home-agenda-transition{transition:none;}
+  .agenda-skeleton-face,.home-agenda-transition,.home-agenda-progress,.ting-card.is-batch-logged{transition:none;}
+  .ting-card.is-batch-logged.is-done .pulse-btn::after{animation:none;}
+  .home-agenda-progress[data-state="batch"] .home-agenda-progress-bar,
+  .home-agenda-progress[data-state="solving"] .home-agenda-progress-bar{
+    animation:none;width:100%;transform:none;opacity:.55;
+  }
   #list.is-agenda-updating .ting-card > *,
   #list.is-agenda-updating > .section-header .day-header-context,
   #list.is-agenda-updating > :not(.swipe-row,.section-header,.home-loading) > :not(.agenda-skeleton-face),
@@ -329,6 +402,12 @@ html{overscroll-behavior-y:none;}
   position:relative;overflow:hidden;border-radius:var(--card-radius);
   touch-action:pan-y;
 }
+/* Estimate offscreen rows unless a refresh must restore an exact reading
+   position. In that case the heights above the anchor must already be final. */
+#list:not(.preserve-row-heights) > .swipe-row:not([data-swipe-open]):not(.agenda-drag-ready):not(.is-agenda-dragging){
+  content-visibility:auto;
+  contain-intrinsic-size:auto 96px;
+}
 /* Collapsed at rest (width:0). Inline width during swipe still reveals actions;
    without this, content-sized actions sit under the card and peek on fast scroll. */
 .swipe-actions{
@@ -338,7 +417,6 @@ html{overscroll-behavior-y:none;}
   overflow:hidden;
   pointer-events:none;
   transition:width var(--dur-med) var(--ease-tight),opacity var(--dur-fast) ease;
-  will-change:width;
 }
 .swipe-row[data-swipe-open]{touch-action:auto;}
 .swipe-action-strip{
@@ -432,9 +510,9 @@ html{overscroll-behavior-y:none;}
   display:flex;align-items:center;gap:12px;
   position:relative;z-index:1;
   transition:transform var(--dur-med) var(--ease-tight),opacity var(--dur-fast) ease,background var(--dur-fast) ease,padding var(--dur-fast) var(--ease-tight),gap var(--dur-fast) var(--ease-tight);
-  will-change:transform;
   user-select:none;-webkit-user-select:none;
 }
+.swipe-row[data-swipe-open] .ting-card{will-change:transform;}
 /* Inside white surfaces (sheets, detail/overview panes) the card flips to the
    recessed page tone so the tonal step still separates it without a border. */
 .sheet .ting-card,
@@ -569,9 +647,36 @@ html{overscroll-behavior-y:none;}
      rows at large text scale while still bounding pathological pill counts. */
   max-width:min(50vw,160px);max-height:96px;overflow:hidden;
 }
-/* Activity dots hidden: drop the empty third grid row so the card doesn't
-   keep a fixed 20px track under cue/meta. */
-.ting-info.no-trail{grid-template-rows:auto minmax(20px,auto);}
+/* Activity dots hidden (tasks, events, minimal mode, or dots off): collapse
+   the unused third row so the card shrinks cleanly around its content instead
+   of stretching an empty gap, while keeping the tile width constant for
+   vertical column alignment across mixed lists. */
+.ting-info.no-trail{
+  align-self:stretch;
+  grid-template-rows:auto auto;
+  align-content:center;
+  align-items:center;
+  row-gap:4px;
+}
+.ting-info.no-trail .ting-cue{grid-row:2;align-self:center;}
+.ting-info.no-trail .ting-meta{grid-row:2;align-self:center;}
+.ting-info.no-trail .ting-meta:empty{display:none;}
+.ting-info.no-trail:not(:has(.ting-meta:not(:empty))) .ting-cue{grid-column:1 / -1;}
+.ting-info.no-trail:not(:has(.ting-cue)):not(:has(.ting-meta:not(:empty))){
+  grid-template-rows:auto;
+}
+.ting-card:has(.ting-info.no-trail) .pulse-btn{min-height:46px;}
+.ting-card:has(.ting-info.no-trail) .pulse-btn .emoji-mark,
+.ting-card:has(.ting-info.no-trail) .pulse-btn.emoji-pulse .emoji-mark{
+  font-size:30px;
+}
+.ting-card:has(.ting-info.no-trail) .pulse-btn .ti{font-size:27px;}
+body.compact-mode .ting-card:has(.ting-info.no-trail) .pulse-btn{min-height:44px;}
+body.compact-mode .ting-card:has(.ting-info.no-trail) .pulse-btn .emoji-mark,
+body.compact-mode .ting-card:has(.ting-info.no-trail) .pulse-btn.emoji-pulse .emoji-mark{
+  font-size:26px;
+}
+body.compact-mode .ting-card:has(.ting-info.no-trail) .pulse-btn .ti{font-size:24px;}
 .ting-info.has-breakable-progress{
   grid-template-rows:auto minmax(20px,auto);
 }

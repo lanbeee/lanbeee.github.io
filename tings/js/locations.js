@@ -1158,6 +1158,7 @@ let currentCoord = null;
 let geoWatchId = null;
 let locationPermissionPending = null;
 let locationAllowCallback = null;
+let locationAccessEpoch = 0;
 
 function isIosDevice(){
   const ua = navigator.userAgent || '';
@@ -1186,34 +1187,105 @@ function setLocationOptIn(on){
   if(s.locationOptIn === next)return;
   if(typeof updateSortSetting === 'function')updateSortSetting({locationOptIn:next},{renderNow:false});
   else saveSortSettings({...s,locationOptIn:next});
+  if(typeof queueNativeBackgroundSnapshot === 'function')queueNativeBackgroundSnapshot();
+}
+
+function syncPresenceChrome(){
+  if(typeof renderHomeTagFilter === 'function' && typeof load === 'function' && $('home-tag-filter')){
+    renderHomeTagFilter(load());
+  }
+  if(typeof syncAppBarChrome === 'function')syncAppBarChrome();
+  if($('presence-picker-sheet')?.classList.contains('open') && typeof renderPresencePickerBody === 'function'){
+    renderPresencePickerBody();
+  }
+  if(typeof renderLocationAccessControl === 'function')renderLocationAccessControl();
 }
 
 function applyGeoPosition(pos,{updateAnchor = true} = {}){
   if(!pos || !pos.coords)return null;
-  currentCoord = { lat:pos.coords.latitude, lng:pos.coords.longitude };
+  const lat = Number(pos.coords.latitude);
+  const lng = Number(pos.coords.longitude);
+  if(!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180)return null;
+  const accuracy = Number(pos.coords.accuracy);
+  const ts = Number(pos.timestamp);
+  const at = Number.isFinite(ts) && ts > 0 ? ts : Date.now();
+  const prevAt = currentCoord && Number.isFinite(currentCoord.at) ? currentCoord.at : 0;
+  // Never let an older cached/out-of-order fix move the user backwards or
+  // record a stale live visit over a newer observation.
+  if(prevAt > 0 && at < prevAt)return null;
+  const s = sortSettings || {};
+  const locs = s.locations;
+  const prevCoord = updateAnchor && currentCoord ? { lat:currentCoord.lat, lng:currentCoord.lng } : null;
+  const prevPresence = updateAnchor && typeof locationPresence === 'function' ? locationPresence(locs) : null;
+  const prevOppSig = updateAnchor && typeof opportunityProximitySignature === 'function' && typeof load === 'function'
+    ? opportunityProximitySignature(load(), s, prevCoord) : '';
+  currentCoord = {
+    lat,
+    lng,
+    ...(Number.isFinite(accuracy) && accuracy >= 0 ? { accuracy } : {}),
+    at
+  };
+  if(typeof queueLocationVisit === 'function')queueLocationVisit(pos).catch(()=>{});
   if(updateAnchor){
     // Seed lastKnown with the auto-detected match — but do NOT touch the
     // manual pin (a pinned "I am at" still wins in currentLocationId).
-    const id = matchLocationId(currentCoord.lat,currentCoord.lng,(sortSettings || {}).locations);
-    if(id)setAutoLocationId(id);
+    const id = matchLocationId(currentCoord.lat,currentCoord.lng,locs);
+    let notified = false;
+    if(id)notified = Boolean(setAutoLocationId(id));
+    const pinned = Boolean(cleanLocationId(s.pinnedLocationId));
+    const movedMetres = prevCoord ? haversineMetres(prevCoord.lat,prevCoord.lng,currentCoord.lat,currentCoord.lng) : Infinity;
+    if(movedMetres > CURRENT_COORD_RECOMPUTE_METRES)clearCurrentCoordEdgeCache();
+    const nextPresence = typeof locationPresence === 'function' ? locationPresence(locs) : null;
+    const nextOppSig = typeof opportunityProximitySignature === 'function' && typeof load === 'function'
+      ? opportunityProximitySignature(load(), s, currentCoord) : '';
+    const presenceChanged = Boolean(prevPresence && nextPresence
+      && (prevPresence.kind !== nextPresence.kind || prevPresence.id !== nextPresence.id || prevPresence.gps !== nextPresence.gps));
+    const oppChanged = nextOppSig !== prevOppSig;
+    // Leaving a saved place or moving to/between unsaved places never calls
+    // setAutoLocationId (matchLocationId is null). Trigger a location refresh
+    // whenever presence, proximity triggers, or coarse (~100m) position moved
+    // so Home's Current Place chip, travel from "here", and the agenda update.
+    if(!notified && !pinned && (presenceChanged || oppChanged || movedMetres >= 100)){
+      if(typeof onTravelRefresh === 'function')onTravelRefresh({manual:false});
+      notified = true;
+    }
+    if(notified || presenceChanged){
+      syncPresenceChrome();
+      if(typeof queueNativeBackgroundSnapshot === 'function')queueNativeBackgroundSnapshot();
+    }
   }
   return currentCoord;
 }
 
 function startLocationWatch(){
   if(!navigator.geolocation || geoWatchId != null)return;
-  geoWatchId = navigator.geolocation.watchPosition(
+  if(!(sortSettings || {}).locationOptIn)return;
+  const watchEpoch = locationAccessEpoch;
+  let thisWatchId = null;
+  thisWatchId = navigator.geolocation.watchPosition(
     p=>{
+      // Ignore delayed callbacks from an earlier location session or replaced
+      // watch without stopping whichever watch is currently active.
+      if(watchEpoch !== locationAccessEpoch || (thisWatchId != null && geoWatchId !== thisWatchId))return;
+      if(!(sortSettings || {}).locationOptIn){
+        stopLocationWatch();
+        return;
+      }
       applyGeoPosition(p,{updateAnchor:true});
-      // applyGeoPosition → setAutoLocationId only when the matched place
-      // changes, which fires onTravelRefresh → one sync render. Do NOT
-      // re-render on every GPS tick (~30s) — that was causing visible flicker
-      // when progressive render briefly showed the fast-phase order.
+      // applyGeoPosition fires onTravelRefresh only when matched place,
+      // presence, proximity trigger, or >=100m position actually changes.
       if(typeof renderLocationAccessControl === 'function')renderLocationAccessControl();
     },
-    ()=>{},
-    {enableHighAccuracy:false, maximumAge:120000, timeout:20000}
+    ()=>{
+      if(watchEpoch !== locationAccessEpoch || (thisWatchId != null && geoWatchId !== thisWatchId))return;
+      // Clear a stalled or failed watch so the next resume/tick can restart it
+      // cleanly, without turning off locationOptIn (native fused location or a
+      // later foreground fix may still succeed).
+      stopLocationWatch();
+    },
+    {enableHighAccuracy:false, maximumAge:60000, timeout:20000}
   );
+  geoWatchId = thisWatchId;
 }
 
 function stopLocationWatch(){
@@ -1223,41 +1295,83 @@ function stopLocationWatch(){
   geoWatchId = null;
 }
 
+function nativeFusedLocationAvailable(){
+  return Boolean(window.TingsNative?.isNative
+    && window.TingsNative.platform !== 'ios'
+    && typeof window.TingsNative.background?.currentLocation === 'function');
+}
+
+function finishLocationAccessSuccess(pos,opts,reqEpoch){
+  if(reqEpoch != null && reqEpoch !== locationAccessEpoch)return false;
+  if(opts && opts.quiet && !(sortSettings || {}).locationOptIn)return false;
+  const quiet = Boolean(opts && opts.quiet);
+  applyGeoPosition(pos,{updateAnchor:!opts || opts.updateAnchor !== false});
+  setLocationOptIn(true);
+  startLocationWatch();
+  if(!quiet && typeof showToast === 'function')showToast('location on');
+  if(typeof renderLocationAccessControl === 'function')renderLocationAccessControl();
+  // User gesture: sync render for immediate feedback. Quiet reopen path:
+  // applyGeoPosition triggers onTravelRefresh when place/position moved.
+  if(!quiet && typeof render === 'function')render();
+  // First grant only fills an empty city for a new user. Later GPS
+  // ticks and re-enables must not move prayer/weather to a new town.
+  if(!quiet && typeof maybeInferHomeCityFromPlace === 'function' && currentCoord){
+    void maybeInferHomeCityFromPlace(currentCoord.lat, currentCoord.lng);
+  }
+  return true;
+}
+
+function finishLocationAccessError(status,opts,reqEpoch){
+  if(reqEpoch != null && reqEpoch !== locationAccessEpoch)return false;
+  if(opts && opts.quiet && !(sortSettings || {}).locationOptIn)return false;
+  const quiet = Boolean(opts && opts.quiet);
+  if(status === 'denied')setLocationOptIn(false);
+  else if((sortSettings || {}).locationOptIn)startLocationWatch();
+  if(!quiet && typeof showToast === 'function'){
+    if(status === 'denied')showToast(locationDeniedHelpMessage(), 5000);
+    else if(status === 'timeout'){
+      showToast((sortSettings || {}).locationOptIn
+        ? 'finding your location… will update when a signal arrives'
+        : 'location timed out — try again outdoors or with Wi‑Fi', 5000);
+    }
+    else showToast('could not read your location', 5000);
+  }
+  if(typeof renderLocationAccessControl === 'function')renderLocationAccessControl();
+  return true;
+}
+
 // IMPURE: request permission + one-shot fix + start a low-power watch.
 // MUST be called from a user-gesture handler on the first ask (iOS/PWA).
-// Returns: 'granted' | 'denied' | 'unavailable' | 'timeout' | 'insecure' | 'unsupported'
+// Returns: 'granted' | 'denied' | 'unavailable' | 'timeout' | 'insecure' | 'unsupported' | 'cancelled'
 function requestLocationAccess(opts = {}){
   const quiet = Boolean(opts.quiet);
   if(!window.isSecureContext){
     if(!quiet && typeof showToast === 'function')showToast('Location needs a secure (HTTPS) page');
     return Promise.resolve('insecure');
   }
-  if(!navigator.geolocation){
+  const hasNativeFused = nativeFusedLocationAvailable();
+  if(!navigator.geolocation && !hasNativeFused){
     if(!quiet && typeof showToast === 'function')showToast('Location not available on this device');
     return Promise.resolve('unsupported');
   }
   if(locationPermissionPending)return locationPermissionPending;
 
-  // Call getCurrentPosition immediately — do not await anything first (iOS
-  // requires the prompt to stay inside the user-gesture chain). Clear the
-  // pending slot in finally so a sync success/error mock cannot leave a
-  // resolved promise stuck here (assignment runs after the sync callback).
-  const pending = new Promise(resolve=>{
+  const reqEpoch = locationAccessEpoch;
+  const requestFromBrowser = ()=>new Promise(resolve=>{
+    if(reqEpoch !== locationAccessEpoch || (quiet && !(sortSettings || {}).locationOptIn)){
+      resolve('cancelled');
+      return;
+    }
+    if(!navigator.geolocation){
+      finishLocationAccessError('unavailable',opts,reqEpoch);
+      resolve('unavailable');
+      return;
+    }
     navigator.geolocation.getCurrentPosition(
       pos=>{
-        applyGeoPosition(pos,{updateAnchor:opts.updateAnchor !== false});
-        setLocationOptIn(true);
-        startLocationWatch();
-        if(!quiet && typeof showToast === 'function')showToast('location on');
-        if(typeof renderLocationAccessControl === 'function')renderLocationAccessControl();
-        // User gesture: sync render for immediate feedback. Quiet reopen path:
-        // scheduleReopenRefresh already progressive-renders; location changes
-        // land via setAutoLocationId → onTravelRefresh.
-        if(!quiet && typeof render === 'function')render();
-        // First grant only fills an empty city for a new user. Later GPS
-        // ticks and re-enables must not move prayer/weather to a new town.
-        if(!quiet && typeof maybeInferHomeCityFromPlace === 'function' && currentCoord){
-          void maybeInferHomeCityFromPlace(currentCoord.lat, currentCoord.lng);
+        if(!finishLocationAccessSuccess(pos,opts,reqEpoch)){
+          resolve('cancelled');
+          return;
         }
         resolve('granted');
       },
@@ -1266,13 +1380,10 @@ function requestLocationAccess(opts = {}){
         let status = 'denied';
         if(code === 2)status = 'unavailable';
         else if(code === 3)status = 'timeout';
-        if(status === 'denied')setLocationOptIn(false);
-        if(!quiet && typeof showToast === 'function'){
-          if(status === 'denied')showToast(locationDeniedHelpMessage(), 5000);
-          else if(status === 'timeout')showToast('location timed out — try again outdoors or with Wi‑Fi', 5000);
-          else showToast('could not read your location', 5000);
+        if(!finishLocationAccessError(status,opts,reqEpoch)){
+          resolve('cancelled');
+          return;
         }
-        if(typeof renderLocationAccessControl === 'function')renderLocationAccessControl();
         resolve(status);
       },
       {
@@ -1283,6 +1394,45 @@ function requestLocationAccess(opts = {}){
       }
     );
   });
+
+  // On Android native, Google Play Services FusedLocationProviderClient gets
+  // reliable Wi-Fi/cell/GPS fixes indoors where WebView's navigator.geolocation
+  // often stalls. On browsers/iOS PWA, call getCurrentPosition immediately with
+  // no prior await so iOS keeps the prompt inside the user-gesture chain.
+  const pending = hasNativeFused
+    ? (async()=>{
+        try{
+          const fix = await window.TingsNative.background.currentLocation({
+            highAccuracy:opts.enableHighAccuracy !== false,
+            maxAgeMs:opts.maximumAge != null ? opts.maximumAge : 15000,
+            timeoutMs:opts.timeout || 12000
+          });
+          if(reqEpoch !== locationAccessEpoch || (quiet && !(sortSettings || {}).locationOptIn)){
+            return 'cancelled';
+          }
+          if(fix && fix.denied){
+            finishLocationAccessError('denied',opts,reqEpoch);
+            return 'denied';
+          }
+          if(fix && Number.isFinite(Number(fix.lat)) && Number.isFinite(Number(fix.lng))){
+            const ok = finishLocationAccessSuccess({
+              coords:{
+                latitude:Number(fix.lat),
+                longitude:Number(fix.lng),
+                accuracy:Number.isFinite(Number(fix.accuracy)) ? Number(fix.accuracy) : undefined
+              },
+              timestamp:Number.isFinite(Number(fix.at)) ? Number(fix.at) : Date.now()
+            },opts,reqEpoch);
+            return ok ? 'granted' : 'cancelled';
+          }
+        }catch{ /* fall through to WebView geolocation */ }
+        if(reqEpoch !== locationAccessEpoch || (quiet && !(sortSettings || {}).locationOptIn)){
+          return 'cancelled';
+        }
+        return requestFromBrowser();
+      })()
+    : requestFromBrowser();
+
   locationPermissionPending = pending;
   pending.finally(()=>{
     if(locationPermissionPending === pending)locationPermissionPending = null;
@@ -1296,11 +1446,11 @@ function requestLocationAccess(opts = {}){
 function resumeLocationWatchIfOptedIn(opts = {}){
   const s = sortSettings || loadSortSettings();
   if(!s.locationOptIn)return;
-  if(!window.isSecureContext || !navigator.geolocation)return;
+  if(!window.isSecureContext || (!navigator.geolocation && !nativeFusedLocationAvailable()))return;
   requestLocationAccess({
     quiet:true,
     enableHighAccuracy:false,
-    maximumAge:opts.fresh ? 0 : 120000,
+    maximumAge:opts.fresh ? 0 : 60000,
     timeout:15000
   });
 }
@@ -1310,7 +1460,7 @@ function resumeLocationWatchIfOptedIn(opts = {}){
 // Presence is computed locally; city inference sends a coarsened pin and
 // driving routes send coordinates.
 async function enableLocationFromUserGesture(){
-  if(window.TingsNative?.isNative && window.TingsNative.background?.requestLocation){
+  if(window.TingsNative?.isNative && window.TingsNative.platform !== 'ios' && window.TingsNative.background?.requestLocation){
     openLocationPermissionSheet();
     return;
   }
@@ -1343,9 +1493,14 @@ function closeLocationPermissionSheet(){
 async function confirmLocationPermissionAllow(){
   // Still inside the Allow tap — call the OS / Geolocation prompt immediately.
   const cb = locationAllowCallback;
-  if(window.TingsNative?.isNative && window.TingsNative.background?.requestLocation){
+  const allowEpoch = locationAccessEpoch;
+  if(window.TingsNative?.isNative && window.TingsNative.platform !== 'ios' && window.TingsNative.background?.requestLocation){
     try{
       const state = await window.TingsNative.background.requestLocation();
+      if(allowEpoch !== locationAccessEpoch){
+        closeLocationPermissionSheet();
+        return 'cancelled';
+      }
       if(!state.fine){
         closeLocationPermissionSheet();
         if(typeof showToast === 'function'){
@@ -1354,6 +1509,10 @@ async function confirmLocationPermissionAllow(){
         if(typeof renderLocationAccessControl === 'function')renderLocationAccessControl();
         return 'denied';
       }
+      // Android confirmed precise permission — persist the explicit opt-in now
+      // so an indoor timeout shows "on · finding you…" and arms the watch.
+      setLocationOptIn(true);
+      if(typeof renderLocationAccessControl === 'function')renderLocationAccessControl(state);
     }catch(error){
       closeLocationPermissionSheet();
       if(typeof showToast === 'function')showToast((error && error.message) || 'location unavailable', 5000);
@@ -1370,22 +1529,59 @@ async function confirmLocationPermissionAllow(){
 // RENDER: settings row showing location access state + enable/turn-off button.
 // The button is a true toggle: when off it requests permission, when on it
 // stops the watch and clears the opt-in so the next session doesn't resume.
-function renderLocationAccessControl(){
+function renderLocationAccessControl(nativeBgState = null){
   const statusEl = $('location-access-status');
   const btn = $('location-access-enable');
   if(!statusEl && !btn)return;
   const s = sortSettings || loadSortSettings();
+  const hasGeo = Boolean(navigator.geolocation || nativeFusedLocationAvailable());
   const on = s.locationOptIn || !!currentCoord;
   let label = 'off · tap to turn on';
   if(!window.isSecureContext)label = 'needs a secure (HTTPS) page';
-  else if(!navigator.geolocation)label = 'location not available here';
+  else if(!hasGeo)label = 'location not available here';
   else if(currentCoord)label = 'on · using your location';
   else if(s.locationOptIn)label = 'on · finding you…';
   if(statusEl)statusEl.textContent = label;
   if(btn){
-    btn.hidden = !window.isSecureContext || !navigator.geolocation;
+    btn.hidden = !window.isSecureContext || !hasGeo;
     btn.textContent = on ? 'turn off' : 'enable location';
     btn.dataset.on = on ? '1' : '';
+  }
+  // Native Android only: surface background location right beside Live Location
+  // so users don't have to hunt inside Phone Reminders → permissions & tests.
+  const isAndroidNative = Boolean(window.TingsNative?.isNative
+    && window.TingsNative.platform !== 'ios'
+    && window.TingsNative.background?.requestLocation);
+  let bgRow = $('native-location-background-row');
+  if(!isAndroidNative){
+    if(bgRow)bgRow.remove();
+    return;
+  }
+  const accessRow = $('location-access-row');
+  if(!accessRow)return;
+  if(!bgRow){
+    bgRow = document.createElement('div');
+    bgRow.className = 'location-access-row';
+    bgRow.id = 'native-location-background-row';
+    bgRow.innerHTML = '<div><span class="settings-sublabel">background location</span><p class="field-hint" id="native-location-background-status"></p></div><button class="btn" type="button" id="native-location-background-btn">allow in background</button>';
+    accessRow.after(bgRow);
+    $('native-location-background-btn')?.addEventListener('click',()=>{
+      if(typeof requestBackgroundLocationFromUser === 'function')void requestBackgroundLocationFromUser();
+    });
+  }
+  const state = nativeBgState || (typeof nativeBackgroundLastState !== 'undefined' ? nativeBackgroundLastState : null);
+  const bgStatus = $('native-location-background-status');
+  const bgBtn = $('native-location-background-btn');
+  const allowed = Boolean(state && state.background);
+  if(bgStatus){
+    bgStatus.textContent = !on
+      ? 'turn on live location first to update in the background'
+      : allowed
+        ? 'on · updates your place automatically in the background'
+        : 'while app is open only · allow all the time for background updates';
+  }
+  if(bgBtn){
+    bgBtn.hidden = !on || allowed;
   }
 }
 
@@ -1393,6 +1589,8 @@ function renderLocationAccessControl(){
 // manual pin (if any) still applies, so the user keeps whatever place they
 // last picked from the home presence picker.
 function disableLocationAccess(){
+  locationAccessEpoch += 1;
+  locationPermissionPending = null;
   stopLocationWatch();
   currentCoord = null;
   clearCurrentCoordEdgeCache();
@@ -1530,10 +1728,11 @@ function clearPinnedLocation(){
 function setAutoLocationId(id){
   const clean = cleanLocationId(id) || null;
   const s = sortSettings || loadSortSettings();
-  if(s.lastKnownLocationId === clean)return;
+  if(s.lastKnownLocationId === clean)return false;
   if(typeof updateSortSetting === 'function')updateSortSetting({lastKnownLocationId:clean},{renderNow:false});
   else saveSortSettings({...s,lastKnownLocationId:clean});
   if(typeof onTravelRefresh === 'function')onTravelRefresh({manual:false});
+  return true;
 }
 
 // RENDER: compact presence picker used from the home status chip.
@@ -1552,11 +1751,14 @@ function renderPresencePickerBody(){
     wrap.innerHTML = '<p class="field-hint">Add places in settings first.</p>';
     return;
   }
+  const pinnedNote = presence.pinned
+    ? '<p class="field-hint" style="flex-basis:100%;margin-top:4px;">Pinned manually — tap “use my location” to auto-update.</p>'
+    : '';
   wrap.innerHTML = registry.map(loc=>{
     const on = current === loc.id;
     const gpsAt = presence.gps && presence.kind === 'at' && presence.id === loc.id;
     return `<button type="button" class="topic-chip location-chip ${on ? 'on' : ''} ${gpsAt ? 'gps-matched' : ''}" data-presence-pick="${escapeHtml(loc.id)}"><i class="ti ti-map-pin" aria-hidden="true"></i>${escapeHtml(loc.name)}</button>`;
-  }).join('') + `<button type="button" class="topic-chip location-chip" data-presence-gps="1"><i class="ti ti-current-location" aria-hidden="true"></i>use my location</button>`;
+  }).join('') + `<button type="button" class="topic-chip location-chip" data-presence-gps="1"><i class="ti ti-current-location" aria-hidden="true"></i>use my location</button>` + pinnedNote;
 }
 
 // ── Travel-time editor sheet ─────────────────────────────────────────────

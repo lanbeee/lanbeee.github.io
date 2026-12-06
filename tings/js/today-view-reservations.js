@@ -54,6 +54,7 @@ function tryPlaceOnDay(state,fill,opts = {}){
   const placeKey = fill.placeKey != null ? fill.placeKey : fill.i;
   if(state.placed.has(placeKey))return null;
   const {dayBase,weekday,registry,mode,slots,startClock} = state;
+  if(typeof habitIsSnoozedOnDay === 'function' && habitIsSnoozedOnDay(fill.h,dayBase))return null;
   if(!isDateEligibleForHabit(fill.h,dayBase))return null;
   // Untimed day plans store locationId on the plan log. That override wins over
   // reorder/pick defaults stamped onto the fill (preferred location, travel
@@ -725,9 +726,10 @@ function compareWeekClaimPriority(a,b,dayStates){
 // open time and protected-window spare. It may displace the reservation only
 // when it has strictly higher priority; otherwise the occurrence remains a
 // visible miss/catch-up instead of silently shortening an equal/higher daily.
-function requiredOccurrenceCanClaimDay(c,state,candidates,lastLogTs,completionOffset = 0){
-  if(!mustPlaceOccurrenceByDay(c,state && state.dayBase,lastLogTs,completionOffset))return false;
-  if(!state)return false;
+function requiredOccurrenceCanClaimDay(c,state,candidates,lastLogTs,completionOffset = 0,allowPlan = false){
+  if(!state || !c || !c.h)return false;
+  if(!mustPlaceOccurrenceByDay(c,state.dayBase,lastLogTs,completionOffset)
+    && !(allowPlan && fillIsPlannedOnDay(c.h,state.dayBase,state.settings)))return false;
   const reservations = dailyBreakableReservations(state,candidates);
   if(!reservations.length)return true;
   const dur = clampDuration(c && c.h && c.h.durationMinutes);
@@ -1150,6 +1152,7 @@ function largestFeasibleBreakableFit(state,fill,remainingMinutes,minChunkMinutes
   const min = typeof clampMinChunk === 'function' ? clampMinChunk(minChunkMinutes) : Math.max(15,minChunkMinutes || 30);
   if(rem <= 0)return null;
   const {dayBase,weekday,registry,mode,slots,startClock} = state;
+  if(typeof habitIsSnoozedOnDay === 'function' && habitIsSnoozedOnDay(fill.h,dayBase))return null;
   if(!isDateEligibleForHabit(fill.h,dayBase))return null;
   const budgetLeft = state.remaining;
   const usedMinutes = state.usedMinutes;

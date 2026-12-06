@@ -4,7 +4,42 @@
 // the rest of the file (pure helpers below) ports verbatim.
 // ─────────────────────────────────────────────────────────────────────────
 
+const _defaultStorageRead = typeof Storage !== 'undefined' ? Storage.read : null;
+let _loadCache = null;
+let _sortSettingsCache = { raw: undefined, forcedFast: undefined, base: null };
+let _agendaOptimizerPreloaded = false;
+
+function _cloneJson(value){
+  if(value === null || typeof value !== 'object')return value;
+  if(Array.isArray(value)){
+    const len = value.length;
+    const out = new Array(len);
+    for(let i = 0; i < len; i++)out[i] = _cloneJson(value[i]);
+    return out;
+  }
+  const out = {};
+  const keys = Object.keys(value);
+  for(let i = 0; i < keys.length; i++){
+    const k = keys[i];
+    const cloned = _cloneJson(value[k]);
+    if(k === '__proto__'){
+      Object.defineProperty(out,k,{value:cloned,enumerable:true,writable:true,configurable:true});
+    }else out[k] = cloned;
+  }
+  return out;
+}
+
 function load(){
+  const canCache = typeof localStorage !== 'undefined'
+    && typeof Storage !== 'undefined' && Storage.read === _defaultStorageRead;
+  const now = Date.now();
+  let raw;
+  if(canCache){
+    try{ raw = localStorage.getItem(KEY); }catch(_){}
+    if(raw !== undefined && _loadCache?.raw === raw && now >= _loadCache.loadedAt && now < _loadCache.expiresAt){
+      return _cloneJson(_loadCache.data);
+    }
+  }
   const stored = Storage.read(KEY) || [];
   const data = normalize(stored);
   // Legacy records need a saved ID before a retained agenda can follow them
@@ -13,9 +48,41 @@ function load(){
     try{
       Storage.write(KEY,stored.map((h,i)=>cleanHabitId(h.hid) ? h : {...h,hid:data[i].hid}));
       bumpPlannerDataRevision();
-    }catch(_){}
+      if(canCache)raw = localStorage.getItem(KEY);
+    }catch{ raw = undefined; }
   }
-  return data;
+  if(raw === undefined)return data;
+  // Bare timestamp logs become actual logs at their time. A legacy event
+  // also gains a completion once its time is in the past.
+  let expiresAt = Infinity;
+  stored.forEach((h,i)=>{
+    const eventTime = data[i].eventTime;
+    if(h.type === 'event' && eventTime >= now)expiresAt = Math.min(expiresAt,eventTime + 1);
+    if(!Array.isArray(h.logs))return;
+    for(const log of h.logs){
+      if(typeof log === 'number' && log > now)expiresAt = Math.min(expiresAt,log);
+    }
+  });
+  _loadCache = {raw,data,loadedAt:now,expiresAt};
+  return _cloneJson(data);
+}
+
+// Read-only variant of load() for hot render/open paths that never mutate
+// returned records. Avoids deep-cloning the entire library and log history.
+function loadReadonly(){
+  const canCache = typeof localStorage !== 'undefined'
+    && typeof Storage !== 'undefined' && Storage.read === _defaultStorageRead;
+  if(canCache){
+    const now = Date.now();
+    let raw;
+    try{ raw = localStorage.getItem(KEY); }catch(_){}
+    if(raw !== undefined && _loadCache?.raw === raw && now >= _loadCache.loadedAt && now < _loadCache.expiresAt){
+      return _loadCache.data;
+    }
+    const fresh = load();
+    return (_loadCache && _loadCache.raw === raw) ? _loadCache.data : fresh;
+  }
+  return load();
 }
 
 // Test/debug override: `?planner=fast` exercises the whole app without loading
@@ -200,6 +267,19 @@ function normalizeCardDetails(settings){
 
 function loadSortSettings(){
   try{
+    const forcedFast = agendaPlannerForcedFast();
+    const canCache = typeof localStorage !== 'undefined'
+      && typeof Storage !== 'undefined' && Storage.read === _defaultStorageRead;
+    let raw;
+    if(canCache){
+      try{ raw = localStorage.getItem(SORT_SETTINGS_KEY); }catch(_){ raw = undefined; }
+      if(raw !== undefined && raw === _sortSettingsCache.raw
+        && forcedFast === _sortSettingsCache.forcedFast && _sortSettingsCache.base){
+        const cached = _cloneJson(_sortSettingsCache.base);
+        if(typeof weatherPlannerContext === 'function')cached._weatherContext = weatherPlannerContext(cached);
+        return cached;
+      }
+    }
     const saved = Storage.read(SORT_SETTINGS_KEY) || {};
     const migrated = saved && !saved.preset && Object.keys(saved).length ? {...saved,preset:'custom'} : saved;
     const merged = {...DEFAULT_SORT_SETTINGS,...SORT_PRESETS.todayFirst,...migrated,preset:'todayFirst'};
@@ -339,13 +419,17 @@ function loadSortSettings(){
     delete merged._plannerCurrentCoord;
     delete merged._plannerLiveLocationId;
     delete merged._weatherContext;
+    normalizeCardDetails(merged);
+    if(canCache && raw !== undefined){
+      _sortSettingsCache = { raw, forcedFast, base: _cloneJson(merged) };
+    }
     if(typeof weatherPlannerContext === 'function')merged._weatherContext = weatherPlannerContext(merged);
     // Prefer worker-side GLPK warm. Main-thread preload only when workers cannot run.
-    if(merged.agendaOptimizer && typeof preloadAgendaOptimizer === 'function'
+    if(!_agendaOptimizerPreloaded && merged.agendaOptimizer && typeof preloadAgendaOptimizer === 'function'
       && typeof agendaPlannerWorkerAvailable === 'function' && !agendaPlannerWorkerAvailable()){
+      _agendaOptimizerPreloaded = true;
       try{ preloadAgendaOptimizer(); }catch(_){}
     }
-    normalizeCardDetails(merged);
     return merged;
   }catch{
     return {

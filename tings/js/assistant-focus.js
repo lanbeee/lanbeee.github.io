@@ -162,6 +162,7 @@ function assistantFocusBlank(session){
     timerAutoStopMinutes:null,
     tapStartsSession:false,
     trackValue:false,
+    autoCompleteOnVisit:false,
     priority:defaults.priority,
     locationIds:[],
     anywhereAllowed:true,
@@ -567,7 +568,7 @@ function assistantFocusNormalize(fieldId, raw, session){
     if(mins == null)return fail('Use a clock time such as 6pm or 18:00.');
     return {ok:true, op:'set', value:mins};
   }
-  if(fieldId === 'tapStartsSession' || fieldId === 'reminderDnd' || fieldId === 'hardDue' || fieldId === 'breakable' || fieldId === 'trackValue' || fieldId === 'pinned' || fieldId === 'anywhereAllowed' || fieldId === 'showWeather' || fieldId === 'showWeatherAtLocation'){
+  if(fieldId === 'autoCompleteOnVisit' || fieldId === 'tapStartsSession' || fieldId === 'reminderDnd' || fieldId === 'hardDue' || fieldId === 'breakable' || fieldId === 'trackValue' || fieldId === 'pinned' || fieldId === 'anywhereAllowed' || fieldId === 'showWeather' || fieldId === 'showWeatherAtLocation'){
     const flag = typeof assistantParseBool === 'function' ? assistantParseBool(text) : null;
     if(flag == null)return fail('Say yes or no.');
     return {ok:true, op:'set', value:flag === true};
@@ -875,7 +876,7 @@ function assistantFocusQuestionPicker(session, question){
       appointmentRepeat:['once','weekly'],
       reminderDueDays:['0','1','2','7']
     };
-    const booleans = ['tapStartsSession','reminderDnd','hardDue','breakable','trackValue','pinned','anywhereAllowed','showWeather','showWeatherAtLocation','allowedTimeFixedStart'];
+    const booleans = ['autoCompleteOnVisit','tapStartsSession','reminderDnd','hardDue','breakable','trackValue','pinned','anywhereAllowed','showWeather','showWeatherAtLocation','allowedTimeFixedStart'];
     let values = enums[field.id];
     if(booleans.includes(field.id))values = ['yes','no'];
     if(/^reminder(?:Start|Second|Due|End|TravelStart|TravelEnd|Missed)$/.test(field.id))values = ASSISTANT_FOCUS_REMINDER_MODES;
@@ -1203,6 +1204,7 @@ function assistantFocusWrite(record, change, session, scratch, data){
   else if(change.field === 'tapStartsSession')record.tapStartsSession = value === true;
   else if(change.field === 'trackValue')record.trackValue = value === true;
   else if(change.field === 'places')record.locationIds = op === 'clear' ? [] : value.slice();
+  else if(change.field === 'autoCompleteOnVisit')record.autoCompleteOnVisit = value === true;
   else if(change.field === 'anywhereAllowed')record.anywhereAllowed = value === true;
   else if(change.field === 'locationPrefs'){
     record.locationPrefs = op === 'clear' ? {} : Object.assign({}, value);
@@ -1367,6 +1369,7 @@ function assistantFocusFormatValue(fieldId, record, session, staged, lookups = {
   if(fieldId === 'tapStartsSession')return record.tapStartsSession ? 'tap starts a session' : 'tap logs completion';
   if(fieldId === 'trackValue')return record.trackValue ? 'log a value' : 'off';
   if(fieldId === 'places')return assistantFocusSummaryText(fieldId, record, session, lookups);
+  if(fieldId === 'autoCompleteOnVisit')return record.autoCompleteOnVisit ? 'mark done on an eligible visit' : 'visit completion off';
   if(fieldId === 'anywhereAllowed')return record.anywhereAllowed === false ? 'only the saved places' : 'anywhere is allowed';
   if(fieldId === 'locationPrefs')return assistantFocusSummaryText(fieldId, record, session, lookups);
   if(fieldId === 'weatherProfile' || fieldId === 'weatherRules'){
@@ -1792,8 +1795,21 @@ function assistantFocusDetailSelector(field, session){
   return id ? `#${id}` : null;
 }
 
+function assistantFocusFieldTextHtml(text){
+  const raw = String(text ?? '');
+  const sep = raw.indexOf(' · ');
+  if(sep < 1)return assistantFocusEscape(raw);
+  const key = raw.slice(0, sep);
+  const rest = raw.slice(sep + 3);
+  const arrow = rest.indexOf(' → ');
+  const value = arrow > 0
+    ? `<span class="focus-field-old">${assistantFocusEscape(rest.slice(0, arrow))}</span><span class="focus-field-arrow"> → </span><span class="focus-field-new">${assistantFocusEscape(rest.slice(arrow + 3))}</span>`
+    : `<span class="focus-field-new">${assistantFocusEscape(rest)}</span>`;
+  return `<span class="focus-field-key">${assistantFocusEscape(key)}</span><span class="focus-field-sep"> · </span>${value}`;
+}
+
 function assistantFocusFieldHtml(field, text, className, session){
-  const value = `<span class="focus-field-text">${assistantFocusEscape(text)}</span>`;
+  const value = `<span class="focus-field-text">${assistantFocusFieldTextHtml(text)}</span>`;
   if(!assistantFocusDetailSelector(field, session))return `<span class="${className}">${value}</span>`;
   const label = assistantFocusField(field)?.label || (field === 'rhythm' ? 'How often' : field);
   const disabled = session._focusInFlight || (session.operation === 'create' && !String(assistantFocusMaterialize(session).name || '').trim());
@@ -2165,8 +2181,23 @@ function assistantFocusReviewHtml(session, opts){
     </div>`;
 }
 
+let _assistantFocusSettingsCache = null;
 function assistantFocusSettings(){
-  return typeof loadSortSettings === 'function' ? loadSortSettings() : {};
+  if(typeof loadSortSettings !== 'function')return {};
+  let raw;
+  let canCache = false;
+  try{
+    if(typeof SORT_SETTINGS_KEY === 'string' && typeof localStorage !== 'undefined'){
+      raw = localStorage.getItem(SORT_SETTINGS_KEY);
+      canCache = true;
+    }
+  }catch(_){}
+  if(canCache && _assistantFocusSettingsCache && _assistantFocusSettingsCache.raw === raw){
+    return _assistantFocusSettingsCache.value;
+  }
+  const value = loadSortSettings();
+  if(canCache)_assistantFocusSettingsCache = {raw, value};
+  return value;
 }
 
 function assistantFocusPreflight(session, record){
@@ -2422,6 +2453,7 @@ function assistantFocusUndo(snapshot){
 function assistantFocusPreviewReminders(session, hid){
   const staged = assistantFocusReminderPatch(session);
   if(!Object.keys(staged.patch).length)return;
+  if(typeof ensureDetailHydrated === 'function')ensureDetailHydrated('fields');
   const owner = `item:${hid}`;
   Object.entries(staged.patch).forEach(([key, value]) => {
     const edge = document.querySelector(`select[data-reminder-owner="${CSS.escape(owner)}"][data-reminder-edge="${CSS.escape(key)}"]`);

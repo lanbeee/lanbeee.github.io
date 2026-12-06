@@ -104,17 +104,183 @@ function unmountPane() {
   syncBrowserBack();
 }
 
+// PURE: concise human label for a YYYY-MM-DD snooze date
+function snoozeDateLabel(key,now = Date.now()){
+  if(!key || !/^\d{4}-\d{2}-\d{2}$/.test(key))return '';
+  const todayKey = dateKey(now);
+  if(key === todayKey)return 'today';
+  const [y,m,d] = key.split('-').map(Number);
+  const dt = new Date(y,m - 1,d,12,0,0,0);
+  const diff = Math.round((dayStart(dt.getTime()) - dayStart(now)) / 86400000);
+  if(diff === 1)return 'tomorrow';
+  const sameYear = dt.getFullYear() === new Date(now).getFullYear();
+  return dt.toLocaleDateString(undefined,{
+    weekday:'short',
+    month:'short',
+    day:'numeric',
+    ...(sameYear ? {} : {year:'numeric'})
+  });
+}
+
+// PURE: clock label for an optional snooze return time
+function snoozeFormatClock(ts){
+  return new Date(ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+}
+
+// PURE: month offset >= 0 from today's calendar month to a YYYY-MM-DD key
+function snoozeMonthDiffFromToday(key,now = Date.now()){
+  if(!key || !/^\d{4}-\d{2}-\d{2}$/.test(key))return 0;
+  const [y,m] = key.split('-').map(Number);
+  const ref = new Date(now);
+  return Math.max(0,(y - ref.getFullYear()) * 12 + ((m - 1) - ref.getMonth()));
+}
+
+// RENDER: syncs the inline date / multi-day calendar inside the snooze sheet
+function renderSnoozeCalendar(){
+  const grid = $('snooze-cal-grid');
+  if(!grid)return;
+  const now = Date.now();
+  const todayKey = dateKey(now);
+  const todayBase = dayStart(now);
+  const frame = typeof monthFrame === 'function'
+    ? monthFrame(snoozeCalOffset)
+    : (()=>{
+      const ref = new Date(now);
+      const anchor = new Date(ref.getFullYear(),ref.getMonth() + snoozeCalOffset,1);
+      const year = anchor.getFullYear();
+      const month = anchor.getMonth();
+      const first = new Date(year,month,1);
+      const last = new Date(year,month + 1,0);
+      return {year,month,first,last,label:first.toLocaleDateString(undefined,{month:'short',year:'numeric'}),today:todayKey};
+    })();
+
+  const monthEl = $('snooze-cal-month');
+  if(monthEl)monthEl.textContent = frame.label;
+  const prevBtn = $('snooze-cal-prev');
+  if(prevBtn)prevBtn.disabled = snoozeCalOffset <= 0;
+
+  document.querySelectorAll('[data-snooze-cal-mode]').forEach(btn=>{
+    const on = btn.dataset.snoozeCalMode === snoozeCalMode;
+    btn.classList.toggle('on',on);
+    btn.setAttribute('aria-selected',String(on));
+  });
+
+  const timeRow = $('snooze-cal-time-row');
+  const timeInput = $('snooze-until-time');
+  const timeClear = $('snooze-until-time-clear');
+  const timeVal = timeInput ? String(timeInput.value || '').trim() : '';
+  if(timeRow)timeRow.hidden = snoozeCalMode !== 'until';
+  if(timeClear)timeClear.hidden = !timeVal;
+
+  const heads = ['s','m','t','w','t','f','s'].map(day=>`<div class="cal-head" aria-hidden="true">${day}</div>`);
+  const blanks = Array.from({length:frame.first.getDay()},()=>'<div class="cal-day blank" aria-hidden="true"></div>');
+  const days = Array.from({length:frame.last.getDate()},(_,idx)=>{
+    const date = new Date(frame.year,frame.month,idx + 1);
+    const key = dateKey(date.getTime());
+    const past = key < todayKey;
+    const isToday = key === todayKey;
+    const markedDay = snoozeCalSelectedDates.has(key);
+    let selected = false;
+    let inRange = false;
+    if(snoozeCalMode === 'until'){
+      selected = Boolean(snoozeCalUntilKey && key === snoozeCalUntilKey);
+      inRange = Boolean(snoozeCalUntilKey && snoozeCalUntilKey > todayKey && key >= todayKey && key < snoozeCalUntilKey);
+    }else{
+      selected = markedDay;
+    }
+    const classes = ['cal-day'];
+    if(past)classes.push('past');
+    else classes.push('pickable');
+    if(isToday)classes.push('today');
+    if(inRange)classes.push('in-range');
+    if(selected)classes.push('selected');
+    if(snoozeCalMode === 'until' && markedDay && !selected)classes.push('has-snoozed-day');
+    const ariaLabel = snoozeDateLabel(key,now) || key;
+    return `<button type="button" class="${classes.join(' ')}" data-snooze-cal-day="${key}"${past ? ' disabled' : ''} aria-label="${escapeHtml(ariaLabel)}" aria-pressed="${selected ? 'true' : 'false'}">${idx + 1}</button>`;
+  });
+  grid.innerHTML = [...heads,...blanks,...days].join('');
+
+  const summary = $('snooze-cal-summary');
+  const applyBtn = $('snooze-dates-apply');
+  const clearBtn = $('snooze-dates-clear');
+  const h = snoozeIdx !== null ? load()[snoozeIdx] : null;
+  const savedUpcoming = h && typeof habitUpcomingSnoozedDates === 'function' ? habitUpcomingSnoozedDates(h,now) : [];
+
+  if(snoozeCalMode === 'until'){
+    if(clearBtn)clearBtn.hidden = !snoozeCalUntilKey;
+    if(!snoozeCalUntilKey){
+      if(summary)summary.textContent = 'Tap a return date — hidden from now until that day.';
+      if(applyBtn){applyBtn.disabled = true;applyBtn.textContent = 'hide until date';}
+      return;
+    }
+    const ts = typeof parseSnoozeDateUntil === 'function' ? parseSnoozeDateUntil(snoozeCalUntilKey,timeVal) : null;
+    if(ts == null){
+      if(summary)summary.textContent = 'That local clock time is invalid. Pick another time.';
+      if(applyBtn){applyBtn.disabled = true;applyBtn.textContent = 'hide until date';}
+      return;
+    }
+    if(ts <= now){
+      if(summary)summary.textContent = 'Pick a return time later today, or choose a future date.';
+      if(applyBtn){applyBtn.disabled = true;applyBtn.textContent = 'hide until date';}
+      return;
+    }
+    const label = snoozeDateLabel(snoozeCalUntilKey,now);
+    const clock = timeVal ? snoozeFormatClock(ts) : '';
+    const diffDays = Math.round((dayStart(ts) - todayBase) / 86400000);
+    if(summary){
+      if(diffDays === 0)summary.textContent = `Returns today at ${clock}`;
+      else if(diffDays === 1)summary.textContent = clock ? `Hidden through today · returns tomorrow at ${clock}` : 'Hidden through today · returns tomorrow';
+      else summary.textContent = clock ? `Hidden ${diffDays} days · returns ${label} at ${clock}` : `Hidden ${diffDays} days · returns ${label}`;
+    }
+    if(applyBtn){
+      applyBtn.disabled = false;
+      applyBtn.textContent = clock ? `hide until ${label} · ${clock}` : `hide until ${label}`;
+    }
+    return;
+  }
+
+  const selected = [...snoozeCalSelectedDates].filter(k=>k >= todayKey).sort();
+  if(clearBtn)clearBtn.hidden = selected.length === 0;
+  if(!selected.length){
+    if(savedUpcoming.length){
+      if(summary)summary.textContent = 'All snoozed days cleared.';
+      if(applyBtn){applyBtn.disabled = false;applyBtn.textContent = 'clear snoozed days';}
+    }else{
+      if(summary)summary.textContent = 'Tap any days to snooze (today or future).';
+      if(applyBtn){applyBtn.disabled = true;applyBtn.textContent = 'snooze days';}
+    }
+    return;
+  }
+  const labels = selected.slice(0,3).map(k=>snoozeDateLabel(k,now));
+  const extra = selected.length > 3 ? ` +${selected.length - 3}` : '';
+  if(summary){
+    summary.textContent = selected.length === 1
+      ? `Snooze ${labels[0]}`
+      : `${selected.length} days: ${labels.join(', ')}${extra}`;
+  }
+  if(applyBtn){
+    applyBtn.disabled = false;
+    applyBtn.textContent = selected.length === 1 ? 'snooze 1 day' : `snooze ${selected.length} days`;
+  }
+}
+
 // RENDER: syncs the detail snooze row for the current hide state
 function syncDetailSnoozeAction(h){
   const btn = $('detail-snooze');
   if(!btn)return;
   const snoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h && h.snoozedUntil && Date.now() < h.snoozedUntil);
+  const upcoming = !snoozed && typeof habitUpcomingSnoozedDates === 'function' ? habitUpcomingSnoozedDates(h) : [];
   const icon = btn.querySelector('i');
   const title = btn.querySelector('b');
   const sub = btn.querySelector('small');
   if(icon)icon.className = snoozed ? 'ti ti-moon-off' : 'ti ti-moon';
   if(title)title.textContent = snoozed ? 'show' : 'snooze';
-  if(sub)sub.textContent = snoozed ? 'Bring it back, or hide longer' : 'Hide for a few hours or days';
+  if(sub){
+    if(snoozed)sub.textContent = 'Bring it back, or hide longer';
+    else if(upcoming.length === 1)sub.textContent = `Snoozed on ${snoozeDateLabel(upcoming[0])}`;
+    else if(upcoming.length > 1)sub.textContent = `Snoozed on ${upcoming.length} upcoming days`;
+    else sub.textContent = 'Hide for a few hours or days';
+  }
 }
 
 // HYBRID: opens snooze sheet and seeds its UI from state
@@ -123,7 +289,10 @@ function openSnooze(i){
   if(!h)return;
   snoozeIdx = i;
   $('snooze-name').textContent = h.name;
-  const snoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil);
+  const now = Date.now();
+  const snoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h,now) : Boolean(h.snoozedUntil && now < h.snoozedUntil);
+  const hasActiveUntil = Boolean(h.snoozedUntil && now < h.snoozedUntil);
+  const upcomingDates = typeof habitUpcomingSnoozedDates === 'function' ? habitUpcomingSnoozedDates(h,now) : [];
   const showNow = $('snooze-show-now');
   if(showNow){
     showNow.hidden = !snoozed;
@@ -131,15 +300,41 @@ function openSnooze(i){
   }
   const sub = $('snooze-sub');
   if(sub){
-    sub.textContent = snoozed
-      ? 'Show this habit now, or hide it longer.'
-      : 'Choose how long to hide this habit.';
+    if(snoozed){
+      sub.textContent = 'Show this habit now, or hide it longer.';
+    }else if(upcomingDates.length){
+      sub.textContent = upcomingDates.length === 1
+        ? `Snoozed on ${snoozeDateLabel(upcomingDates[0],now)}. Edit days below or hide now.`
+        : `Snoozed on ${upcomingDates.length} upcoming days. Edit days below or hide now.`;
+    }else{
+      sub.textContent = 'Choose how long to hide this habit.';
+    }
   }
   document.querySelectorAll('[data-snooze-repetitions]').forEach(btn=>{
     btn.hidden = h.type === 'zero';
   });
   const hoursInput = $('snooze-hours');
   if(hoursInput)hoursInput.value = '';
+  snoozeCalSelectedDates = new Set(upcomingDates);
+  const timeInput = $('snooze-until-time');
+  if(hasActiveUntil){
+    snoozeCalUntilKey = dateKey(h.snoozedUntil);
+    snoozeCalOffset = snoozeMonthDiffFromToday(snoozeCalUntilKey,now);
+    if(timeInput){
+      if(h.snoozedUntil !== dayStart(h.snoozedUntil)){
+        const dt = new Date(h.snoozedUntil);
+        timeInput.value = `${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+      }else{
+        timeInput.value = '';
+      }
+    }
+  }else{
+    snoozeCalUntilKey = '';
+    if(timeInput)timeInput.value = '';
+    snoozeCalOffset = upcomingDates.length ? snoozeMonthDiffFromToday(upcomingDates[0],now) : 0;
+  }
+  snoozeCalMode = (upcomingDates.length > 0 && !hasActiveUntil) ? 'days' : 'until';
+  renderSnoozeCalendar();
   const fromDetail = snoozeFromDetail;
   openSheet('snooze-sheet',{reopen:()=>{
     const index = load().findIndex(item=>item.hid === h.hid);
@@ -166,7 +361,8 @@ function closeSnoozeSheet(){
     const h = load()[detailIdx];
     if(h){
       syncDetailSnoozeAction(h);
-      $('detail-head-card').classList.toggle('snoozed',Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil));
+      const snoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil);
+      $('detail-head-card').classList.toggle('snoozed',snoozed);
     }
   }
   snoozeIdx = null;
@@ -179,10 +375,11 @@ function doSnoozeUntil(i,until,label = ''){
   const data = load();
   if(!data[i])return;
   const previous = data[i].snoozedUntil || null;
+  const previousDates = Array.isArray(data[i].snoozedDates) ? data[i].snoozedDates.slice() : [];
   const name = toastItemName(data[i]);
   data[i].snoozedUntil = until;
   if(save(data)){
-    showActionToast(`${snoozeUndoLabel(until,label)} · ${name}`,{type:'hide',idx:i,snoozedUntil:previous,openAction:false,undoLabel:'show'});
+    showActionToast(`${snoozeUndoLabel(until,label)} · ${name}`,{type:'hide',idx:i,snoozedUntil:previous,snoozedDates:previousDates,openAction:false,undoLabel:'show'});
     render();
     // A snooze may leave the plan's clocks unchanged; still repaint its saved
     // visibility and Show action from the mounted week immediately.
@@ -190,16 +387,54 @@ function doSnoozeUntil(i,until,label = ''){
   }
 }
 
-// HANDLER: clears an active snooze so the habit is visible again
+// HANDLER: snoozes until a picked local date (and optional HH:MM return time)
+function doSnoozeUntilDate(i,dateKeyStr,timeStr = ''){
+  const until = typeof parseSnoozeDateUntil === 'function' ? parseSnoozeDateUntil(dateKeyStr,timeStr) : null;
+  if(until == null || until <= Date.now())return false;
+  const labelDate = snoozeDateLabel(dateKeyStr);
+  const label = timeStr ? `Hidden until ${labelDate} ${snoozeFormatClock(until)}` : `Hidden until ${labelDate}`;
+  doSnoozeUntil(i,until,label);
+  return true;
+}
+
+// HANDLER: saves specific calendar dates to snooze (single or multiple days)
+function doSnoozeDates(i,dates){
+  const data = load();
+  if(!data[i])return false;
+  const todayKey = todayIso();
+  const clean = (typeof normalizeSnoozedDates === 'function' ? normalizeSnoozedDates(dates) : [])
+    .filter(k=>k >= todayKey);
+  const previous = data[i].snoozedUntil || null;
+  const previousDates = Array.isArray(data[i].snoozedDates) ? data[i].snoozedDates.slice() : [];
+  const name = toastItemName(data[i]);
+  data[i].snoozedDates = clean;
+  if(save(data)){
+    const msg = clean.length === 0
+      ? `Cleared snoozed days · ${name}`
+      : (clean.length === 1 ? `Snoozed ${snoozeDateLabel(clean[0])} · ${name}` : `Snoozed ${clean.length} days · ${name}`);
+    showActionToast(msg,{type:'hide',idx:i,snoozedUntil:previous,snoozedDates:previousDates,openAction:false,undoLabel:'undo'});
+    if(typeof refreshOpenViews === 'function')refreshOpenViews();
+    else render();
+    if(typeof renderHomePresentationOnly === 'function')renderHomePresentationOnly();
+    return true;
+  }
+  return false;
+}
+
+// HANDLER: clears an active snooze so the habit is visible again today
 function doUnsnooze(i){
   const data = load();
   if(!data[i])return;
+  const now = Date.now();
+  const isSnoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(data[i],now) : Boolean(data[i].snoozedUntil && now < data[i].snoozedUntil);
+  if(!isSnoozed)return;
   const previous = data[i].snoozedUntil || null;
-  if(!previous || Date.now() >= previous)return;
+  const previousDates = Array.isArray(data[i].snoozedDates) ? data[i].snoozedDates.slice() : [];
   const name = toastItemName(data[i]);
   data[i].snoozedUntil = null;
+  if(typeof clearSnoozedDateForDay === 'function')clearSnoozedDateForDay(data[i],now);
   if(save(data)){
-    showActionToast(`Showing · ${name}`,{type:'hide',idx:i,snoozedUntil:previous,openAction:false,undoLabel:'hide'});
+    showActionToast(`Showing · ${name}`,{type:'hide',idx:i,snoozedUntil:previous,snoozedDates:previousDates,openAction:false,undoLabel:'hide'});
     if(typeof refreshOpenViews === 'function')refreshOpenViews();
     else render();
     if(typeof renderHomePresentationOnly === 'function')renderHomePresentationOnly();
@@ -437,6 +672,7 @@ function doNuke(i, opts){
 let nativeKeyboardRestHeight = 0;
 let nativeKeyboardLayoutWidth = 0;
 let nativeKeyboardRestSafeBottom = 0;
+let keyboardViewportAtRest = false;
 function updateKeyboardLift(){
   const detailMounted = getPane()?.dataset.activeSheet === 'detail-sheet';
   const addOpen = $('add-sheet').classList.contains('open');
@@ -449,9 +685,10 @@ function updateKeyboardLift(){
   const searchOpen = document.querySelector('.bottom-nav')?.classList.contains('search-open');
   const feedbackOpen = $('feedback-sheet')?.classList.contains('open');
   const bulkEditOpen = $('bulk-edit-sheet')?.classList.contains('open');
+  const snoozeOpen = $('snooze-sheet')?.classList.contains('open');
   const picker = $('location-picker-sheet');
   const pickerOpen = picker?.classList.contains('open');
-  const needsLift = (pickerOpen || addOpen || settingsOpen || managerOpen || feedbackOpen || bulkEditOpen || ((!paneTierActive() || detailMounted)
+  const needsLift = (pickerOpen || addOpen || settingsOpen || managerOpen || feedbackOpen || bulkEditOpen || snoozeOpen || ((!paneTierActive() || detailMounted)
     && (assistantOpen || detailOpen || searchOpen))) && window.visualViewport;
   // innerHeight, dvh and visualViewport can update on different IME frames.
   // Use the actual CSS layout height and a single visible bottom coordinate;
@@ -466,13 +703,20 @@ function updateKeyboardLift(){
   if(nativeResized){
     const width = document.documentElement.clientWidth;
     if(width !== nativeKeyboardLayoutWidth){nativeKeyboardRestHeight = 0;nativeKeyboardRestSafeBottom = 0;nativeKeyboardLayoutWidth = width;}
+    const prevRest = nativeKeyboardRestHeight;
     nativeKeyboardRestHeight = Math.max(nativeKeyboardRestHeight,layoutHeight);
-    if(layoutHeight === nativeKeyboardRestHeight)nativeKeyboardRestSafeBottom = Math.max(nativeKeyboardRestSafeBottom,
-      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--content-safe-bottom')) || 0);
+    if(layoutHeight === nativeKeyboardRestHeight && (nativeKeyboardRestSafeBottom === 0 || nativeKeyboardRestHeight !== prevRest)){
+      nativeKeyboardRestSafeBottom = Math.max(nativeKeyboardRestSafeBottom,
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--content-safe-bottom')) || 0);
+    }
   }
   const visibleBottom = needsLift && !nativeResized
     ? Math.min(layoutHeight,window.visualViewport.height + window.visualViewport.offsetTop) : layoutHeight;
   const keyboard = Math.max(0,layoutHeight - visibleBottom);
+  const viewport = window.visualViewport;
+  keyboardViewportAtRest = nativeResized
+    ? layoutHeight === nativeKeyboardRestHeight
+    : !viewport || (viewport.height >= layoutHeight - 1 && Math.abs(viewport.offsetTop) < 1);
   if(pickerOpen){
     const imeHeight = nativeResized ? nativeKeyboardRestHeight - layoutHeight : layoutHeight - (window.visualViewport?.height || layoutHeight);
     picker.classList.toggle('kb-visible',picker.classList.contains('kb-open') && imeHeight > 80);
@@ -512,12 +756,16 @@ function updateKeyboardLift(){
     const safeBottom = `max(0px,calc(100% - ${nativeKeyboardRestHeight}px + ${nativeKeyboardRestSafeBottom}px))`;
     if(style.getPropertyValue('--keyboard-dock-safe-bottom') !== safeBottom)style.setProperty('--keyboard-dock-safe-bottom',safeBottom);
     // In-flow padding percentages resolve against width, unlike the floating
-    // dock's top. Use viewport length for Summary's footer clearance instead.
+    // dock's top. Use viewport length for Summary's and Add's footer clearance
+    // so CSS zeroes the safe inset whenever the IME shrinks 100dvh without
+    // mutating documentElement.style (which invalidates style document-wide).
     const detailSafeBottom = `max(0px,calc(100dvh - ${nativeKeyboardRestHeight}px + ${nativeKeyboardRestSafeBottom}px))`;
     if(style.getPropertyValue('--detail-footer-safe-bottom') !== detailSafeBottom)style.setProperty('--detail-footer-safe-bottom',detailSafeBottom);
+    if(style.getPropertyValue('--add-footer-safe-bottom') !== detailSafeBottom)style.setProperty('--add-footer-safe-bottom',detailSafeBottom);
   }else{
-    style.removeProperty('--keyboard-dock-safe-bottom');
-    style.removeProperty('--detail-footer-safe-bottom');
+    if(style.getPropertyValue('--keyboard-dock-safe-bottom'))style.removeProperty('--keyboard-dock-safe-bottom');
+    if(style.getPropertyValue('--detail-footer-safe-bottom'))style.removeProperty('--detail-footer-safe-bottom');
+    if(style.getPropertyValue('--add-footer-safe-bottom'))style.removeProperty('--add-footer-safe-bottom');
   }
   // Native layout already follows both keyboard directions. A pixel snapshot
   // would hold the old height for a frame as the keyboard closes.
@@ -527,11 +775,24 @@ function updateKeyboardLift(){
   // a percentage would resolve inside the wide modal's padded container.
   const addHeight = nativeResized ? '100dvh' : bottom;
   if(style.getPropertyValue('--add-viewport-height') !== addHeight)style.setProperty('--add-viewport-height',addHeight);
-  if(nativeResized && layoutHeight < nativeKeyboardRestHeight)style.setProperty('--add-footer-safe-bottom','0px');
-  else style.removeProperty('--add-footer-safe-bottom');
   const value = `${keyboard}px`;
   if(style.getPropertyValue('--keyboard-lift') !== value)style.setProperty('--keyboard-lift',value);
-  if(typeof syncDetailEditingChrome === 'function')syncDetailEditingChrome();
+  if(typeof syncDetailEditingChrome === 'function'){
+    const detailInner = detailOpen ? null : getSheetInner('detail-sheet');
+    if(detailOpen || detailInner?.classList.contains('detail-editing') || detailInner?.classList.contains('detail-field-editing')){
+      syncDetailEditingChrome();
+    }
+  }
+}
+
+function syncSheetKeyboardLift(){
+  // The viewport listeners handle resizes. A regular sheet open with the
+  // keyboard down doesn't need a layout read between rendering and painting.
+  if(document.activeElement?.matches('input,textarea,select,[contenteditable="true"]')){
+    updateKeyboardLift();
+  }else if(!keyboardViewportAtRest){
+    scheduleKeyboardLayout();
+  }
 }
 
 // The IME can emit resize and scroll several times in one frame. Apply the
@@ -745,21 +1006,34 @@ function browserSamePages(a,b){
   return a.length === b.length && a.every((page,i)=>page.key === b[i].key);
 }
 
+const BROWSER_SCROLL_HOST_SELECTOR = '.detail-pager,.detail-page,.detail-minimal-settings,.detail-dots,.settings-stack,.add-content,.manager-body,.wv-scroller,.wv-yscroll,.assistant-messages,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.picker-content,.home-filter-groups,.day-logs-list,.detail-search-results';
 function rememberBrowserPageScroll(pages = browserNavigationEntries[browserNavigationIndex]){
+  if(window.Capacitor?.isNativePlatform?.())return;
   for(const page of pages || []){
     const inner = getSheetInner(page.id);
     if(!inner)continue;
-    page.scroll = [inner,...inner.querySelectorAll('*')]
-      .filter(el=>el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth)
-      .map(el=>({el,top:el.scrollTop,left:el.scrollLeft}));
+    const saved = [];
+    const record = (el,selector)=>{
+      const top = el.scrollTop, left = el.scrollLeft;
+      if(top || left || selector)saved.push({el,selector,top,left});
+    };
+    record(inner);
+    inner.querySelectorAll(BROWSER_SCROLL_HOST_SELECTOR).forEach(el=>{
+      // Week View discards its board on close. Its two scroll hosts are
+      // unique within the sheet and can be found again on Forward.
+      const selector = el.matches('.wv-scroller') ? '.wv-scroller'
+        : el.matches('.wv-yscroll') ? '.wv-yscroll' : null;
+      record(el,selector);
+    });
+    page.scroll = saved;
   }
 }
 
-function registerBrowserPage(id,reopen,fromAdd = false){
+function registerBrowserPage(id,reopen,fromAdd = false,detailHid = null){
   if(window.Capacitor?.isNativePlatform?.())return;
   let key = id;
   if(id === 'detail-sheet'){
-    const hid = load()[detailIdx]?.hid;
+    const hid = detailHid || load()[detailIdx]?.hid;
     key += ':' + hid;
     reopen = ()=>{
       const index = load().findIndex(h=>h.hid === hid);
@@ -867,7 +1141,8 @@ function restoreBrowserPages(target){
       for(const page of target){
         if(!open.some(current=>current.key === page.key))continue;
         for(const pos of page.scroll || []){
-          if(pos.el.isConnected)pos.el.scrollTo({top:pos.top,left:pos.left,behavior:'instant'});
+          const el = pos.el.isConnected ? pos.el : pos.selector && getSheetInner(page.id)?.querySelector(pos.selector);
+          el?.scrollTo({top:pos.top,left:pos.left,behavior:'instant'});
         }
       }
     };
@@ -1180,6 +1455,21 @@ window.addEventListener('popstate',event=>{
 
 // RENDER: opens a sheet or mounts it in the pane
 const sheetEnterMotions = new WeakMap();
+const sheetEnterCallbacks = new WeakMap();
+function isSheetEntering(id){
+  const wrap = $(id);
+  const anim = wrap ? sheetEnterMotions.get(wrap) : null;
+  return Boolean(anim && anim.playState === 'running');
+}
+function afterSheetEntry(id,fn){
+  if(typeof fn !== 'function')return;
+  const wrap = $(id);
+  const anim = wrap ? sheetEnterMotions.get(wrap) : null;
+  if(!anim || anim.playState !== 'running'){ fn(); return; }
+  let list = sheetEnterCallbacks.get(anim);
+  if(!list){ list = []; sheetEnterCallbacks.set(anim,list); }
+  list.push(fn);
+}
 document.addEventListener('focusin',event=>{
   // A focused editor must meet the keyboard immediately, even during entry.
   if(event.target.matches('input,textarea,select,[contenteditable="true"]')){
@@ -1190,7 +1480,7 @@ document.addEventListener('focusin',event=>{
 function openSheet(id,opts = {}){
   const wasOpen = $(id).classList.contains('open');
   if(edgeBack || edgeBackSettling)edgeBackAbort();
-  registerBrowserPage(id,opts.reopen,Boolean(opts.fromAdd));
+  registerBrowserPage(id,opts.reopen,Boolean(opts.fromAdd),opts.detailHid || null);
   $(id).dataset.backSequence = String(++sheetOpenSequence);
   ensureSheetExit(id);
   if(id === 'about-sheet' && typeof syncInstallGuideVisibility === 'function'){
@@ -1223,18 +1513,41 @@ function openSheet(id,opts = {}){
   // opened. Arm every sheet so the next card does not need a whitelist entry.
   armSheetBackdropGuard(id);
   updateFullPageState();
-  updateKeyboardLift();
+  syncSheetKeyboardLift();
   // Only a fresh phone opening slides in. History traversal already has its
   // own motion, and cancelling an edge gesture must never replay this entry.
   // Guided tours keep their spotlight targets still while measuring them.
   // Move the content inside the cover so Home's scroll lock cannot flash through.
-  if(!wasOpen && !paneTierActive() && !browserNavigationApplying && !window.TingsCoach?.state().active
+  if(!wasOpen && !opts.skipEntryMotion && !paneTierActive() && !browserNavigationApplying && !window.TingsCoach?.state().active
     && (id === 'add-sheet' || isFullPageSheet(id))
     && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-    sheetEnterMotions.get($(id))?.cancel();
-    sheetEnterMotions.set($(id),getSheetInner(id).animate([
-      {transform:'translateX(100%)'},{transform:'translateX(0)'}
-    ],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'}));
+    const inner = getSheetInner(id);
+    if(inner){
+      const wrap = $(id);
+      sheetEnterMotions.get(wrap)?.cancel();
+      wrap.classList.add('sheet-entering');
+      inner.style.willChange = 'transform';
+      // Start partially on-screen so frame 0 already presents recognizable
+      // destination content (never a blank backdrop flash) and rasterizes
+      // tiles on the first commit instead of stalling mid-slide.
+      const anim = inner.animate([
+        {transform:'translate3d(24%,0,0)'},{transform:'translate3d(0,0,0)'}
+      ],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});
+      const finishEntry = ()=>{
+        if(sheetEnterMotions.get(wrap) === anim){
+          inner.style.willChange = '';
+          wrap.classList.remove('sheet-entering');
+        }
+        const cbs = sheetEnterCallbacks.get(anim);
+        if(cbs){
+          sheetEnterCallbacks.delete(anim);
+          for(const cb of cbs){ try{ cb(); }catch(_){} }
+        }
+      };
+      anim.addEventListener('finish',finishEntry,{once:true});
+      anim.addEventListener('cancel',finishEntry,{once:true});
+      sheetEnterMotions.set(wrap,anim);
+    }
   }
 }
 
@@ -1280,6 +1593,7 @@ function closeSheet(id){
   if(id === 'day-logs-sheet')delete $(id).dataset.hideAgenda;
   sheetEnterMotions.get($(id))?.cancel();
   if(id === 'detail-sheet' && typeof cancelDetailNavigationMotion === 'function')cancelDetailNavigationMotion();
+  if(id === 'detail-sheet' && typeof invalidateDetailHydration === 'function')invalidateDetailHydration();
   rememberBrowserPageScroll();
   // If this sheet is currently mounted in the pane, unmount it instead.
   const pane = getPane();
@@ -1299,11 +1613,11 @@ function closeSheet(id){
     setFilterSheetQuery('calendar-filter', '');
     if(typeof renderOverview === 'function')renderOverview();
   }
-  $(id).classList.remove('open');
+  $(id).classList.remove('open','sheet-entering');
   $(id).style.zIndex = '';
   updateFullPageState();
   if(isFullPageSheet(id))suppressBottomNav(450);
-  if(id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet')updateKeyboardLift();
+  if(id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
 }
 
 // HYBRID: opens a day drill-down item in detail without leaving the day sheet
@@ -1622,9 +1936,8 @@ function hideActionToast(){
   if($('snooze-until-planned'))$('snooze-until-planned').hidden = true;
 }
 
-// HYBRID: re-renders currently open views after data change
-function refreshOpenViews(opts){
-  render(opts);
+// HYBRID: refresh non-Home views (companion desktop panes, open sheets, reminders)
+function refreshCompanionOpenViews(){
   const detailOpen = $('detail-sheet').classList.contains('open') || (paneTierActive() && getPane()?.dataset.activeSheet === 'detail-sheet');
   if(detailIdx !== null && (detailOpen || paneTierActive())){
     // Nested settings and immediate actions must not overwrite a detail draft.
@@ -1635,6 +1948,12 @@ function refreshOpenViews(opts){
   if(dayLogsKey && $('day-logs-sheet').classList.contains('open'))renderDayLogs(dayLogsKey);
   if(typeof weekSheetOpen === 'function' && weekSheetOpen())renderWeekView();
   if(typeof checkReminders === 'function')checkReminders();
+}
+
+// HYBRID: re-renders currently open views after data change
+function refreshOpenViews(opts){
+  render(opts);
+  refreshCompanionOpenViews();
 }
 
 // RENDER: temporarily suppresses the bottom nav
@@ -1986,10 +2305,10 @@ document.addEventListener('pointerup',e=>{
   if(Date.now() - time >= 1200)return;
 
   const headerPill = btn.matches('.weather-day-button,.free-pill,.dropped-pill');
-  // Header pills always use the settled synthesized path. Sticky repositioning
-  // can swallow a browser-native exact tap even when the pointer never moved;
-  // the scroll snapshots below still prevent a pan from activating a pill.
-  const shouldClick = moved > 8 || headerPill || armedBySlop;
+  // Recover touch taps when sticky repositioning swallows the native click.
+  // An exact mouse press already produces a click. Deferring it would let
+  // unrelated scrolling after release cancel a completed click.
+  const shouldClick = moved > 8 || (headerPill && e.pointerType !== 'mouse') || armedBySlop;
   if(!shouldClick)return;
 
   suppressNativeButton = btn;

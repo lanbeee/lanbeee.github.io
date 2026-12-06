@@ -3,6 +3,27 @@ function renderProgressive(){
   if(didRender !== false)_homeListFingerprint = homeListFingerprint();
 }
 
+function redrawBreakableCrowns(){
+  document.querySelectorAll('#list .breakable-crown').forEach(crown=>{
+    if(Number.isFinite(crown._scroll))drawCrownRidges(crown.querySelector('.crown-canvas'),crown._scroll);
+  });
+}
+
+// One observer covers the live Home list. IME height changes need no redraw,
+// and replaced cards no longer leave behind individual resize listeners.
+let breakableCrownListWidth;
+new ResizeObserver(([entry])=>{
+  const width = entry.contentRect.width;
+  if(breakableCrownListWidth !== undefined && width !== breakableCrownListWidth)redrawBreakableCrowns();
+  breakableCrownListWidth = width;
+}).observe($('list'));
+let breakableCrownPixelRatio = window.devicePixelRatio;
+window.addEventListener('resize',()=>{
+  if(window.devicePixelRatio === breakableCrownPixelRatio)return;
+  breakableCrownPixelRatio = window.devicePixelRatio;
+  redrawBreakableCrowns();
+});
+
 // WIRE: crown-dial gesture for breakable progress. Drag horizontally to adjust
 // minutes (3px ≈ 1 min, speed-adaptive). Updates the 3-color status bar and
 // pending target. The dial owns horizontal intent in both directions (forward
@@ -19,9 +40,9 @@ function setupBreakableCrown(row,_realIdx){
   const barCalendar = row.querySelector('.bar-calendar');
   const barAdding = row.querySelector('.bar-adding');
   const total = Math.max(1,Math.round(Number(crown.dataset.total) || 1));
-  const committed = Math.max(0,Math.min(total,Math.round(Number(crown.dataset.committed) || 0)));
-  const calendarMin = Math.max(0,Math.round(Number(crown.dataset.calendar) || 0));
-  const manualMin = Math.max(0,Math.round(Number(crown.dataset.manual) || 0));
+  let committed = Math.max(0,Math.min(total,Math.round(Number(crown.dataset.committed) || 0)));
+  let calendarMin = Math.max(0,Math.round(Number(crown.dataset.calendar) || 0));
+  let manualMin = Math.max(0,Math.round(Number(crown.dataset.manual) || 0));
 
   const PX_PER_MIN = 3;
   crown._scroll = committed * 10;
@@ -70,8 +91,27 @@ function setupBreakableCrown(row,_realIdx){
   let startX,startY,prevX,velX = 0,momentumId = null,smoothAnimId = null,scrubRaf = null;
   let dragging = false,pointerId = null,pendingDx = 0,pendingTarget = null;
   const friction = 0.92;
-  const minScroll = committed * 10;
+  let minScroll = committed * 10;
   const progressRoot = row.querySelector('.breakable-progress');
+
+  row._syncBreakableProgress = habit=>{
+    if(!habit)return;
+    const rawDone = typeof breakableProgressMinutes === 'function' ? breakableProgressMinutes(habit) : committed;
+    const nextDone = Math.max(0,Math.min(total,Math.round(rawDone)));
+    const bd = typeof breakableProgressBreakdown === 'function'
+      ? breakableProgressBreakdown(habit)
+      : {manual:nextDone,calendar:0,total};
+    committed = nextDone;
+    manualMin = Math.min(Math.max(0,Math.round(bd.manual || 0)),total);
+    calendarMin = Math.min(Math.max(0,Math.round(bd.calendar || 0)),total - manualMin);
+    minScroll = committed * 10;
+    crown.dataset.committed = String(committed);
+    crown.dataset.manual = String(manualMin);
+    crown.dataset.calendar = String(calendarMin);
+    crown._scroll = minScroll;
+    if(canvas && typeof drawCrownRidges === 'function')drawCrownRidges(canvas,crown._scroll);
+    setTarget(committed);
+  };
 
   const cancelMomentum = () => {
     if(momentumId){cancelAnimationFrame(momentumId);momentumId=null;}
@@ -328,10 +368,6 @@ function setupBreakableCrown(row,_realIdx){
     crown.addEventListener(ev,stop,{ passive:true });
   });
   crown.addEventListener('click',e=>{ e.stopPropagation(); },{ passive:true });
-
-  window.addEventListener('resize',()=>{
-    if(canvas && typeof drawCrownRidges === 'function')drawCrownRidges(canvas,crown._scroll);
-  });
 
   syncVisual(committed);
 }
@@ -680,7 +716,7 @@ function setupCardTap(row,realIdx){
     if(row.classList.contains('is-agenda-dragging') || row.classList.contains('agenda-longpress-armed'))return;
     if(swipeOpenCard){closeAllSwipes();return;}
     openDetail(realIdx);
-  },{ignoreSelector:'button.pulse-btn'});
+  },{ignoreSelector:'button.pulse-btn',immediateTouch:true});
 }
 
 // PURE: short item name for compact toast messages
@@ -730,12 +766,18 @@ function replaceEntryKind(idx,fromTs,fromPlan,toTs,toPlan,label){
   const pos = findEntryByKind(logs,fromTs,fromPlan);
   if(pos < 0)return false;
   const snoozedUntilBefore = data[idx].snoozedUntil || null;
+  const snoozedDatesBefore = Array.isArray(data[idx].snoozedDates) ? data[idx].snoozedDates.slice() : [];
   logs.splice(pos,1);
   logs.push(toPlan ? {ts:toTs,plan:true} : toTs);
   data[idx].logs = normalizeLogs(logs);
   data[idx].lastLog = latestActualLog(data[idx].logs);
-  if(!toPlan)data[idx].snoozedUntil = null;
-  else if(!fromPlan && pendingAction?.snoozedUntil !== undefined)data[idx].snoozedUntil = pendingAction.snoozedUntil;
+  if(!toPlan){
+    data[idx].snoozedUntil = null;
+    if(typeof clearSnoozedDateForDay === 'function')clearSnoozedDateForDay(data[idx],toTs);
+  }else if(!fromPlan && pendingAction?.snoozedUntil !== undefined){
+    data[idx].snoozedUntil = pendingAction.snoozedUntil;
+    if(Array.isArray(pendingAction.snoozedDates))data[idx].snoozedDates = pendingAction.snoozedDates.slice();
+  }
   const snoozedUntilAfter = data[idx].snoozedUntil || null;
   if(!save(data))return false;
   showActionToast(label,{
@@ -746,6 +788,7 @@ function replaceEntryKind(idx,fromTs,fromPlan,toTs,toPlan,label){
     toTs,
     toPlan:Boolean(toPlan),
     snoozedUntilBefore,
+    snoozedDatesBefore,
     snoozedUntilAfter,
     openAction:false
   });
@@ -765,6 +808,10 @@ function logTing(i,opts = {}){
     return false;
   }
   const logs = normalizeLogs(h.logs);
+  // A manual confirmation may have opened before GPS completed this item.
+  // Keep its visit Undo available when that older confirmation arrives.
+  if(h.autoCompleteOnVisit && completedToday(h,now) && logs.some(log=>log.source === 'location_visit'
+    && dateKey(logTime(log)) === dateKey(now)))return false;
   if(!h.breakable && opts.occurrenceKey && logs.some(log=>!isPlanLog(log) && logOccurrenceKey(log) === opts.occurrenceKey)){
     // A recovered/repeated tap must not dismiss the undo for that same log.
     if(pendingAction?.type === 'entry' && !pendingAction.plan && pendingAction.hid === h.hid
@@ -783,6 +830,7 @@ function logTing(i,opts = {}){
     if(next)minutes = next;
   }
   const snoozedUntil=h.snoozedUntil || null;
+  const snoozedDates=Array.isArray(h.snoozedDates) ? h.snoozedDates.slice() : [];
   const {entry,entryTs}=recordHabitCompletion(h,{...opts,at:now,minutes});
   const action = withEntryToastAction({
     type:'entry',
@@ -791,6 +839,7 @@ function logTing(i,opts = {}){
     plan:false,
     consumedPlanTs,
     snoozedUntil,
+    snoozedDates,
     entry
   });
   // Assistant confirms in chat. The toast that follows only offers undo.
@@ -852,7 +901,8 @@ function logTingAt(i,ts,options = {}){
     plan:isPlan,
     toastContext:options.toastContext,
     consumedPlanTs,
-    snoozedUntil:data[i].snoozedUntil || null
+    snoozedUntil:data[i].snoozedUntil || null,
+    snoozedDates:Array.isArray(data[i].snoozedDates) ? data[i].snoozedDates.slice() : []
   });
   if(consumedPlanTs !== null){
     const pos = findEntryByKind(logs,consumedPlanTs,true);
@@ -862,6 +912,7 @@ function logTingAt(i,ts,options = {}){
   data[i].lastLog = latestActualLog(data[i].logs);
   if(!isPlan){
     data[i].snoozedUntil = null;
+    if(typeof clearSnoozedDateForDay === 'function')clearSnoozedDateForDay(data[i],entryTs);
     if(typeof clearPlanByDateOnLog === 'function')clearPlanByDateOnLog(data[i]);
     if(typeof pruneOrderConstraintsOnLog === 'function')pruneOrderConstraintsOnLog(data[i]);
   }
@@ -1031,6 +1082,10 @@ function movePlanTo(idx,fromKey,toKey){
 // HYBRID: revert last action and refresh
 function executeUndo(){
   if(!pendingAction)return;
+  if(pendingAction.type === 'location-visit'){
+    if(undoLocationVisit(pendingAction.changes)){hideActionToast();refreshOpenViews();showToast('undone');}
+    return;
+  }
   if(pendingAction.type === 'calendar-ignore'){const entry=pendingAction.entry;hideActionToast();restoreCalendarIgnored(entry);return;}
   if(pendingAction.type === 'focus-edit'){
     if(typeof assistantFocusUndo === 'function')assistantFocusUndo(pendingAction.snapshot);
@@ -1072,7 +1127,7 @@ function executeUndo(){
           if(bulkSameValue(item[change.field],change.after)){
             item[change.field] = bulkClone(change.before);
             recordTouched = true;
-            if(change.field === 'snoozedUntil')snoozeChanged = true;
+            if(change.field === 'snoozedUntil' || change.field === 'snoozedDates')snoozeChanged = true;
           }else conflicts += 1;
         }
       }
@@ -1148,7 +1203,7 @@ function executeUndo(){
     || pendingAction.type === 'restore-block-adjust';
   const data = load();
   if(pendingAction.type === 'entry'){
-    const {idx,ts,snoozedUntil,consumedPlanTs} = pendingAction;
+    const {idx,ts,snoozedUntil,snoozedDates,consumedPlanTs} = pendingAction;
     if(!data[idx])return;
     const logs = normalizeLogs(data[idx].logs);
     const occurrenceKey = logOccurrenceKey(pendingAction.entry);
@@ -1160,11 +1215,13 @@ function executeUndo(){
     data[idx].logs = logs;
     data[idx].lastLog = latestActualLog(logs);
     data[idx].snoozedUntil = snoozedUntil;
+    if(Array.isArray(snoozedDates))data[idx].snoozedDates = snoozedDates.slice();
   }
   if(pendingAction.type === 'hide'){
-    const {idx,snoozedUntil} = pendingAction;
+    const {idx,snoozedUntil,snoozedDates} = pendingAction;
     if(!data[idx])return;
     data[idx].snoozedUntil = snoozedUntil;
+    if(Array.isArray(snoozedDates))data[idx].snoozedDates = snoozedDates.slice();
   }
   if(pendingAction.type === 'delete'){
     const {idx,habit} = pendingAction;
@@ -1206,7 +1263,7 @@ function executeUndo(){
     }
   }
   if(pendingAction.type === 'replace-entry'){
-    const {idx,fromTs,fromPlan,toTs,toPlan,snoozedUntilBefore} = pendingAction;
+    const {idx,fromTs,fromPlan,toTs,toPlan,snoozedUntilBefore,snoozedDatesBefore} = pendingAction;
     if(data[idx]){
       const logs = normalizeLogs(data[idx].logs);
       const pos = findEntryByKind(logs,toTs,toPlan);
@@ -1215,6 +1272,7 @@ function executeUndo(){
       data[idx].logs = normalizeLogs(logs);
       data[idx].lastLog = latestActualLog(data[idx].logs);
       data[idx].snoozedUntil = snoozedUntilBefore;
+      if(Array.isArray(snoozedDatesBefore))data[idx].snoozedDates = snoozedDatesBefore.slice();
     }
   }
   if(pendingAction.type === 'breakable-set'){
@@ -1372,6 +1430,65 @@ function commitBreakableFromCard(i,card){
   return commitBreakableProgress(i,intent.done + suggested,undefined,occurrenceOptsFromCard(card));
 }
 
+// WRITE: reflect a quick-log completion directly on its mounted card without
+// altering card height or shifting neighboring cards during a tap-tap-tap burst.
+function applyQuickLogCardVisual(card,i,loggedDelta = null){
+  if(!card)return false;
+  const h = load()[i];
+  if(!h)return false;
+  const row = card.closest('.swipe-row');
+  card.classList.remove('logged');
+  void card.offsetWidth;
+  card.classList.add('logged');
+  clearTimeout(card._loggedFlashTimer);
+  card._loggedFlashTimer = setTimeout(()=>card.classList.remove('logged'),380);
+  if(h.breakable){
+    const done = typeof breakableProgressMinutes === 'function' ? breakableProgressMinutes(h) : 0;
+    const total = typeof breakableTotalMinutes === 'function' ? breakableTotalMinutes(h) : clampDuration(h.durationMinutes);
+    const siblingRows = h.hid
+      ? [...document.querySelectorAll(`#list .swipe-row[data-hid="${CSS.escape(h.hid)}"]`)]
+      : (row ? [row] : []);
+    // Only the primary chunk card carries the visible crown/progress dial;
+    // sync every mounted row for this habit so logging a secondary chunk
+    // updates the visible dial immediately during the stationary window.
+    for(const sibling of siblingRows){
+      if(typeof sibling._syncBreakableProgress === 'function')sibling._syncBreakableProgress(h);
+    }
+    const fullyDone = total > 0 && done >= total;
+    const sameDaySiblings = row && h.hid && row.dataset.dayBase
+      ? siblingRows.filter(s=>s.dataset.dayBase === row.dataset.dayBase)
+      : siblingRows;
+    const chunkMin = row && row.dataset.chunkMinutes ? Math.round(Number(row.dataset.chunkMinutes)) : 0;
+    const chunkDone = sameDaySiblings.length > 1 && chunkMin > 0 && Number.isFinite(loggedDelta) && loggedDelta >= chunkMin;
+    if(fullyDone){
+      for(const sibling of sameDaySiblings){
+        const siblingCard = sibling.querySelector('.ting-card');
+        if(!siblingCard)continue;
+        siblingCard.classList.add('is-done','is-batch-logged');
+        const btn = siblingCard.querySelector('.pulse-btn');
+        if(btn)btn.setAttribute('aria-pressed','true');
+      }
+    }else if(chunkDone){
+      card.classList.add('is-done','is-batch-logged');
+      const btn = card.querySelector('.pulse-btn');
+      if(btn)btn.setAttribute('aria-pressed','true');
+    }
+    return fullyDone || chunkDone;
+  }
+  if(h.type === 'zero')return false;
+  const occKey = row && row.dataset && row.dataset.occurrenceKey || '';
+  const logs = normalizeLogs(h.logs);
+  const doneForCard = (h.type === 'task' && isTaskDone(h))
+    || (occKey && logs.some(log=>!isPlanLog(log) && logOccurrenceKey(log) === occKey))
+    || (!occKey && typeof completedToday === 'function' && completedToday(h));
+  if(doneForCard){
+    card.classList.add('is-done','is-batch-logged');
+    const btn = card.querySelector('.pulse-btn');
+    if(btn)btn.setAttribute('aria-pressed','true');
+  }
+  return Boolean(doneForCard);
+}
+
 // HYBRID: log entry and flash card
 function quickLog(i,card){
   if(isEventItem(load()[i]))return;
@@ -1381,14 +1498,31 @@ function quickLog(i,card){
     else startHabitTimer(i);
     return;
   }
-  const go = ()=>{
-    if(card){
-      card.classList.add('logged');
-      setTimeout(()=>card.classList.remove('logged'),380);
+  // Guard accidental double-taps on a card already checked off during the
+  // stationary batch window (before the replan removes or settles it).
+  // Preserve the active Undo action toast rather than overwriting it.
+  if(card && card.classList.contains('is-batch-logged') && card.classList.contains('is-done')){
+    if(typeof pendingAction !== 'undefined' && pendingAction?.type === 'entry' && !pendingAction.plan
+      && pendingAction.hid && pendingAction.hid === item?.hid && typeof showActionToast === 'function'){
+      showActionToast(`Already logged ${toastItemName(item)}`,pendingAction);
+    }else if(!$('action-toast')?.classList.contains('show') && typeof showToast === 'function'){
+      showToast('already done');
     }
-    // Start the solve and its gentle loading fade in the same turn as the
-    // saved-log feedback. A delayed refresh leaves stale controls tappable
-    // and adds waiting before the worker can even start.
+    return;
+  }
+  const beforeBreakableDone = item?.breakable && typeof breakableProgressMinutes === 'function'
+    ? breakableProgressMinutes(item)
+    : null;
+  const finish = (deferStationary = true)=>{
+    const afterH = load()[i];
+    const loggedDelta = beforeBreakableDone != null && afterH?.breakable && typeof breakableProgressMinutes === 'function'
+      ? Math.max(0,breakableProgressMinutes(afterH) - beforeBreakableDone)
+      : null;
+    if(card)applyQuickLogCardVisual(card,i,loggedDelta);
+    if(deferStationary && typeof queueHomeQuickLogSettle === 'function' && queueHomeQuickLogSettle(card)){
+      if(typeof refreshCompanionOpenViews === 'function')refreshCompanionOpenViews();
+      return;
+    }
     refreshOpenViews();
   };
   const data = load();
@@ -1406,19 +1540,19 @@ function quickLog(i,card){
         showToast('already done');
         return;
       }
-      requestLogTing(i,go,{ minutes,...occurrenceOpts });
+      requestLogTing(i,()=>finish(false),{ minutes,...occurrenceOpts });
       return;
     }
     if(!commitBreakableFromCard(i,card))return;
-    go();
+    finish(true);
     return;
   }
   if(typeof requestLogTing === 'function'){
-    requestLogTing(i,go,occurrenceOpts);
+    requestLogTing(i,()=>finish(!h?.trackValue),occurrenceOpts);
     return;
   }
   if(!logTing(i,occurrenceOpts))return;
-  go();
+  finish(true);
 }
 
 // HYBRID: toggle pin and re-render

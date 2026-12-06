@@ -116,6 +116,9 @@
   </header>
 
     <div class="pane-list">
+      <div id="home-agenda-progress" class="home-agenda-progress" aria-hidden="true">
+        <span class="home-agenda-progress-track"><span class="home-agenda-progress-bar"></span></span>
+      </div>
       <div class="topbar">
         <button class="wordmark" id="open-about" aria-label="settings">
       <img data-header-brand src="./icons/tings-app-icon.svg" alt="" aria-hidden="true" />
@@ -419,6 +422,7 @@
         <div class="ting-info detail-title-wrap">
           <div class="ting-main">
             <span class="ting-title">
+              <span class="detail-ask-editing-label" aria-hidden="true">Editing</span>
               <button type="button" class="ting-name" id="detail-name" aria-label="edit name"></button>
             </span>
           </div>
@@ -461,7 +465,7 @@
           </div>
           <div class="detail-summary-chat" id="detail-summary-chat" hidden>
             <div class="detail-summary-chat-head">
-              <span class="settings-sublabel">assistant</span>
+              <span class="settings-sublabel"><i class="ti ti-sparkles" aria-hidden="true"></i>assistant</span>
               <div class="detail-summary-chat-actions">
                 <button type="button" class="mini-text-btn" id="detail-summary-feedback" hidden aria-label="Send feedback about this conversation">feedback</button>
                 <button type="button" class="mini-text-btn" id="detail-summary-clear">clear</button>
@@ -629,6 +633,11 @@
             <span class="settings-sublabel" id="detail-places-label">places</span>
             <p class="field-hint" id="detail-places-hint">These places use the time window above.</p>
             <div class="topic-chip-row" id="detail-place-chips" data-tag-content="places"></div>
+            <label class="setting-toggle compact-toggle" id="detail-visit-row">
+              <span>mark done when visiting an allowed place</span>
+              <button class="setting-switch" id="detail-auto-visit" type="button" aria-pressed="false"><span class="switch-ui" aria-hidden="true"></span></button>
+            </label>
+            <p class="field-hint" id="detail-visit-help">An accurate location fix at a saved allowed place can check this off during its allowed hours and early window. Enable location in Settings. Browser detection works while Tings is open. Check-off tasks and build habits only, with splitting and value tracking off.</p>
           </div>
           </details>
           <details class="detail-disclosure detail-full-only" id="detail-options-disclosure">
@@ -1250,7 +1259,9 @@
             <div class="settings-grid" data-ui-toggles="cardsAfterTime"></div>
           </div>
         </section>
-        <section class="settings-block settings-collapsible">
+        <!-- Reminders are phone-only: the native wrapper reveals this section
+             in initNativeReminders, so the PWA never shows the option. -->
+        <section id="settings-reminders" class="settings-block settings-collapsible" hidden>
           <button type="button" class="settings-collapse-head" id="settings-reminders-head" data-collapse-target="settings-reminders-body" aria-expanded="false" aria-controls="settings-reminders-body">
             <span class="settings-label">reminders</span>
             <i class="ti ti-chevron-down" aria-hidden="true"></i>
@@ -1783,7 +1794,7 @@
 
   <!-- snooze sheet -->
   <div class="sheet-wrap" id="snooze-sheet">
-    <div class="sheet">
+    <div class="sheet snooze-sheet">
       <p class="sheet-name" id="snooze-name"></p>
       <p class="sheet-sub" id="snooze-sub">Choose how long to hide this habit.</p>
       <button class="btn primary" id="snooze-show-now" type="button" hidden>show now</button>
@@ -1810,9 +1821,52 @@
         </label>
         <button class="btn" id="snooze-hours-apply" type="button">hide</button>
       </div>
+      <div class="snooze-cal-box" id="snooze-dates-section">
+        <div class="snooze-cal-top">
+          <div class="seg snooze-cal-mode" role="tablist" aria-label="Date snooze mode">
+            <button type="button" class="seg-opt on" data-snooze-cal-mode="until" role="tab" aria-selected="true">until date</button>
+            <button type="button" class="seg-opt" data-snooze-cal-mode="days" role="tab" aria-selected="false">pick days</button>
+          </div>
+          <div class="snooze-cal-nav">
+            <button type="button" class="mini-nav" id="snooze-cal-prev" aria-label="previous month"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+            <span class="snooze-cal-month" id="snooze-cal-month"></span>
+            <button type="button" class="mini-nav" id="snooze-cal-next" aria-label="next month"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <div class="month-grid snooze-cal-grid" id="snooze-cal-grid" role="grid" aria-label="Pick snooze dates"></div>
+        <div class="snooze-cal-time-row" id="snooze-cal-time-row">
+          <label class="snooze-cal-time-label" for="snooze-until-time">return time <span>(optional)</span></label>
+          <div class="snooze-cal-time-controls">
+            <input type="time" id="snooze-until-time" class="plan-time-input snooze-until-time" step="300" aria-label="optional return time" />
+            <button type="button" class="btn snooze-time-clear" id="snooze-until-time-clear" hidden aria-label="reset to start of day">start of day</button>
+          </div>
+        </div>
+        <div class="snooze-cal-footer">
+          <p class="snooze-cal-summary" id="snooze-cal-summary"></p>
+          <div class="snooze-cal-actions">
+            <button type="button" class="btn" id="snooze-dates-clear" hidden>clear</button>
+            <button type="button" class="btn primary" id="snooze-dates-apply" disabled>hide until date</button>
+          </div>
+        </div>
+      </div>
       <div class="btn-row">
         <button class="btn" id="snooze-cancel">cancel</button>
       </div>
+    </div>
+  </div>
+
+  <!-- quick reminder sheet (swipe remind shortcut) -->
+  <div class="sheet-wrap" id="reminder-quick-sheet">
+    <div class="sheet reminder-quick-sheet">
+      <div class="utility-sheet-head">
+        <span class="utility-sheet-icon amber"><i class="ti ti-bell" aria-hidden="true"></i></span>
+        <div class="utility-sheet-copy">
+          <p class="sheet-title" id="reminder-quick-name"></p>
+          <p class="sheet-sub" id="reminder-quick-sub">Phone reminders are saved on this phone.</p>
+        </div>
+        <button class="icon-btn utility-sheet-close" type="button" id="reminder-quick-close" aria-label="close reminders"><i class="ti ti-x" aria-hidden="true"></i></button>
+      </div>
+      <div id="reminder-quick-body"></div>
     </div>
   </div>
 
@@ -2585,6 +2639,7 @@
 <script src="./js/calendar-ics.js" defer></script>
 <script src="./js/calendar-device.js" defer></script>
 <script src="./js/locations.js" defer></script>
+<script src="./js/location-completion.js" defer></script>
 <script src="./js/prayer-times.js" defer></script>
 <script src="./js/weather.js" defer></script>
 <script src="./js/scoring.js" defer></script>

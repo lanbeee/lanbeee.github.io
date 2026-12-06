@@ -720,6 +720,17 @@ function bulkReminderCatalog(){
 // ─────────────────────────────────────────────────────────────────────────
 const BULK_FIELD_OPS = [
   {
+    id:'autoCompleteOnVisit',group:'Places',label:'Mark done on visit',
+    hint:'Check off during an eligible visit to a saved allowed place. Requires location access.',
+    choices:[BULK_KEEP,{key:'on',label:'On'},{key:'off',label:'Off'}],
+    applies:h=>locationVisitSupported(h),
+    blockedReason:()=>'requires a check-off task or build habit without splitting or value tracking',
+    current:h=>h.autoCompleteOnVisit ? 'on' : 'off',
+    plan:()=>({ok:true}),
+    apply:(h,op)=>{h.autoCompleteOnVisit = op === 'on';return ['autoCompleteOnVisit'];},
+    changeLabel:(h,op)=>`Mark done on visit → ${op}`
+  },
+  {
     id:'priority',group:'Organization',label:'Priority',common:true,
     hint:'When time is limited, higher-priority items get time first.',
     choices:bulkKeepSet(),
@@ -1448,7 +1459,12 @@ const BULK_FIELD_OPS = [
     valueKind:'datetime',
     valueless:['clear'],
     applies:()=>true,
-    current:h=>h.snoozedUntil && Date.now() < h.snoozedUntil ? new Date(h.snoozedUntil).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'shown',
+    current:h=>{
+      if(h.snoozedUntil && Date.now() < h.snoozedUntil)return new Date(h.snoozedUntil).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+      const upcoming = typeof habitUpcomingSnoozedDates === 'function' ? habitUpcomingSnoozedDates(h) : [];
+      if(upcoming.length)return upcoming.length === 1 ? `skip ${upcoming[0]}` : `skip ${upcoming.length} days`;
+      return 'shown';
+    },
     plan:(h,op,value)=>{
       if(op === 'clear')return {ok:true};
       const ts = bulkWhen(value);
@@ -1458,6 +1474,10 @@ const BULK_FIELD_OPS = [
     },
     apply:(h,op,value)=>{
       h.snoozedUntil = op === 'clear' ? null : bulkWhen(value);
+      if(op === 'clear'){
+        h.snoozedDates = [];
+        return ['snoozedUntil','snoozedDates'];
+      }
       return ['snoozedUntil'];
     },
     changeLabel:(h,op,value)=>op === 'clear' ? 'Snooze → show now' : `Snooze → hide until ${value && value.date} ${value && value.time}`

@@ -3,6 +3,7 @@ let _overviewSyncedWeekRef = null;
 function updateStuckSectionHeaders(){
   _stuckHeadersRaf = false;
   const headers=[...document.querySelectorAll('.section-header')];
+  if(!headers.length)return;
   // Native sticky headers can occupy the same top coordinate while the next
   // day replaces the previous one. Only the later, visibly painted header is
   // the active stuck header; marking both makes hit targeting ambiguous.
@@ -14,7 +15,8 @@ function updateStuckSectionHeaders(){
   }).pop() || null;
   headers.forEach(el=>el.classList.toggle('stuck',el===active));
 }
-document.addEventListener('scroll',()=>{
+document.addEventListener('scroll',e=>{
+  if(e.target !== document && e.target !== document.scrollingElement && !e.target?.classList?.contains?.('pane-list'))return;
   if(_stuckHeadersRaf)return;
   _stuckHeadersRaf = true;
   requestAnimationFrame(updateStuckSectionHeaders);
@@ -189,25 +191,56 @@ if(typeof document !== 'undefined' && document.fonts){
   }
 }
 
+const _dayHeaderWeatherContexts = new WeakMap();
+const _dayHeaderWeatherCues = new WeakMap();
+
 function attachWeatherIndicator(header,day){
   if(!header || !day || day.dayBase == null || typeof weatherDayCueHtml!=='function')return;
-  const cue=weatherDayCueHtml(day.dayBase,day,sortSettings,{data:load()});
-  if(!cue)return;
-  const button=document.createElement('button');
-  button.type='button';
+  _dayHeaderWeatherContexts.set(header,day);
+  const cue=weatherDayCueHtml(day.dayBase,day,sortSettings,{
+    homeHeader:true,
+    data:sortSettings?.minimalMode ? load() : null
+  });
+  if(cue===(_dayHeaderWeatherCues.get(header) || ''))return;
+  _dayHeaderWeatherCues.set(header,cue);
+  let button=header.querySelector('.weather-day-button');
+  if(!cue){
+    const host=button?.parentElement;
+    button?.remove();
+    if(host && !host.childElementCount){
+      host.remove();
+      header.classList.remove('has-context','context-below','context-wrapped');
+    }
+    return;
+  }
+  if(!button){
+    button=document.createElement('button');
+    button.type='button';
+    bindDayHeaderPill(button,()=>openWeatherContextSheet(day.dayBase,day));
+    const host=dayHeaderContextHost(header);
+    host.insertBefore(button,host.querySelector('.dropped-pill,.planner-state-indicator'));
+  }
   button.className='weather-day-button';
   button.innerHTML=cue;
   const tone=button.querySelector('.weather-day-cue')?.dataset.weatherTone;
   if(tone)button.classList.add(`weather-tone-${tone}`);
   const accessible=button.querySelector('.weather-day-cue')?.getAttribute('title') || 'weather context';
   button.setAttribute('aria-label',accessible);
-  bindDayHeaderPill(button,()=>openWeatherContextSheet(day.dayBase,day));
-  dayHeaderContextHost(header)?.appendChild(button);
+}
+
+function syncHomeDayHeaderWeather(){
+  document.querySelectorAll('#list > .section-header').forEach(header=>{
+    const day=_dayHeaderWeatherContexts.get(header);
+    if(!day)return;
+    const previous=_dayHeaderWeatherCues.get(header);
+    attachWeatherIndicator(header,day);
+    if(_dayHeaderWeatherCues.get(header)!==previous)fitDayHeaderChips(header);
+  });
 }
 
 function missedPlannerFingerprint(data,settings){
   const habits = (data || []).map(h=>[
-    h.hid,h.type,h.target,h.repeatMode,h.lastLog,h.createdAt,h.snoozedUntil,h.dueDate,h.eventTime,h.planByDate,
+    h.hid,h.type,h.target,h.repeatMode,h.lastLog,h.createdAt,h.snoozedUntil,h.snoozedDates,h.dueDate,h.eventTime,h.planByDate,
     h.durationMinutes,h.breakable,h.minChunkMinutes,h.priority,
     habitEarlyWindowDays(h),habitDelayAllowanceDays(h),
     h.allowedTimeStart,h.allowedTimeEnd,h.allowedTimeStartAnchor,h.allowedTimeEndAnchor,
@@ -637,7 +670,7 @@ function collectUnplacedAgendaItems(data, settings, missedRows, now = Date.now()
     const h = data[i];
     if(!h || !h.hid || missedHids.has(h.hid) || placed.has(h.hid))continue;
     if(h.type === 'zero')continue;
-    if(h.snoozedUntil && now < h.snoozedUntil)continue;
+    if(typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h,now) : (h.snoozedUntil && now < h.snoozedUntil))continue;
     if(h.type === 'task' && typeof isTaskDone === 'function' && isTaskDone(h))continue;
     if(typeof isFixedAppointment === 'function' ? isFixedAppointment(h)
       : (h.type === 'task' && h.eventTime !== null && !h.breakable))continue;
@@ -1712,48 +1745,103 @@ function appendHomeSamplesLink(list){
   }
 }
 
+let _homeSearchIndexCache = null;
+let _homeTagFilterCacheKey = '';
+function homeSearchCacheKey(settings){
+  const sig = typeof filterValueSignature === 'function' ? filterValueSignature : v => String(v || '');
+  let rawLen = -1;
+  try{
+    if(typeof KEY === 'string' && typeof localStorage !== 'undefined')rawLen = (localStorage.getItem(KEY) || '').length;
+  }catch(_){}
+  return [
+    typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0,
+    rawLen,
+    Math.floor(Date.now() / 60000),
+    settings?.preset || '',
+    settings?.showSnoozed ? 1 : 0,
+    (typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(settings?.minimalMode)) ? 1 : 0,
+    (settings?.locations || []).map(l=>`${l.id}:${l.name}:${l.address || ''}`).join('|'),
+    sig(typeof homeTopicFilter !== 'undefined' ? homeTopicFilter : 'all'),
+    sig(typeof homeLocationFilter !== 'undefined' ? homeLocationFilter : 'all'),
+    sig(typeof homeTypeFilter !== 'undefined' ? homeTypeFilter : 'all'),
+    sig(typeof homeWhenFilter !== 'undefined' ? homeWhenFilter : 'all'),
+    sig(typeof homePriorityFilter !== 'undefined' ? homePriorityFilter : 'all'),
+    sig(typeof homeDurationFilter !== 'undefined' ? homeDurationFilter : 'all'),
+    sig(typeof homeTraitFilter !== 'undefined' ? homeTraitFilter : 'all')
+  ].join('\n');
+}
+
+function getHomeSearchSnapshot(settings){
+  const key = homeSearchCacheKey(settings);
+  if(_homeSearchIndexCache && _homeSearchIndexCache.key === key)return _homeSearchIndexCache;
+  const data = load();
+  const visible = visibleIndices(data);
+  const base = typeof matchesHomeFilters === 'function'
+    ? visible.filter(i=>matchesHomeFilters(data[i]))
+    : visible;
+  const order = new Map();
+  visible.forEach((idx,pos)=>order.set(idx,pos));
+  const searchRegistry = typeof locationOptions === 'function' ? locationOptions() : null;
+  const haystacks = data.map(h=>searchText(h,searchRegistry));
+  const completedTasks = data
+    .map((h,i)=>({h,i}))
+    .filter(({h})=>h.type === 'task' && isTaskDone(h))
+    .filter(({h})=>typeof matchesHomeFilters !== 'function' || matchesHomeFilters(h));
+  _homeSearchIndexCache = {key,data,visible,base,order,haystacks,completedTasks};
+  return _homeSearchIndexCache;
+}
+
 function render(opts){
   const o = opts || {};
+  if(!o.__quickLogPresolve && typeof cancelHomeQuickLogBatch === 'function'){
+    cancelHomeQuickLogBatch('direct render');
+  }
   const list = $('list');
   const empty = $('empty');
-  const data = load();
   if(!sortSettings && typeof loadSortSettings === 'function')sortSettings = loadSortSettings();
+  const searching = Boolean(searchQuery.trim());
+  const searchSnap = searching ? getHomeSearchSnapshot(sortSettings) : null;
+  if(!searching)_homeSearchIndexCache = null;
+  const data = searchSnap ? searchSnap.data : load();
   const wantsPlannedWeek = !o.deferAgenda
     && !o.__optimizedWeek
     && !o.__optimizerFallback
     && sortSettings.preset === 'todayFirst'
-    && !searchQuery.trim()
+    && !searching
     && typeof buildWeekAgendaOffMain === 'function';
   if(wantsPlannedWeek){
     queueOptimizedHomeRender(data,o);
     return false;
   }
   finishHomeAgendaUpdate();
-  const readingPosition = o.preserveReadingPosition === false
+  const readingPosition = (searching || o.preserveReadingPosition === false)
     ? null
     : captureHomeReadingPosition(list);
   _homeRenderedWeek = null;
   list.innerHTML = '';
+  list.classList.toggle('preserve-row-heights',Boolean(readingPosition));
   empty.onclick = null;
   // Search is habit lookup — the quota bar can't move while typing (only a
   // save() changes stored size, and save() refreshes the bar itself), so skip
   // the full-dataset JSON.stringify it costs per keystroke render.
-  const searching = Boolean(searchQuery.trim());
   if(!searching)updateQuotaBar(sizeKb(data));
-  updateSortButton(false);
+  updateSortButton(false,data);
   updateSearchUi();
 
   // One shared sort pass: empty-state logic, the filter sheet counts, and the
   // match list all consume the same visibleIndices(data) order.
-  const visible = visibleIndices(data);
-  renderHomeTagFilter(data,visible);
-  const indices = filteredVisibleIndices(data,visible);
-  if(typeof syncAppBarChrome === 'function')syncAppBarChrome();
+  const visible = searchSnap ? searchSnap.visible : visibleIndices(data);
+  if(!searching || _homeTagFilterCacheKey !== searchSnap.key){
+    renderHomeTagFilter(data,visible);
+    _homeTagFilterCacheKey = searching ? searchSnap.key : homeSearchCacheKey(sortSettings);
+  }
+  const indices = filteredVisibleIndices(data,visible,searchSnap);
+  if(typeof syncAppBarChrome === 'function')syncAppBarChrome(data);
   if(!indices.length){
     empty.style.display = 'block';
-    if(typeof renderWeekOnHome === 'function')renderWeekOnHome();
-    if(typeof queueNativeReminders === 'function')queueNativeReminders();
-    const hasSearch = searchQuery.trim().length > 0;
+    if(!searching && typeof renderWeekOnHome === 'function')renderWeekOnHome();
+    if(!searching && typeof queueNativeReminders === 'function')queueNativeReminders();
+    const hasSearch = searching;
     const filterLabel = typeof describeActiveHomeFilters === 'function' ? describeActiveHomeFilters() : '';
     empty.classList.toggle('is-action',data.length > 0 && !sortSettings.showSnoozed && !hasSearch);
     if(hasSearch){
@@ -1770,7 +1858,7 @@ function render(opts){
         render();
         if(typeof syncSharedFilterSurfaces === 'function')syncSharedFilterSurfaces('home');
       };
-    }else if(data.length && !sortSettings.showSnoozed && !visible.length && data.some(h=>h.snoozedUntil && Date.now() < h.snoozedUntil)){
+    }else if(data.length && !sortSettings.showSnoozed && !visible.length && data.some(h=>typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : (h.snoozedUntil && Date.now() < h.snoozedUntil))){
       empty.innerHTML = 'hidden for now<br><span class="empty-sub">tap to show</span>';
       empty.onclick = ()=>{
         saveSortSettings({...sortSettings,showSnoozed:true});
@@ -1790,9 +1878,9 @@ function render(opts){
         else if(typeof openSheet === 'function')openSheet('about-sheet');
       };
     }
-    _homeListFingerprint = homeListFingerprint();
-    if(typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
-    updateSortButton(true);
+    _homeListFingerprint = homeListFingerprint(Date.now(),data);
+    if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
+    updateSortButton(true,data);
     restoreHomeReadingPosition(readingPosition,list);
     if(typeof window.tingsFinishLaunch === 'function')window.tingsFinishLaunch();
     return;
@@ -1860,6 +1948,8 @@ function render(opts){
     return true;
   };
 
+  const appendTarget = searching ? document.createDocumentFragment() : list;
+
   const appendHabitCard = (realIdx,agendaRow,earlyReasonText,dayBase = null,scheduleLinkReason = '')=>{
     let h = data[realIdx];
     const appointment=isLocalAppointment(h) && agendaRow ? appointmentOccurrence(h,agendaRow.scheduledDay || dateKey(agendaRow.start)) : null;
@@ -1871,14 +1961,12 @@ function render(opts){
     const c = habitColors(h,days);
     const cardScore = progressScore(h);
     const cardScoreTone = cardTone(h);
-    const cue = event && agendaRow ? (agendaRow.start<=Date.now() && agendaRow.end>Date.now()
-      ? `until ${new Date(agendaRow.end).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`
-      : scheduledWhenLabel(agendaRow.start)) : cardCue(h);
     const agendaPill = minimal
       ? (sortSettings.minimalShowAgendaTimeOnCards ? agendaCardPill(agendaRow,h,Date.now(),'time') : '')
       : agendaCardPill(agendaRow,h);
-    const showCue = (minimal ? sortSettings.minimalShowCueOnCards !== false : sortSettings.showCueOnCards !== false)
-      && !(event && agendaPill);
+    const hasAgendaClock = Boolean(agendaPill) && !agendaPill.includes('icon-only');
+    const cue = event ? eventCue(h,agendaRow,{hasClockPill:hasAgendaClock}) : cardCue(h);
+    const showCue = minimal ? sortSettings.minimalShowCueOnCards !== false : sortSettings.showCueOnCards !== false;
     const weatherPill = weatherCardPill(agendaRow,h);
     const earlyPill = earlyCardPill(earlyReasonText || '');
     const showOrderPills = sortSettings.showOrderPillsOnCards !== false;
@@ -1900,10 +1988,11 @@ function render(opts){
       : cardMeta(h,{appointmentOccurrence:appointment,extraPills:[appointmentPill,reminderPill,statusPill,gatedEarlyPill,weatherPill,orderPill,nowPill,scheduleLinkPill].filter(Boolean).join(''),suppressScheduled: agendaRow?.kind === 'scheduled' && !agendaTimeHidden});
     // Minimal hides dots unless opted in for minimal specifically
     // (minimalShowTrailOnCards, default off); full keeps its own toggle.
+    // Tasks are one-off items and never show multi-day activity dots.
     const showTrail = minimal
       ? sortSettings.minimalShowTrailOnCards === true
       : sortSettings.showTrailOnCards !== false;
-    const trail = !event && showTrail ? cardTrail(h) : '';
+    const trail = !event && h.type !== 'task' && showTrail ? cardTrail(h) : '';
     const showBreakableSlider = !minimal && isBreakableSliderRow(realIdx,agendaRow);
     const timerRunning = typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === realIdx;
     // Timer bar always shows while running — even on breakable crown cards —
@@ -1946,11 +2035,12 @@ function render(opts){
       : minimal
         ? [timerRunning ? timerAction : (h.sample ? keepAction : planAction), activityAction]
         : [timerAction, planAction, activityAction, linkAction, keepAction]);
-    const reminderOn = !minimal && window.TingsNative?.isNative && typeof nativeReminderAnyOn === 'function'
-      && nativeReminderAnyOn(`item:${h.hid}`);
-    const reminderAction = reminderOn
-      ? `<button class="swipe-action sa-reminder" data-action="reminders-off" aria-label="turn off phone reminders"><i class="ti ti-bell-off" aria-hidden="true"></i>quiet</button>`
-      : '';
+    const nativeReminders = !minimal && window.TingsNative?.isNative && h.type !== 'zero' && typeof nativeReminderAnyOn === 'function';
+    const reminderOn = nativeReminders && nativeReminderAnyOn(`item:${h.hid}`);
+    const reminderAction = !nativeReminders ? ''
+      : reminderOn
+        ? `<button class="swipe-action sa-reminder" data-action="reminders-off" aria-label="turn off phone reminders"><i class="ti ti-bell-off" aria-hidden="true"></i>quiet</button>`
+        : `<button class="swipe-action sa-reminder" data-action="reminders-on" aria-label="turn on phone reminders"><i class="ti ti-bell" aria-hidden="true"></i>remind</button>`;
     const rightSwipeHtml = packSwipeActions([
       snoozeAction,
       pinAction,
@@ -1997,12 +2087,12 @@ function render(opts){
           ${rightSwipeHtml}
         </div>
       </div>
-      <div class="ting-card ${cardScoreTone}${event?' event-card':''}${h.snoozedUntil&&Date.now()<h.snoozedUntil?' snoozed':''}${isDoneTask?' is-done':''}${isBreakable?' breakable-card':''}${hasSession?' session-card':''}${timerRunning?' timer-running':''}${minimal?' minimal-card':''}" data-real="${realIdx}" style="--card-accent:${accent};--card-priority:${priorityColor(effectivePriority(h))};">
+      <div class="ting-card ${cardScoreTone}${event?' event-card':''}${snoozed?' snoozed':''}${isDoneTask?' is-done':''}${isBreakable?' breakable-card':''}${hasSession?' session-card':''}${timerRunning?' timer-running':''}${minimal?' minimal-card':''}" data-real="${realIdx}" style="--card-accent:${accent};--card-priority:${priorityColor(effectivePriority(h))};">
         ${dragHandle}
         <${event?'span':'button'} class="pulse-btn ${h.emoji ? 'emoji-pulse' : ''}${normalizeEmojiBgColor(h.emojiBgColor) ? ' has-emoji-bg' : ''}" ${event?'aria-hidden="true"':`data-pulse="${realIdx}" aria-label="${h.tapStartsSession ? (timerRunning ? 'stop session for' : 'start session for') : (h.type === 'task' ? 'complete' : 'log')} ${escapeHtml(h.name)}, priority P${effectivePriority(h)}" data-log-label="${h.type === 'task' ? 'done' : 'log'}"`} style="${typeof emojiBgInlineStyle === 'function' ? emojiBgInlineStyle(h,c.bg,c.icon) : `background:${c.bg};color:${c.icon};`}">
           ${h.tapStartsSession && timerRunning ? '<i class="ti ti-player-stop" aria-hidden="true"></i>' : iconHtml(h,c)}
         </${event?'span':'button'}>
-        <div class="ting-info${isBreakable ? ' has-breakable-progress' : ''}${hasSession ? ' has-session-progress' : ''}${minimal || visualHtml ? '' : ' no-trail'}">
+        <div class="ting-info${isBreakable ? ' has-breakable-progress' : ''}${hasSession ? ' has-session-progress' : ''}${visualHtml ? '' : ' no-trail'}">
           <div class="ting-main">
             <span class="ting-title">
               <span class="ting-name">${escapeHtml(h.name)}</span>
@@ -2023,7 +2113,7 @@ function render(opts){
         </div>`}
       </div>`;
 
-    list.appendChild(row);
+    appendTarget.appendChild(row);
     setupSwipe(row);
     setupCardTap(row,realIdx);
     if(showBreakableSlider)setupBreakableCrown(row,realIdx);
@@ -2306,7 +2396,7 @@ function render(opts){
     // travel/blocked cards around them keep their context.
     const pinnedTodayIndices = renderIndices.filter(i=>data[i].pinned);
     if(pinnedTodayIndices.length){
-      appendSectionHeader(list,'pinned');
+      appendSectionHeader(appendTarget,'pinned');
       pinnedTodayIndices.forEach(realIdx=>{
         const agendaRow = agendaMap.get(realIdx);
         const cat = todayCategory(data[realIdx],sortSettings);
@@ -2423,11 +2513,12 @@ function render(opts){
   }
   } // end of the `else` (non-deferred) branch
 
+  if(searching)list.appendChild(appendTarget);
   appendHomeSamplesLink(list);
 
   // Fresh headers may already sit stuck at the viewport top (background
   // refresh mid-scroll) — set their tone before the next scroll tick.
-  updateStuckSectionHeaders();
+  if(!searching)updateStuckSectionHeaders();
 
   list.querySelectorAll('[data-pulse]').forEach(btn=>{
     btn.addEventListener('click',e=>{
@@ -2480,6 +2571,9 @@ function render(opts){
         const hid = load()[idx]?.hid;
         if(hid && typeof nativeClearItemReminders === 'function')nativeClearItemReminders(`item:${hid}`);
       }
+      if(btn.dataset.action === 'reminders-on'){
+        if(typeof openQuickReminders === 'function')openQuickReminders(idx);
+      }
     });
   });
   list.querySelectorAll('.card-action-btn').forEach(btn=>{
@@ -2496,7 +2590,7 @@ function render(opts){
       }
     });
   });
-  if(typeof renderWeekOnHome === 'function')renderWeekOnHome();
+  if(!searching && typeof renderWeekOnHome === 'function')renderWeekOnHome();
   if(typeof renderOverview === 'function' && _homeRenderedWeek && Array.isArray(_homeRenderedWeek.days)
     && _homeRenderedWeek !== _overviewSyncedWeekRef){
     const paneEl = document.querySelector('.pane-overview');
@@ -2513,14 +2607,14 @@ function render(opts){
       if(scroller && prevTop)scroller.scrollTop = prevTop;
     }
   }
-  if(typeof queueNativeReminders === 'function')queueNativeReminders();
+  if(!searching && typeof queueNativeReminders === 'function')queueNativeReminders();
   if(typeof scheduleHouseholdAgendaPublish === 'function' && _homeRenderedWeek && Array.isArray(_homeRenderedWeek.days)){
     scheduleHouseholdAgendaPublish(_homeRenderedWeek);
   }
-  if(typeof refreshSlippedSheet === 'function')refreshSlippedSheet();
-  _homeListFingerprint = homeListFingerprint();
-  if(typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
-  updateSortButton(true);
+  if(!searching && typeof refreshSlippedSheet === 'function')refreshSlippedSheet();
+  _homeListFingerprint = homeListFingerprint(Date.now(),data);
+  if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
+  updateSortButton(true,data);
   restoreHomeReadingPosition(readingPosition,list);
   if(typeof window.tingsFinishLaunch === 'function')window.tingsFinishLaunch();
   return true;

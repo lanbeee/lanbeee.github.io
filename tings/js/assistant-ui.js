@@ -50,11 +50,12 @@ function syncAssistantChrome(){
   const on = assistantEnabled();
   document.body.classList.toggle('assistant-on', on);
   document.body.classList.toggle('assistant-debug-on', on && assistantDebugOn());
-  if(typeof syncDetailSearchAssistant === 'function'){
+  const detailVisible = Boolean($('detail-sheet')?.classList.contains('open') || (typeof getPane === 'function' && getPane()?.dataset.activeSheet === 'detail-sheet'));
+  if(detailVisible && typeof syncDetailSearchAssistant === 'function'){
     if($('detail-search-panel').hidden)syncDetailSearchAssistant();
     else renderDetailSearch();
   }
-  if(typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
+  if(detailVisible && typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
   const needle = typeof assistantSettings === 'function' && assistantSettings().provider === 'needle';
   ['open-assistant','bar-open-assistant'].forEach(id => {
     const btn = $(id);
@@ -104,10 +105,14 @@ function syncLocalAssistantControls(){
   syncAssistantFocusBar();
 }
 
+let _assistantOriginHelpSig = '';
 function syncAssistantOriginHelp(){
   const publicOrigin = typeof assistantPublicPageOrigin === 'function' ? assistantPublicPageOrigin() : '';
   const origin = typeof assistantGuideOrigin === 'function' ? assistantGuideOrigin() : (publicOrigin || 'https://lanbeee.github.io');
   const platform = typeof assistantHostPlatform === 'function' ? assistantHostPlatform() : 'mac';
+  const sig = `${publicOrigin}|${origin}|${platform}`;
+  if(sig === _assistantOriginHelpSig)return;
+  _assistantOriginHelpSig = sig;
   const cmd = typeof assistantOllamaSetupCommands === 'function'
     ? assistantOllamaSetupCommands(origin, platform)
     : (typeof assistantOllamaOriginsAllowText === 'function' ? assistantOllamaOriginsAllowText(origin, platform) : '');
@@ -1228,6 +1233,10 @@ function assistantRenderGuides(){
   $('assistant-dock')?.classList.add('is-searchable');
   assistantSyncGuideClear();
   assistantRenderGuideBrowser();
+  if(assistantGuideSearchOpen){
+    row.hidden = false;
+    return;
+  }
   const suggestions = assistantGuideSuggestions(session, hint);
   const choosing = suggestions.some(item => /^(?:action|field):/.test(item.id));
   if(label)label.textContent=active?'Change this setting':choosing?'Which one':session.unresolved?.length?'Which setting':'Settings';
@@ -1235,7 +1244,7 @@ function assistantRenderGuides(){
   row.hidden = !assistantGuideSearchOpen && suggestions.length === 0;
   if(row.dataset.guideSignature === signature)return;
   row.dataset.guideSignature = signature;
-  list.replaceChildren();
+  const frag = document.createDocumentFragment();
   for(const item of suggestions){
     const button = document.createElement('button');
     button.type = 'button';
@@ -1245,13 +1254,15 @@ function assistantRenderGuides(){
     button.title = /^(?:action|field):/.test(item.id) ? item.label : assistantGuideHelp(item.id).description;
     button.setAttribute('aria-pressed', active && active.id === item.id ? 'true' : 'false');
     button.disabled = Boolean(_assistantBusy);
-    list.append(button);
+    frag.append(button);
   }
+  list.replaceChildren(frag);
 }
 
 function assistantToggleGuideBrowser(open, opts){
   const restore = !opts || opts.restore !== false;
   const browser=$('assistant-guide-browser'),guides=$('assistant-guides');
+  const wasOpen = assistantGuideSearchOpen;
   if(open && !assistantGuideSearchOpen){
     assistantGuidePark = assistantComposerDraft();
     assistantGuideSearchOpen = true;
@@ -1267,7 +1278,7 @@ function assistantToggleGuideBrowser(open, opts){
   if(guides){
     guides.classList.toggle('is-browsing', assistantGuideSearchOpen);
     if(assistantGuideSearchOpen)guides.hidden=false;
-    else guides.scrollTop=0;
+    else if(wasOpen && !guides.hidden)guides.scrollTop=0;
   }
   assistantSyncSearchChrome();
   const input=$('assistant-input');
@@ -1288,19 +1299,20 @@ function assistantRenderGuideBrowser(){
   const signature=`${session.id}|${query}|${rows.map(row=>row.id).join(',')}|${assistantComposerDraft()!==assistantGuidePark?1:0}|${Boolean(_assistantBusy)}`;
   if(results.dataset.signature===signature)return;
   results.dataset.signature=signature;
-  results.replaceChildren();
+  const frag=document.createDocumentFragment();
   for(const def of rows){
     const button=document.createElement('button');button.type='button';button.className='assistant-guide';
     button.dataset.assistantGuide=def.id;button.dataset.guideLabel=def.label;button.disabled=Boolean(_assistantBusy);
     const title=document.createElement('span');title.textContent=def.label;
     const detail=document.createElement('span');detail.className='assistant-guide-description';
     detail.textContent=assistantGuideHelp(def.id).description;
-    button.append(title,detail);results.append(button);
+    button.append(title,detail);frag.append(button);
   }
   if(!rows.length){
     const empty=document.createElement('p');empty.className='assistant-guide-empty';
-    empty.textContent='No matching setting.';results.append(empty);
+    empty.textContent='No matching setting.';frag.append(empty);
   }
+  results.replaceChildren(frag);
 }
 
 function assistantApplyGuide(label){
@@ -1321,10 +1333,12 @@ function assistantApplyGuide(label){
   }, 260);
 }
 
+const assistantComposerSizesToContent = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing','content');
 function assistantResizeComposer(){
   const input = $('assistant-input');
   if(!input)return;
-  if(typeof ASSISTANT_INPUT_MAX === 'number')input.maxLength = ASSISTANT_INPUT_MAX;
+  if(typeof ASSISTANT_INPUT_MAX === 'number' && input.maxLength !== ASSISTANT_INPUT_MAX)input.maxLength = ASSISTANT_INPUT_MAX;
+  if(assistantComposerSizesToContent)return;
   const guided = $('assistant-guides') && !$('assistant-guides').hidden;
   const max = assistantGuideSearchOpen ? 44 : guided ? 88 : 160;
   input.style.height = 'auto';
@@ -2028,7 +2042,10 @@ function bindAssistantUi(){
     assistantResizeComposer();
     assistantSyncSend();
     assistantSyncGuideClear();
-    if(assistantGuideSearchOpen)assistantRenderGuideBrowser();
+    if(assistantGuideSearchOpen){
+      assistantRenderGuideBrowser();
+      return;
+    }
     assistantScheduleGuideRender();
   });
   $('assistant-mention-remove')?.addEventListener('pointerdown', e => e.preventDefault());

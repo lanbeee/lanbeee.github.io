@@ -731,12 +731,15 @@ function detailSummaryGroups(item,summary,facts,items){
   return groups;
 }
 
+let _detailSummaryCacheKey = '';
+let _detailSummaryCacheRaw;
 function renderDetailSummaryOverview(held = null,items = null){
   const host = $('detail-summary');
   if(!host)return;
   const item = held || detailSummaryRecord();
-  if(!item){host.replaceChildren();return;}
+  if(!item){_detailSummaryCacheKey = '';host.replaceChildren();return;}
   if(typeof assistantFocusItemSummary !== 'function'){
+    _detailSummaryCacheKey = '';
     host.innerHTML = '<p class="focus-note">Loading summary…</p>';
     if(!detailSummaryLoadPending && typeof tingsLoadAssistant === 'function'){
       detailSummaryLoadPending = true;
@@ -748,6 +751,24 @@ function renderDetailSummaryOverview(held = null,items = null){
     }
     return;
   }
+  const isSavedRecord = Boolean(item.hid && !detailUnsavedCreate && (!held || (items && detailIdx != null && held === items[detailIdx])));
+  let raw;
+  let cacheKey = '';
+  if(isSavedRecord){
+    try{ raw = localStorage.getItem(KEY); }catch(_){}
+    const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0;
+    const weekSig = (typeof _homeRenderedWeek !== 'undefined' && _homeRenderedWeek)
+      ? (_homeRenderedWeek.generatedAt || _homeRenderedWeek.days?.length || 1) : 0;
+    cacheKey = JSON.stringify([
+      item.hid,rev,Math.floor(Date.now() / 60000),weekSig,
+      typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(sortSettings?.minimalMode),
+      Boolean(sortSettings?.use24HourTime),
+      Boolean(typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === detailIdx)
+    ]);
+    if(raw !== undefined && raw === _detailSummaryCacheRaw && cacheKey === _detailSummaryCacheKey && host.childElementCount > 0){
+      return;
+    }
+  }
   // The paint's saved list feeds name lookups without another load().
   const summary = assistantFocusItemSummary(item,items ? {items} : null);
   const facts = detailSummaryFacts(item,items);
@@ -758,6 +779,8 @@ function renderDetailSummaryOverview(held = null,items = null){
   }
   if(activity)parts.push(activity);
   host.innerHTML = parts.join('');
+  _detailSummaryCacheKey = isSavedRecord ? cacheKey : '';
+  _detailSummaryCacheRaw = isSavedRecord ? raw : undefined;
 }
 
 // Group rows read "label  content" on one grid — the label column replaces
@@ -862,9 +885,10 @@ function detailSummaryNeedsPick(session){
 }
 
 function detailSummaryEnsureSession(){
+  const current = detailSummary.session;
+  if(detailIdx !== null && current && detailSummary.hid && current.targetId === detailSummary.hid && assistantFocusAlive(current))return current;
   const item = detailSummaryRecord();
   if(!item)return null;
-  const current = detailSummary.session;
   if(current && current.targetId === item.hid && assistantFocusAlive(current))return current;
   detailSummary.session = assistantFocusOpen({
     operation:'edit', kind:assistantFocusKindOf(item), targetId:item.hid,
@@ -900,6 +924,9 @@ function detailSummaryReset(hid = null,preserve = false){
   detailSummary.hid = hid;
   detailSummary.occurrenceDate = '';
   detailSummaryRevising = false;
+  detailSummaryPrefixMiss = '';
+  clearTimeout(detailSummaryGuidesTimer);
+  detailSummaryGuidesTimer = 0;
   detailSummaryThread()?.replaceChildren();
   if($('detail-summary-chat'))$('detail-summary-chat').hidden = true;
   const input = $('detail-ask-input');
@@ -945,7 +972,8 @@ function detailSummaryResizeComposer(){
   const input = $('detail-ask-input');
   if(!input || detailComposerSizesToContent)return;
   input.style.height = 'auto';
-  input.style.height = `${Math.min(Math.max(input.scrollHeight,44),124)}px`;
+  const minHeight = getSheetInner('detail-sheet')?.classList.contains('detail-ask-typing') ? 36 : 44;
+  input.style.height = `${Math.min(Math.max(input.scrollHeight,minHeight),108)}px`;
 }
 
 // Older WebViews need to remeasure wrapped lines when Search or Send changes
@@ -991,18 +1019,43 @@ function detailSummaryComposer(value){
 }
 
 // A typed "Label:" becomes the tag once the label names a setting.
+let detailSummaryPrefixMiss = '';
 function detailSummaryAbsorbTag(){
   const input = $('detail-ask-input');
   if(detailSummaryTagName() || typeof assistantGuideParse !== 'function' || !detailSummaryAskReady())return;
   const raw = input.value;
   const cut = raw.search(/[:\-–—]/);
   if(cut < 1 || cut > 48)return;
+  const head = raw.slice(0,cut).trim().toLowerCase();
+  if(!head || head === detailSummaryPrefixMiss)return;
   const session = detailSummaryEnsureSession();
   const parsed = session && assistantGuideParse(raw,session);
-  if(!parsed || !new RegExp(`^\\s*${assistantGuidePattern(parsed.label)}\\s*[:\\-–—]`,'i').test(raw))return;
+  if(!parsed || !new RegExp(`^\\s*${assistantGuidePattern(parsed.label)}\\s*[:\\-–—]`,'i').test(raw)){
+    detailSummaryPrefixMiss = head;
+    return;
+  }
+  detailSummaryPrefixMiss = '';
   detailSummarySetTag(parsed.label);
   input.value = parsed.rest;
   detailSummaryResizeComposer();
+}
+
+function syncDetailSummaryInputChrome(){
+  const inner = getSheetInner('detail-sheet');
+  const input = $('detail-ask-input');
+  if(!inner || !input)return;
+  const draft = detailSummaryDraft();
+  const hasText = Boolean(draft.trim());
+  const show = inner.classList.contains('detail-ask-on');
+  if(!inner.classList.contains('detail-search-open')){
+    $('detail-cool').setAttribute('aria-label',show && draft ? 'clear change' : 'close details');
+  }
+  $('detail-ask-send').disabled = input.disabled || !detailSummaryCanSend() || !hasText;
+  const revise = $('detail-ask-revise');
+  if(revise && !revise.hidden){
+    revise.disabled = hasText;
+    revise.title = hasText ? 'Clear the message first.' : 'Take back the last unsaved request and edit it.';
+  }
 }
 
 // The dock is the composer only while the summary is on screen; other tabs keep
@@ -1079,7 +1132,20 @@ function detailSummaryGuideHint(session,active,draft){
   return '';
 }
 
+let detailSummaryGuidesTimer = 0;
+function detailSummaryScheduleGuides(){
+  clearTimeout(detailSummaryGuidesTimer);
+  detailSummaryGuidesTimer = setTimeout(()=>{
+    detailSummaryGuidesTimer = 0;
+    renderDetailSummaryGuides();
+  },80);
+}
+
 function renderDetailSummaryGuides(){
+  if(detailSummaryGuidesTimer){
+    clearTimeout(detailSummaryGuidesTimer);
+    detailSummaryGuidesTimer = 0;
+  }
   const tray = $('detail-ask-guides');
   const list = $('detail-ask-guides-row');
   const inner = getSheetInner('detail-sheet');
@@ -1089,7 +1155,7 @@ function renderDetailSummaryGuides(){
   const base = !$('detail-ask').hidden && !input.disabled && detailSummaryCanSend()
     && typeof assistantGuideSuggestions === 'function';
   const existing = detailSummary.session && assistantFocusAlive(detailSummary.session) ? detailSummary.session : null;
-  const canRevise = Boolean(base && existing && !existing.answer && assistantGuideCanRevise(existing));
+  const canRevise = Boolean(base && assistantGuideCanRevise(existing));
   // Chips and help only while composing or when Needle needs a pick; an idle
   // tray keeps just Edit last request so it never covers the proposal.
   const noticeOnly = existing?.unresolved?.length && !detailSummaryNeedsPick(existing) && !draft.trim();
@@ -1097,6 +1163,7 @@ function renderDetailSummaryGuides(){
   const session = guiding || canRevise ? detailSummaryEnsureSession() : null;
   if(!session){
     tray.hidden = true;
+    tray.dataset.layoutSig = '';
     detailSummaryGuidesHeight(inner,0);
     return;
   }
@@ -1105,9 +1172,10 @@ function renderDetailSummaryGuides(){
   const suggestions = guiding ? assistantGuideSuggestions(session,hintSource) : [];
   const choosing = suggestions.some(item=>/^(?:action|field):/.test(item.id));
   const hint = guiding ? detailSummaryGuideHint(session,active,draft) : '';
-  $('detail-ask-guides-label').hidden = !guiding;
-  $('detail-ask-guides-label').textContent = active ? 'Change this setting'
+  const labelText = active ? 'Change this setting'
     : choosing ? 'Which one?' : detailSummaryNeedsPick(session) ? 'Which setting?' : 'Settings you can change';
+  $('detail-ask-guides-label').hidden = !guiding;
+  $('detail-ask-guides-label').textContent = labelText;
   $('detail-ask-hint').hidden = !hint;
   $('detail-ask-hint').textContent = hint;
   const revise = $('detail-ask-revise');
@@ -1117,7 +1185,8 @@ function renderDetailSummaryGuides(){
   const signature = `${suggestions.map(item=>item.id).join(',')}|${active ? active.id : ''}`;
   if(list.dataset.signature !== signature){
     list.dataset.signature = signature;
-    list.replaceChildren(...suggestions.map(item=>{
+    const frag = document.createDocumentFragment();
+    for(const item of suggestions){
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'assistant-guide';
@@ -1126,14 +1195,22 @@ function renderDetailSummaryGuides(){
       button.textContent = item.label;
       button.title = /^(?:action|field):/.test(item.id) ? item.label : assistantGuideHelp(item.id).description;
       button.setAttribute('aria-pressed',active && active.id === item.id ? 'true' : 'false');
-      return button;
-    }));
+      frag.append(button);
+    }
+    list.replaceChildren(frag);
   }
   list.hidden = !suggestions.length;
   tray.hidden = !suggestions.length && !hint && !canRevise;
   if(hint)input.setAttribute('aria-describedby','detail-ask-hint');
   else input.removeAttribute('aria-describedby');
-  detailSummaryGuidesHeight(inner,tray.hidden ? 0 : tray.offsetHeight);
+  const layoutSig = tray.hidden ? '' : `${guiding?1:0}|${labelText}|${hint}|${canRevise?1:0}|${signature}`;
+  if(tray.dataset.layoutSig !== layoutSig){
+    const h = tray.hidden ? 0 : tray.offsetHeight;
+    if(tray.hidden || h > 0){
+      tray.dataset.layoutSig = layoutSig;
+      detailSummaryGuidesHeight(inner,h);
+    }
+  }
 }
 
 // The page reserves the tray's height; a reader at the end stays at the end.
@@ -1169,7 +1246,7 @@ function detailSummaryReviseLast(){
   const request = assistantGuideRevise(session);
   if(request == null)return;
   detailSummaryRevising = true;
-  [...detailSummaryThread().querySelectorAll('.assistant-bubble-user')].at(-1)?.remove();
+  detailSummaryThread().querySelector(`[data-detail-edit-request="${session.id}:${session.requests.length}"]`)?.remove();
   if(detailSummaryHasWork())detailSummaryShowProposal();
   else detailSummaryThread().querySelector('[data-detail-proposal]:not(.is-retired)')?.remove();
   if(!detailSummaryThread().children.length)$('detail-summary-chat').hidden = true;
@@ -1218,19 +1295,22 @@ async function detailSummarySend(text){
   const session = detailSummaryEnsureSession();
   if(!session)return false;
   const outgoing = typeof assistantGuideOutgoing === 'function' ? assistantGuideOutgoing(value,session) : value;
-  detailSummaryUserBubble(outgoing,session);
+  const bubble = detailSummaryUserBubble(outgoing,session);
+  const requestIndex = session.requests.length;
   detailSummaryRevising = false;
   detailSummaryComposer('');
   await detailSummaryRead(session,outgoing);
+  if(session.requests.length > requestIndex)bubble.dataset.detailEditRequest = `${session.id}:${requestIndex}`;
   return true;
 }
 
 function detailSummaryUserBubble(text,session){
   const bubble = detailSummaryBubble('user',text);
   const parsed = typeof assistantGuideParse === 'function' ? assistantGuideParse(text,session) : null;
-  if(!parsed)return;
+  if(!parsed)return bubble;
   const tag = `<span class="assistant-mention assistant-mention-static"><span class="assistant-mention-label">${escapeHtml(parsed.label)}</span></span>`;
   bubble.innerHTML = `<p class="assistant-user-line">${tag}${parsed.rest ? ` <span class="assistant-user-detail">${escapeHtml(parsed.rest)}</span>` : ''}</p>`;
+  return bubble;
 }
 
 function detailSummaryFieldSelector(field,session){
@@ -1427,7 +1507,8 @@ $('detail-summary-feedback').addEventListener('click',detailSummaryOpenFeedback)
 $('detail-ask-input').addEventListener('input',()=>{
   detailSummaryAbsorbTag();
   detailSummaryResizeComposer();
-  syncDetailSummaryDock();
+  syncDetailSummaryInputChrome();
+  detailSummaryScheduleGuides();
 });
 $('detail-ask-input').addEventListener('keydown',event=>{
   const input = event.currentTarget;

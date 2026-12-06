@@ -409,6 +409,7 @@ function nativeItemReminderControls(owner,name,opts = {}){
         nativeSaveReminderPatch(prefs,owner,{[edge]:mode},opts.dayKey);
         document.querySelector('#native-reminder-controls [aria-label="enable phone reminders"]')?.setAttribute('aria-pressed',String(prefs.enabled));
         nativeReminderLastSignature = '';await reconcileNativeReminders();
+        if(typeof render === 'function')render();
         showToast('reminder saved', 2800);
       }catch(error){select.value = choices()[edge] || 'off';showToast(error.message, 5000);}
       finally{select.disabled = false;nativeSyncReminderControl(select);}
@@ -573,6 +574,23 @@ function nativeClearItemReminders(owner){
   void reconcileNativeReminders();
   if(typeof render === 'function')render();
   showToast('phone reminders off for this item', 2800);
+}
+// Quick reminder setup behind the swipe tray's remind shortcut: the same
+// controls as the detail editor, opened without leaving home.
+let quickReminderHid = '';
+function openQuickReminders(i){
+  const h = load()[i];
+  if(!h || !h.hid)return;
+  quickReminderHid = h.hid;
+  const nameEl = document.getElementById('reminder-quick-name');
+  if(nameEl)nameEl.textContent = h.name;
+  const body = document.getElementById('reminder-quick-body');
+  if(body)body.replaceChildren(nativeItemReminderControls(`item:${h.hid}`,h.name,
+    {hideMissed:isEventItem(h) || isOpportunityHabit(h),meeting:isEventItem(h)}));
+  openSheet('reminder-quick-sheet',{reopen:()=>{
+    const idx = load().findIndex(item=>item.hid === quickReminderHid);
+    if(idx >= 0)openQuickReminders(idx);
+  }});
 }
 function nativeMeetingLeadMinutes(choices,second=false){
   const n=Number(choices?.[second?'secondStartLeadMinutes':'startLeadMinutes']);
@@ -835,7 +853,7 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
       const hid=row.hid || row.h?.hid || data[row.i]?.hid,h=dataById.get(hid),owner=`item:${hid}`;
       const choices=nativeReminderChoices(prefs,owner,dateKey(today));
       if(!h || isEventItem(h) || isOpportunityHabit(h) || h.type==='zero' || present.has(hid) || !['notification','alarm'].includes(choices.missed)
-        || completedOnDay(h,today) || Number(h.snoozedUntil)>now
+        || completedOnDay(h,today) || (typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h,now) : Number(h.snoozedUntil)>now)
         || (hasDaySchedule(h) && !isDateEligibleForHabit(h,today))
         || !windowStillDoableToday(h,now,settings))continue;
       if(now+2000<nativeReminderAllowedWarningAt(h,row,currentDay,settings,now))continue;
@@ -876,6 +894,7 @@ let nativeBackgroundWaitingWeek = null;
 let nativeBackgroundWaitingSince = 0;
 let nativeForecastTimer;
 let nativeBackgroundStatusAt = 0;
+let nativeBackgroundLastState = null;
 function nativeReminderSettingsOpen(){
   const host=document.getElementById('settings-reminders-body');
   return Boolean(host && !host.hidden);
@@ -900,9 +919,13 @@ function scheduleNativeAgendaForecast(week,data,settings,prefs,revision){
     void reconcileNativeReminders();
   },400);
 }
+function nativeBackgroundSharingOff(){
+  return window.TingsNative?.sharingEnabled === false;
+}
 function nativeBackgroundSnapshot(){
+  locationVisitEpoch();
   const storage = {};
-  for(const key of [KEY,SORT_SETTINGS_KEY,...PLANNER_WORKER_STORAGE_KEYS,MISSED_HIDDEN_KEY,WEATHER_CACHE_KEY,RESTORED_DEVICE_CALENDAR_KEY,'tings_device_calendars_v1','tings_device_calendar_styles_v1']){
+  for(const key of [KEY,SORT_SETTINGS_KEY,LOCATION_VISIT_STATE_KEY,LOCATION_VISIT_EPOCH_KEY,...PLANNER_WORKER_STORAGE_KEYS,MISSED_HIDDEN_KEY,WEATHER_CACHE_KEY,RESTORED_DEVICE_CALENDAR_KEY,'tings_device_calendars_v1','tings_device_calendar_styles_v1']){
     const value = localStorage.getItem(key);if(value != null)storage[key] = value;
   }
   // Last-refresh display text is not a planner input.
@@ -922,7 +945,17 @@ function nativeBackgroundSnapshot(){
   // the raw overrides so new/moved occurrences inherit without stale completion.
   const calendarOverrides=Object.fromEntries(Object.entries(rawPrefs.items).filter(([owner])=>owner.startsWith('calendar-series:') || owner.startsWith('item:device:')));
   const prefs={...saved,calendarOverrides,items:Object.fromEntries(Object.entries(saved.items).filter(([owner])=>owners.has(owner) || owner.startsWith('calendar-series:')))};
-  return {storage,prefs,sync:{shareState:localStorage.getItem(SHARE_STATE_KEY),enrollment:localStorage.getItem(AGENDA_DISPLAY_KEY)},quiet:compileNativeQuietSchedule(data,sortSettings,rawPrefs),week:compatible ? leanAgendaWeek(mounted) : null,
+  // Sharing off ships no pairing credentials in the snapshot: the Android
+  // completion worker reads them here to schedule paired-device work, and an
+  // empty sync object keeps that job unscheduled. The key mirrors the same
+  // effective inputs so relay-side churn cannot re-upload the snapshot.
+  const sync=nativeBackgroundSharingOff() ? {} : {shareState:localStorage.getItem(SHARE_STATE_KEY),enrollment:localStorage.getItem(AGENDA_DISPLAY_KEY)};
+  const visitEnabledIds = data.filter(h=>h.autoCompleteOnVisit && locationVisitSupported(h) && !(h.type === 'task' && isTaskDone(h))
+    && habitPrefLocationIds(h,sortSettings.locations).length > 0
+    && !(typeof replicaDeviceBlocksCompletion === 'function' && replicaDeviceBlocksCompletion(h.hid))).map(h=>h.hid);
+  const visitLocationIds = [...new Set(data.filter(h=>visitEnabledIds.includes(h.hid))
+    .flatMap(h=>habitPrefLocationIds(h,sortSettings.locations)))];
+  return {storage,prefs,sync,visitEnabledIds,visitLocationIds,quiet:compileNativeQuietSchedule(data,sortSettings,rawPrefs),week:compatible ? leanAgendaWeek(mounted) : null,
     widgets:compileNativeWidgetSnapshot(compatible ? mounted : null,data,sortSettings),
     weatherRevision:sortSettings?._weatherContext?.revision || '',
     coord:typeof currentCoordLocation === 'function' ? currentCoordLocation() : null};
@@ -931,9 +964,12 @@ function nativeBackgroundSnapshotKey(){
   const data=typeof load==='function'?load():[];
   const prefs=nativeReminderPreferences();
   const mounted=typeof _homeRenderedWeek!=='undefined'?_homeRenderedWeek:null;
+  const sharingOff=nativeBackgroundSharingOff();
   return [
     typeof homePlannerDirtyKey==='function'?homePlannerDirtyKey(data):'',
-    localStorage.getItem(SHARE_STATE_KEY),localStorage.getItem(AGENDA_DISPLAY_KEY),
+    Boolean(sortSettings?.locationOptIn),
+    localStorage.getItem(LOCATION_VISIT_STATE_KEY) || '',
+    sharingOff?'':localStorage.getItem(SHARE_STATE_KEY),sharingOff?'':localStorage.getItem(AGENDA_DISPLAY_KEY),
     prefs.enabled,JSON.stringify([prefs.daily,prefs.weekly]),
     missedHideSignature(),
     JSON.stringify(loadTodaySuggested()),
@@ -962,7 +998,9 @@ async function refreshNativeBackgroundStatus(force=false){
     && !nativeReminderSettingsOpen())return;
   nativeBackgroundStatusAt=Date.now();
   const state=await api.status(),node=document.getElementById('native-background-status');
+  nativeBackgroundLastState=state;
   nativeAgendaChannelEnabled=state.notificationChannelEnabled!==false;
+  if(typeof renderLocationAccessControl==='function')renderLocationAccessControl(state);
   const toggle=document.getElementById('native-background-toggle');
   toggle?.setAttribute('aria-pressed',String(state.enabled));
   const detail=document.getElementById('native-background-detail');
@@ -986,17 +1024,30 @@ async function refreshNativeBackgroundStatus(force=false){
       ? `Reminders follow the last saved agenda${state.exact===false && state.dropEstimated+state.dropConfirmed>0 ? ' · allow exact timing for drop alerts' : ''}`
       : `Updates about every 15–30 min · ${state.background ? 'background location allowed' : 'uses saved place'}${state.exact===false && state.dropEstimated+state.dropConfirmed>0 ? ' · allow exact timing for drop alerts' : ''}`)
     : 'Off · reminders use the last saved agenda.';
+  const liveLocationOptIn=Boolean((sortSettings || {}).locationOptIn);
   const fix=state.location;
-  if(!sortSettings.pinnedLocationId && fix && Number.isFinite(fix.lat) && Number.isFinite(fix.lng) && Date.now()-fix.at<=10*60000 && fix.at>nativeBackgroundLastApplied){
+  const fixFresh=Boolean(fix && Number.isFinite(fix.lat) && Number.isFinite(fix.lng)
+    && Number.isFinite(fix.at) && Date.now()-fix.at<=30*60000);
+  const currentAt=typeof currentCoord!=='undefined' && currentCoord && Number.isFinite(currentCoord.at) ? currentCoord.at : 0;
+  if(liveLocationOptIn && !sortSettings.pinnedLocationId && fixFresh && fix.at>nativeBackgroundLastApplied && fix.at>=currentAt){
     nativeBackgroundLastApplied=fix.at;
-    applyGeoPosition({coords:{latitude:fix.lat,longitude:fix.lng}},{updateAnchor:true});
+    applyGeoPosition({
+      coords:{
+        latitude:fix.lat,
+        longitude:fix.lng,
+        accuracy:Number.isFinite(fix.accuracy) ? fix.accuracy : undefined
+      },
+      timestamp:fix.at
+    },{updateAnchor:true});
+  }else if(liveLocationOptIn && !sortSettings.pinnedLocationId && state.lastLocationId && state.lastLocationId!==sortSettings.lastKnownLocationId
+    && !currentAt && (sortSettings.locations || []).some(place=>place.id===state.lastLocationId)){
+    setAutoLocationId(state.lastLocationId);
   }
   // Returning to a background-updated schedule must not immediately replace
   // it with yesterday's mounted UI cache. Wait for the foreground rebuild.
   const updated=Number(localStorage.getItem('tings_native_reminders_updated'));
   if(state.plannedAt>updated && state.plannedAt>nativeBackgroundLastPlan){
     nativeBackgroundLastPlan=state.plannedAt;
-    if(!sortSettings.pinnedLocationId && state.lastLocationId && !(fix?.at> Date.now()-10*60000))setAutoLocationId(state.lastLocationId);
     nativeBackgroundWaitingWeek=typeof _homeRenderedWeek !== 'undefined' ? _homeRenderedWeek : null;
     nativeBackgroundWaitingSince=Date.now();
     if(typeof renderHomeIfChanged === 'function')renderHomeIfChanged(true,{locationChanged:true,__forceReplan:true});
@@ -1021,6 +1072,19 @@ function applyNativeCompletion(data,action){
   // Remote logs have already passed the encrypted sync importer. Retain their
   // exact identity (including legacy numeric logs) so foreground sync can fold
   // the same operation without duplicating it or sending it back to the relay.
+  if(action.source === 'location_visit'){
+    const result = applyLocationVisitCompletion(h,action);
+    if(result){
+      Object.defineProperty(action,'_visitChange',{value:result,configurable:true});
+      const state = locationVisitState();
+      const stay = state[action.locationId];
+      if(!stay || stay.id === action.visitId){
+        state[action.locationId] = {id:action.visitId,credited:[...new Set([...(stay?.credited || []),h.hid])]};
+        localStorage.setItem(LOCATION_VISIT_STATE_KEY,JSON.stringify(state));
+      }
+    }
+    return Boolean(result);
+  }
   if(action.source==='shared_display' && action.remoteLog !== undefined){
     if(!h)return false;
     const log=normalizeLogs([action.remoteLog])[0];
@@ -1032,6 +1096,7 @@ function applyNativeCompletion(data,action){
     const consumed=planToConsumeForEntry(logs,logTime(log));
     if(consumed!==null){const pos=findEntryByKind(logs,consumed,true);if(pos>=0)logs.splice(pos,1);}
     h.logs=normalizeLogs([...logs,log]);h.lastLog=latestActualLog(h.logs);h.snoozedUntil=null;
+    if(typeof clearSnoozedDateForDay==='function')clearSnoozedDateForDay(h,logTime(log));
     if(typeof clearPlanByDateOnLog==='function')clearPlanByDateOnLog(h);
     if(typeof pruneOrderConstraintsOnLog==='function')pruneOrderConstraintsOnLog(h);
     return true;
@@ -1064,7 +1129,7 @@ async function refreshNativeCompletionPublication(){
 async function consumeNativeAlarmCompletions(){
   const api=window.TingsNative?.alarms;
   if(!api?.completions || !api.acknowledge)return;
-  const {actions,publication}=await api.completions();let changed=false;
+  const {actions,publication}=await api.completions();let changed=false;const visitChanges=[];
   if(publication && typeof adoptAgendaPublication==='function')adoptAgendaPublication(publication);
   for(const action of actions || []){
     const data=load();
@@ -1074,11 +1139,15 @@ async function consumeNativeAlarmCompletions(){
       }else if(!save(data))throw new Error('Could not save completion.');
       const index=data.findIndex(h=>h.hid===action.hid);
       if(typeof onHabitCompletionSaved==='function')onHabitCompletionSaved(data[index],index);
+      if(action._visitChange)visitChanges.push({hid:action.hid,action,...action._visitChange});
       changed=true;
     }
     await api.acknowledge(action.id,nativeBackgroundSnapshot());
   }
   if(changed){nativeReminderLastSignature='';refreshOpenViews();queueNativeBackgroundSnapshot();}
+  if(visitChanges.length && typeof showActionToast === 'function'){
+    showActionToast('Visit marked items done',{type:'location-visit',changes:visitChanges,toastOnlyUndo:true});
+  }
 }
 async function reconcileNativeRemindersNow(){
   const api = window.TingsNative?.notifications;
@@ -1271,6 +1340,9 @@ function nativeNotificationSoundControls(){
 }
 function initNativeReminders(){
   if(!window.TingsNative?.isNative)return;
+  // The reminders section ships hidden so the PWA (no phone reminders) never
+  // shows the option; only the native wrapper reveals it here.
+  document.getElementById('settings-reminders')?.removeAttribute('hidden');
   const host = document.getElementById('settings-reminders-body');
   if(!host)return;
   const panel = document.createElement('div');

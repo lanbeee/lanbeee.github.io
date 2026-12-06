@@ -31,7 +31,10 @@ applyAppearanceSettings();
 if(typeof syncAssistantChrome === 'function')syncAssistantChrome();
 try{
   const params = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+  // The launch build has no shared displays: an old display link opens the
+  // planner instead of forwarding to agenda-display.html.
   if(params.get('feed') && params.get('key') && params.get('viewer')
+    && !(window.TingsNative?.sharingEnabled === false)
     && typeof isAgendaDisplayPage === 'function' && !isAgendaDisplayPage()){
     location.replace(typeof agendaDisplayHref === 'function'
       ? agendaDisplayHref(location.hash)
@@ -41,10 +44,11 @@ try{
 if(typeof maybeClaimItemShareFromHash === 'function'){
   void maybeClaimItemShareFromHash().catch(()=>{});
 }
-// Native (Capacitor/Play) builds ship without sharing: remove every Share
-// item / shared display entry point from the detail pane. Inbound claim links
-// and publish loops already no-op through shareConfigured().
-if(window.Capacitor?.isNativePlatform?.()){
+// Launch (Play) builds ship without sharing: remove every Share item /
+// shared display entry point from the detail pane. Personal native builds
+// keep the controls; inbound claim links and publish loops already no-op
+// through shareConfigured().
+if(window.TingsNative?.sharingEnabled === false){
   const shareWrap = document.querySelector('#detail-share-item')?.closest('.habit-action-with-leave');
   if(shareWrap)shareWrap.style.display = 'none';
   const displayCtl = document.querySelector('.detail-shared-display-control');
@@ -103,6 +107,7 @@ $('add-more-toggle')?.addEventListener('click',()=>{
   const toggle = $('add-more-toggle');
   if(!body || !toggle)return;
   const opening = body.hidden;
+  if(opening && typeof ensureAddOptionsHydrated === 'function')ensureAddOptionsHydrated();
   body.hidden = !opening;
   toggle.setAttribute('aria-expanded',String(opening));
 });
@@ -178,12 +183,15 @@ function syncAddConditionsLayout(optional){
   if(optional)weather.open = true;
   $('ting-weather-profile').previousElementSibling.textContent = optional ? 'Weather rules' : 'weather guidance';
   const chips = $('ting-tag-chips');
+  if(optional && typeof ensureAddOptionsHydrated === 'function')ensureAddOptionsHydrated();
   if(chips.dataset.conditionMode !== String(optional)){
     chips.dataset.conditionMode = String(optional);
-    renderTagChips('ting-tag-chips',selectedAddTopics(),selectedLocationIds(),null,selectedLocationPrefs(),selectedAnywhere());
+    if(typeof _addDeferredOptions === 'undefined' || !_addDeferredOptions){
+      renderTagChips('ting-tag-chips',selectedAddTopics(),selectedLocationIds(),null,selectedLocationPrefs(),selectedAnywhere());
+    }
   }
   $('do-save').disabled = false;
-  if(typeof syncWeatherGuidanceHints === 'function')syncWeatherGuidanceHints();
+  if((typeof _addDeferredOptions === 'undefined' || !_addDeferredOptions) && typeof syncWeatherGuidanceHints === 'function')syncWeatherGuidanceHints();
 }
 
 // Describe the entered frequency in words; the stored interval stays internal.
@@ -342,12 +350,15 @@ document.querySelectorAll('[data-add-due]').forEach(button=>button.addEventListe
   if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
 }));
 
-$('open-add').addEventListener('click',()=>{
+function openAddSheetFromChrome(){
   closeSearch();
   applyAddDefaults();
-  openSheet('add-sheet');
+  openSheet('add-sheet',{skipEntryMotion:true});
   $('ting-message').focus({preventScroll:true});
-});
+}
+// Keep Add on click so Android WebView reliably opens the soft keyboard and
+// never blurs the focused name input on a trailing GestureTap.
+$('open-add').addEventListener('click',openAddSheetFromChrome);
 
 $('open-search').addEventListener('click',()=>{
   if(typeof homeSearchAvailable === 'function' && !homeSearchAvailable())return;
@@ -359,12 +370,7 @@ $('bar-open-search')?.addEventListener('click',()=>{
   if(isSearchOpen())closeSearch();
   else setSearchOpen(true);
 });
-$('bar-open-add')?.addEventListener('click',()=>{
-  closeSearch();
-  applyAddDefaults();
-  openSheet('add-sheet');
-  $('ting-message').focus({preventScroll:true});
-});
+$('bar-open-add')?.addEventListener('click',openAddSheetFromChrome);
 $('bar-open-overview')?.addEventListener('click',()=>openRememberedCalendar());
 // Wide-layout chrome: current place and the shared filters live in the app-bar.
 $('app-bar-place')?.addEventListener('click',()=>{
@@ -379,36 +385,49 @@ $('bar-open-about')?.addEventListener('click',()=>{
   if(typeof openSettingsSheet === 'function')openSettingsSheet();
 });
 let _searchRenderTimer = null;
+let _searchClearRaf = null;
 let _searchRenderedQuery = null;
-// Trailing window for keystroke coalescing. A search render is a filter+rank
-// over already-loaded data, so the FIRST keystroke of a burst renders inside
-// rAF (glyph and results paint in the same frame); further keystrokes within
-// the window coalesce into one trailing render. Slow typing (gaps > window)
-// renders per key, immediately — no dead time either way.
+// Trailing window for keystroke coalescing. Never invoke render() synchronously
+// or inside the keystroke's own rAF before paint, so the typed glyph paints on
+// the very next vsync even on large habit lists. Clearing yields past paint
+// before restoring the full home agenda.
 const SEARCH_RENDER_DEBOUNCE_MS = 120;
+const cancelScheduledSearchRender = () => {
+  clearTimeout(_searchRenderTimer);
+  _searchRenderTimer = null;
+  if(_searchClearRaf != null){
+    cancelAnimationFrame(_searchClearRaf);
+    _searchClearRaf = null;
+  }
+};
 const renderSearchNow = () => {
   _searchRenderedQuery = searchQuery;
   render();
 };
 const scheduleSearchRender = () => {
-  if(!searchQuery.trim()){
-    // Clearing restores the full home view — do it immediately.
-    clearTimeout(_searchRenderTimer);
-    _searchRenderTimer = null;
-    renderSearchNow();
+  const empty = !searchQuery.trim();
+  const navSearchWrap = $('nav-search');
+  const barSearchWrap = $('app-bar-search');
+  const clearBtn = $('clear-search');
+  if(navSearchWrap)navSearchWrap.classList.toggle('is-empty',empty);
+  if(barSearchWrap)barSearchWrap.classList.toggle('is-empty',empty);
+  if(clearBtn)clearBtn.setAttribute('aria-label',empty ? 'close search' : 'clear search');
+  cancelScheduledSearchRender();
+  if(empty){
+    // Yield past the backspace keystroke's paint frame before restoring the full home view.
+    _searchClearRaf = requestAnimationFrame(()=>{
+      _searchClearRaf = null;
+      _searchRenderTimer = setTimeout(()=>{
+        _searchRenderTimer = null;
+        if(searchQuery !== _searchRenderedQuery)renderSearchNow();
+      },0);
+    });
     return;
   }
-  const firstOfBurst = _searchRenderTimer == null;
-  clearTimeout(_searchRenderTimer);
   _searchRenderTimer = setTimeout(()=>{
     _searchRenderTimer = null;
     if(searchQuery !== _searchRenderedQuery)renderSearchNow();
   },SEARCH_RENDER_DEBOUNCE_MS);
-  if(!firstOfBurst || searchQuery === _searchRenderedQuery)return;
-  requestAnimationFrame(()=>{
-    if(_searchRenderTimer == null)return; // a clear/cancel already rendered
-    renderSearchNow();
-  });
 };
 $('habit-search').addEventListener('input',e=>{
   searchQuery = e.target.value;
@@ -416,9 +435,8 @@ $('habit-search').addEventListener('input',e=>{
 });
 $('habit-search').addEventListener('keydown',e=>{
   if(e.key !== 'Escape')return;
-if(searchQuery){
-    clearTimeout(_searchRenderTimer);
-    _searchRenderTimer = null;
+  if(searchQuery){
+    cancelScheduledSearchRender();
     searchQuery = '';
     _searchRenderedQuery = '';
     // render() may hand off to the async week-plan path, which returns before
@@ -453,8 +471,7 @@ document.addEventListener('keydown',e=>{
 });
 $('clear-search').addEventListener('click',()=>{
   if(searchQuery.trim()){
-    clearTimeout(_searchRenderTimer);
-    _searchRenderTimer = null;
+    cancelScheduledSearchRender();
     searchQuery = '';
     _searchRenderedQuery = '';
     $('habit-search').value = '';
@@ -479,9 +496,15 @@ function readAddRecord(){
   const locationIds = selectedLocationIds();
   const locationTypes = typeof selectedLocationTypes === 'function' ? selectedLocationTypes() : [];
   const locationPrefs = selectedLocationPrefs();
-  const weatherChoice=typeof readWeatherProfileChoice==='function'
-    ? readWeatherProfileChoice('ting-weather-profile')
-    : {weatherProfileMode:$('ting-weather-profile')?.value?'profile':'inherit',weatherProfileId:cleanWeatherProfileId($('ting-weather-profile')?.value)};
+  const deferredAdd = typeof _addDeferredOptions !== 'undefined' ? _addDeferredOptions : null;
+  const weatherProfileVal = deferredAdd ? (deferredAdd.weatherProfileValue || '') : ($('ting-weather-profile')?.value || '');
+  const weatherChoice = deferredAdd
+    ? (typeof weatherProfileChoiceFromValue === 'function'
+      ? weatherProfileChoiceFromValue(weatherProfileVal)
+      : {weatherProfileMode:weatherProfileVal ? 'profile' : 'inherit',weatherProfileId:cleanWeatherProfileId(weatherProfileVal)})
+    : (typeof readWeatherProfileChoice === 'function'
+      ? readWeatherProfileChoice('ting-weather-profile')
+      : {weatherProfileMode:weatherProfileVal ? 'profile' : 'inherit',weatherProfileId:cleanWeatherProfileId(weatherProfileVal)});
   const record = {
     name:$('ting-message').value.trim().slice(0,60),
     type,
@@ -504,11 +527,13 @@ function readAddRecord(){
     locationPrefs,
     preferredLocationId:primaryPreferredLocationId(locationPrefs,locationIds),
     ...weatherChoice,
-    weatherLocationId:typeof readWeatherLocationId === 'function'
-      ? readWeatherLocationId('ting-weather-location',$('ting-weather-profile')?.value)
-      : null,
-    showWeather:$('ting-show-weather')?.getAttribute('aria-pressed') === 'true',
-    showWeatherAtLocation:$('ting-show-weather-location')?.getAttribute('aria-pressed') === 'true',
+    weatherLocationId:deferredAdd
+      ? (weatherChoice.weatherProfileMode === 'profile' ? (cleanLocationId(deferredAdd.weatherLocationId) || null) : null)
+      : (typeof readWeatherLocationId === 'function'
+        ? readWeatherLocationId('ting-weather-location',weatherProfileVal)
+        : null),
+    showWeather:deferredAdd ? Boolean(deferredAdd.showWeather) : $('ting-show-weather')?.getAttribute('aria-pressed') === 'true',
+    showWeatherAtLocation:deferredAdd ? Boolean(deferredAdd.showWeatherAtLocation) : $('ting-show-weather-location')?.getAttribute('aria-pressed') === 'true',
     durationMinutes:profile.durationMinutes,
     breakable:profile.breakable,
     minChunkMinutes:profile.minChunkMinutes,
@@ -1967,6 +1992,7 @@ function applyDetailTuneToRecord(h,data){
   h.tapStartsSession = Boolean(current.tapStartsSession);
   h.autoMarkMinutes = normalizeAutoMark(current.autoMarkMinutes);
   h.trackValue = Boolean(current.trackValue);
+  h.autoCompleteOnVisit = Boolean(current.autoCompleteOnVisit);
   h.earlyWindowDays = current.earlyWindowDays;
   h.delayAllowanceDays = current.delayAllowanceDays;
   h.flexibilityDays = current.earlyWindowDays;
@@ -2055,7 +2081,7 @@ $('detail-duplicate').addEventListener('click',()=>{
   const sourceId = source.hid;
   copy.hid = generateHabitId();
   copy.name = `${String(source.name || 'Item').trim().slice(0,55)} copy`.trim();
-  copy.logs = []; copy.lastLog = null; copy.createdAt = null; copy.snoozedUntil = null;
+  copy.logs = []; copy.lastLog = null; copy.createdAt = null; copy.snoozedUntil = null; copy.snoozedDates = [];
   copy.planByDate = null; copy.sample = false;
   for(const key of ['externalId','source','calendarDeviceId','calendarId','calendarSeriesId','calendarStart','calendarEnd','calendarSubject','importedAt','shareId','shareKey'])delete copy[key];
   if(Array.isArray(copy.scheduleLinks))copy.scheduleLinks=copy.scheduleLinks.filter(link=>link && link.anchorHid!==sourceId);

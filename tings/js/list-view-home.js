@@ -28,6 +28,7 @@ function selectedTopicsFrom(containerId){
 
 // PURE: read selected add-topic chips
 function selectedAddTopics(){
+  if(typeof _addDeferredOptions !== 'undefined' && _addDeferredOptions)return _addDeferredOptions.topics.slice();
   return selectedTopicsFrom('ting-tag-chips');
 }
 
@@ -60,6 +61,7 @@ function selectedLocationIdsFrom(containerId){
 
 // PURE: selected locations on the add sheet
 function selectedLocationIds(){
+  if(typeof _addDeferredOptions !== 'undefined' && _addDeferredOptions)return _addDeferredOptions.locationIds.slice();
   return selectedLocationIdsFrom('ting-tag-chips');
 }
 
@@ -71,6 +73,7 @@ function selectedLocationTypesFrom(containerId){
 }
 
 function selectedLocationTypes(){
+  if(typeof _addDeferredOptions !== 'undefined' && _addDeferredOptions)return (_addDeferredOptions.locationTypes || []).slice();
   return selectedLocationTypesFrom('ting-tag-chips');
 }
 
@@ -82,6 +85,7 @@ function selectedAnywhereFrom(containerId){
 }
 
 function selectedAnywhere(){
+  if(typeof _addDeferredOptions !== 'undefined' && _addDeferredOptions)return Boolean(_addDeferredOptions.anywhereAllowed);
   return selectedAnywhereFrom('ting-tag-chips');
 }
 
@@ -145,6 +149,7 @@ function selectedLocationPrefsFrom(containerId){
 }
 
 function selectedLocationPrefs(){
+  if(typeof _addDeferredOptions !== 'undefined' && _addDeferredOptions)return {...(_addDeferredOptions.locationPrefs || {})};
   return selectedLocationPrefsFrom('ting-tag-chips');
 }
 
@@ -238,118 +243,65 @@ function addTagSearch(row,kind,containerId,value = '',expanded = false){
 // rebuild and its forced scroll reads for unchanged inputs; the previous
 // render already left exactly that markup in place.
 const renderTagChipsSigs = new WeakMap();
+const tagRowScrollLeft = new WeakMap();
 function renderTagChips(containerId,selectedTopics = [],selectedLocIds = [],preferredLocId = null,locationPrefs = null,anywhereAllowed = null,selectedLocTypes = null){
   const wrap = $(containerId);
   if(!wrap)return;
-  const resolvedLocTypes = selectedLocTypes === null
-    ? selectedLocationTypesFrom(containerId)
-    : (typeof normalizeLocationTypes === 'function' ? normalizeLocationTypes(selectedLocTypes) : []);
-  const allLocations = locationOptions();
+  const content = wrap.dataset.tagContent;
+  const needPlaces = content !== 'topics';
+  const needTopics = content !== 'places';
+  const allLocations = needPlaces ? locationOptions() : [];
+  const resolvedLocTypes = !needPlaces ? []
+    : selectedLocTypes === null
+      ? selectedLocationTypesFrom(containerId)
+      : (typeof normalizeLocationTypes === 'function' ? normalizeLocationTypes(selectedLocTypes) : []);
   const signature = JSON.stringify([
-    selectedTopics,selectedLocIds,resolvedLocTypes,preferredLocId,locationPrefs,anywhereAllowed,
-    wrap.dataset.anywhereAllowed,wrap.dataset.locationChoiceMode,wrap.dataset.tagContent,
+    needTopics ? selectedTopics : null,
+    needPlaces ? selectedLocIds : null,
+    needPlaces ? resolvedLocTypes : null,
+    needPlaces ? preferredLocId : null,
+    needPlaces ? locationPrefs : null,
+    needPlaces ? anywhereAllowed : null,
+    needPlaces ? wrap.dataset.anywhereAllowed : null,
+    needPlaces ? wrap.dataset.locationChoiceMode : null,
+    content,
     selectedType,$('ting-repeat-mode')?.value || '',
     // The condition trigger rewrites chips after render (ranking marks, the
     // anywhere chip), so its state is part of the visible result.
-    String(isLocationConditionControl(wrap)),
-    topicOptions().join('\u0002'),
-    allLocations.map(loc=>`${loc.id}\u0001${loc.name}\u0001${loc.placeType || ''}\u0001${loc.environment || ''}\u0001${loc.temporary ? 1 : 0}`).join('\u0002')
+    needPlaces ? String(isLocationConditionControl(wrap)) : '',
+    needTopics ? topicOptions().join('\u0002') : '',
+    needPlaces ? allLocations.map(loc=>`${loc.id}\u0001${loc.name}\u0001${loc.placeType || ''}\u0001${loc.environment || ''}\u0001${loc.temporary ? 1 : 0}`).join('\u0002') : ''
   ]);
   if(renderTagChipsSigs.get(wrap) === signature)return;
   renderTagChipsSigs.set(wrap,signature);
-  const placeQuery = wrap.querySelector('.tag-row-places .tag-search')?.value || '';
-  const topicQuery = wrap.querySelector('.tag-row-topics .tag-search')?.value || '';
-  const placesExpanded = wrap.querySelector('.tag-row-places')?.classList.contains('is-expanded') || false;
-  const topicsExpanded = wrap.querySelector('.tag-row-topics')?.classList.contains('is-expanded') || false;
-  const placeScroll = wrap.querySelector('.tag-row-places')?.scrollLeft || 0;
-  const topicScroll = wrap.querySelector('.tag-row-topics')?.scrollLeft || 0;
+  const previousPlaces = needPlaces ? wrap.querySelector('.tag-row-places') : null;
+  const previousTopics = needTopics ? wrap.querySelector('.tag-row-topics') : null;
+  const placeQuery = previousPlaces?.querySelector('.tag-search')?.value || '';
+  const topicQuery = previousTopics?.querySelector('.tag-search')?.value || '';
+  const placesExpanded = previousPlaces?.classList.contains('is-expanded');
+  const topicsExpanded = previousTopics?.classList.contains('is-expanded');
+  // The scroll event can lag a chip click. Read the live position on edits,
+  // and use the tracked position during Detail's batched field paint.
+  const inDetailBatch = typeof _detailOpeningBatch !== 'undefined' && _detailOpeningBatch;
+  const placeScroll = placesExpanded ? 0 : (inDetailBatch ? tagRowScrollLeft.get(previousPlaces) : previousPlaces?.scrollLeft);
+  const topicScroll = topicsExpanded ? 0 : (inDetailBatch ? tagRowScrollLeft.get(previousTopics) : previousTopics?.scrollLeft);
   const focusedSearch = document.activeElement?.matches('.tag-search')
     ? document.activeElement.closest('.tag-row') : null;
   const restoreSearch = focusedSearch && wrap.contains(focusedSearch)
     ? (focusedSearch.classList.contains('tag-row-places') ? '.tag-row-places' : '.tag-row-topics') : null;
   const activeChip = wrap.contains(document.activeElement) ? document.activeElement : null;
-  const placeFocus = activeChip?.hasAttribute('data-anywhere') ? '[data-anywhere]'
+  const placeFocus = !needPlaces ? '' : (activeChip?.hasAttribute('data-anywhere') ? '[data-anywhere]'
     : activeChip?.dataset.locationId ? `[data-location-id="${CSS.escape(activeChip.dataset.locationId)}"]`
-    : activeChip?.dataset.locationType ? `[data-location-type="${CSS.escape(activeChip.dataset.locationType)}"]` : '';
-  const prevTopicOpen = wrap.querySelector('.add-topic-disclosure')?.open || false;
-  // The registry and an item's saved topics each have their own size limit.
-  // Merging must not truncate saved selections when the registry is full.
-  const topics = [...new Map([...normalizeTopics(selectedTopics),...topicOptions()]
-    .map(topic=>[topic.toLowerCase(),topic])).values()];
-  const selectedLocs = normalizeLocationIds(selectedLocIds,allLocations);
-  // Only show saved places + temporary places already attached to THIS item.
-  const locations = selectableLocationOptions(selectedLocs);
-  const selectedSet = new Set(normalizeTopics(selectedTopics).map(topic=>topic.toLowerCase()));
-  const selectedTypeSet = new Set(resolvedLocTypes);
-  const resolvedPrefIds = typeof habitResolvedLocationIds === 'function'
-    ? habitResolvedLocationIds({locationIds:selectedLocs,locationTypes:resolvedLocTypes},allLocations)
-    : selectedLocs;
-  const prefs = normalizeLocationPrefs(locationPrefs,resolvedPrefIds,preferredLocId);
-  const anywhereOn = anywhereAllowed == null
-    ? (wrap.dataset.anywhereAllowed ? wrap.dataset.anywhereAllowed === '1' : (selectedLocs.length === 0 && resolvedLocTypes.length === 0))
-    : Boolean(anywhereAllowed);
-  wrap.dataset.anywhereAllowed = anywhereOn ? '1' : '0';
-  const selectedLocSet = new Set(selectedLocs);
-  const orderedLocations = locations.slice().sort((a,b)=>{
-    const aOn = selectedLocSet.has(a.id) ? 0 : 1;
-    const bOn = selectedLocSet.has(b.id) ? 0 : 1;
-    if(aOn !== bOn)return aOn - bOn;
-    return compareLocationNames(a,b);
-  });
-  const orderedTopics = topics.slice().sort((a,b)=>{
-    const aOn = selectedSet.has(String(a).toLowerCase()) ? 0 : 1;
-    const bOn = selectedSet.has(String(b).toLowerCase()) ? 0 : 1;
-    if(aOn !== bOn)return aOn - bOn;
-    return String(a).localeCompare(String(b),undefined,{sensitivity:'base',numeric:true});
-  });
-  const categoryChoices = typeof locationCategoryChoices === 'function'
-    ? locationCategoryChoices(allLocations, resolvedLocTypes).sort((a,b)=>{
-      const aOn = selectedTypeSet.has(a.key) ? 0 : 1;
-      const bOn = selectedTypeSet.has(b.key) ? 0 : 1;
-      return aOn - bOn;
-    })
-    : [];
-  const anywhereHtml = locations.length > 0 || categoryChoices.length > 0 || wrap.closest('.opportunity-mode')
-    ? `<button type="button" class="topic-chip location-chip anywhere-chip ${anywhereOn ? 'on' : ''}" data-anywhere="" title="Not tied to one place"><i class="ti ti-world" aria-hidden="true"></i>anywhere</button>`
-    : '';
-  const showPlaceRanks = !isLocationConditionControl(wrap);
-  const locHtml = orderedLocations.map(loc=>{
-    const on = selectedLocSet.has(loc.id);
-    const level = prefs[loc.id] || '';
-    const title = !on ? (loc.temporary ? 'one-off place' : 'place')
-      : level === 'high' ? 'high preference'
-      : level === 'little' ? 'little preference'
-      : level === 'avoid' ? 'avoid if possible'
-      : 'allowed';
-    const effEnv = typeof effectiveLocationEnvironment === 'function' ? effectiveLocationEnvironment(loc) : '';
-    const searchText = [
-      loc.name,
-      loc.placeType && typeof placeTypeLabel === 'function' ? placeTypeLabel(loc.placeType) : loc.placeType,
-      effEnv && typeof locationEnvironmentLabel === 'function' ? locationEnvironmentLabel(effEnv) : ''
-    ].filter(Boolean).join(' ');
-    return `<button type="button" class="topic-chip location-chip ${on ? 'on' : ''} ${level ? `pref-${level}` : ''}${loc.temporary ? ' is-temp-place' : ''}" data-location-name="${escapeHtml(loc.name)}" data-search-text="${escapeHtml(searchText)}" data-location-id="${escapeHtml(loc.id)}" data-pref="${escapeHtml(level)}" title="${title}"><i class="ti ${loc.temporary ? 'ti-clock-hour-4' : 'ti-map-pin'}" aria-hidden="true"></i><span class="location-chip-name">${escapeHtml(loc.name)}</span>${loc.temporary ? '<small class="place-temp-tag">one-off</small>' : ''}${on && showPlaceRanks ? `<small class="place-rank">${title}</small>` : ''}</button>`;
-  }).join('');
-  const typeHtml = categoryChoices.map(choice=>{
-    const on = selectedTypeSet.has(choice.key);
-    const countLabel = choice.count ? ` · ${choice.count}` : '';
-    return `<button type="button" class="topic-chip location-type-chip-btn ${on ? 'on' : ''}${choice.kind === 'env' ? ' is-env' : ''}" data-location-type="${escapeHtml(choice.key)}" data-search-text="${escapeHtml(`${choice.label} ${choice.key.replace(/^env:/,'')}`)}" aria-pressed="${on}" title="Allow ${escapeHtml(choice.label.toLowerCase())} (${choice.count} saved ${choice.count === 1 ? 'place' : 'places'})"><span class="loc-type-emoji" aria-hidden="true">${escapeHtml(choice.emoji)}</span><span class="location-chip-name">${escapeHtml(choice.label)}</span><small class="place-type-count">${escapeHtml(countLabel)}</small></button>`;
-  }).join('');
-  const topicHtml = orderedTopics.map(topic=>{
-    const on = selectedSet.has(topic.toLowerCase());
-    return `<button type="button" class="topic-chip ${on ? 'on' : ''}" data-topic="${escapeHtml(topic)}" aria-pressed="${on}">${escapeHtml(topic)}</button>`;
-  }).join('');
+    : activeChip?.dataset.locationType ? `[data-location-type="${CSS.escape(activeChip.dataset.locationType)}"]` : '');
+  const prevTopicOpen = needTopics ? (wrap.querySelector('.add-topic-disclosure')?.open || false) : false;
+  const selectedLocs = needPlaces ? normalizeLocationIds(selectedLocIds,allLocations) : [];
+  const selectedSet = needTopics ? new Set(normalizeTopics(selectedTopics).map(topic=>topic.toLowerCase())) : null;
   // Keep the search, choices, and create action in keyboard reading order.
   wrap.innerHTML = '';
   const locRow = document.createElement('div');
   locRow.className = 'tag-row tag-row-places';
-  locRow.insertAdjacentHTML('beforeend',anywhereHtml + locHtml + typeHtml);
-  locRow.appendChild(createAddLocationPill());
   const topicRow = document.createElement('div');
   topicRow.className = 'tag-row tag-row-topics';
-  topicRow.insertAdjacentHTML('beforeend',topicHtml);
-  if(containerId !== 'default-topics-chips')topicRow.appendChild(createAddTopicPill());
-  addTagSearch(locRow,'places',containerId,placeQuery,placesExpanded);
-  addTagSearch(topicRow,'topics',containerId,topicQuery,topicsExpanded);
   // Scroll guard: prevents accidental chip taps while scrolling the sheet.
   // Sets a flag on the row as soon as touch displacement (finger movement)
   // is detected. The flag lingers for 500ms to cover the synthetic click
@@ -375,12 +327,89 @@ function renderTagChips(containerId,selectedTopics = [],selectedLocIds = [],pref
     // Only a real drag counts. Programmatic scrollLeft, and the tiny scroll
     // a phone tap can emit, must not swallow the next click — that blocked
     // cycling a place through allowed / preferred / avoid.
-    row.addEventListener('scroll',function(){ if(moved)arm(); },{passive:true});
+    row.addEventListener('scroll',()=>{
+      tagRowScrollLeft.set(row,row.scrollLeft);
+      if(moved)arm();
+    },{passive:true});
   }
-  addScrollGuard(locRow);
-  addScrollGuard(topicRow);
+  if(needPlaces){
+    // Only show saved places + temporary places already attached to THIS item.
+    const locations = selectableLocationOptions(selectedLocs);
+    const selectedTypeSet = new Set(resolvedLocTypes);
+    const resolvedPrefIds = typeof habitResolvedLocationIds === 'function'
+      ? habitResolvedLocationIds({locationIds:selectedLocs,locationTypes:resolvedLocTypes},allLocations)
+      : selectedLocs;
+    const prefs = normalizeLocationPrefs(locationPrefs,resolvedPrefIds,preferredLocId);
+    const anywhereOn = anywhereAllowed == null
+      ? (wrap.dataset.anywhereAllowed ? wrap.dataset.anywhereAllowed === '1' : (selectedLocs.length === 0 && resolvedLocTypes.length === 0))
+      : Boolean(anywhereAllowed);
+    wrap.dataset.anywhereAllowed = anywhereOn ? '1' : '0';
+    const selectedLocSet = new Set(selectedLocs);
+    const orderedLocations = locations.slice().sort((a,b)=>{
+      const aOn = selectedLocSet.has(a.id) ? 0 : 1;
+      const bOn = selectedLocSet.has(b.id) ? 0 : 1;
+      if(aOn !== bOn)return aOn - bOn;
+      return compareLocationNames(a,b);
+    });
+    const categoryChoices = typeof locationCategoryChoices === 'function'
+      ? locationCategoryChoices(allLocations, resolvedLocTypes).sort((a,b)=>{
+        const aOn = selectedTypeSet.has(a.key) ? 0 : 1;
+        const bOn = selectedTypeSet.has(b.key) ? 0 : 1;
+        return aOn - bOn;
+      })
+      : [];
+    const anywhereHtml = locations.length > 0 || categoryChoices.length > 0 || wrap.closest('.opportunity-mode')
+      ? `<button type="button" class="topic-chip location-chip anywhere-chip ${anywhereOn ? 'on' : ''}" data-anywhere="" title="Not tied to one place"><i class="ti ti-world" aria-hidden="true"></i>anywhere</button>`
+      : '';
+    const showPlaceRanks = !isLocationConditionControl(wrap);
+    const locHtml = orderedLocations.map(loc=>{
+      const on = selectedLocSet.has(loc.id);
+      const level = prefs[loc.id] || '';
+      const title = !on ? (loc.temporary ? 'one-off place' : 'place')
+        : level === 'high' ? 'high preference'
+        : level === 'little' ? 'little preference'
+        : level === 'avoid' ? 'avoid if possible'
+        : 'allowed';
+      const effEnv = typeof effectiveLocationEnvironment === 'function' ? effectiveLocationEnvironment(loc) : '';
+      const searchText = [
+        loc.name,
+        loc.placeType && typeof placeTypeLabel === 'function' ? placeTypeLabel(loc.placeType) : loc.placeType,
+        effEnv && typeof locationEnvironmentLabel === 'function' ? locationEnvironmentLabel(effEnv) : ''
+      ].filter(Boolean).join(' ');
+      return `<button type="button" class="topic-chip location-chip ${on ? 'on' : ''} ${level ? `pref-${level}` : ''}${loc.temporary ? ' is-temp-place' : ''}" data-location-name="${escapeHtml(loc.name)}" data-search-text="${escapeHtml(searchText)}" data-location-id="${escapeHtml(loc.id)}" data-pref="${escapeHtml(level)}" title="${title}"><i class="ti ${loc.temporary ? 'ti-clock-hour-4' : 'ti-map-pin'}" aria-hidden="true"></i><span class="location-chip-name">${escapeHtml(loc.name)}</span>${loc.temporary ? '<small class="place-temp-tag">one-off</small>' : ''}${on && showPlaceRanks ? `<small class="place-rank">${title}</small>` : ''}</button>`;
+    }).join('');
+    const typeHtml = categoryChoices.map(choice=>{
+      const on = selectedTypeSet.has(choice.key);
+      const countLabel = choice.count ? ` · ${choice.count}` : '';
+      return `<button type="button" class="topic-chip location-type-chip-btn ${on ? 'on' : ''}${choice.kind === 'env' ? ' is-env' : ''}" data-location-type="${escapeHtml(choice.key)}" data-search-text="${escapeHtml(`${choice.label} ${choice.key.replace(/^env:/,'')}`)}" aria-pressed="${on}" title="Allow ${escapeHtml(choice.label.toLowerCase())} (${choice.count} saved ${choice.count === 1 ? 'place' : 'places'})"><span class="loc-type-emoji" aria-hidden="true">${escapeHtml(choice.emoji)}</span><span class="location-chip-name">${escapeHtml(choice.label)}</span><small class="place-type-count">${escapeHtml(countLabel)}</small></button>`;
+    }).join('');
+    locRow.insertAdjacentHTML('beforeend',anywhereHtml + locHtml + typeHtml);
+    locRow.appendChild(createAddLocationPill());
+    addTagSearch(locRow,'places',containerId,placeQuery,placesExpanded);
+    addScrollGuard(locRow);
+  }
+  if(needTopics){
+    // The registry and an item's saved topics each have their own size limit.
+    // Merging must not truncate saved selections when the registry is full.
+    const topics = [...new Map([...normalizeTopics(selectedTopics),...topicOptions()]
+      .map(topic=>[topic.toLowerCase(),topic])).values()];
+    const orderedTopics = topics.slice().sort((a,b)=>{
+      const aOn = selectedSet.has(String(a).toLowerCase()) ? 0 : 1;
+      const bOn = selectedSet.has(String(b).toLowerCase()) ? 0 : 1;
+      if(aOn !== bOn)return aOn - bOn;
+      return String(a).localeCompare(String(b),undefined,{sensitivity:'base',numeric:true});
+    });
+    const topicHtml = orderedTopics.map(topic=>{
+      const on = selectedSet.has(topic.toLowerCase());
+      return `<button type="button" class="topic-chip ${on ? 'on' : ''}" data-topic="${escapeHtml(topic)}" aria-pressed="${on}">${escapeHtml(topic)}</button>`;
+    }).join('');
+    topicRow.insertAdjacentHTML('beforeend',topicHtml);
+    if(containerId !== 'default-topics-chips')topicRow.appendChild(createAddTopicPill());
+    addTagSearch(topicRow,'topics',containerId,topicQuery,topicsExpanded);
+    addScrollGuard(topicRow);
+  }
   wrap.appendChild(locRow);
-  if(containerId === 'ting-tag-chips' && selectedType === 'keepup'
+  if(needTopics && containerId === 'ting-tag-chips' && selectedType === 'keepup'
     && $('ting-repeat-mode')?.value === 'opportunity'){
     const disclosure = document.createElement('details');
     disclosure.className = 'add-topic-disclosure';
@@ -390,17 +419,22 @@ function renderTagChips(containerId,selectedTopics = [],selectedLocIds = [],pref
     disclosure.append(summary,topicRow);
     wrap.appendChild(disclosure);
   }else wrap.appendChild(topicRow);
-  applyTagChipLocationMode(wrap,selectedLocs);
-  const content = wrap.dataset.tagContent;
-  if(content === 'places')topicRow.hidden = true;
-  if(content === 'topics')locRow.hidden = true;
-  if(typeof syncOpportunityAnywhereChip === 'function')syncOpportunityAnywhereChip(containerId);
-  filterTagChoices(locRow);
-  filterTagChoices(topicRow);
+  if(needPlaces)applyTagChipLocationMode(wrap,selectedLocs);
+  if(!needTopics)topicRow.hidden = true;
+  if(!needPlaces)locRow.hidden = true;
+  if(needPlaces && typeof syncOpportunityAnywhereChip === 'function')syncOpportunityAnywhereChip(containerId);
+  if(needPlaces)filterTagChoices(locRow);
+  if(needTopics)filterTagChoices(topicRow);
   // Fresh rows already rest at 0; only a kept scroll position needs writing
   // (each scrollLeft write forces a layout pass).
-  if(!placesExpanded && placeScroll)locRow.scrollLeft = placeScroll;
-  if(!topicsExpanded && topicScroll)topicRow.scrollLeft = topicScroll;
+  if(!placesExpanded && placeScroll){
+    locRow.scrollLeft = placeScroll;
+    tagRowScrollLeft.set(locRow,locRow.scrollLeft);
+  }
+  if(!topicsExpanded && topicScroll){
+    topicRow.scrollLeft = topicScroll;
+    tagRowScrollLeft.set(topicRow,topicRow.scrollLeft);
+  }
   if(placeFocus){
     const chip = locRow.querySelector(placeFocus);
     (chip && !chip.hidden ? chip : locRow.querySelector('.tag-picker-toggle')).focus({preventScroll:true});
@@ -1063,7 +1097,7 @@ function itemMatchesTrait(h, key){
   if(key === 'windowed')return itemHasDayOrTimeRules(h);
   if(key === 'linked')return Array.isArray(h.links) && h.links.length > 0;
   if(key === 'weather')return h.weatherProfileMode === 'profile' || Boolean(h.weatherProfileId);
-  if(key === 'snoozed')return Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil);
+  if(key === 'snoozed')return typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil);
   return false;
 }
 
@@ -1461,16 +1495,36 @@ function renderHomeTagFilterEmpty(wrap,groups){
   if(groups)groups.innerHTML = '';
 }
 
+let _homeTagFilterRenderedKey = '';
+let _homeTagFilterRenderedRaw;
 function renderHomeTagFilter(data,precomputedIndices = null){
   const wrap = $('home-tag-filter');
   if(!wrap)return;
   const groups = $('home-filter-groups');
   const minimal = typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(sortSettings?.minimalMode);
   if(minimal){
+    _homeTagFilterRenderedKey = '';
     renderHomeTagFilterEmpty(wrap,groups);
     return;
   }
   const registry = locationOptions();
+  const selection = homeFilterSelection();
+  const query = filterSheetQuery('home-filter');
+  const presence = registry.length && typeof locationPresence === 'function' ? locationPresence(registry) : null;
+  const anchor = typeof currentLocationId === 'function' ? currentLocationId() : null;
+  const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0;
+  let raw;
+  try{ raw = localStorage.getItem(KEY); }catch(_){}
+  const cacheKey = JSON.stringify([
+    rev,data.length,Math.floor(Date.now() / 60000),selection,query,sortSettings?.showSnoozed,
+    sortSettings?.calendarIgnores,sortSettings?.pinnedLocationId,anchor,
+    presence && [presence.kind,presence.name,presence.gps,Boolean(presence.pinned)],
+    registry.map(l=>[l.id,l.name,l.placeType]),sortSettings?.topics
+  ]);
+  if(raw !== undefined && raw === _homeTagFilterRenderedRaw && cacheKey === _homeTagFilterRenderedKey
+    && wrap.childElementCount > 0 && (!groups || groups.childElementCount > 0)){
+    return;
+  }
   // "Real" usage = at least one habit carries this dimension. Without this
   // gate, the row shows filler like "all places" + "anywhere" even when no
   // habit has any location, which is just visual noise.
@@ -1493,13 +1547,14 @@ function renderHomeTagFilter(data,precomputedIndices = null){
   if(hasLocs)locChoices = orderFilterChoices(locChoices);
   const baseIndices = precomputedIndices || visibleIndices(data,sortSettings);
   const items = baseIndices.map(i=>data[i]).filter(Boolean);
-  const selection = homeFilterSelection();
-  syncHomeFilterSelection(selection);
+  const prunedSelection = homeFilterSelection();
+  syncHomeFilterSelection(prunedSelection);
   const view = libraryFilterView({
-    prefix:'home-filter', attrPrefix:'home', items, selection, topicChoices, locationChoices:locChoices,
-    searchQuery:filterSheetQuery('home-filter')
+    prefix:'home-filter', attrPrefix:'home', items, selection:prunedSelection, topicChoices, locationChoices:locChoices,
+    searchQuery:query
   });
   if(!view.hasAnyGroup && !hasPresence){
+    _homeTagFilterRenderedKey = '';
     if(!items.length){
       renderHomeTagFilterEmpty(wrap,groups);
       return;
@@ -1511,9 +1566,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
   }
   wrap.hidden = false;
   let statusHtml = '';
-  if(hasPresence && typeof locationPresence === 'function'){
-    const presence = locationPresence(registry);
-    const anchor = typeof currentLocationId === 'function' ? currentLocationId() : null;
+  if(hasPresence && presence){
     const anchorLoc = anchor ? locationById(anchor,registry) : null;
     let label = 'set place';
     let kind = presence.kind || 'away';
@@ -1521,9 +1574,13 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     else if(presence.kind === 'near')label = `near ${presence.name}`;
     else if(anchorLoc){ label = `at ${anchorLoc.name}`; kind = 'at'; }
     const gpsClass = presence.gps && presence.kind === 'at' ? 'gps-matched' : '';
-    statusHtml = `<button type="button" class="topic-filter presence-filter ${kind} ${gpsClass}" data-home-presence="1" title="change today’s starting place">
-      <span class="presence-icon"><i class="ti ti-current-location" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
-      <span class="presence-copy"><small>Current Place</small><b>${escapeHtml(label)}</b></span>
+    const pinnedClass = presence.pinned ? 'is-pinned' : '';
+    const chipTitle = presence.pinned
+      ? 'Pinned manually — tap to change or resume auto-location'
+      : 'change today’s starting place';
+    statusHtml = `<button type="button" class="topic-filter presence-filter ${kind} ${gpsClass} ${pinnedClass}" data-home-presence="1" title="${chipTitle}">
+      <span class="presence-icon"><i class="ti ${presence.pinned ? 'ti-pin' : 'ti-current-location'}" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
+      <span class="presence-copy"><small>${presence.pinned ? 'Pinned Place' : 'Current Place'}</small><b>${escapeHtml(label)}</b></span>
       <i class="ti ti-chevron-down presence-chevron" aria-hidden="true"></i>
     </button>`;
   }
@@ -1542,12 +1599,14 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     </button>`;
 
   syncFilterSheetChrome({prefix:'home-filter', view, surfaceLabel:'list'});
+  _homeTagFilterRenderedKey = cacheKey;
+  _homeTagFilterRenderedRaw = raw;
 }
 
 // RENDER: keep the wide-layout app-bar chrome in step with the shared filter
 // state and presence. Phone panes never show the app-bar, so this only paints
 // the tablet/desktop controls. Call after any render of the shared state.
-function syncAppBarChrome(){
+function syncAppBarChrome(dataOverride = null){
   const minimal = typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(sortSettings?.minimalMode);
   const filtersBtn = document.getElementById('app-bar-filters');
   if(filtersBtn){
@@ -1569,7 +1628,8 @@ function syncAppBarChrome(){
     return;
   }
   const registry = locationOptions();
-  const usedLocSet = new Set(load().flatMap(h=>typeof habitDisplayLocationIds === 'function'
+  const data = Array.isArray(dataOverride) ? dataOverride : load();
+  const usedLocSet = new Set(data.flatMap(h=>typeof habitDisplayLocationIds === 'function'
     ? habitDisplayLocationIds(h,registry) : normalizeLocationIds(h.locationIds,registry)));
   if(!registry.length || !usedLocSet.size){
     placeBtn.hidden = true;
@@ -1946,26 +2006,26 @@ function matchesHomeTopic(h,topic){
 
 let lastUnsearchedHomeCardCount = 0;
 
-function homeSearchAvailable(){
+function homeSearchAvailable(dataOverride = null){
   // The desktop bar always keeps search next to add. Phone search stays
   // tucked away until there is a list worth filtering.
   if(document.body.classList.contains('replica-display-mode'))return true;
   if(typeof paneTierActive === 'function' && paneTierActive())return true;
-  const data = load();
-  return lastUnsearchedHomeCardCount >= 10
-    || data.some(h=>h.type === 'task' && isTaskDone(h));
+  if(lastUnsearchedHomeCardCount >= 10)return true;
+  const data = Array.isArray(dataOverride) ? dataOverride : load();
+  return data.some(h=>h.type === 'task' && isTaskDone(h));
 }
 
 // RENDER: toggle overview and Search from the settled Home presentation.
 // Search results never overwrite the cached unsearched count, so narrowing a
 // query cannot make its own control disappear.
-function updateSortButton(settled = false){
-  const data = load();
+function updateSortButton(settled = false,dataOverride = null){
+  const data = Array.isArray(dataOverride) ? dataOverride : load();
   const count = data.length;
   if(settled && !searchQuery.trim()){
     lastUnsearchedHomeCardCount = document.querySelectorAll('#list .ting-card').length;
   }
-  const canSearch = homeSearchAvailable();
+  const canSearch = homeSearchAvailable(data);
   $('open-overview').classList.toggle('is-hidden',count < 1);
   $('open-overview').disabled = count < 1;
   $('open-search').classList.toggle('is-hidden',!canSearch);
@@ -2009,7 +2069,7 @@ function updateSearchUi(){
   if(wide && nav)nav.classList.remove('search-open');
   const barSearchWrap = $('app-bar-search');
   if(!wide && barSearchWrap)barSearchWrap.classList.remove('is-open');
-  input.value = searchQuery;
+  if(input.value !== searchQuery)input.value = searchQuery;
   document.body.classList.toggle('search-active',open);
   const syncSearchToggle = (btn)=>{
     if(!btn)return;
@@ -2045,6 +2105,7 @@ function setSearchOpen(open,options = {}){
   const nav = document.querySelector('.bottom-nav');
   const input = $('habit-search');
   if(!input)return;
+  if(!open && typeof cancelScheduledSearchRender === 'function')cancelScheduledSearchRender();
   // Put the field in the tier-correct wrapper FIRST: focus() silently no-ops
   // on an input inside a display:none wrapper, which reads to the user as
   // "search opened but there is nothing to type and no keyboard".
@@ -2082,6 +2143,7 @@ function setSearchOpen(open,options = {}){
 // HYBRID: close and clear search UI
 function closeSearch(options = {}){
   const open = isSearchOpen();
+  if(!open && !searchQuery && document.activeElement !== $('habit-search'))return;
   const active = Boolean(searchQuery.trim()) || open;
   setSearchOpen(false,{
     clear:options.clear !== false,
@@ -2213,7 +2275,7 @@ function limitCue(h,days,target){
 
 // PURE: compute card status cue text
 function cardCue(h){
-  if(isLocalAppointment(h))return h.appointment.repeat==='once' ? scheduledWhenLabel(h.eventTime) : `every ${h.appointment.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')}`;
+  if(isEventItem(h))return eventCue(h);
   if(isOpportunityHabit(h) && !hasPlannedToday(h)){
     if(habitIsSnoozed(h))return 'Snoozed for now';
     if(completedToday(h))return 'Done today';
@@ -2232,7 +2294,7 @@ function cardCue(h){
   const days = daysSince(h.lastLog);
   const target = effectiveTarget(h);
   const plan = nextPlannedLog(h);
-  if(h.snoozedUntil && Date.now() < h.snoozedUntil)return 'Snoozed for now';
+  if(typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : (h.snoozedUntil && Date.now() < h.snoozedUntil))return 'Snoozed for now';
   if(h.type === 'task')return taskCue(h);
   if(plan && dateKey(plan) === dateKey(Date.now()) && h.type !== 'zero')return 'Planned today';
   const planBy = typeof habitPlanByDate === 'function' ? habitPlanByDate(h) : h.planByDate;
@@ -2256,6 +2318,53 @@ function cardCue(h){
   if(days === 0)return 'Clean today';
   if(days === 1)return '1 day clean';
   return `${days} days clean`;
+}
+
+// PURE: event status cue (local appointments and synced calendar meetings).
+// Matches taskCue/cardCue sentence case, surfaces live progress, and avoids
+// repeating the start clock when the top-right agenda pill already shows it.
+function eventCue(h,agendaRow = null,options = {}){
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  const hasClockPill = Boolean(options.hasClockPill);
+  const start = agendaRow && Number.isFinite(agendaRow.start)
+    ? agendaRow.start
+    : (Number.isFinite(h?.eventTime) ? h.eventTime : null);
+  const durationMs = Math.max(0,Number(agendaRow?.durationMinutes ?? h?.durationMinutes) || 0) * 60000;
+  const end = agendaRow && Number.isFinite(agendaRow.end)
+    ? agendaRow.end
+    : (start != null && durationMs > 0 ? start + durationMs : null);
+  if(start != null){
+    const endLabel = end != null && end > start
+      ? new Date(end).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})
+      : '';
+    if(start <= now && end != null && end > now){
+      return endLabel ? `Now · until ${endLabel}` : 'Happening now';
+    }
+    if((end != null && end <= now) || (end == null && start < now)){
+      const left = daysUntil(start);
+      if(left === 0)return endLabel ? `Ended at ${endLabel}` : 'Ended';
+      return capitalizeFirst(scheduledWhenLabel(start)) || 'Ended';
+    }
+    if(hasClockPill){
+      const left = daysUntil(start);
+      const dayPart = left === 0 ? 'Today'
+        : left === 1 ? 'Tomorrow'
+        : left != null && left > 1 ? `In ${left}d`
+        : 'Scheduled';
+      return endLabel ? `${dayPart} · until ${endLabel}` : dayPart;
+    }
+    return capitalizeFirst(scheduledWhenLabel(start)) || 'Scheduled';
+  }
+  if(isLocalAppointment(h)){
+    const a = h.appointment;
+    if(a.repeat === 'monthly' && typeof ordinalWeekdaySummary === 'function'){
+      return capitalizeFirst(ordinalWeekdaySummary(a.ordinalWeekdays)) || 'Scheduled';
+    }
+    if(a.repeat === 'weekly' && a.weekdays?.length){
+      return `Every ${a.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')}`;
+    }
+  }
+  return 'Scheduled';
 }
 
 // PURE: task status cue
@@ -2304,7 +2413,7 @@ function compactHomeDuration(minutes){
 // PURE: compute card tone class
 function cardTone(h){
   if(isLocalAppointment(h))return 'plan';
-  if(h.snoozedUntil && Date.now() < h.snoozedUntil)return 'quiet';
+  if(typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : (h.snoozedUntil && Date.now() < h.snoozedUntil))return 'quiet';
   if(hasPlannedToday(h) && h.type !== 'zero')return 'plan';
   return scoreTone(progressScore(h));
 }
@@ -2312,13 +2421,42 @@ function cardTone(h){
 // PURE: build card meta pills markup
 function cardMeta(h,options = {}){
   if(isLocalAppointment(h)){
-    if(options.suppressScheduled)return options.extraPills || '';
-    const a=h.appointment,label=a.repeat==='weekly' ? `every ${a.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')} · ${compactHomeDuration(h.durationMinutes)}` : appointmentSummary(h);
-    return `${options.extraPills || ''}<span class="context-pill scheduled"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(label)}</span>`;
+    if(options.minimalOnly){
+      if(options.suppressScheduled)return options.extraPills || '';
+      const a=h.appointment,label=a.repeat==='weekly' ? `every ${a.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')} · ${compactHomeDuration(h.durationMinutes)}` : appointmentSummary(h);
+      return `${options.extraPills || ''}<span class="context-pill scheduled"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(label)}</span>`;
+    }
+    const parts = [];
+    if(options.extraPills)parts.push(options.extraPills);
+    if(!options.suppressScheduled){
+      const a=h.appointment,label=a.repeat==='weekly' ? `every ${a.weekdays.map(d=>WEEKDAY_LABELS[d]).join(', ')} · ${compactHomeDuration(h.durationMinutes)}` : appointmentSummary(h);
+      parts.push(`<span class="context-pill scheduled"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(label)}</span>`);
+    }else if((options.forceDuration || sortSettings.showDurationOnCards) && h.durationMinutes){
+      parts.push(`<span class="context-pill" title="duration ${Math.round(h.durationMinutes)} minutes"><i class="ti ti-clock" aria-hidden="true"></i>${compactHomeDuration(h.durationMinutes)}</span>`);
+    }
+    const topics = normalizeTopics(h.topics);
+    if(options.forceTopics || sortSettings.showTopicsOnCards){
+      topics.slice(0,2).forEach(topic=>{
+        parts.push(`<span class="context-pill quiet" title="${escapeHtml(`topic: ${topic}`)}"><i class="ti ti-tag" aria-hidden="true"></i>${escapeHtml(compactPillText(topic,10))}</span>`);
+      });
+      if(topics.length > 2)parts.push(`<span class="context-pill quiet" title="more topics">+${topics.length - 2}</span>`);
+    }
+    if(options.forceLocation || sortSettings.showLocationOnCards){
+      const registry = locationOptions();
+      const locIds = normalizeLocationIds(h.locationIds,registry);
+      locIds.slice(0,2).forEach(id=>{
+        const loc = locationById(id,registry);
+        if(!loc)return;
+        parts.push(`<span class="context-pill quiet" title="${escapeHtml(`location: ${loc.name}`)}"><i class="ti ti-map-pin" aria-hidden="true"></i>${escapeHtml(compactPillText(loc.name,10))}</span>`);
+      });
+      if(locIds.length > 2)parts.push(`<span class="context-pill quiet" title="more locations">+${locIds.length - 2}</span>`);
+    }
+    return parts.join('');
   }
   if(options.minimalOnly){
     if(h.type === 'task'){
-      if(h.eventTime !== null && !options.suppressScheduled){
+      if(h.eventTime !== null){
+        if(options.suppressScheduled)return '';
         return `<span class="context-pill scheduled" title="${escapeHtml(entryWhen(h.eventTime))}"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(compactScheduledLabel(h.eventTime))}</span>`;
       }
       if(h.dueDate === null)return '<span class="context-pill due icon-only" title="no due date"><i class="ti ti-flag" aria-hidden="true"></i></span>';
@@ -2333,11 +2471,13 @@ function cardMeta(h,options = {}){
   if(h.sample && (options.forceSample || sortSettings.showSampleOnCards))parts.push('<span class="context-pill quiet" title="sample habit"><i class="ti ti-test-pipe" aria-hidden="true"></i>sample</span>');
   if(h.pinned && (options.forcePinned || sortSettings.showPinnedOnCards))parts.push('<span class="context-pill pin" title="pinned"><i class="ti ti-pin" aria-hidden="true"></i></span>');
   if(h.type === 'task' && (options.forceTaskDate || sortSettings.showTaskDateOnCards)){
-    if(h.eventTime !== null && !options.suppressScheduled){
+    if(h.eventTime !== null){
       // When today's agenda already renders a "scheduled at HH:MM" pill for
       // this card (see agendaCardPill), skip the duplicate here so the time
       // never appears twice with an identical calendar icon.
-      parts.push(`<span class="context-pill scheduled" title="${escapeHtml(entryWhen(h.eventTime))}"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(compactScheduledLabel(h.eventTime))}</span>`);
+      if(!options.suppressScheduled){
+        parts.push(`<span class="context-pill scheduled" title="${escapeHtml(entryWhen(h.eventTime))}"><i class="ti ti-calendar-time" aria-hidden="true"></i>${escapeHtml(compactScheduledLabel(h.eventTime))}</span>`);
+      }
     }else if(h.dueDate === null){
       parts.push('<span class="context-pill due icon-only" title="no due date"><i class="ti ti-flag" aria-hidden="true"></i></span>');
     }else{
@@ -2398,8 +2538,11 @@ function cardMeta(h,options = {}){
     }
     parts.push(`<span class="context-pill plan ${label ? '' : 'icon-only'}" title="${escapeHtml(titleBits.join(' · '))}"><i class="ti ti-calendar-event" aria-hidden="true"></i>${escapeHtml(label)}</span>`);
   }
-  if(h.snoozedUntil && Date.now() < h.snoozedUntil && (options.forceSnoozedUntil || sortSettings.showSnoozedUntilOnCards)){
-    parts.push(`<span class="context-pill quiet" title="${escapeHtml(`snoozed until ${entryWhen(h.snoozedUntil)}`)}"><i class="ti ti-moon" aria-hidden="true"></i>${escapeHtml(entryWhen(h.snoozedUntil))}</span>`);
+  const snoozeReturn = typeof habitSnoozeReturnTs === 'function'
+    ? habitSnoozeReturnTs(h)
+    : ((h.snoozedUntil && Date.now() < h.snoozedUntil) ? h.snoozedUntil : null);
+  if(snoozeReturn != null && (options.forceSnoozedUntil || sortSettings.showSnoozedUntilOnCards)){
+    parts.push(`<span class="context-pill quiet" title="${escapeHtml(`snoozed until ${entryWhen(snoozeReturn)}`)}"><i class="ti ti-moon" aria-hidden="true"></i>${escapeHtml(entryWhen(snoozeReturn))}</span>`);
   }
   return parts.join('');
 }

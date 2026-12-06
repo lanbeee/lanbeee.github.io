@@ -275,8 +275,9 @@ body.nav-suppressed .bottom-nav{
   pointer-events:none;opacity:0.48;
 }
 body.fullpage-open .bottom-nav{
-  pointer-events:none;opacity:0;
+  pointer-events:none;opacity:0;visibility:hidden;
   transform:translate(-50%,-100%) translateY(12px) scale(0.96);
+  transition:none;
 }
 .bottom-nav .icon-btn{
   flex:0 0 44px;
@@ -291,9 +292,9 @@ body.fullpage-open .bottom-nav{
 .bottom-nav .nav-add{
   background:var(--teal-icon);color:var(--teal-bg);border-color:var(--teal-icon);
   box-shadow:var(--accent-glow);
-  transition:box-shadow var(--dur-fast) ease,transform var(--dur-fast) var(--ease-tight);
+  transition:transform var(--dur-fast) var(--ease-tight);
 }
-.bottom-nav .nav-add:active{transform:scale(0.94);box-shadow:var(--accent-glow-strong);}
+.bottom-nav .nav-add:active{transform:scale(0.94);}
 @media (hover:hover){.bottom-nav .nav-add:hover{box-shadow:var(--accent-glow-strong);}}
 .nav-search{
   flex:1 1 auto;
