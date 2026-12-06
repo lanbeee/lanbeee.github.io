@@ -31,7 +31,9 @@ const {chromium} = require('playwright');
       const labels = await labelsFor(query);
       assert.ok(labels.includes(label),`${query} → ${labels.slice(0,8).join(', ')}`);
     };
-    await expectHit('notification','reminders');
+    // Reminders are native-only; without the wrapper the hidden section and
+    // its aliases stay out of the results.
+    assert.deepEqual(await labelsFor('notification'),[]);
     await expectHit('dark mode','appearance');
     await expectHit('theme','theme');
     await expectHit('simple','minimal mode');
@@ -79,7 +81,7 @@ const {chromium} = require('playwright');
     assert.ok(prefixAudit.checked > 100,'typeahead covers the settings catalog');
     assert.deepEqual(prefixAudit.failures,[],'every name and curated alias supports prefixes from three letters');
     for(const [query,label] of [
-      ['rem','reminders'],['not','reminders'],['bac','export backup'],['fore','weather guidance'],
+      ['top','topics'],['exp','export backup'],['bac','export backup'],['fore','weather guidance'],
       ['dar mod','appearance'],['default tra','default travel mode']
     ]){
       await expectHit(query,label);
@@ -122,10 +124,12 @@ const {chromium} = require('playwright');
     await expectHit('attachment','choose ICS or PDF');
     await expectHit('commute','default travel mode');
     // Typos (deletion, transposition), plurals, case, and accents.
-    await expectHit('remnders','reminders');
-    await expectHit('notificaiton','reminders');
-    await expectHit('reminders','reminders');
+    await expectHit('celcius','weather guidance');
+    await expectHit('apeparance','appearance');
     await expectHit('DARK MODE','appearance');
+    assert.deepEqual(await labelsFor('remnders'),[],'reminders stay unindexed without the native wrapper');
+    assert.deepEqual(await labelsFor('notificaiton'),[]);
+    assert.deepEqual(await labelsFor('reminders'),[]);
     assert.deepEqual(await labelsFor('héllo'),[]);
     // Saved places and addresses stay unindexed even when distinctive.
     await page.evaluate(()=>renderLocationControls());
@@ -192,11 +196,11 @@ const {chromium} = require('playwright');
 
     // Partial queries use the same highlights and navigation as complete words.
     await page.locator('#settings-search-toggle').tap();
-    await page.locator('#settings-search-input').fill('rem');
-    const reminderResult = page.locator('#settings-search-results button').filter({has:page.locator('b',{hasText:/^reminders$/})});
-    assert.equal(await reminderResult.locator('b mark').textContent(),'reminders');
-    await reminderResult.tap();
-    assert.equal(await page.locator('#settings-reminders-head').getAttribute('aria-expanded'),'true');
+    await page.locator('#settings-search-input').fill('guid');
+    const forecastResult = page.locator('#settings-search-results button').filter({has:page.locator('b',{hasText:/^weather guidance$/})});
+    assert.equal(await forecastResult.locator('b mark').textContent(),'guidance');
+    await forecastResult.tap();
+    assert.equal(await page.locator('#settings-weather-head').getAttribute('aria-expanded'),'true');
     assert.equal(await page.locator('#settings-search-panel').isVisible(),false);
     assert.equal(await page.evaluate(()=>JSON.stringify(sortSettings)),savedSettings,'partial-query navigation never changes a setting');
 

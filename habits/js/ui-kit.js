@@ -236,7 +236,7 @@ const UI_SETTING_TOGGLES = {
     {key:'showFlexibilityOnCards', title:'show scheduling windows', hint:'Show how many days early or late it may be planned.', extraClass:'settings-full-only'},
     {key:'showTopicsOnCards', title:'show topics', hint:'Show topic labels on the home list.', extraClass:'settings-full-only'},
     {key:'showLocationOnCards', title:'show place', hint:'Show the place on each item.', extraClass:'settings-full-only'},
-    {key:'showRemindersOnCards', title:'show reminder mark', hint:'A bell for phone reminders; tap it to turn them off.', extraClass:'settings-full-only'},
+    {key:'showRemindersOnCards', title:'show reminder mark', hint:'A bell for phone reminders; tap it to turn them off.', extraClass:'settings-full-only', nativeOnly:true},
     {key:'showStatusOnCards', title:'show progress', hint:'Show done / almost / behind (or new).', extraClass:'settings-full-only'},
     {key:'showEarlyOnCards', title:'show early', hint:'Show early when it helps a packed day.', extraClass:'settings-full-only'},
     {key:'showCueOnCards', title:'show status line', hint:'Show the one-line status like due today or on track.', pressed:true},
@@ -355,7 +355,8 @@ function mountUiKit(){
     host.outerHTML = uiSettingsHelpHtml({id:host.dataset.settingsHelpId,title:host.dataset.settingsHelpTitle,body:host.innerHTML,labelClass:host.dataset.settingsHelpLabel || 'settings-sublabel',titleId:host.dataset.settingsHelpLabelId,labelFor:host.dataset.settingsHelpFor});
   });
   document.querySelectorAll('[data-ui-toggles]').forEach(host=>{
-    const rows = UI_SETTING_TOGGLES[host.dataset.uiToggles] || [];
+    const native = Boolean(globalThis.TingsNative?.isNative);
+    const rows = (UI_SETTING_TOGGLES[host.dataset.uiToggles] || []).filter(row=>!row.nativeOnly || native);
     host.innerHTML = rows.map(uiToggleHtml).join('');
   });
   document.querySelectorAll('[data-ui-priority]').forEach(host=>{

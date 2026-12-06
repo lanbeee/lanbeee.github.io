@@ -223,7 +223,7 @@ function renderSettingsSearch(){
     ? 'Browse settings, or search by name.'
     : ranked.length
       ? `${ranked.length} ${ranked.length === 1 ? 'match' : 'matches'}`
-      : 'No matching settings. Try “theme”, “backup”, “reminders”, or “places”.';
+      : `No matching settings. Try “theme”, “backup”, ${globalThis.TingsNative?.isNative ? '“reminders”, ' : ''}or “places”.`;
   $('settings-search-clear').hidden = !input.value;
 }
 

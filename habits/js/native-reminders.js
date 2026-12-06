@@ -1322,6 +1322,9 @@ function nativeNotificationSoundControls(){
 }
 function initNativeReminders(){
   if(!window.TingsNative?.isNative)return;
+  // The reminders section ships hidden so the PWA (no phone reminders) never
+  // shows the option; only the native wrapper reveals it here.
+  document.getElementById('settings-reminders')?.removeAttribute('hidden');
   const host = document.getElementById('settings-reminders-body');
   if(!host)return;
   const panel = document.createElement('div');

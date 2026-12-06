@@ -1259,7 +1259,9 @@
             <div class="settings-grid" data-ui-toggles="cardsAfterTime"></div>
           </div>
         </section>
-        <section class="settings-block settings-collapsible">
+        <!-- Reminders are phone-only: the native wrapper reveals this section
+             in initNativeReminders, so the PWA never shows the option. -->
+        <section id="settings-reminders" class="settings-block settings-collapsible" hidden>
           <button type="button" class="settings-collapse-head" id="settings-reminders-head" data-collapse-target="settings-reminders-body" aria-expanded="false" aria-controls="settings-reminders-body">
             <span class="settings-label">reminders</span>
             <i class="ti ti-chevron-down" aria-hidden="true"></i>
