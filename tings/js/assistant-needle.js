@@ -19,7 +19,72 @@ let _assistantNeedlePrimaryEpoch = 0;
 let _assistantNeedlePoolEpoch = 0;
 let _assistantNeedleFocusLanes = [];
 const _assistantNeedleFocusWaiting = [];
-const ASSISTANT_NEEDLE_FOCUS_WORKERS = 3;
+let _assistantNeedleNativeAvail = null;
+let _assistantNeedleNativeProgressSub = null;
+
+function assistantNeedleNativeBridge(){
+  return typeof window !== 'undefined' && window.TingsNative && window.TingsNative.needle || null;
+}
+
+async function assistantNeedleUseNative(){
+  const bridge = assistantNeedleNativeBridge();
+  if(!bridge){ _assistantNeedleNativeAvail = null; return false; }
+  if(_assistantNeedleNativeAvail && _assistantNeedleNativeAvail.bridge === bridge){
+    return _assistantNeedleNativeAvail.available;
+  }
+  try{
+    const caps = await bridge.capabilities();
+    const available = Boolean(caps && caps.available);
+    _assistantNeedleNativeAvail = {bridge, available};
+    return available;
+  }catch(_){
+    _assistantNeedleNativeAvail = {bridge, available:false};
+    return false;
+  }
+}
+
+function assistantNeedleBindNativeProgress(bridge){
+  if(_assistantNeedleNativeProgressSub && _assistantNeedleNativeProgressSub.bridge === bridge)return;
+  if(typeof bridge.onDownloadProgress !== 'function')return;
+  _assistantNeedleNativeProgressSub = {bridge};
+  try{
+    bridge.onDownloadProgress(ev=>{
+      if(!ev)return;
+      if(ev.phase === 'downloading'){
+        assistantNeedleState({phase:'downloading', progress:Math.min(99, Number(ev.progress) || 0), error:''});
+      }else if(ev.phase === 'ready' || ev.phase === 'loaded'){
+        assistantNeedleState({phase:'downloaded', progress:100, error:''});
+      }else if(ev.phase === 'error'){
+        assistantNeedleState({phase:'error', error:ev.error || 'Could not download the assistant.'});
+      }else if(ev.phase === 'missing'){
+        assistantNeedleState({phase:'missing', progress:0, error:''});
+      }
+    });
+  }catch(_){}
+}
+// Adaptive lane cap. Every extra WASM runtime holds its own heap, so phones
+// get fewer lanes than desktops: 1 on a native WebView or a ≤4 GB device,
+// 2 on a 4–8 GB phone, 3 on desktop browsers. Computed once per load; the
+// native Needle engine (when installed) owns its own concurrency and caps the
+// pool outright.
+function assistantNeedleWorkerLimit(){
+  if(assistantNeedleWorkerLimit._limit != null)return assistantNeedleWorkerLimit._limit;
+  let limit = 3;
+  try{
+    const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+    const native = typeof window !== 'undefined' && Boolean(window.TingsNative?.isNative);
+    const mobile = native || /Android|iPhone|iPad|iPod/i.test(ua);
+    if(native && window.TingsNative?.needle)limit = 1;
+    else if(mobile){
+      let ramMb = 0;
+      try{ ramMb = Number(window.TingsNative?.device?.totalRamMb) || 0; }catch(_){}
+      if(!ramMb && typeof navigator !== 'undefined' && navigator.deviceMemory)ramMb = navigator.deviceMemory * 1024;
+      limit = ramMb && ramMb <= 4096 ? 1 : 2;
+    }
+  }catch(_){ limit = 3; }
+  assistantNeedleWorkerLimit._limit = limit;
+  return limit;
+}
 
 function assistantNeedleState(next){
   if(next){
@@ -30,6 +95,10 @@ function assistantNeedleState(next){
 }
 
 async function assistantNeedleHasDownload(){
+  if(await assistantNeedleUseNative()){
+    const st = await assistantNeedleNativeBridge().status();
+    return Boolean(st && (st.phase === 'ready' || st.phase === 'loaded'));
+  }
   if(!globalThis.caches)return false;
   // Reading status must not create an empty model cache on every app visit.
   if(!(await caches.has(ASSISTANT_NEEDLE_CACHE)))return false;
@@ -43,6 +112,15 @@ async function assistantNeedleHasDownload(){
 async function assistantNeedleCheckDownload(){
   if(_assistantNeedleDownload)return;
   try{
+    if(await assistantNeedleUseNative()){
+      const st = await assistantNeedleNativeBridge().status();
+      if(_assistantNeedleDownload)return;
+      const phase = st && (st.phase === 'ready' || st.phase === 'loaded') ? 'downloaded'
+        : st && st.phase === 'downloading' ? 'downloading'
+        : st && st.phase === 'error' ? 'error' : 'missing';
+      assistantNeedleState({phase, progress:phase === 'downloaded' ? 100 : (Number(st && st.progress) || 0), error:String(st && st.error || '')});
+      return;
+    }
     const ready = await assistantNeedleHasDownload();
     if(!_assistantNeedleDownload)assistantNeedleState({phase:ready ? 'downloaded' : 'missing', error:''});
   }catch(_){
@@ -63,6 +141,14 @@ function assistantNeedleDownload(){
   _assistantNeedleDownloadAbort = controller;
   assistantNeedleState({phase:'downloading', progress:0, error:''});
   _assistantNeedleDownload = (async()=>{
+    if(await assistantNeedleUseNative()){
+      const bridge = assistantNeedleNativeBridge();
+      assistantNeedleBindNativeProgress(bridge);
+      await bridge.download();
+      if(controller.signal.aborted)throw new DOMException('Cancelled', 'AbortError');
+      assistantNeedleState({phase:'downloaded', progress:100, error:''});
+      return true;
+    }
     if(!globalThis.caches || !crypto.subtle)throw new Error('The assistant needs a secure page with device storage enabled.');
     const cache = await caches.open(ASSISTANT_NEEDLE_CACHE);
     const total = ASSISTANT_NEEDLE_ASSETS.reduce((n, a) => n + a.size, 0);
@@ -114,6 +200,10 @@ function assistantNeedleDownload(){
 
 function assistantNeedleCancelDownload(){
   _assistantNeedleDownloadAbort?.abort();
+  const bridge = assistantNeedleNativeBridge();
+  if(bridge && typeof bridge.cancelDownload === 'function'){
+    try{ void bridge.cancelDownload(); }catch(_){}
+  }
 }
 
 function assistantNeedleStop(reason){
@@ -147,11 +237,42 @@ async function assistantNeedleRemove(){
   assistantNeedleCancelDownload();
   if(_assistantNeedleDownload)await _assistantNeedleDownload;
   assistantNeedleStop();
-  await caches.delete(ASSISTANT_NEEDLE_CACHE);
+  if(await assistantNeedleUseNative()){
+    await assistantNeedleNativeBridge().remove();
+  }
+  if(globalThis.caches){
+    try{ await caches.delete(ASSISTANT_NEEDLE_CACHE); }catch(_){}
+  }
   assistantNeedleState({phase:'missing', progress:0, error:''});
 }
 
 function assistantNeedleRequest(type, payload, transfer){
+  if(_assistantNeedleNativeAvail && _assistantNeedleNativeAvail.available && _assistantNeedleNativeAvail.bridge === assistantNeedleNativeBridge()){
+    const bridge = _assistantNeedleNativeAvail.bridge;
+    if(type === 'split'){
+      return bridge.focus({
+        system:'',
+        tools:[{name:'requests',description:'Extract the separate requests in order. Keep all details of each item together.',
+          parameters:{type:'object',required:['steps'],properties:{steps:{type:'array',items:{type:'string',description:'Exact text of a request, copied verbatim.'}}}}}],
+        request:'Extract the requests record from this text: ' + String(payload && payload.request || ''),
+        maxNewTokens:768
+      }).then(raw=>{
+        const calls = [...(raw && raw.function_calls || []), ...(raw && raw.suppressed_calls || [])];
+        return {steps:calls.flatMap(call=>call.arguments && call.arguments.steps || []).filter(x=>typeof x === 'string')};
+      });
+    }
+    if(type === 'extract'){
+      const field = String(payload && payload.field || '');
+      return bridge.focus({
+        system:String(payload && payload.system || ''),
+        tools:[{name:field,description:`Extract the ${field} record.`,
+          parameters:{type:'object',properties:{[field]:{type:'string',description:payload && payload.description || '',
+            ...(payload && payload.values && payload.values.length ? {enum:payload.values} : {})}},required:[field]}}],
+        request:`Extract the ${field} record from this text: ${String(payload && payload.request || '')}`,
+        maxNewTokens:768
+      });
+    }
+  }
   const id = ++_assistantNeedleSerial;
   return new Promise((resolve,reject)=>{
     const timer = setTimeout(()=>{
@@ -168,6 +289,11 @@ function assistantNeedleEnsureReady(){
   const generation = _assistantNeedleGeneration;
   const epoch = _assistantNeedlePrimaryEpoch;
   _assistantNeedleReady = (async()=>{
+    if(assistantNeedleNativeBridge() && await assistantNeedleUseNative()){
+      await assistantNeedleNativeBridge().load();
+      if(generation !== _assistantNeedleGeneration || epoch !== _assistantNeedlePrimaryEpoch)throw new DOMException('Cancelled', 'AbortError');
+      return true;
+    }
     if(!(await assistantNeedleHasDownload()))throw new Error('Download the assistant first using the download button in Settings.');
     const cache = await caches.open(ASSISTANT_NEEDLE_CACHE);
     const buffers = [];
@@ -203,7 +329,7 @@ function assistantNeedleEnsureReady(){
 // Focused extractions have independent contexts. A lease covers both boot and
 // inference, so concurrent callers cannot accidentally share a native engine.
 function assistantNeedleAcquireLane(){
-  if(!_assistantNeedleFocusLanes.length)_assistantNeedleFocusLanes = Array.from({length:ASSISTANT_NEEDLE_FOCUS_WORKERS},
+  if(!_assistantNeedleFocusLanes.length)_assistantNeedleFocusLanes = Array.from({length:assistantNeedleWorkerLimit()},
     (_,index)=>({index, busy:false, worker:null, ready:null, epoch:0, pending:new Map()}));
   const lane = _assistantNeedleFocusLanes.find(row => !row.busy && !row.disabled);
   if(lane){lane.busy = true; return Promise.resolve(lane);}
@@ -269,6 +395,26 @@ function assistantNeedleEnsureLane(lane){
 
 async function assistantNeedleFocusRequest(payload, type = 'focus'){
   const epoch = _assistantNeedlePoolEpoch;
+  if(assistantNeedleNativeBridge() && await assistantNeedleUseNative()){
+    const bridge = assistantNeedleNativeBridge();
+    let raw;
+    if(type === 'rankFields'){
+      raw = await bridge.rankFields({
+        fields:Array.isArray(payload && payload.fields) ? payload.fields.slice(0, 80) : [],
+        queries:Array.isArray(payload && payload.queries) ? payload.queries.slice(0, 13) : []
+      });
+    }else{
+      const tools = Array.isArray(payload && payload.tools) ? payload.tools.slice(0, 16) : [];
+      raw = await bridge.focus({
+        system:String(payload && payload.system || ''),
+        tools,
+        request:String(payload && payload.request || ''),
+        maxNewTokens:768
+      });
+    }
+    if(epoch !== _assistantNeedlePoolEpoch)throw new DOMException('Cancelled', 'AbortError');
+    return {...raw, _workerLane:0, _readyMs:Number(raw && raw._readyMs) || 0};
+  }
   const lane = await assistantNeedleAcquireLane();
   try{
     const readyStarted = performance.now();

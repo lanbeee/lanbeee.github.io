@@ -465,7 +465,7 @@ function assistantParseWeekdaySet(text){
       for(let n=first;;n=(n+1)%7){days.push(n);if(n===last)break;}
       return ' ';
     });
-    rest=rest.replace(/\b(?:all|any|every|each) (?:days?|day of the week|days of the week)\b|\b(?:daily|everyday)\b/g,()=>{days.push(0,1,2,3,4,5,6);return ' ';});
+    rest=rest.replace(/\b(?:all|any|every|each)\s+(?:(?:the|single|seven|7)\s+)?days?(?:\s+of\s+(?:the\s+)?week)?\b|\b(?:daily|everyday|all\s+week(?:\s+long)?)\b/g,()=>{days.push(0,1,2,3,4,5,6);return ' ';});
     rest=rest.replace(/\bweekdays?\b/g,()=>{days.push(1,2,3,4,5);return ' ';});
     rest=rest.replace(/\bweekends?\b/g,()=>{days.push(0,6);return ' ';});
     rest=rest.replace(new RegExp(`\\b(${day})\\b`,'g'),(_,token)=>{days.push(assistantWeekdayIndex(token));return ' ';});
@@ -511,7 +511,7 @@ function assistantNormalizeWeekdaysArg(value){
   }
   if(typeof value === 'string'){
     const s = assistantNormText(value);
-    if(/^(any|all|none|everyday|every day|daily)$/.test(s))return [];
+    if(/^(?:any|all|none|everyday|every day|daily|all (?:the |seven |7 )?days(?: of the week)?|any day(?: of the week)?|all week(?: long)?)$/.test(s))return [];
     return assistantParseWeekdaySet(s);
   }
   if(Array.isArray(value)){
@@ -1056,20 +1056,56 @@ function assistantParseFlexDays(value){
   return Number.isFinite(n) ? Math.max(0, Math.min(60, n)) : null;
 }
 
+function assistantParseSnoozeCount(phrase){
+  const s = assistantNormText(phrase).replace(/[.!?]+$/g, '').trim();
+  if(!s || /^-/.test(s) || /\b(?:minus|negative)\b/.test(s))return null;
+  if(/^(?:a|an)$/.test(s))return 1;
+  if(/^(?:a\s+)?couple(?:\s+of)?$/.test(s))return 2;
+  if(/^(?:a\s+)?half(?:\s+(?:a|an|of\s+(?:a|an)))?$/.test(s))return 0.5;
+  if(/^(?:a\s+)?quarter(?:\s+(?:of\s+)?(?:a|an))?$/.test(s))return 0.25;
+  const mixed = s.match(/^(.+?)\s+and\s+(?:a\s+)?(half|quarter)$/);
+  if(mixed){
+    const base = assistantParseSnoozeCount(mixed[1]);
+    if(base != null && base > 0)return base + (mixed[2] === 'half' ? 0.5 : 0.25);
+  }
+  const normalized = assistantNormalizeDurationText(s);
+  if(/^\d+(?:\.\d+)?$/.test(normalized)){
+    const n = Number(normalized);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  const word = assistantParseNumberPhrase(s);
+  return word != null && word > 0 ? word : null;
+}
+
 function assistantParseSnoozeUntil(value, now){
   if(value == null || value === '')return undefined;
   const ts = now != null ? Number(now) : Date.now();
   if(typeof value === 'number' && Number.isFinite(value) && value > 1e11)return Math.round(value);
-  const s = assistantNormText(value);
+  const s = assistantNormText(value).replace(/[.!?]+$/g, '').trim();
+  if(!s)return undefined;
   if(/^(off|none|clear|show|unsnooze)$/.test(s))return null;
-  if(/\buntil (?:the )?end of (?:the )?day\b|\beod\b/.test(s)){
+  if(/(?:^|\s)-\s*\d|\b(?:minus|negative)\b/.test(s))return undefined;
+  if(/\b(?:until (?:the )?end of (?:the )?day|eod|(?:for )?(?:the )?rest of (?:the )?(?:day|today)|for today)\b/.test(s)){
     return assistantAddCalendarDays(assistantDayBase(ts), 1);
   }
-  const weekWords = {a:1, an:1, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8};
-  const weeks = s.match(/\b(\d+|a|an|one|two|three|four|five|six|seven|eight)\s*weeks?\b/);
+  if(/\b(?:a\s+)?fortnights?\b/.test(s)){
+    const fn = s.match(/\b((?:\d+(?:\.\d+)?|a|an|one|two|three|four))\s*fortnights?\b/);
+    const n = fn ? (assistantParseSnoozeCount(fn[1]) || 1) : 1;
+    if(n > 0 && n * 14 <= 60)return ts + Math.round(n * 14 * 86400000);
+  }
+  const unitCount = `(?:\\d+(?:\\.\\d+)?(?:\\s*[½¼¾])?|a\\s+couple(?:\\s+of)?|couple(?:\\s+of)?|half(?:\\s+(?:a|an|of\\s+(?:a|an)))?|quarter(?:\\s+(?:of\\s+)?(?:a|an))?|(?:a|an|${assistantDurationNumberSource()})(?:\\s+and\\s+(?:a\\s+)?(?:half|quarter))?)`;
+  const weeksHalf = s.match(/\b(?:a|one)\s+week\s+and\s+a\s+(half|quarter)\b/);
+  if(weeksHalf){
+    const n = 1 + (weeksHalf[1] === 'half' ? 0.5 : 0.25);
+    return ts + Math.round(n * 7 * 86400000);
+  }
+  const weeks = s.match(new RegExp(`\\b(${unitCount})\\s*weeks?\\b`));
   if(weeks){
-    const n = Math.min(8, Number(weekWords[weeks[1]] ?? weeks[1]));
-    if(n > 0)return ts + n * 7 * 86400000;
+    const rawN = assistantParseSnoozeCount(weeks[1]);
+    if(rawN != null && rawN > 0){
+      const n = Math.min(8, rawN);
+      return ts + Math.round(n * 7 * 86400000);
+    }
   }
   const hits = assistantDurationHits(s);
   const fractional = /^\d+\.\d+$/.test(s);
@@ -1077,15 +1113,27 @@ function assistantParseSnoozeUntil(value, now){
     const mins = assistantParseDuration(s);
     if(mins != null)return ts + Math.min(72 * 60, Math.max(1, mins)) * 60000;
   }
-  const days = s.match(/\b(\d+(?:\.\d+)?)\s*d(?:ays?)?\b/) || s.match(/\b(?:for )?(\d+(?:\.\d+)?)\s*days?\b/);
+  const daysHalf = s.match(/\b(?:a|one)\s+day\s+and\s+a\s+(half|quarter)\b/);
+  if(daysHalf){
+    const n = 1 + (daysHalf[1] === 'half' ? 0.5 : 0.25);
+    return ts + Math.round(n * 86400000);
+  }
+  const days = s.match(/\b(\d+(?:\.\d+)?)\s*d(?:ays?)?\b/)
+    || s.match(new RegExp(`\\b(${unitCount})\\s+days?\\b`));
   if(days){
-    const n = Math.min(60, Math.max(0, Number(days[1])));
-    if(n > 0)return ts + (Number.isInteger(n) ? n * 86400000 : Math.round(n * 86400000));
+    const rawN = assistantParseSnoozeCount(days[1]);
+    if(rawN != null && rawN > 0){
+      const n = Math.min(60, rawN);
+      return ts + (Number.isInteger(n) ? n * 86400000 : Math.round(n * 86400000));
+    }
   }
   if(/\buntil tomorrow\b|\btomorrow\b/.test(s)){
     return assistantAddCalendarDays(assistantDayBase(ts), 1);
   }
-  const due = typeof assistantParseDue === 'function' ? assistantParseDue(s, ts) : null;
+  const untilMatch = s.match(/\buntil\s+(.+)$/);
+  const due = typeof assistantParseDue === 'function'
+    ? (assistantParseDue(s, ts) ?? (untilMatch ? assistantParseDue(untilMatch[1], ts) : null))
+    : null;
   if(due != null)return due;
   return undefined;
 }
@@ -1179,7 +1227,7 @@ function assistantParsePlacePrefsText(value){
   return out.length ? out : null;
 }
 
-function assistantWindowToOptionTimes(window){
+function assistantWindowToOptionTimes(window, allowOneSided=false){
   if(!window || typeof window !== 'object')return null;
   const start = window.start || {};
   const end = window.end || {};
@@ -1188,11 +1236,15 @@ function assistantWindowToOptionTimes(window){
   else if(start.kind === 'anchor'){
     out.startAnchor = start.anchor;
     out.startOffsetMin = start.offsetMin || 0;
+  }else if(allowOneSided && (end.kind === 'clock' || end.kind === 'anchor')){
+    out.start = 0;
   }else return null;
   if(end.kind === 'clock')out.end = end.minutes;
   else if(end.kind === 'anchor'){
     out.endAnchor = end.anchor;
     out.endOffsetMin = end.offsetMin || 0;
+  }else if(allowOneSided && (start.kind === 'clock' || start.kind === 'anchor')){
+    out.end = 1439;
   }else if(start.kind === 'clock'){
     out.end = Math.min(1439, start.minutes + 60);
   }else return null;
@@ -1933,10 +1985,19 @@ function assistantParseOffsetMinutes(num, unit, special){
   return Math.round(n);
 }
 
+function assistantStripAnchorQualifier(s){
+  return String(s || '')
+    .replace(/^(?:early\s+)?morning\s+(?=(?:sunrise|dawn|fajr)\b)/, '')
+    .replace(/^(?:afternoon|midday)\s+(?=(?:noon|midday|dhuhr|zuhr|asr)\b)/, '')
+    .replace(/^(?:evening|night(?:time)?)\s+(?=(?:sunset|dusk|maghrib|maghreb|isha)\b)/, '')
+    .replace(/^12(?::00)?\s+(?=(?:noon|midday|midnight)\b)/, '');
+}
+
 function assistantParseSimpleEndpointPhrase(phrase){
   let s = assistantNormText(phrase);
   if(!s)return null;
   s = s.replace(/^(?:till|until|to|by)\s+/, '');
+  s = assistantStripAnchorQualifier(s);
   const infix=s.match(new RegExp(`^(${ASSISTANT_ANCHOR_WORD})\\s*(plus|minus|[+−-])\\s*(${assistantSpokenQuantitySource()})$`));
   if(infix){
     const minutes=assistantParseDuration(infix[3]),anchor=assistantCleanAnchor(infix[1]);
@@ -1945,7 +2006,7 @@ function assistantParseSimpleEndpointPhrase(phrase){
   }
   // Noon is a clock. Dhuhr remains its own prayer anchor.
   if(s==='noon'||s==='midday')return {kind:'clock',minutes:720,clock:assistantClockLabel(720)};
-  const off = s.match(new RegExp(`^(${assistantSpokenQuantitySource()})\\s+(before|after)\\s+(${ASSISTANT_ANCHOR_WORD})$`));
+  const off = s.match(new RegExp(`^(${assistantSpokenQuantitySource()})\\s+(before|after)\\s+(?:(?:early\\s+)?morning\\s+|afternoon\\s+|midday\\s+|evening\\s+|night(?:time)?\\s+)?(${ASSISTANT_ANCHOR_WORD})$`));
   if(off){
     let minutes = assistantParseDuration(off[1]);
     if(minutes == null)return null;
@@ -1953,8 +2014,9 @@ function assistantParseSimpleEndpointPhrase(phrase){
     const anchor = typeof assistantCleanAnchor === 'function' ? assistantCleanAnchor(off[3]) : off[3];
     if(anchor)return {kind:'anchor', anchor, offsetMin:minutes};
   }
-  const rel = s.match(new RegExp(`^(?:before|after)\\s+(${ASSISTANT_ANCHOR_WORD})$`));
+  const rel = s.match(new RegExp(`^(?:before|after)\\s+(?:(?:early\\s+)?morning\\s+|afternoon\\s+|midday\\s+|evening\\s+|night(?:time)?\\s+)?(${ASSISTANT_ANCHOR_WORD})$`));
   if(rel){
+    if(rel[1]==='noon')return {kind:'clock',minutes:720,clock:assistantClockLabel(720)};
     const anchor = typeof assistantCleanAnchor === 'function' ? assistantCleanAnchor(rel[1]) : rel[1];
     if(anchor)return {kind:'anchor', anchor, offsetMin:0};
   }
@@ -1963,9 +2025,31 @@ function assistantParseSimpleEndpointPhrase(phrase){
     const anchor = typeof assistantCleanAnchor === 'function' ? assistantCleanAnchor(only[1]) : only[1];
     if(anchor)return {kind:'anchor', anchor, offsetMin:0};
   }
-  const clock = assistantParseClock(s.replace(/^(?:at|before|after)\s+/, ''));
+  const clock = assistantParseClock(assistantStripAnchorQualifier(s.replace(/^(?:at|before|after)\s+/, '')));
   if(clock != null)return {kind:'clock', minutes:clock, clock:assistantClockLabel(clock)};
   return null;
+}
+
+// Resolve a bare 12-hour clock (e.g. "12" in "after 8 pm till 12", or "9" in
+// "9 to 5 pm") against a known partner clock by choosing the AM/PM candidate
+// that yields a forward span within 12 hours. Never invents out-of-range hours.
+function assistantResolveBareClockNear(phrase, anchorMinutes, direction){
+  if(!Number.isFinite(anchorMinutes))return null;
+  let s = assistantNormText(phrase).replace(/[.!?]+$/g, '').trim();
+  s = s.replace(/^(?:till|until|to|by|at|before|after)\s+/, '');
+  const match = s.match(/^(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?::(\d{2}))?$/);
+  if(!match)return null;
+  const h = /^\d+$/.test(match[1]) ? Number(match[1]) : assistantParseNumberPhrase(match[1]);
+  const m = match[2] ? Number(match[2]) : 0;
+  if(!Number.isInteger(h) || h < 1 || h > 12 || !Number.isInteger(m) || m < 0 || m > 59)return null;
+  const am = (h % 12) * 60 + m;
+  const pm = am + 720;
+  const dist = cand => direction === 'before'
+    ? ((anchorMinutes - cand) % 1440 + 1440) % 1440
+    : ((cand - anchorMinutes) % 1440 + 1440) % 1440;
+  const dAm = dist(am), dPm = dist(pm);
+  const chosen = (dAm > 0 && dAm <= 720) ? am : (dPm > 0 && dPm <= 720) ? pm : null;
+  return chosen == null ? null : {kind:'clock', minutes:chosen, clock:assistantClockLabel(chosen)};
 }
 
 function assistantParseCombinedEndpointParts(text){
@@ -2024,10 +2108,18 @@ function assistantParseWindowRange(text){
   const body=lead?text.slice(lead.index+lead[0].length):text;
   // One explicit meridiem can qualify both endpoints, including spoken hours.
   // Validate the complete pair; no fallback may discard an unreadable bound.
-  const shared=body.match(/^(\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:and|to|through)\s+(\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(am|pm|in the morning|in the afternoon|in the evening)$/);
-  if(shared)return assistantWindowFromClocks(assistantParseClock(`${shared[1]} ${shared[3]}`),assistantParseClock(`${shared[2]} ${shared[3]}`));
+  const shared=body.match(/^(\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:and|to|until|till|through|[-–])\s+(\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(am|pm|a\.m\.|p\.m\.|in the morning|in the afternoon|in the evening|at night)$/);
+  if(shared){
+    const qual = shared[3] === 'at night' ? 'in the night' : shared[3];
+    const endMin = assistantParseClock(`${shared[2]} ${qual}`);
+    if(endMin != null){
+      const startEp = assistantResolveBareClockNear(shared[1], endMin, 'before');
+      if(startEp)return assistantWindowFromClocks(startEp.minutes, endMin);
+    }
+    return assistantWindowFromClocks(assistantParseClock(`${shared[1]} ${qual}`), endMin);
+  }
   // A create verb's "to" ("remind me to walk") is not a range separator.
-  if(!lead&&!new RegExp(`^(?:(?:at|before|after|noon|midday|midnight)\\b|(?:${ASSISTANT_ANCHOR_WORD})\\b|(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\b|\\d)`).test(body))return undefined;
+  if(!lead&&!new RegExp(`^(?:(?:at|before|after|noon|midday|midnight|(?:early\\s+)?morning|afternoon|evening|night(?:time)?)\\b|(?:${ASSISTANT_ANCHOR_WORD})\\b|(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\b|\\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b)`).test(body))return undefined;
   // Try whole endpoint pairs. "And" may be inside a mixed fraction, so it
   // is a separator only when both complete sides validate as endpoints.
   const separators=lead
@@ -2036,8 +2128,12 @@ function assistantParseWindowRange(text){
   const splits=Array.from(body.matchAll(separators));
   if(!lead&&!splits.length)return undefined;
   for(const split of splits){
-    const start=assistantParseEndpointPhrase(body.slice(0,split.index).replace(/,\s*$/,''));
-    const end=assistantParseEndpointPhrase(body.slice(split.index+split[0].length));
+    const leftRaw = body.slice(0,split.index).replace(/,\s*$/,'');
+    const rightRaw = body.slice(split.index+split[0].length);
+    let start=assistantParseEndpointPhrase(leftRaw);
+    let end=assistantParseEndpointPhrase(rightRaw);
+    if(start && !end && start.kind==='clock')end=assistantResolveBareClockNear(rightRaw, start.minutes, 'after');
+    else if(!start && end && end.kind==='clock')start=assistantResolveBareClockNear(leftRaw, end.minutes, 'before');
     if(start&&end)return {start,end};
   }
   // An explicit range must never fall through to a one-sided interpretation.
@@ -2049,8 +2145,8 @@ function assistantParseWindowFromText(text, strict=false){
   s = s.replace(/[.?!,;:]+$/g, '').trim();
   s = s.replace(/\s+(?:time )?window$/i,'');
   s = s.replace(/^(?:please |can you |could you )?(?:change|update|edit|make)(?: it| this| that| this one)?(?: to(?: be)?)?\s+/, '');
-  s = s.replace(/^(?:only\s+)?(?:allowed|prefer(?:red|ably)?)(?: time(?: window)?| hours| window)?(?:\s+(?:to be|is|are|to))?\s+/, '');
-  s = s.replace(/^(?:time\s+)?window(?:\s+(?:is|are|to))?\s+/, '');
+  s = s.replace(/^(?:only\s+)?(?:allowed|prefer(?:red|ably)?)(?: time(?: window)?| hours| window)?(?:\s*[:=]\s*|\s+(?:to be|is|are|to)\s+|\s+)/, '');
+  s = s.replace(/^(?:time\s+)?window(?:\s*[:=]\s*|\s+(?:is|are|to)\s+|\s+)/, '');
   s = s.replace(/^only\s+/, '');
   s = s.replace(/^no later than\s+/, 'before ').replace(/^no earlier than\s+/, 'after ');
   const endBit = `(?:${ASSISTANT_ANCHOR_WORD}|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)`;
@@ -2073,7 +2169,7 @@ function assistantParseWindowFromText(text, strict=false){
       return {start, end};
     }
   }
-  if(/^(any|all day|none|open|24h|all day long)$/.test(s)){
+  if(/^(?:(?:at|during)\s+)?(?:any\s*time(?: of(?: the)? day)?|any|all day(?: long)?|all hours|none|open|24\s*h(?:ours?)?|24\/7|whenever|no time restrictions?)$/.test(s)){
     return {start:{kind:'unset'}, end:{kind:'unset'}};
   }
   const range=assistantParseWindowRange(s);
@@ -2085,25 +2181,25 @@ function assistantParseWindowFromText(text, strict=false){
     const ranged = assistantWindowFromClocks(assistantParseClock(clockRange[1]), assistantParseClock(clockRange[2]));
     if(ranged)return ranged;
   }
-  const afterClock = s.match(/\bafter\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm))/);
+  const afterClock = s.match(/\bafter\s+(\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|noon|midday|midnight)\b/);
   if(afterClock){
     if(strict&&afterClock[0]!==s)return null;
     const start = assistantParseClock(afterClock[1]);
     if(start != null)return {start:{kind:'clock', minutes:start, clock:assistantClockLabel(start)}, end:{kind:'unset'}};
   }
-  const beforeClock = s.match(/\bbefore\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm))/);
+  const beforeClock = s.match(/\bbefore\s+(\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|noon|midday|midnight)\b/);
   if(beforeClock){
     if(strict&&beforeClock[0]!==s)return null;
     const end = assistantParseClock(beforeClock[1]);
     if(end != null)return {start:{kind:'unset'}, end:{kind:'clock', minutes:end, clock:assistantClockLabel(end)}};
   }
-  const atClock = s.match(/\b(?:at|around)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm))/);
+  const atClock = s.match(/\b(?:at|around)\s+(\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?))/);
   if(atClock){
     if(strict&&atClock[0]!==s)return null;
     const start = assistantParseClock(atClock[1]);
     if(start != null)return assistantWindowFromClocks(start, Math.min(1440, start + 60));
   }
-  const offsetAnchor = s.match(new RegExp(`\\b((?:${assistantSpokenQuantitySource()})\\s+(before|after)\\s+(?:${ASSISTANT_ANCHOR_WORD}))\\b`));
+  const offsetAnchor = s.match(new RegExp(`\\b((?:${assistantSpokenQuantitySource()})\\s+(before|after)\\s+(?:(?:early\\s+)?morning\\s+|afternoon\\s+|midday\\s+|evening\\s+|night(?:time)?\\s+)?(?:${ASSISTANT_ANCHOR_WORD}))\\b`));
   if(offsetAnchor){
     if(strict&&offsetAnchor[0]!==s)return null;
     const start = assistantParseEndpointPhrase(offsetAnchor[1]);
@@ -2114,7 +2210,7 @@ function assistantParseWindowFromText(text, strict=false){
       return {start, end};
     }
   }
-  const afterAnchor = s.match(new RegExp(`\\bafter\\s+(${ASSISTANT_ANCHOR_WORD})`));
+  const afterAnchor = s.match(new RegExp(`\\bafter\\s+(?:(?:early\\s+)?morning\\s+|afternoon\\s+|midday\\s+|evening\\s+|night(?:time)?\\s+)?(${ASSISTANT_ANCHOR_WORD})`));
   if(afterAnchor){
     if(strict&&afterAnchor[0]!==s)return null;
     const anchor = typeof assistantCleanAnchor === 'function' ? assistantCleanAnchor(afterAnchor[1]) : afterAnchor[1];
@@ -2125,25 +2221,184 @@ function assistantParseWindowFromText(text, strict=false){
       return {start:{kind:'anchor', anchor, offsetMin:0}, end};
     }
   }
-  const beforeAnchor = s.match(new RegExp(`\\bbefore\\s+(${ASSISTANT_ANCHOR_WORD})`));
+  const beforeAnchor = s.match(new RegExp(`\\bbefore\\s+(?:(?:early\\s+)?morning\\s+|afternoon\\s+|midday\\s+|evening\\s+|night(?:time)?\\s+)?(${ASSISTANT_ANCHOR_WORD})`));
   if(beforeAnchor){
     if(strict&&beforeAnchor[0]!==s)return null;
     const anchor = typeof assistantCleanAnchor === 'function' ? assistantCleanAnchor(beforeAnchor[1]) : beforeAnchor[1];
     if(anchor)return {start:{kind:'unset'}, end:{kind:'anchor', anchor, offsetMin:0}};
   }
-  if(/^evening$/.test(s) || /\b(?:this evening|in the evening)\b/.test(s) || (/\bevening\b/.test(s) && !/\bevery evening\b/.test(s))){
+  if(/^(?:(?:in|during)\s+(?:the\s+)?)?overnight$/.test(s) || (!strict && /\bovernight\b/.test(s))){
+    return assistantWindowFromClocks(22 * 60, 6 * 60);
+  }
+  if(/^(?:(?:at|in|during)\s+(?:the\s+)?)?night(?:time|s)?$/.test(s) || (!strict && /\b(?:at|in the|during the)\s+night(?:time)?\b/.test(s))){
+    return assistantWindowFromClocks(20 * 60, 0);
+  }
+  if(/^(?:(?:this|in the|during the|in)\s+)?evening$/.test(s) || (!strict && (/\b(?:this evening|in the evening)\b/.test(s) || (/\bevening\b/.test(s) && !/\bevery evening\b/.test(s))))){
     return assistantWindowFromClocks(17 * 60, 21 * 60);
   }
-  if(/^morning$/.test(s) || /\b(?:this morning|in the morning|every morning)\b/.test(s)){
+  if(/^(?:(?:this|in the|during the|every|in)\s+)?morning$/.test(s) || (!strict && /\b(?:this morning|in the morning|every morning)\b/.test(s))){
     return assistantWindowFromClocks(6 * 60, 12 * 60);
   }
-  if(/^afternoon$/.test(s) || /\bthis afternoon\b|\bin the afternoon\b/.test(s)){
+  if(/^(?:(?:this|in the|during the|in)\s+)?afternoon$/.test(s) || (!strict && /\bthis afternoon\b|\bin the afternoon\b/.test(s))){
     return assistantWindowFromClocks(12 * 60, 17 * 60);
   }
   if(/\bevery night\b|\bevery evening\b/.test(s)){
     return assistantWindowFromClocks(18 * 60, 22 * 60);
   }
   return null;
+}
+
+// Parse one branch of a conditional/day-specific schedule rule (e.g.
+// "I'm allowed to do this at any time for all the days of the week" or
+// "on Friday I'm allowed to do this only from morning sunrise to noon").
+// Strict: rejects unknown or contradictory leftover tokens so sibling settings
+// such as duration, priority, or negative windows are never swallowed.
+function assistantParseScheduleBranch(clause, allowImplicitAllDays=false){
+  let s = assistantNormText(clause).replace(/[.!?,;:]+$/g, '').trim();
+  if(!s)return null;
+  // Reject negated or alternative/preferential clauses so they keep their own guards.
+  if(/\b(?:not|never|don't|do not|cannot|can't|without|prefer\w*|ideally|if possible|unless|minus|negative)\b/.test(s))return null;
+  if(/\b(?:minute|minutes|mins?|hours? long|priority|p[0-5]|pin|unpin|snooze|remind\w*|alarm|notif\w*|topic|tag|month(?:ly)?|fortnight|ordinal)\b/.test(s))return null;
+  let rest = s;
+  let window = null;
+  let windowRaw = '';
+  const anyTimeRe = /\b(?:at\s+)?(?:any\s*time(?:\s+of(?:\s+the)?\s+day)?|all\s+day(?:\s+long)?|all\s+hours|24\s*h(?:ours?)?|24\/7|whenever|no\s+time\s+restrictions?)\b/;
+  const anyMatch = anyTimeRe.exec(rest);
+  if(anyMatch){
+    window = {start:{kind:'unset'}, end:{kind:'unset'}};
+    windowRaw = anyMatch[0];
+    rest = (rest.slice(0, anyMatch.index) + ' ' + rest.slice(anyMatch.index + anyMatch[0].length)).replace(/\s+/g, ' ').trim();
+  }else{
+    // Extract a single complete time-window expression from the branch.
+    const anchorPart = `(?:(?:(?:early\\s+)?morning|afternoon|midday|evening|night(?:time)?)\\s+)?(?:${ASSISTANT_ANCHOR_WORD}|noon|midday|midnight)`;
+    const clockPart = `(?:\\d{1,2}(?::\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?)|\\d{1,2}:\\d{2})`;
+    const bareClock = `(?:\\d{1,2}(?::\\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+    const ep = `(?:(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\s+${anchorPart}|${anchorPart}(?:\\s*(?:plus|minus|[+−-])\\s*(?:${assistantSpokenQuantitySource()}))?|${clockPart})`;
+    const patterns = [
+      new RegExp(`\\b(?:from|between)\\s+${ep}\\s+(?:to|until|till|through|and|[-–])\\s+(?:${ep}|${bareClock})\\b`),
+      new RegExp(`\\b(?:from|between)\\s+${bareClock}\\s+(?:to|until|till|through|and|[-–])\\s+${clockPart}\\b`),
+      new RegExp(`\\b(?:after|no earlier than)\\s+${ep}\\s+and\\s+(?:before|no later than)\\s+${ep}\\b`),
+      new RegExp(`\\b(?:after|from)?\\s*${ep}\\s*(?:to|until|till|through|[-–])\\s*(?:${ep}|${bareClock})\\b`),
+      new RegExp(`\\b${bareClock}\\s+(?:to|until|till|through|[-–])\\s+${clockPart}\\b`),
+      new RegExp(`\\b(?:after|before|no earlier than|no later than)\\s+${ep}\\b`),
+      /\b(?:(?:at|in|during)\s+(?:the\s+)?(?:morning|afternoon|evening|night(?:time)?)|overnight)\b/
+    ];
+    for(const re of patterns){
+      const m = re.exec(rest);
+      if(!m)continue;
+      const parsed = assistantParseWindowFromText(m[0], true);
+      if(parsed){
+        window = parsed;
+        windowRaw = m[0];
+        rest = (rest.slice(0, m.index) + ' ' + rest.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim();
+        break;
+      }
+    }
+  }
+  if(!window)return null;
+  // Remaining text must parse strictly as a weekday set (plus ordinary framing).
+  const dayFraming = rest
+    .replace(/\b(?:i'm|i am|i|we're|we am|we|you're|you|it's|it|this|that|allowed|permitted|available|open|can|may|should|must|have|to|do|doing|be|done|happen|happens|scheduled|schedule|only|just|strictly|exclusively|on|for|at|in|during|of|the|a|an|is|are|hours|time|times|window|normally|usually|generally|otherwise)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  let days = assistantParseWeekdaySet(rest) || (dayFraming ? assistantParseWeekdaySet(dayFraming) : null);
+  if((!days || !days.length) && allowImplicitAllDays && !dayFraming)days = [0,1,2,3,4,5,6];
+  if(!days || !days.length)return null;
+  // Verify no stray non-framing words remain after stripping weekday tokens too.
+  const dayTok = `(?:${ASSISTANT_WEEKDAY_TOKEN})s?`;
+  const leftover = rest
+    .replace(new RegExp(`\\b(?:all|any|every|each)\\s+(?:(?:the|single|seven|7)\\s+)?days?(?:\\s+of\\s+(?:the\\s+)?week)?\\b|\\b(?:daily|everyday|all\\s+week(?:\\s+long)?)\\b`, 'g'), ' ')
+    .replace(new RegExp(`\\b(?:weekdays?|weekends?|${dayTok})\\b`, 'g'), ' ')
+    .replace(/\b(?:i'm|i am|i|we're|we|you're|you|it's|it|this|that|allowed|permitted|available|open|can|may|should|must|have|to|do|doing|be|done|happen|happens|scheduled|schedule|only|just|strictly|exclusively|on|for|at|in|during|of|the|a|an|is|are|hours|time|times|window|and|or|plus|through|thru|until|till|from|all|any|every|each|days?|week|rest|other|otherwise|normally|usually|generally)\b/g, ' ')
+    .replace(/[\s,&/–—-]+/g, '');
+  if(leftover)return null;
+  const unset = window.start?.kind === 'unset' && window.end?.kind === 'unset';
+  return {days, window, unset, windowRaw};
+}
+
+// Parse a general + day-specific schedule override (or disjoint multi-day-group
+// schedule rule) into Tings' native general schedule + scheduleOptions model.
+// Example: "I'm allowed to do this at any time for all the days of the week,
+// but on Friday I'm allowed to do this only from morning sunrise to noon."
+function assistantParseConditionalSchedule(text, baseline){
+  const raw = String(text || '').trim().replace(/[.!?]+$/g, '').trim();
+  if(!raw || raw.length > 500)return null;
+  // Split on contrast/exception conjunctions or multi-branch weekday clauses.
+  const parts = raw.split(/\s*(?:,\s*|\s+)(?:but|except(?:\s+that|\s+for)?|however|whereas|while|although)\s+/i)
+    .flatMap((part, idx) => idx === 0 ? [part] : part.split(/\s*,\s*(?=(?:on\s+)?(?:weekdays?|weekends?|sun|mon|tue|wed|thu|fri|sat))/i))
+    .map(part => part.trim()).filter(Boolean);
+  const contrastive = parts.length >= 2;
+  let branchesRaw = parts;
+  if(branchesRaw.length < 2){
+    const paired = raw.split(new RegExp(`\\s*(?:,\\s*and\\s+|,\\s*|;\\s*|\\s+and\\s+)(?=(?:on\\s+)?(?:weekdays?|weekends?|(?:${ASSISTANT_WEEKDAY_TOKEN})s?)\\b)`, 'i'))
+      .map(part => part.trim()).filter(Boolean);
+    if(paired.length >= 2)branchesRaw = paired;
+  }
+  if(branchesRaw.length < 2 || branchesRaw.length > 5)return null;
+  const branches = branchesRaw.map((part, idx) => assistantParseScheduleBranch(part, contrastive && idx === 0));
+  if(branches.some(b => !b))return null;
+  const base = branches[0];
+  const overrides = branches.slice(1);
+  // Every override must target a strict subset of days (not all 7) and differ
+  // from the base window; otherwise it is redundant or contradictory.
+  if(overrides.some(o => o.days.length >= 7))return null;
+  const overrideDaySet = new Set();
+  for(const o of overrides){
+    for(const d of o.days){
+      if(overrideDaySet.has(d))return null; // duplicate override for same day
+      overrideDaySet.add(d);
+    }
+  }
+  const remainingBaseDays = base.days.filter(d => !overrideDaySet.has(d));
+  if(!remainingBaseDays.length)return null;
+  if(overrides.every(o => JSON.stringify(o.window) === JSON.stringify(base.window)))return null;
+  const buildOptions = (branchList) => {
+    const locIds = baseline && baseline.anywhereAllowed === false && Array.isArray(baseline.locationIds) && baseline.locationIds.length
+      ? baseline.locationIds.slice() : [null];
+    const opts = [];
+    for(const br of branchList){
+      const times = assistantWindowToOptionTimes(br.window, true);
+      if(!times)return null;
+      for(const locationId of locIds){
+        opts.push({
+          weekdays:br.days.slice().sort((a,b)=>a-b),
+          locationId,
+          sameDayMode:'alternative',
+          weatherProfileMode:'inherit',
+          weatherProfileId:null,
+          ...times
+        });
+      }
+    }
+    return typeof normalizeHabitScheduleOptions === 'function' ? normalizeHabitScheduleOptions(opts) : opts;
+  };
+  // If a single override is "any time" (unset) while base has a bounded window,
+  // put the unrestricted days in the general schedule and the bounded base days
+  // into scheduleOptions so no window information is lost.
+  if(overrides.length === 1 && overrides[0].unset && !base.unset){
+    const options = buildOptions([{days:remainingBaseDays, window:base.window}]);
+    if(!options || !options.length)return null;
+    const generalDays = overrides[0].days.slice().sort((a,b)=>a-b);
+    return {
+      ok:true,
+      changes:[
+        {field:'allowedWeekdays', op:generalDays.length === 7 ? 'clear' : 'set', value:generalDays.length === 7 ? null : generalDays},
+        {field:'allowedWindow', op:'clear', value:null},
+        {field:'scheduleOptions', op:'set', value:options}
+      ]
+    };
+  }
+  if(overrides.some(o => o.unset))return null;
+  const options = buildOptions(overrides);
+  if(!options || !options.length)return null;
+  const generalDays = remainingBaseDays.slice().sort((a,b)=>a-b);
+  return {
+    ok:true,
+    changes:[
+      {field:'allowedWeekdays', op:generalDays.length === 7 ? 'clear' : 'set', value:generalDays.length === 7 ? null : generalDays},
+      base.unset ? {field:'allowedWindow', op:'clear', value:null} : {field:'allowedWindow', op:'set', value:base.window},
+      {field:'scheduleOptions', op:'set', value:options}
+    ]
+  };
 }
 
 function assistantMatchCatalogNames(list, text){

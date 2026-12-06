@@ -37,9 +37,15 @@ const ASSISTANT_FIELD_ASSIGNMENTS = [...ASSISTANT_FOCUS_FIELDS.filter(field=>!['
 const ASSISTANT_FIELD_CLOCK_VALUE = /^(?:(?:at|start(?:s|ing)?(?: at)?|time)\s+)?(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\d{1,2}:\d{2}\b|noon\b|midnight\b)/i;
 // Complete temporal expressions are shared boundary metadata. A window owns
 // both endpoints and every anchor offset; none of those quantities is effort.
-const ASSISTANT_FIELD_ENDPOINT = `(?:(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\s+)?(?:${ASSISTANT_ANCHOR_WORD}|midnight|\\d{1,2}(?::\\d{2}(?:\\s*[ap]\\.?m\\.?)?|\\s*[ap]\\.?m\\.?))`;
-const ASSISTANT_FIELD_RANGE = `(?:${ASSISTANT_FIELD_ENDPOINT}(?:\\s*(?:plus|minus|[+−])\\s*(?:${assistantSpokenQuantitySource()}))?\\s*(?:to|until|till|through|[–-])\\s*${ASSISTANT_FIELD_ENDPOINT}|(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s+(?:to|through)\\s+(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s*(?:[ap]m|in the (?:morning|afternoon|evening)))`;
-const ASSISTANT_FIELD_OFFSET = `(?:(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\s+(?:${ASSISTANT_ANCHOR_WORD})|(?:${ASSISTANT_ANCHOR_WORD})\\s*(?:plus|minus|[+−-])\\s*(?:${assistantSpokenQuantitySource()}))`;
+const ASSISTANT_FIELD_ANCHOR_QUAL = `(?:(?:(?:early\\s+)?morning|afternoon|midday|evening|night(?:time)?)\\s+)?`;
+const ASSISTANT_FIELD_ENDPOINT = `(?:(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\s+)?${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD}|midnight|\\d{1,2}(?::\\d{2}(?:\\s*[ap]\\.?m\\.?)?|\\s*[ap]\\.?m\\.?))`;
+const ASSISTANT_FIELD_BARE_HOUR = `(?:\\d{1,2}(?::\\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+const ASSISTANT_FIELD_RANGE = `(?:${ASSISTANT_FIELD_ENDPOINT}(?:\\s*(?:plus|minus|[+−])\\s*(?:${assistantSpokenQuantitySource()}))?\\s*(?:to|until|till|through|[–-])\\s*(?:${ASSISTANT_FIELD_ENDPOINT}|${ASSISTANT_FIELD_BARE_HOUR}\\b)|${ASSISTANT_FIELD_BARE_HOUR}\\s+(?:to|until|till|through|[–-])\\s+${ASSISTANT_FIELD_BARE_HOUR}\\s*(?:[ap]\\.?m\\.?|in the (?:morning|afternoon|evening)|at night))`;
+const ASSISTANT_FIELD_OFFSET = `(?:(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\s+${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD})|(?:${ASSISTANT_ANCHOR_WORD})\\s*(?:plus|minus|[+−-])\\s*(?:${assistantSpokenQuantitySource()}))`;
+// Prepositional objects of "at"/"in" that denote time or non-spatial idioms
+// rather than physical places ("at night", "at any time", "in the morning").
+const ASSISTANT_FIELD_TEMPORAL_OBJECT = new RegExp(`^(?:the\\s+)?(?:(?:early\\s+)?morning|afternoon|midday|evening|night(?:time|s)?|overnight|daytime|noon|midnight|any\\s*time|all\\s+(?:times?|hours?|days?)|${ASSISTANT_ANCHOR_WORD}|\\d|(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter)\\s+(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|past|to)|once|all|general|advance|total|order|case|fact|particular|full|least|most|first|last)\\b`,'i');
+const ASSISTANT_FIELD_UNMENTIONED_ALLOWED = new Set(['name','frequency','durationMinutes','dueDate','dueTime','appointmentStartDate','appointmentStartMinute','weatherProfile']);
 const ASSISTANT_FIELD_LENGTHS = new Set(['minChunkMinutes','minGapMinutes','durationMinutes','exceptionDuration','timerAutoStopMinutes','autoMarkMinutes']);
 const ASSISTANT_FIELD_EFFORT_CACHE = new Map();
 const ASSISTANT_FIELD_SIGNALS = {
@@ -57,15 +63,15 @@ const ASSISTANT_FIELD_SIGNALS = {
   dueTime:/\b(?:start (?:time|clock)|(?:change|set) (?:the )?time|\d{1,2}\.\d{2}\s*[ap]m|(?:at|start(?:ing)?(?: at)?|by)\s+(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2}|noon|midnight|half past|quarter (?:past|to)))\b/i,
   hardDue:/\b(?:hard|strict|firm|non[ -]negotiable|must finish|no delay|cannot slip|(?:not|never) allow[^,;]*\bslip|(?:soft|flexible) (?:due date|deadline))\b/i,
   planByDate:/\b(?:(?:do|finish|plan(?:ned)?)(?: (?:this|it)(?: habit)?)? by|plan-by|planning target date)\b/i,
-  earlyWindowDays:/\b(?:early|in advance|ahead of time)\b|\b(?:days?|weeks?) (?:earlier|before)\b/i,
+  earlyWindowDays:new RegExp(`\\b(?:early|in advance|ahead of time)\\b|\\b(?<!(?:every|each)\\s+(?:other\\s+)?)(?:days?|weeks?)\\s+(?:earlier|before(?!\\s+(?:\\d|${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD}|noon|midnight))))\\b`,'i'),
   delayAllowanceDays:/\b(?:late|lateness|delay|postpone|slip|grace period)\b|\bdays? after (?:its|the) target\b/i,
-  allowedWeekdays:new RegExp(`\\b(?:all days|weekdays?|weekends?|(?:${ASSISTANT_WEEKDAY_TOKEN})s?|any day)\\b`,'i'),
+  allowedWeekdays:new RegExp(`\\b(?:all (?:the |seven |7 )?days(?: of the week)?|all week(?: long)?|(?:every|each) (?:single )?day of the week|weekdays?|weekends?|(?:${ASSISTANT_WEEKDAY_TOKEN})s?|any day(?: of the week)?)\\b`,'i'),
   preferredWeekdays:new RegExp(`\\bprefer\\w*\\b.{0,35}\\b(?:weekdays?|weekends?|(?:${ASSISTANT_WEEKDAY_TOKEN})s?)\\b`,'i'),
   allowedMonthDays:new RegExp(`\\b(?:monthly dates?|monthly day list|permitted dates|month(?:ly)?\\s*days?|days? of (?:the )?month|(?:${assistantOrdinalSource()}|${assistantIntegerSource()})(?:\\s+(?:and|or)\\s+(?:the\\s+)?(?:${assistantOrdinalSource()}|${assistantIntegerSource()}))*\\s+(?:day\\s+)?of\\s+(?:(?:the|each|every)\\s+)?month|(?:on|prefer(?:red)?(?: doing it on)?)\\s+(?:the\\s+)?(?:${assistantOrdinalSource()})(?!\\s+(?:(?:${ASSISTANT_WEEKDAY_TOKEN})s?|weekdays?|weeks?)\\b)|${assistantMonthDayCueSource()})\\b`,'i'),
   preferredMonthDays:new RegExp(`\\bprefer\\w*\\b[^,;]*\\b(?:month(?:ly)?|${assistantOrdinalSource()}|week|half|fortnight)\\b`,'i'),
   allowedOrdinalWeekdays:new RegExp(`\\b(?:${ASSISTANT_ORDINAL_WEEKDAY}|${assistantOrdinalCueSource()})`,'i'),
   preferredOrdinalWeekdays:new RegExp(`\\bprefer\\w*\\b[^,;]*\\b(?:${ASSISTANT_ORDINAL_WEEKDAY}|${assistantOrdinalCueSource()})`,'i'),
-  allowedWindow:new RegExp(`\\b(?:${ASSISTANT_FIELD_RANGE}|${ASSISTANT_FIELD_OFFSET}|(?:from|between)\\s+(?:the\\s+)?(?:(?:later|earlier)\\s+of|whichever is (?:later|earlier))|(?:no later than|no earlier than)\\s+${ASSISTANT_FIELD_ENDPOINT}|(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\s+(?:${ASSISTANT_ANCHOR_WORD})|(?:time\\s+)?window|(?:allowed|preferred)\\s+(?:time(?: window)?|hours)|(?:before|after|between|from)\\s+(?:\\d[\\d:]*(?:\\s*[ap]m)?|${ASSISTANT_ANCHOR_WORD}|midnight)|(?:every|each|this|in(?: the)?|during(?: the)?)\\s+(?:morning|afternoon|evening)|(?:morning|afternoon|evening|overnight)(?=\\s*(?:$|[,;.!?]))|(?:at|during|in|not|never|except|without)\\s+(?:the\\s+)?night(?:time)?|any time|clear (?:the )?(?:hours|window))\\b`,'i'),
+  allowedWindow:new RegExp(`\\b(?:${ASSISTANT_FIELD_RANGE}|${ASSISTANT_FIELD_OFFSET}|(?:from|between)\\s+(?:the\\s+)?(?:(?:later|earlier)\\s+of|whichever is (?:later|earlier))|(?:no later than|no earlier than)\\s+${ASSISTANT_FIELD_ENDPOINT}|(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\s+${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD})|(?:time\\s+)?window|(?:allowed|preferred)\\s+(?:time(?: window)?|hours)|(?:before|after|between|from)\\s+(?:\\d[\\d:]*(?:\\s*[ap]\\.?m\\.?)?|${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD}|midnight))|(?:every|each|this|in(?: the)?|during(?: the)?)\\s+(?:morning|afternoon|evening)|(?:morning|afternoon|evening|overnight|nighttime)(?=\\s*(?:$|[,;.!?]))|(?:at|during|in|not|never|except|without)\\s+(?:the\\s+)?night(?:time|s)?|any\\s*time|clear (?:the )?(?:hours|window))\\b`,'i'),
   preferredWindow:new RegExp(`\\bprefer\\w*\\b.{0,40}\\b(?:${ASSISTANT_FIELD_RANGE}|hours?|morning|afternoon|evening|night|nighttime|before|after|between|from)\\b`,'i'),
   allowedTimeFixedStart:/\b(?:fixed|exact)(?: start| time)?\b|\bpin (?:the )?start time\b/i,
   durationMinutes:new RegExp(`(?<!\\w)(?:(?:for\\s+)?${assistantSpokenQuantitySource()}|for\\s+\\w+\\s+(?:minutes?|hours?)|double (?:it|the duration)|duration|long|twice as long)\\b`,'i'),
@@ -78,7 +84,7 @@ const ASSISTANT_FIELD_SIGNALS = {
   timerAutoStopMinutes:/\b(?:timer|auto[ -]?stop|stop timing)\b/i,
   autoMarkMinutes:/\b(?:auto[ -]?(?:mark|complete|completion)|automatic completion|completion threshold|automatically (?:complete|mark)|(?:mark|log|complete)[^,;]*\bautomatically|consider it done|manual completion|count[^,;]*as done|tracked time[^,;]*tick it off|logged (?:minutes|mins)[^,;]*finish)\b/i,
   trackValue:/\b(?:track|log|record|recording|capture|enter|ask|enable)\b.{0,35}\b(?:value|number|numeric|weight|note|measurement|reading)\b|\bvalue tracking\b/i,
-  places:/\b(?:at (?:home|work)|places?|locations?|locaton|loction|venue|(?:done|happen|take place|do (?:it|this))\s+(?:at|in))\b/i,
+  places:new RegExp(`\\b(?:at (?:home|work)|places?|locations?|locaton|loction|venue|(?:done|happen|take place|do (?:it|this))\\s+(?:only\\s+)?(?:at|in)\\s+(?!${ASSISTANT_FIELD_TEMPORAL_OBJECT.source.slice(1)}))\\b`,'i'),
   autoCompleteOnVisit:/\b(?:mark done on visit|auto.?complete on visit|(?:mark|check|complete).*(?:visit|arriv|go to|reach|enter)|(?:visit|arriv|go to|reach|enter).*\b(?:done|complete))\b/i,
   anywhereAllowed:/\b(?:anywhere|wherever|any (?:place|location|loction)|(?:no|regardless of) (?:place|location|geographic)|(?:not|doesn['’]t) require a (?:particular|specific) place|only (?:at|in) (?:the )?saved places)\b/i,
   locationPrefs:/\b(?:prefer\w*|avoid|favou?r\w*|(?:de)?prioriti[sz]e|would rather)\b.{0,40}\b(?:place|location|home|work|at|in)\b|\b(?:place|location|loction) preference\b|\bbest (?:place|location)\b/i,
@@ -262,6 +268,13 @@ function assistantFieldSpans(request){
       && new RegExp(`\\b(?:${ASSISTANT_WEEKDAY_TOKEN})\\b`,'i').test(request.slice(start,match.index))
       || /^\s*(?:until|till|to)\b/i.test(request.slice(match.index+1)) && /\b(?:later|earlier)\b/i.test(request.slice(start,match.index))))continue;
     if(match[0]===',' && assistantFieldCalendarComma(request,start,match.index))continue;
+    // Keep a general schedule + day-specific exception ("any time all days,
+    // but on Friday only from sunrise to noon") intact as one schedule rule.
+    if(match[0]===',' && typeof assistantParseConditionalSchedule === 'function'){
+      const tailEnd = request.slice(match.index + 1).search(/[.!?;](?=\s|$)|\n/);
+      const sentenceEnd = tailEnd < 0 ? request.length : match.index + 1 + tailEnd;
+      if(assistantParseConditionalSchedule(request.slice(start, sentenceEnd)))continue;
+    }
     add(start,match.index);start=match.index+match[0].length;
   }
   add(start,request.length);
@@ -345,7 +358,9 @@ function assistantFieldDeadlineReminder(text){
 }
 function assistantFieldSecondReminder(text){return /\b(?:second|2nd|additional) (?:event )?(?:reminder|alert|notification|alarm)\b/i.test(text);}
 function assistantFieldReminderLead(text){
-  if((!/\b(?:lead|before(?:hand)?|ahead|early|earlier|advance)\b/i.test(text)&&!assistantDurationHits(text).length) || !/\b(?:remind\w*|alarm|notif\w*|alert|warn\w*|heads[ -]?up|depart\w*|travel|missed|drop.warning)\b/i.test(text))return null;
+  const hasLeadCue = /\b(?:lead|before(?:hand)?|ahead|early|earlier|advance)\b/i.test(text);
+  const reminderText = hasLeadCue ? text : text.replace(/\bremind\s+me\s+to\b/ig, '');
+  if((!hasLeadCue&&!assistantDurationHits(text).length) || !/\b(?:remind\w*|alarm|notif\w*|alert|warn\w*|heads[ -]?up|depart\w*|travel|missed|drop.warning)\b/i.test(reminderText))return null;
   if(assistantFieldDeadlineReminder(text))return 'reminderDueDays';
   if(assistantFieldSecondReminder(text))return 'reminderSecondLead';
   return /\b(?:depart|travel|leav)\w*\b/i.test(text)?'reminderTravelLead'
@@ -413,9 +428,9 @@ function assistantFieldClear(def,text){
   if(def.id==='dueDate'&&/^clear the date this task is due$/i.test(value))return true;
   if(def.id==='allowedWeekdays'&&/^(?:do not restrict this to particular weekdays|let this happen on all seven days|clear its allowed weekday list|allow any day, including weekends)$/i.test(value))return true;
   if(def.id==='preferredWindow'&&/^stop favou?ring particular hours$/i.test(value))return true;
-  return def.id==='allowedWeekdays'&&/^(?:(?:allow|use|go back to)\s+)?(?:any (?:day|weekday)(?: of the week)?|all days|every day)(?: (?:is|are) fine)?$/i.test(value)
+  return def.id==='allowedWeekdays'&&/^(?:(?:allow|use|go back to|for|on)\s+)?(?:any (?:day|weekday)(?: of the week)?|all (?:the |seven |7 )?days(?: of the week)?|all week(?: long)?|every day(?: of the week)?)(?: (?:is|are) fine)?$/i.test(value)
     ||def.id==='allowedMonthDays'&&/^any (?:date|day) (?:in|of) the month(?: is fine)?$/i.test(value)
-    ||def.id==='allowedWindow'&&/^(?:no time restrictions?|any time(?: of day)?(?: is fine)?|remove all restrictions on the time of day)$/i.test(value)
+    ||def.id==='allowedWindow'&&/^(?:no time restrictions?|(?:at )?any\s*time(?: of(?: the)? day)?(?: is fine)?|all day(?: long)?|remove all restrictions on the time of day)$/i.test(value)
     ||def.id==='timerAutoStopMinutes'&&/^let the timer run without an automatic cutoff$/i.test(value)
     ||def.id==='autoMarkMinutes'&&/^(?:switch back to manual completion|(?:do not|don['’]t) mark (?:it|this) done automatically anymore)$/i.test(value)
     ||def.id==='snoozedUntil'&&/^(?:unsnooze(?: (?:it|this))?|show (?:it|this)(?: task| item| habit)? again now)$/i.test(value)
@@ -470,7 +485,20 @@ function assistantFieldAnywherePolicy(text){
   text=text.replace(/\bloction\b/gi,'location');
   const denial=/\b(?:not anywhere|(?:do not|don['’]t|never) allow[^,;]*\banywhere)\b/gi;
   const unrestricted=/\b(?:anywhere|wherever I am|any (?:place|location|loction)|no (?:place|location|geographic) restrictions?|regardless of location|(?:does not|doesn['’]t) require a (?:particular|specific) place)\b/i.test(text.replace(denial,''));
-  const exclusive=/\bonly\s+(?:(?:be\s+)?(?:done|held)\s+)?(?:at|in)\s+\S|\b(?:at|in)\s+only\s+\S|\b(?:at|in)\s+.+?\s+only[.!?]*$|\bonly\s+(?:certain|specific|these|those)\s+(?:places?|locations?)\b/i.test(text)
+  const spatialOnly=()=>{
+    if(/\bonly\s+(?:certain|specific|these|those)\s+(?:places?|locations?)\b/i.test(text))return true;
+    const patterns=[
+      /\bonly\s+(?:(?:be\s+)?(?:done|held)\s+)?(?:at|in)\s+(.+)$/i,
+      /\b(?:at|in)\s+only\s+(.+)$/i,
+      /\b(?:at|in)\s+(.+?)\s+only[.!?]*$/i
+    ];
+    for(const re of patterns){
+      const m=re.exec(text);
+      if(m && m[1].trim() && !ASSISTANT_FIELD_TEMPORAL_OBJECT.test(m[1].trim()))return true;
+    }
+    return false;
+  };
+  const exclusive=spatialOnly()
     && !/\b(?:not|isn['’]t|is not)\s+only\b|\b(?:prefer|ideally|if possible)\b/i.test(text);
   const restricted=new RegExp(denial.source,'i').test(text)||exclusive;
   if(restricted&&unrestricted)return 'conflict';
@@ -510,6 +538,13 @@ function assistantFieldRelevant(def, text){
   if(def.id==='kind' && assistantFieldHabitMode(text)&&!/\b(?:convert|turn)\b[^,;]*\b(?:habit|task)\b/i.test(text))return false;
   if(def.id==='places' && assistantFieldPlacePreference(text))return false;
   if(def.id==='places'&&ASSISTANT_FIELD_SIGNALS.scheduleLinks.test(text))return false;
+  if(def.id==='places' && !/\b(?:places?|locations?|locaton|loction|venue)\b/i.test(text)
+    && !(assistantFocusSettings().locations||[]).some(place=>assistantFocusPhraseIn(text,place.name))){
+    const locObj=/\b(?:done|happen|take place|do (?:it|this))\s+(?:only\s+)?(?:at|in)(?:\s+(.*))?$/i.exec(text);
+    if(locObj && (!locObj[1]?.trim() || ASSISTANT_FIELD_TEMPORAL_OBJECT.test(locObj[1].trim())))return false;
+  }
+  if(typeof assistantParseConditionalSchedule === 'function' && assistantParseConditionalSchedule(text)
+    && ['allowedWeekdays','allowedWindow','preferredWeekdays','preferredWindow','places'].includes(def.id))return false;
   if(def.id==='minGapMinutes'&&ASSISTANT_FIELD_SIGNALS.scheduleLinks.test(text)&&!/\bbetween sessions\b/i.test(text))return false;
   const forecastPlace=assistantFieldForecastPlace(text);
   if(def.id==='showWeather'&&forecastPlace)return false;
@@ -625,6 +660,7 @@ function assistantFieldMentioned(def,text){
 function assistantFieldCue(def,text,from=0){
   if(from===0){
     if(assistantFieldCollectionOperand(def.id,text))return /^.*$/s.exec(text);
+    if(def.id==='scheduleOptions' && typeof assistantParseConditionalSchedule === 'function' && assistantParseConditionalSchedule(text))return /^.*$/s.exec(text);
     if(def.id==='locationPrefs'&&assistantFieldPlacePreference(text))return /^.*$/s.exec(text);
     if(def.id==='breakable'){
       const explicit=/\b(?:split(?:ting|table)?|unbreakable|breakable|continuous|uninterrupted|several sittings|separate pieces)\b/i.exec(text);
@@ -924,6 +960,7 @@ function assistantFieldSource(def, request, spans){
       end=start+dialogue.end;start+=dialogue.start;
     }
     const text=span.text.slice(start,end);
+    if(def.id==='places' && (/\b(?:at|in|near)\s*$/i.test(text) || !text))return [];
     if(!text&&def.id==='name')return [];
     if(def.id==='name'&&!named&&/^(?:only|allowed|preferred?|time|hours|window)\s*$/i.test(text))return [];
     // A title cut down to dialogue framing alone ("make it") names nothing;
@@ -976,7 +1013,7 @@ function assistantFieldEnqueue(state, id, reason, source){
   if(id==='appointmentRepeat'&&state.session.operation==='edit'&&baseline.appointment?.repeat==='weekly'
     &&new RegExp(`\\bweekly (?:on (?:${ASSISTANT_WEEKDAY_TOKEN})s?\\b|event days\\b)`,'i').test(state.request))return;
   const row={id,family:def.family,def,request:state.request,spans,revision:state.revision,status:'queued',attempts:0,
-    required:['explicit','coverage','reference'].includes(reason),reason,baseline:{durationMinutes:baseline.durationMinutes,locationPrefs:{...baseline.locationPrefs},locationIds:[...(baseline.locationIds||[])],topics:[...(baseline.topics||[])]}};
+    required:['explicit','coverage','reference'].includes(reason),reason,baseline:{durationMinutes:baseline.durationMinutes,anywhereAllowed:baseline.anywhereAllowed,locationPrefs:{...baseline.locationPrefs},locationIds:[...(baseline.locationIds||[])],topics:[...(baseline.topics||[])]}};
   row.contextValues=def.fields.map(id=>`${assistantFocusField(id)?.label||id}: ${assistantFocusFormatValue(id,baseline,state.session)}`).join('; ');
   // Replace only work for this setting; unrelated interrupted fields keep their
   // frozen text. Completed draft values remain until a valid replacement lands.
@@ -1088,6 +1125,16 @@ async function assistantFieldRoute(state,row,candidates,extract){
   state.routed.add(key);
 }
 
+function assistantFieldSpanExecutable(def, row, evidence, session, guidedField){
+  if(guidedField || row.semantic || (session.unresolved||[]).some(issue => issue.field === def.id))return true;
+  if(def.id === 'kind' && !ASSISTANT_FIELD_SIGNALS.kind.test(evidence))return false;
+  if(def.id === 'name' && (session.operation === 'edit' || assistantFocusMaterialize(session).name) && !ASSISTANT_FIELD_SIGNALS.name.test(evidence))return false;
+  if(def.id === 'places' && !assistantFieldMentioned(def, evidence))return false;
+  if(['preferredWeekdays','preferredWindow','preferredMonthDays','preferredOrdinalWeekdays'].includes(def.id) && !assistantFieldPreference(evidence))return false;
+  if(!ASSISTANT_FIELD_UNMENTIONED_ALLOWED.has(def.id) && !assistantFieldMentioned(def, evidence))return false;
+  return true;
+}
+
 async function assistantFieldRetrieve(state, rank){
   const defs=state.catalog.filter(d=>assistantFieldApplicable(d,state.session));
   const queries=[...new Set([...assistantFieldInferenceContexts(state),...state.spans.map(s=>s.text)])];
@@ -1099,7 +1146,12 @@ async function assistantFieldRetrieve(state, rank){
       // An explicit rename is already queued from its wording. Embeddings must
       // not spend a slot on the title during an edit.
       if(row.id==='name' && state.session.operation==='edit')continue;
-      if(Number.isFinite(row.score))assistantFieldEnqueue(state,row.id,'embedding');
+      if(!Number.isFinite(row.score))continue;
+      const def=state.catalog.find(d=>d.id===row.id);
+      if(!def)continue;
+      const spans=assistantFieldSource(def,state.request,state.spans)
+        .filter(span=>assistantFieldSpanExecutable(def,{semantic:false},span.context||span.text,state.session,false));
+      if(spans.length)assistantFieldEnqueue(state,row.id,'embedding',spans);
     }
   }
 }
@@ -1676,7 +1728,7 @@ function assistantGuidanceChoices(session, phrase){
   return choices;
 }
 
-function assistantFocusAskGuidance(session, phrase, fallback){
+function assistantFocusAskGuidance(session, phrase, fallback, extra){
   const choices = assistantGuidanceChoices(session, phrase);
   if((session.unresolved || []).some(item => item.field === 'guidance' && item.phrase === phrase))return choices;
   const question = choices.length > 1
@@ -1687,7 +1739,8 @@ function assistantFocusAskGuidance(session, phrase, fallback){
     family:'request',
     phrase,
     question,
-    choices
+    choices,
+    ...(extra || {})
   });
   return choices;
 }
@@ -1876,8 +1929,23 @@ function assistantFieldKeepOutside(state, row){
   const phrase = row && row.phrase || '';
   if(!phrase || !assistantFocusPhraseIn(state.request, phrase))return false;
   if(assistantActionSettingClause(phrase))return true;
+  const rawLabel = String(row.label || row.kind || '').trim().toLowerCase();
+  const compactLabel = rawLabel.replace(/\s+/g, '');
+  // A colon inside a labeled setting ("Allowed hours: After 8 PM till 12")
+  // is an editable field label, not an outside action label.
+  if(rawLabel && !ASSISTANT_FOCUS_OUTSIDE_ALIAS[rawLabel] && !ASSISTANT_FOCUS_OUTSIDE_ALIAS[compactLabel]){
+    if(ASSISTANT_FOCUS_FAMILY_ALIAS[compactLabel])return true;
+    const labeledField = (state.catalog || []).some(def => def.label && def.label.toLowerCase() === rawLabel);
+    if(labeledField)return true;
+    const combined = `${row.label}: ${phrase}`;
+    const ownsClause = (state.catalog || []).some(def => assistantFieldApplicable(def, state.session)
+      && (assistantFieldMentioned(def, phrase) || assistantFieldMentioned(def, combined))
+      && (assistantFieldRelevant(def, phrase) || assistantFieldRelevant(def, combined)));
+    if(ownsClause && !assistantActionCue(phrase) && !assistantFocusAsksQuestion(phrase)
+      && !/\b(?:delete|remove this item|another (?:habit|task|item)|second (?:habit|task|item)|add another)\b/i.test(phrase))return true;
+  }
   if(!state.session || state.session.operation !== 'edit')return false;
-  const label = String(row.label || row.kind || '').toLowerCase().replace(/\s+/g, '');
+  const label = compactLabel;
   const mapped = {log:'log', complete:'log', done:'log', undo:'undo', unlog:'undo', plan:'plan', schedule:'plan', planner:'plan', agenda:'plan', unplan:'unplan'}[label];
   const cue = assistantActionCue(phrase);
   const kind = cue || mapped;
@@ -2099,6 +2167,46 @@ async function assistantFieldReadActions(state, extract){
   }
 }
 
+// Additional bounded single-clause settings the coverage shortcut recognizes
+// (frequency, window, task dates, splitting, snooze, native start reminders).
+// Same safety model as the original four: a cue narrows the candidate, the
+// shared relevance/ownership guard rejects sibling claims, and the field's own
+// normalizer must accept the complete clause. This only proves every word is
+// accounted for — each field still receives its independent model read and
+// validator, and a declined, suppressed or invalid read restores the audit.
+function assistantFieldClosedBoundedId(state,session,text){
+  const native=typeof window!=='undefined'&&window.TingsNative&&window.TingsNative.isNative;
+  // A clause that also carries a session-length quantity is exactly the
+  // conflicting wording the audit exists for ("20 minutes before sunset");
+  // bounded candidates never claim it.
+  if(typeof assistantDurationHits==='function'&&assistantDurationHits(text).length)return null;
+  const cue=(re)=>re.test(text);
+  const candidates=[
+    {id:'scheduleOptions',when:typeof assistantParseConditionalSchedule==='function'&&Boolean(assistantParseConditionalSchedule(text))},
+    {id:'frequency',kinds:['habit'],when:cue(/\b(?:daily|weekly|monthly|every|once|twice|times?\s+(?:a|per)\s+(?:day|week|month)|per\s+(?:day|week|month)|a\s+(?:day|week|month))\b/i)},
+    {id:'allowedWindow',when:cue(/\d\s*[ap]\.?m\.?\b|\b[ap]\.?m\.?\b|:\d|\b(?:noon|midnight|sunrise|sunset|fajr|dhuhr|asr|maghrib|isha|morning|afternoon|evening|night)\b|\b(?:between|from|until|till|after|before)\b/i)},
+    {id:'dueDate',kinds:['task'],when:cue(/\b(?:due|deadline|plan[- ]?by|do this by|finish by)\b/i)},
+    {id:'dueTime',kinds:['task'],when:cue(/\b(?:start|begin)\b.*\b(?:at|am|pm|:|noon|midnight)\b|\bat\s+\d/i)},
+    {id:'breakable',when:cue(/\bsplit/i)},
+    {id:'snoozedUntil',when:cue(/\bsnooze\b/i)},
+    {id:'reminderStart',native:true,when:cue(/\bremind/i)&&cue(/\b(?:start|begin)\b/i)},
+    {id:'reminderStartLead',native:true,when:cue(/\b(?:remind|notify|alert|warn)\b/i)&&cue(/\b(?:before|ahead|after)\b/i)}
+  ];
+  for(const candidate of candidates){
+    if(candidate.native && !native)continue;
+    if(candidate.kinds && !candidate.kinds.includes(session.kind))continue;
+    if(!candidate.when)continue;
+    const def=state.catalog.find(row=>row.id===candidate.id);
+    if(!def||!assistantFieldApplicable(def,session))continue;
+    // Match the existing closed-clause guards: cue words narrow the
+    // candidate and the field's own normalizer must accept the complete
+    // clause. Extraction agreement below still rejects unrecognized spans.
+    const parsed=assistantFieldNormalize(def,assistantFieldDialogue(text).text,session);
+    if(parsed&&parsed.ok)return candidate.id;
+  }
+  return null;
+}
+
 // These complete, bounded instructions need no open-ended field search. This
 // recognizes coverage only: the usual model still selects every value and the
 // usual validators, uncertainty review and Save boundary still apply. Anything
@@ -2133,9 +2241,10 @@ function assistantFieldClosedInstructions(state){
         &&assistantFieldNormalize(def,text,session).ok;
     });
     const id=duration.test(text)?'durationMinutes'
-      :/^(?:(?:set|change|use)\s+)?(?:(?:the|its)\s+)?priority(?:\s+(?:to|is))?\s*:?\s*p?[0-5]$/i.test(text)?'priority'
+      :/^(?:(?:set|change|use)\s+)?(?:(?:the|its)\s+)?(?:priority(?:\s+(?:to|is))?\s*:?\s*p?[0-5]|p[0-5])$/i.test(text)?'priority'
       :/^(?:pin|unpin)\s+(?:it|this|that)$/i.test(text)?'pinned'
-      :session.kind==='habit'&&weekdays.test(text)?'allowedWeekdays':collection||named;
+      :session.kind==='habit'&&weekdays.test(text)?'allowedWeekdays'
+      :collection||named||assistantFieldClosedBoundedId(state,session,text);
     if(!id||fields.includes(id)&&(!collection||!collections.has(id)))return null;
     if(collection)collections.add(id);
     if(!fields.includes(id))fields.push(id);
@@ -2402,7 +2511,13 @@ function assistantFieldNormalize(def,text,session){
   let value=text;
   if(def.id==='scheduleLinks')value=value.replace(/^this must directly follow\s+(.+?)\s+on that day$/i,'immediately after $1 same day')
     .replace(/^make\s+(.+?)\s+the preceding item with no gap on the same day$/i,'immediately after $1 same day');
-  if(def.id==='scheduleOptions')value=value.replace(/\s+as a scheduling option$/i,'');
+  if(def.id==='scheduleOptions'){
+    if(typeof assistantParseConditionalSchedule === 'function'){
+      const conditional = assistantParseConditionalSchedule(text, session?._fieldBaseline || (session && assistantFocusMaterialize(session)));
+      if(conditional && conditional.ok)return conditional;
+    }
+    value=value.replace(/\s+as a scheduling option$/i,'');
+  }
   if(def.id==='weatherRules')value=text.replace(/\bdegrees?\s+(celsius|fahrenheit)\b/gi,'$1')
     .replace(/\btemperature exceeds\b/gi,'temperature above')
     .replace(/\b(?:set (?:the )?)?minimum temperature to\b/gi,'temperature above')
@@ -2421,7 +2536,8 @@ function assistantFieldNormalize(def,text,session){
     value=value.replace(/^(?:prefer(?:red)?|favou?r)\s+(?:doing it\s+)?(?:on\s+)?/i,'').replace(/^i prefer doing it on\s+/i,'');
   }
   if(['preferredWindow','allowedWindow'].includes(def.id)){
-    value=value.replace(/^(?:if possible|ideally)\s+(?:use|choose|schedule)\s+/i,'')
+    value=value.replace(/^(?:i(?:'m| am)\s+allowed\s+to\s+|i\s+(?:only\s+)?)?do\s+(?:it|this|that)\s+/i,'')
+      .replace(/^(?:if possible|ideally)\s+(?:use|choose|schedule)\s+/i,'')
       .replace(/^(?:my\s+)?preferred hours\s+(?:are|should be)\s+/i,'from ')
       .replace(/^favou?r\s+/i,'from ').replace(/\s+(?:without restricting other hours|works? best)$/i,'');
     value=assistantFieldStripPrefix(value,/^(?:if possible\s*,?\s*)?(?:keep|fit)\s+(?:it|this)\s+/i);
@@ -2519,7 +2635,7 @@ function assistantFieldNormalize(def,text,session){
   if(def.id==='durationMinutes' && /^(?:twice as long|double (?:it|the duration))$/i.test(value))value=String((session._fieldBaseline||assistantFocusMaterialize(session)).durationMinutes*2);
   if(['places','weatherLocationId'].includes(def.id)){
     if(!assistantFocusMatchCatalog(assistantFocusSettings().locations||[],value).ok)value=assistantFieldNamedOperand(def.id,value)??value;
-    value=value.replace(/^(?:(?:this|it)\s+(?:(?:will|should|must|can)\s+(?:only\s+)?be|is)\s+(?:only\s+)?(?:done|held)|(?:i\s+(?:will|can|must|have to)\s+(?:only\s+)?)?do\s+(?:it|this)|(?:this|it)\s+(?:will|should|must|can)\s+(?:happen|take place))\s+(?:only\s+)?(?:at|in)\s+/i,'');
+    value=value.replace(/^(?:(?:this|it)\s+(?:(?:will|should|must|can)\s+(?:only\s+)?be|is)\s+(?:only\s+)?(?:done|held)|(?:i\s+(?:(?:will|can|must|have to)\s+)?(?:only\s+)?)?do\s+(?:it|this)|(?:this|it)\s+(?:will|should|must|can)\s+(?:happen|take place))\s+(?:only\s+)?(?:at|in)\s+/i,'');
     value=value.replace(/^only\s+(?:(?:at|in)\s+)?/i,'').replace(/\s+only[.!?]*$/i,'');
     // Preserve saved names that themselves begin with "Location" or "Place".
     if(!assistantFocusMatchCatalog(assistantFocusSettings().locations||[],value).ok)value=assistantFieldStripPrefix(value,/^(?:(?:restrict|limit)(?:\s+(?:it|this|that))?\s+to\s+(?:the\s+)?|(?:(?:use|add|set|at|in|place|location|venue)(?: (?:the|to))?\s+)+)/i).replace(/\s+(?:as )?(?:the )?(?:place|location)$/i,'').trim();
@@ -2592,6 +2708,14 @@ function assistantFieldNormalize(def,text,session){
   return parsed.ok ? {ok:true,changes:[{field:def.id,...parsed}],preferencePatch:parsed.preferencePatch} : parsed;
 }
 
+function assistantFieldIsParseFailure(result){
+  if(!result || result.ok)return false;
+  if(result.choices && result.choices.length)return false;
+  const msg = String(result.error || '');
+  if(/\b(?:outside the supported range|must be \d|from \d+ to \d+|conflicting|more than one|positive restriction|non-negative|unchanged|available for habits|doesn’t apply|not editable|cannot slip)\b/i.test(msg))return false;
+  return true;
+}
+
 async function assistantFieldExtract(state,row,extract){
   const def=row.def,session=state.session;
   const guidedField=Boolean(state.guide&&state.guide.id===row.id);
@@ -2609,6 +2733,7 @@ async function assistantFieldExtract(state,row,extract){
     const evidence=def.id==='name'&&guidedField?row.request:span.context||span.text;
     if(!assistantFieldRelevant(def,evidence))continue;
     const referenceOnly=(guided&&history.choices.length)||(history.choices.length&&!assistantFieldNormalize(def,span.text,normalizeContext).ok);
+    if(!referenceOnly && !row.required && !assistantFieldSpanExecutable(def, row, evidence, session, guidedField))continue;
     const modelSpan=referenceOnly?history.choices[0]:span;
     const modelSources=referenceOnly?history.choices.slice(1):[];
     const call=await assistantFocusModel(session,{family:def.family,jobId:row.id,revision:state.revision,
@@ -2667,17 +2792,57 @@ async function assistantFieldExtract(state,row,extract){
       uncertain:values.some(value=>value.uncertain),suppressed:values.some(value=>value.suppressed),
       changes:[{field:def.id,op:combined.length?'set':'clear',value:combined.length?combined:null}]};
   }
-  const unique=values.filter((v,i)=>!values.slice(0,i).some(other=>JSON.stringify(v.changes)===JSON.stringify(other.changes)));
+  let unique=values.filter((v,i)=>!values.slice(0,i).some(other=>JSON.stringify(v.changes)===JSON.stringify(other.changes)));
+  // When a broad qualitative day-part ("at night only", "in the morning") is
+  // accompanied by a compatible explicit clock/anchor window ("After 8 PM till
+  // 12", "7am to 9am"), the explicit window refines the day-part rather than
+  // contradicting it. Incompatible combinations ("in the morning" + "8pm to 10pm")
+  // and competing explicit windows still conflict and ask.
+  if(['allowedWindow','preferredWindow'].includes(def.id) && unique.length > 1){
+    const isBroadDayPart = v => {
+      const src = assistantNormText(v.source || '').replace(/\s+only$/,'').trim();
+      return !/\d/.test(src) && !new RegExp(`\\b(?:${ASSISTANT_ANCHOR_WORD}|noon|midday|midnight|before|after|between|from)\\b`).test(src)
+        && /\b(?:morning|afternoon|evening|night(?:time|s)?|overnight)\b/.test(src);
+    };
+    const windowsOverlap = (broadWin, specWin) => {
+      if(!broadWin || !specWin)return false;
+      const toSegs = w => {
+        const s = w.start?.kind === 'clock' ? w.start.minutes : (w.start?.kind === 'unset' ? 0 : null);
+        const e = w.end?.kind === 'clock' ? w.end.minutes : (w.end?.kind === 'unset' ? 1440 : null);
+        if(s == null || e == null)return null;
+        if(e === 0 && s > 0)return [[s, 1440]];
+        return e > s ? [[s, e]] : [[s, 1440], [0, e]];
+      };
+      const a = toSegs(broadWin), b = toSegs(specWin);
+      if(a && b)return a.some(([s1,e1]) => b.some(([s2,e2]) => Math.max(s1,s2) < Math.min(e1,e2)));
+      // Anchor-based specific window: verify qualitative day-part compatibility.
+      const anchorOf = w => (w.start?.anchor || w.end?.anchor || '');
+      const anchor = anchorOf(specWin);
+      const bStart = broadWin.start?.minutes;
+      if(!anchor || bStart == null)return false;
+      if(bStart === 360)return ['fajr','sunrise'].includes(anchor);
+      if(bStart === 720)return ['dhuhr','asr'].includes(anchor);
+      return ['maghrib','isha','sunrise'].includes(anchor);
+    };
+    const broad = unique.filter(isBroadDayPart);
+    const specific = unique.filter(v => !isBroadDayPart(v));
+    if(broad.length && specific.length === 1){
+      const specWin = specific[0].changes?.[0]?.value;
+      if(broad.every(b => windowsOverlap(b.changes?.[0]?.value, specWin))){
+        unique = [{...specific[0], refinedSpans: broad.map(b => b.instructionSpan).filter(Boolean)}];
+      }
+    }
+  }
   // One readable excerpt must not hide another unreadable instruction for
   // the same requested setting. Keep the question until every part validates.
-  if((row.required||row.semantic)&&invalid.length)return {status:'needs_input',...invalid[0]};
+  if((row.required||row.semantic)&&invalid.length)return {status:'needs_input',...invalid[0],parseFailure:assistantFieldIsParseFailure(invalid[0])};
   if(unique.length>1)return {status:'needs_input',error:`I found conflicting values for ${def.label.toLowerCase()}. Which should I use?`};
   if(unique.length)return {status:'extracted',...unique[0]};
   if(history.ambiguous)return {status:'needs_input',error:`Which earlier value for ${def.label.toLowerCase()} should I use? Please repeat it or specify the first or last value.`};
   const choices=invalid.find(result=>result.choices?.length);
   if(choices)return {status:'needs_input',error:choices.error,choices:choices.choices};
-  if(row.required&&invalid.length)return {status:'needs_input',error:invalid[0].error};
-  return {status:row.required&&!preserved?'needs_input':'not_mentioned',preserved,error:`Please specify ${def.label.toLowerCase()}; I couldn’t extract it reliably.`};
+  if(row.required&&invalid.length)return {status:'needs_input',error:invalid[0].error,parseFailure:assistantFieldIsParseFailure(invalid[0])};
+  return {status:row.required&&!preserved?'needs_input':'not_mentioned',preserved,unextracted:Boolean(row.required&&!preserved),error:`Please specify ${def.label.toLowerCase()}; I couldn’t extract it reliably.`};
 }
 
 function assistantFieldDependencies(row,state){
@@ -2698,9 +2863,9 @@ function assistantFieldMerge(state,row,result){
   if(row.refreshSpans){row.spans=row.refreshSpans;row.refreshSpans=null;row.result=null;row.status='queued';return;}
   const session=state.session;
   if(result.status!=='extracted'){
-    row.status=result.status;row.preserved=Boolean(result.preserved);
+    row.status=result.status;row.preserved=Boolean(result.preserved);row.unextracted=Boolean(result.unextracted);row.parseFailure=Boolean(result.parseFailure);
     if(row.preserved)session.unresolved=session.unresolved.filter(issue=>!row.def.fields.includes(issue.field)&&issue.field!==row.id);
-    if(result.status==='needs_input')assistantFocusUnresolve(session,{field:row.id==='frequency'?'timesPerPeriod':row.id,family:row.family,question:result.error,choices:result.choices||[],selection:result.selection,placeOnly:result.placeOnly,preferenceLevel:result.preferenceLevel});
+    if(result.status==='needs_input')assistantFocusUnresolve(session,{field:row.id==='frequency'?'timesPerPeriod':row.id,family:row.family,question:result.error,choices:result.choices||[],selection:result.selection,placeOnly:result.placeOnly,preferenceLevel:result.preferenceLevel,...(result.unextracted?{genericFallback:true}:{}),...(result.parseFailure?{parseFailure:true}:{})});
     return;
   }
   const dependencies=assistantFieldDependencies(row,state);
@@ -2726,7 +2891,7 @@ function assistantFieldMerge(state,row,result){
   const span={...result.span,requestIndex:result.span.requestIndex??session.requests.lastIndexOf(row.request)};
   session.fieldEvidence ||= [];
   if(!session.fieldEvidence.some(e=>e.id===row.id&&e.span.requestIndex===span.requestIndex&&e.span.start===span.start&&e.span.end===span.end))session.fieldEvidence.push({id:row.id,span});
-  session.unresolved=session.unresolved.filter(r=>!row.def.fields.includes(r.field)&&r.field!==row.id);
+  session.unresolved=session.unresolved.filter(r=>!row.def.fields.includes(r.field)&&!row.fields.includes(r.field)&&r.field!==row.id);
   row.result=null;
 }
 
@@ -2791,7 +2956,7 @@ function assistantFieldCovered(state,row){
     const a=assistantFieldDialogue(left).text,b=assistantFieldDialogue(right).text;
     return Boolean(a&&b&&(assistantFocusPhraseIn(a,b)||assistantFocusPhraseIn(b,a)));
   };
-  const covers=job=>[job.source,job.proposal?.instructionSpan?.text,job.proposal?.instructionSpan?.context,...equivalent(job),...(job.preserved?job.spans.map(span=>span.context||span.text):[])]
+  const covers=job=>[job.source,job.proposal?.instructionSpan?.text,job.proposal?.instructionSpan?.context,...(job.proposal?.refinedSpans||[]).flatMap(span=>[span.text,span.context]),...equivalent(job),...(job.preserved?job.spans.map(span=>span.context||span.text):[])]
     .some(source=>source&&contains(row.phrase,source));
   return defs.length?defs.every(def=>jobs.some(job=>job.id===def.id&&covers(job))):jobs.some(covers);
 }
@@ -2826,8 +2991,8 @@ async function assistantFieldFallback(state,extract,opts){
     if(!family){
       if(!(state.session.unresolved||[]).some(item=>item.field==='guidance'&&item.phrase===row.phrase)){
         const choices=assistantGuidanceChoices(state.session,row.phrase);
-        if(choices.length)assistantFocusAskGuidance(state.session,row.phrase,`Which setting should change in “${row.phrase}”?`);
-        else assistantFocusUnresolve(state.session,{field:'request',family:'request',phrase:row.phrase,question:`Which setting should change in “${row.phrase}”? Pick a setting, then add its value.`});
+        if(choices.length)assistantFocusAskGuidance(state.session,row.phrase,`Which setting should change in “${row.phrase}”?`,choices.length<=1?{genericFallback:true}:null);
+        else assistantFocusUnresolve(state.session,{field:'request',family:'request',phrase:row.phrase,genericFallback:true,question:`Which setting should change in “${row.phrase}”? Pick a setting, then add its value.`});
       }
       continue;
     }
@@ -2845,8 +3010,21 @@ function assistantFieldReportProgress(state, opts, phase, step){
 
 async function assistantFieldSchedule(state,extract,opts){
   const active=new Set();
+  const stepLabel=job=>{
+    if(!job)return '';
+    if(job.def && job.def.label)return `Checking ${job.def.label}`;
+    if(job.id === '$discover')return 'Scanning request';
+    if(job.id === '$retrieve')return 'Finding related settings';
+    if(job.id === '$coverage')return 'Double-checking coverage';
+    if(job.id === '$scope')return 'Checking which dates';
+    return '';
+  };
   const launch=job=>{
     job.status='running';
+    const label=stepLabel(job);
+    if(label && typeof assistantFocusThinkStep === 'function'){
+      assistantFocusThinkStep(state.session, `job:${job.id}`, label, {status:'active', engine:'needle'});
+    }
     assistantFieldReportProgress(state, opts, 'think', job.def?.label || job.family);
     const task=(async()=>{
       try{
@@ -2869,7 +3047,8 @@ async function assistantFieldSchedule(state,extract,opts){
             if(/malformed function_calls JSON/i.test(job.error)||error instanceof SyntaxError){
               const required=job.required||job.id.startsWith('$');
               job.status=required?'needs_input':'not_mentioned';
-              if(required)assistantFocusUnresolve(state.session,{field:job.def?.id||'request',family:job.def?.family||'request',question:job.def?`Please rephrase ${job.def.label.toLowerCase()}; I couldn’t read that wording reliably.`:'Please rephrase the request; I couldn’t read all its settings reliably.'});
+              job.unextracted=Boolean(required);
+              if(required)assistantFocusUnresolve(state.session,{field:job.def?.id||'request',family:job.def?.family||'request',genericFallback:true,question:job.def?`Please rephrase ${job.def.label.toLowerCase()}; I couldn’t read that wording reliably.`:'Please rephrase the request; I couldn’t read all its settings reliably.'});
               break;
             }
             if(!attempt && /stopped unexpectedly|took too long|runtime failed|memory|allocation|out of bounds/i.test(job.error))continue;
@@ -2882,6 +3061,15 @@ async function assistantFieldSchedule(state,extract,opts){
       assistantFocusEnsure(state.session,state.revision);
       for(const waiting of state.jobs.filter(j=>j.status==='waiting')){
         if(!assistantFieldDependencies(waiting,state).length)assistantFieldMerge(state,waiting,waiting.result);
+      }
+      if(label && typeof assistantFocusThinkStep === 'function'){
+        if(job.def){
+          if(job.proposal)assistantFocusThinkStep(state.session, `job:${job.id}`, `Read ${job.def.label}`, {status:'done', detail:'staged', engine:'needle'});
+          else if(job.status === 'needs_input')assistantFocusThinkStep(state.session, `job:${job.id}`, `Read ${job.def.label}`, {status:'done', detail:job.parseFailure ? 'needs clearer wording' : 'needs detail', engine:'needle'});
+          else if(typeof assistantFocusThinkDrop === 'function')assistantFocusThinkDrop(state.session, `job:${job.id}`);
+        }else{
+          assistantFocusThinkStep(state.session, `job:${job.id}`, label, {status:'done', engine:'needle'});
+        }
       }
       const activeJob = state.jobs.find(row => row.status === 'running');
       assistantFieldReportProgress(state, opts, 'staged', activeJob && (activeJob.def?.label || activeJob.family) || job.def?.label || job.family);
@@ -2922,14 +3110,46 @@ async function assistantFocusRunFieldTurn(session,text,opts){
       });
       if(intent && !hasEdit){
         if(other){
+          // A pure read question naming another saved item answers on device
+          // in read-only mode; the fallback cannot stage anything anywhere.
+          if(typeof assistantLocalLlmCanHandleQuestion === 'function'
+            && assistantLocalLlmCanHandleQuestion(request, session, {allowOtherTarget:true})){
+            if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
+            session.currentRequest = request;
+            return await assistantLocalLlmRunFocusedTurn(session, request, {...opts, mode:'read_only'});
+          }
+          session.stopped = null;
+          session.thinkingSteps = [];
           session.answer={text:`This chat only answers for ${session.source.name}. Open ${other.name} — its Summary has the same answers and assistant.`,kind:'help'};
           return {type:'focus',session,html:assistantFocusReviewHtml(session)};
         }
+        if(intent.kind === 'unknown'
+          && typeof assistantLocalLlmCanHandleQuestion === 'function'
+          && assistantLocalLlmCanHandleQuestion(request, session)){
+          if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
+          session.currentRequest = request;
+          return await assistantLocalLlmRunFocusedTurn(session, request, {...opts, mode:'read_only'});
+        }
+        session.stopped = null;
+        session.thinkingSteps = [];
         const answer=assistantFocusQuestionAnswer(intent,session,request);
         session.answer={text:answer.text,kind:intent.kind};
         return {type:'focus',session,html:assistantFocusReviewHtml(session)};
       }
+      // Catch pure questions whose classification returned null —
+      // quantity-bearing free-time queries ("Do I have 45 minutes free after
+      // 5pm?") or "Can I skip…" wordings. Read-only as well, and only when the
+      // edit-signal and action-cue guards hold, so real edits keep their
+      // extraction pipeline.
+      if(!intent && !hasEdit
+        && typeof assistantLocalLlmCanHandleQuestion === 'function'
+        && assistantLocalLlmCanHandleQuestion(request, session, {allowOtherTarget:Boolean(other)})){
+        if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
+        session.currentRequest = request;
+        return await assistantLocalLlmRunFocusedTurn(session, request, {...opts, mode:'read_only'});
+      }
     }
+    if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
     if(typeof assistantFocusLoadSounds === 'function')await assistantFocusLoadSounds();
     session._guideRevision={request,requestCount:session.requests.length,state,
       savedResult:session.savedResult,
@@ -2954,6 +3174,9 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     session._fieldState=state;session.jobs=state.jobs;session.trace=session.trace||[];
     state.coverage=false;
   }else if(state){
+    session.stopped = null;
+    session._turnStartedAt = Date.now();
+    if(typeof assistantFocusThinkStep === 'function')assistantFocusThinkStep(session, 'resume', 'Resuming request', {status:'done', engine:'needle'});
     state.jobs.filter(j=>j.status==='retryable_failed').forEach(j=>{j.status='queued';});
   }
   if(!state)return {type:'focus',empty:true};
@@ -3008,8 +3231,8 @@ async function assistantFocusRunFieldTurn(session,text,opts){
         if((session.unresolved||[]).some(item=>item.field==='guidance'&&item.phrase===row.phrase))continue;
         const choices=assistantGuidanceChoices(session,row.phrase);
         const ask=`Which setting should “${row.phrase}” change? Pick one, then add the new value.`;
-        if(choices.length)assistantFocusAskGuidance(session,row.phrase,ask);
-        else assistantFocusUnresolve(session,{field:nominee?.id==='frequency'?'timesPerPeriod':nominee?.id||'request',family:nominee?.family||'request',phrase:row.phrase,question:ask});
+        if(choices.length)assistantFocusAskGuidance(session,row.phrase,ask,choices.length<=1?{genericFallback:true}:null);
+        else assistantFocusUnresolve(session,{field:nominee?.id==='frequency'?'timesPerPeriod':nominee?.id||'request',family:nominee?.family||'request',phrase:row.phrase,genericFallback:true,question:ask});
       }
     }
     if(retryPending)session.continuationError='Your draft is kept. Continue to retry the unfinished settings.';
@@ -3048,6 +3271,28 @@ async function assistantFocusRunFieldTurn(session,text,opts){
         break;
       }
     }
+    // Escalate to the on-device fallback when Needle could not handle the turn,
+    // failed to parse part or all of it, or hit a runtime failure. Hard range
+    // errors, multi-choice ambiguity pickers, and wrong-item notices stay with
+    // their exact clarifications.
+    if(!session.answer
+      && typeof assistantLocalLlmCanRescueTurn === 'function'
+      && assistantLocalLlmCanRescueTurn(session,state,{handled,acted,retryPending})){
+      const questionOnly=!handled&&!acted&&!retryPending&&(typeof assistantLocalLlmIsReadOnlyFallback === 'function'
+        ? assistantLocalLlmIsReadOnlyFallback(state.request)
+        : (assistantFocusAsksQuestion(state.request)
+          && !assistantFocusEditSignal(state.request) && !assistantActionCue(state.request)));
+      if(typeof assistantFocusThinkStep === 'function'){
+        assistantFocusThinkStep(session, 'handoff', 'Handing off to on-device model', {
+          status:'done',
+          detail:questionOnly ? 'checking app data' : 're-reading wording',
+          engine:'local-llm'
+        });
+      }
+      const escalated=await assistantLocalLlmRunFocusedTurn(session,state.request,{...opts,mode:questionOnly?'read_only':'rescue',needleState:state,retryPending});
+      session.timing.total+=Math.round(performance.now()-started);
+      return escalated;
+    }
     if(!handled&&!acted&&!session.answer&&assistantFocusAsksQuestion(state.request)){
       session.unresolved=session.unresolved.filter(row=>row.field!=='request'&&!(row.phrase&&assistantFocusPhraseIn(state.request,row.phrase)));
       assistantFocusUnresolve(session,{field:'request',family:'request',notice:'question',openNav:'calendar',blocking:false,
@@ -3059,7 +3304,17 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     if(error.name==='AbortError'||session.requestRevision!==state.revision)return {type:'focus',cancelled:true,session};
     session.continuationError='Your draft is kept. Continue to retry the unfinished settings.';
     session.trace.push({family:'scheduler',error:String(error.message||error)});
+    if(session.operation==='edit' && typeof assistantLocalLlmReady === 'function' && assistantLocalLlmReady()){
+      const questionOnly=typeof assistantLocalLlmIsReadOnlyFallback === 'function' && assistantLocalLlmIsReadOnlyFallback(state.request);
+      if(typeof assistantFocusThinkStep === 'function'){
+        assistantFocusThinkStep(session, 'handoff', 'Handing off to on-device model', {status:'done', detail:'recovering', engine:'local-llm'});
+      }
+      const escalated=await assistantLocalLlmRunFocusedTurn(session,state.request,{...opts,mode:questionOnly?'read_only':'rescue',needleState:state,retryPending:true});
+      session.timing.total+=Math.round(performance.now()-started);
+      return escalated;
+    }
   }
+  if(typeof assistantFocusThinkFinish === 'function')assistantFocusThinkFinish(session, 'done');
   session.timing.total+=Math.round(performance.now()-started);
   return {type:'focus',session,html:assistantFocusReviewHtml(session)};
 }

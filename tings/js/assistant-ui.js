@@ -100,6 +100,7 @@ function syncLocalAssistantControls(){
   if($('assistant-server-fields'))$('assistant-server-fields').hidden = needle;
   if($('assistant-setup-guide'))$('assistant-setup-guide').hidden = needle;
   syncAssistantNeedleControls();
+  syncAssistantLocalLlmControls();
   syncAssistantOriginHelp();
   syncAssistantChrome();
   syncAssistantFocusBar();
@@ -195,6 +196,64 @@ function syncAssistantNeedleControls(){
     if(remove){ remove.hidden = !downloaded; remove.disabled = _assistantBusy; }
   });
   assistantSyncSend();
+}
+
+let _assistantLocalLlmTestNote = '';
+
+// Native-only fallback panel. Stays hidden unless the localLlm bridge exists,
+// the assistant is enabled on the Needle provider — the PWA never sees it.
+function syncAssistantLocalLlmControls(){
+  const available = Boolean(window.TingsNative?.localLlm)
+    && assistantSettings().provider === 'needle'
+    && assistantEnabled();
+  if(available && typeof assistantLocalLlmInitIfNeeded === 'function')void assistantLocalLlmInitIfNeeded();
+  document.querySelectorAll('[data-local-llm-panel]').forEach(panel=>{
+    panel.hidden = !available;
+    if(!available)return;
+    const caps = typeof assistantLocalLlmCapabilities === 'function' ? assistantLocalLlmCapabilities() : null;
+    const engineMissing = Boolean(caps && caps.available === false);
+    const state = assistantLocalLlmState();
+    const downloading = state.phase === 'downloading';
+    const downloaded = state.phase === 'ready' || state.phase === 'loaded';
+    const models = assistantLocalLlmModels();
+    const chosenId = typeof assistantLocalLlmChosenModelId === 'function' ? assistantLocalLlmChosenModelId() : '';
+    const model = models.find(row => row && row.id === chosenId) || models[0] || null;
+    const gb = model && Number.isFinite(model.sizeBytes) ? (model.sizeBytes / 1e9).toFixed(1) : '';
+    const status = panel.querySelector('[data-local-llm-status]');
+    if(status){
+      status.textContent = engineMissing ? 'On-device engine is not included in this build.'
+        : state.error || (downloading
+        ? `Downloading fallback model… ${state.progress}%${state.bytesDownloaded && state.totalBytes ? ` (${(state.bytesDownloaded / 1e6).toFixed(0)} of ${(state.totalBytes / 1e6).toFixed(0)} MB)` : ''}`
+        : _assistantLocalLlmTestNote ? _assistantLocalLlmTestNote
+        : downloaded ? `${model && model.label ? `${model.label} ready` : 'Fallback model ready'} on this device.`
+        : `${gb ? `${gb} GB one-time download` : 'One-time download'} · stays on this device · Wi-Fi recommended${model && Number.isFinite(model.minRamMb) && model.minRamMb && _assistantLocalLlmRamMb() && _assistantLocalLlmRamMb() < model.minRamMb ? ' · this device has less memory than the model prefers' : ''}`);
+    }
+    const progress = panel.querySelector('progress');
+    if(progress){ progress.hidden = !downloading; progress.value = state.progress; }
+    const download = panel.querySelector('[data-local-llm-download]');
+    if(download){ download.hidden = engineMissing || downloaded || downloading; download.textContent = state.phase === 'error' ? 'retry download' : 'download fallback model'; }
+    const cancel = panel.querySelector('[data-local-llm-cancel]');
+    if(cancel)cancel.hidden = !downloading;
+    const remove = panel.querySelector('[data-local-llm-remove]');
+    if(remove)remove.hidden = !downloaded;
+    const test = panel.querySelector('[data-local-llm-test]');
+    if(test)test.hidden = engineMissing || !downloaded;
+    const fallback = panel.querySelector('#setting-local-llm-fallback');
+    if(fallback){
+      const on = assistantSettings().fallback !== 'off';
+      fallback.setAttribute('aria-pressed', on ? 'true' : 'false');
+      fallback.classList.toggle('on', on);
+    }
+  });
+}
+
+function _assistantLocalLlmRamMb(){
+  try{
+    const caps = typeof assistantLocalLlmCapabilities === 'function' ? assistantLocalLlmCapabilities() : null;
+    return Number(caps && caps.totalRamMb)
+      || Number(window.TingsNative?.device?.totalRamMb)
+      || Number(navigator.deviceMemory ? navigator.deviceMemory * 1024 : 0);
+  }catch(_){ return 0; }
 }
 
 function commitAssistantUrlFromInput(){
@@ -1396,6 +1455,8 @@ function assistantShowBusy(on){
   if(input)input.disabled = on;
   const mentionRemove = $('assistant-mention-remove');
   if(mentionRemove)mentionRemove.disabled = on;
+  const stop = $('assistant-stop');
+  if(stop)stop.hidden = !on;
   assistantSyncSend();
   syncAssistantNeedleControls();
   document.querySelectorAll('#assistant-thread .assistant-suggest').forEach(btn => {
@@ -1560,7 +1621,10 @@ async function sendAssistantMessage(text, opts){
     assistantShowFocusReview(focus);
     try{
       const out = await assistantFocusTurn(focus, value, {
-        onProgress:info => assistantNoteFocusProgress(focus, info, turn)
+        onProgress:info => assistantNoteFocusProgress(focus, info, turn),
+        onToken:assistantFocusLiveStream(() => turn === _assistantTurn
+          && focus === (_assistantSession && _assistantSession.focus)
+          && document.getElementById('assistant-sheet')?.classList.contains('open'))
       });
       if(turn !== _assistantTurn || (out && out.cancelled))return;
       assistantShowFocusReview(focus);
@@ -1888,6 +1952,41 @@ function assistantNoteFocusProgress(session, info, turn){
   if(!wait)return;
   const step = info && info.step ? String(info.step) : '';
   wait.textContent = step ? `reading ${step}` : 'reading…';
+}
+
+// Live fallback-model streaming. The most recently rendered focus review owns
+// a single live answer node; every delta goes through textContent so model
+// output can never be interpreted as markup. A stale turn after Stop or an
+// item switch stops painting immediately.
+function assistantFocusLiveStream(isCurrent){
+  return delta => {
+    if(!isCurrent() || !delta)return;
+    const reviews = [...document.querySelectorAll('[data-focus-review]')];
+    const review = reviews.reverse().find(node => node.offsetParent) || reviews[reviews.length - 1];
+    if(!review)return;
+    let live = review.querySelector('[data-focus-live-answer]');
+    if(!live){
+      live = document.createElement('div');
+      live.className = 'focus-answer focus-answer-live';
+      live.dataset.focusLiveAnswer = 'true';
+      const text = document.createElement('p');
+      text.dataset.focusLiveText = 'true';
+      live.append(text);
+      if(!review.closest('#detail-summary-thread')){
+        const source = document.createElement('p');
+        source.className = 'focus-answer-source';
+        source.textContent = 'thinking on device…';
+        live.append(source);
+      }
+      const head = review.querySelector('.focus-review-head');
+      if(head && head.nextSibling)review.insertBefore(live, head.nextSibling);
+      else review.prepend(live);
+    }
+    const text = live.querySelector('[data-focus-live-text]');
+    if(text)text.textContent += String(delta);
+    const thread = review.closest('#assistant-thread, #detail-summary-thread');
+    if(thread)thread.scrollTop = thread.scrollHeight;
+  };
 }
 
 function assistantShowOpeningFocus(){
@@ -2291,11 +2390,62 @@ function bindAssistantUi(){
 
 bindAssistantUi();
 document.addEventListener('tings-needle-state', syncAssistantNeedleControls);
+document.addEventListener('tings-local-llm-state', syncAssistantLocalLlmControls);
 document.addEventListener('click', event=>{
   if(event.target.closest('[data-needle-download]'))void assistantNeedleDownload();
   if(event.target.closest('[data-needle-cancel]'))assistantNeedleCancelDownload();
   if(event.target.closest('[data-needle-remove]'))void assistantNeedleRemove().catch(err=>assistantNeedleState({phase:'error',error:err.message}));
+  if(event.target.closest('[data-local-llm-download]')){
+    _assistantLocalLlmTestNote = '';
+    void assistantLocalLlmRefresh().then(() => assistantLocalLlmDownload())
+      .catch(err=>assistantLocalLlmState({phase:'error',error:err.message}));
+  }
+  if(event.target.closest('[data-local-llm-cancel]'))assistantLocalLlmCancelDownload();
+  if(event.target.closest('[data-local-llm-remove]')){
+    _assistantLocalLlmTestNote = '';
+    void assistantLocalLlmRemove().catch(err=>assistantLocalLlmState({phase:'error',error:err.message}));
+  }
+  if(event.target.closest('[data-local-llm-test]')){
+    _assistantLocalLlmTestNote = 'testing the fallback model…';
+    syncAssistantLocalLlmControls();
+    void (async () => {
+      try{
+        await assistantLocalLlmRefresh();
+        const modelId = assistantLocalLlmChosenModelId();
+        assistantLocalLlmPrepareRam();
+        await assistantLocalLlmEnsureLoaded(modelId);
+        const bridge = window.TingsNative?.localLlm;
+        const out = await bridge.complete({
+          requestId:`llm-test-${Date.now()}`, modelId,
+          messages:[
+            {role:'system', content:'Reply concisely.'},
+            {role:'user', content:'Reply with exactly: ok'}
+          ],
+          tools:[], maxTokens:16, temperature:0, enableThinking:false
+        });
+        _assistantLocalLlmTestNote = String(out && out.text || '').trim().toLowerCase().includes('ok')
+          ? `Fallback model answered on this device (${out.durationMs || 0} ms).`
+          : 'The fallback model replied, but not as expected. Try a short question in the chat.';
+      }catch(err){
+        _assistantLocalLlmTestNote = `The fallback model could not run: ${err.message || err}`;
+      }finally{
+        if(typeof assistantLocalLlmScheduleUnload === 'function')assistantLocalLlmScheduleUnload();
+        syncAssistantLocalLlmControls();
+      }
+    })();
+  }
+  if(event.target.closest('#setting-local-llm-fallback')){
+    patchLocalAssistant({localAssistantFallback:assistantSettings().fallback === 'off' ? 'auto' : 'off'});
+  }
 });
+$('assistant-stop')?.addEventListener('click', ()=>{
+  assistantAbortInFlight();
+  const wait = $('assistant-waiting');
+  if(wait)wait.textContent = 'stopping…';
+});
+if(assistantEnabled() && assistantSettings().provider === 'needle' && window.TingsNative?.localLlm){
+  void assistantLocalLlmRefresh().then(() => assistantLocalLlmCheckStatus()).then(syncAssistantLocalLlmControls);
+}
 assistantBindScrollGuard();
 assistantResizeComposer();
 assistantSyncSend();

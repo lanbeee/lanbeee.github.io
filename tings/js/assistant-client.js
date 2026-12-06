@@ -13,7 +13,7 @@ function assistantSettings(){
   const s = (typeof sortSettings !== 'undefined' && sortSettings)
     ? sortSettings
     : (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
-  const sig = `${s.localAssistant}|${s.localAssistantDebug}|${s.localAssistantModelOnly}|${s.localAssistantProvider}|${s.localAssistantUrl}|${s.localAssistantModel}|${s.localAssistantReasoning}`;
+  const sig = `${s.localAssistant}|${s.localAssistantDebug}|${s.localAssistantModelOnly}|${s.localAssistantProvider}|${s.localAssistantUrl}|${s.localAssistantModel}|${s.localAssistantReasoning}|${s.localAssistantFallback}|${s.localAssistantFallbackModel}`;
   if(_assistantSettingsCache && _assistantSettingsCache.sig === sig)return _assistantSettingsCache.val;
   const val = {
     on:Boolean(s.localAssistant),
@@ -22,7 +22,9 @@ function assistantSettings(){
     provider:normalizeLocalAssistantProvider(s.localAssistantProvider),
     url:normalizeLocalAssistantUrl(s.localAssistantUrl),
     model:normalizeLocalAssistantModel(s.localAssistantModel),
-    reasoning:normalizeLocalAssistantReasoning(s.localAssistantReasoning)
+    reasoning:normalizeLocalAssistantReasoning(s.localAssistantReasoning),
+    fallback:normalizeLocalAssistantFallback(s.localAssistantFallback),
+    fallbackModel:normalizeLocalAssistantFallbackModel(s.localAssistantFallbackModel)
   };
   _assistantSettingsCache = {sig,val};
   return val;
@@ -52,13 +54,18 @@ function assistantOriginFor(provider, url){
   return ASSISTANT_OLLAMA_ORIGIN;
 }
 
-function assistantAbortInFlight(){
-  if(typeof assistantFocusInvalidate === 'function')assistantFocusInvalidate();
+function assistantAbortInference(){
   if(typeof assistantNeedleStop === 'function')assistantNeedleStop();
+  if(typeof assistantLocalLlmAbort === 'function')assistantLocalLlmAbort();
   if(_assistantAbort){
     try{ _assistantAbort.abort(); }catch(_){}
     _assistantAbort = null;
   }
+}
+
+function assistantAbortInFlight(){
+  if(typeof assistantFocusInvalidate === 'function')assistantFocusInvalidate();
+  assistantAbortInference();
 }
 
 function assistantContextFromShow(body){

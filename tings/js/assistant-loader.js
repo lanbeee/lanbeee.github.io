@@ -8,6 +8,7 @@
     './js/assistant-tools.js',
     './js/assistant-harness.js',
     './js/assistant-needle.js',
+    './js/assistant-local-llm.js',
     './js/assistant-focus-registry.js',
     './js/assistant-focus.js',
     './js/assistant-focus-answers.js',

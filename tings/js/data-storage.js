@@ -409,6 +409,10 @@ function loadSortSettings(){
       ? normalizeLocalAssistantUrl(merged.localAssistantUrl) : '';
     merged.localAssistantModel = typeof normalizeLocalAssistantModel === 'function'
       ? normalizeLocalAssistantModel(merged.localAssistantModel) : '';
+    merged.localAssistantFallback = typeof normalizeLocalAssistantFallback === 'function'
+      ? normalizeLocalAssistantFallback(merged.localAssistantFallback) : 'auto';
+    merged.localAssistantFallbackModel = typeof normalizeLocalAssistantFallbackModel === 'function'
+      ? normalizeLocalAssistantFallbackModel(merged.localAssistantFallbackModel) : '';
     merged.localAssistantDebug = Boolean(merged.localAssistantDebug);
     merged.agendaOptimizer = agendaPlannerForcedFast()
       ? false
@@ -529,6 +533,10 @@ function saveSortSettings(settings){
     ? normalizeLocalAssistantUrl(next.localAssistantUrl) : '';
   next.localAssistantModel = typeof normalizeLocalAssistantModel === 'function'
     ? normalizeLocalAssistantModel(next.localAssistantModel) : '';
+  next.localAssistantFallback = typeof normalizeLocalAssistantFallback === 'function'
+    ? normalizeLocalAssistantFallback(next.localAssistantFallback) : 'auto';
+  next.localAssistantFallbackModel = typeof normalizeLocalAssistantFallbackModel === 'function'
+    ? normalizeLocalAssistantFallbackModel(next.localAssistantFallbackModel) : '';
   next.localAssistantDebug = Boolean(next.localAssistantDebug);
   next.agendaOptimizer = agendaPlannerForcedFast()
     ? false

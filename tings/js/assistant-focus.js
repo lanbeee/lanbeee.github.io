@@ -261,6 +261,12 @@ function assistantFocusOpen(opts){
     correctionError:'',
     pendingFamilies:[],
     continuationError:'',
+    stopped:null,
+    thinkingSteps:[],
+    thinkingText:'',
+    _turnStartedAt:0,
+    _turnElapsedMs:0,
+    _liveAnswerText:'',
     repairs:{},
     timing:{init:0, families:0, extract:0, repair:0, validate:0, total:0, passes:[]},
     savedFingerprint:'',
@@ -416,7 +422,9 @@ function assistantFocusUnresolve(session, item){
     // A notice explains a request this session cannot do; it never blocks Save.
     notice:item.notice || '',
     openItem:item.openItem || null,
-    openNav:item.openNav || ''
+    openNav:item.openNav || '',
+    genericFallback:Boolean(item.genericFallback),
+    parseFailure:Boolean(item.parseFailure)
   });
   session.interpretationApproved = null;
   session.savedFingerprint = '';
@@ -596,6 +604,7 @@ function assistantFocusNormalize(fieldId, raw, session){
   if(fieldId === 'allowedWindow' || fieldId === 'preferredWindow'){
     const window = typeof assistantParseWindowFromText === 'function' ? (assistantParseWindowFromText(text,true) || (/^\d/.test(text) ? assistantParseWindowFromText(`from ${text}`,true) : null)) : null;
     if(!window)return fail('I couldn’t read that time window.');
+    if(window.start && window.start.kind === 'unset' && window.end && window.end.kind === 'unset')return {ok:true, op:'clear', value:null};
     return {ok:true, op:'set', value:window};
   }
   if(fieldId === 'allowedTimeFixedStart'){
@@ -1823,6 +1832,182 @@ function assistantFocusChipHtml(chip, session){
   return suffix ? html.replace(/<\/(button|span)>$/, `${suffix}</$1>`) : html;
 }
 
+function assistantFocusThinkStart(session){
+  if(!session)return;
+  session.thinkingSteps = [];
+  session.thinkingText = '';
+  session._turnStartedAt = Date.now();
+  session._turnElapsedMs = 0;
+  session._liveAnswerText = '';
+  session.stopped = null;
+}
+
+function assistantFocusThinkStep(session, id, label, extra){
+  if(!session || !label)return;
+  extra = extra || {};
+  session.thinkingSteps = Array.isArray(session.thinkingSteps) ? session.thinkingSteps : [];
+  const now = Date.now();
+  const key = String(id || label);
+  let row = session.thinkingSteps.find(item => item && item.id === key);
+  if(!row){
+    row = {
+      id:key,
+      label:String(label),
+      detail:extra.detail ? String(extra.detail) : '',
+      status:extra.status || 'active',
+      engine:extra.engine || 'needle',
+      startedAt:now,
+      ms:extra.ms || 0
+    };
+    session.thinkingSteps.push(row);
+    if(session.thinkingSteps.length > 14)session.thinkingSteps.shift();
+  }else{
+    row.label = String(label);
+    if(extra.detail !== undefined)row.detail = String(extra.detail || '');
+    if(extra.engine)row.engine = extra.engine;
+    const prev = row.status;
+    if(extra.status)row.status = extra.status;
+    if(prev === 'active' && row.status !== 'active' && !row.ms){
+      row.ms = Math.max(0, now - (row.startedAt || now));
+    }
+  }
+  if(extra.ms != null)row.ms = extra.ms;
+}
+
+function assistantFocusThinkDrop(session, id){
+  if(!session || !Array.isArray(session.thinkingSteps))return;
+  session.thinkingSteps = session.thinkingSteps.filter(item => item && item.id !== id);
+}
+
+function assistantFocusThinkFinish(session, finalStatus){
+  if(!session)return;
+  const now = Date.now();
+  const status = finalStatus || 'done';
+  if(Array.isArray(session.thinkingSteps)){
+    for(const row of session.thinkingSteps){
+      if(row && row.status === 'active'){
+        row.status = status;
+        if(!row.ms)row.ms = Math.max(0, now - (row.startedAt || now));
+      }
+    }
+  }
+  if(session._turnStartedAt){
+    session._turnElapsedMs = Math.max(0, now - session._turnStartedAt);
+  }
+  session._liveAnswerText = '';
+}
+
+function assistantFocusFormatDuration(ms){
+  const n = Number(ms) || 0;
+  if(n < 1000)return `${Math.max(1, Math.round(n / 100) / 10)}s`;
+  if(n < 10000)return `${(n / 1000).toFixed(1)}s`;
+  return `${Math.round(n / 1000)}s`;
+}
+
+// Non-destructive interrupt: cancels in-flight Needle/LLM work and invalidates
+// late results for this turn while keeping the session and any landed staged
+// changes alive so the user can review, drop wrong edits, save, or continue.
+function assistantFocusStopTurn(session, opts){
+  if(!session)return;
+  opts = opts || {};
+  session.requestRevision = (session.requestRevision || 0) + 1;
+  session._focusInFlight = null;
+  session._focusLocalLlmStatus = '';
+  const partialText = String(opts.partialText || session._liveAnswerText || '').trim();
+  session._liveAnswerText = '';
+  let hasRetryableJobs = false;
+  if(session._fieldState && Array.isArray(session._fieldState.jobs)){
+    const jobs = session._fieldState.jobs.map(job => {
+      if(!job)return job;
+      if(['running', 'queued', 'waiting'].includes(job.status)){
+        hasRetryableJobs = true;
+        return {...job, status:'retryable_failed'};
+      }
+      if(job.status === 'retryable_failed')hasRetryableJobs = true;
+      return job;
+    });
+    const nextState = {...session._fieldState, revision:session.requestRevision, jobs};
+    Object.defineProperty(nextState, 'session', {value:session});
+    session._fieldState = nextState;
+    session.jobs = jobs;
+  }
+  session.pendingFamilies = [];
+  session.continuationError = '';
+  const skippedLabels = [];
+  if(session.changes.length){
+    const kept = [];
+    for(const row of session.unresolved || []){
+      if(row && (row.parseFailure || row.genericFallback || row.field === 'request')){
+        const label = row.field && row.field !== 'request'
+          ? ((assistantFocusField(row.field) || {}).label || row.field)
+          : '';
+        if(label && !skippedLabels.includes(label))skippedLabels.push(label);
+      }else{
+        kept.push(row);
+      }
+    }
+    session.unresolved = kept;
+  }
+  if(partialText){
+    session.answer = {text:partialText, kind:'local-llm', stopped:true};
+  }
+  let hadActive = false;
+  if(Array.isArray(session.thinkingSteps)){
+    for(const row of session.thinkingSteps){
+      if(row && row.status === 'active'){
+        hadActive = true;
+        row.status = 'stopped';
+        row.detail = row.detail ? `${row.detail} · stopped` : 'stopped';
+        if(!row.ms)row.ms = Math.max(0, Date.now() - (row.startedAt || Date.now()));
+      }
+    }
+  }
+  assistantFocusThinkFinish(session, 'stopped');
+  if(!hadActive)assistantFocusThinkStep(session, 'stopped', 'Stopped', {status:'stopped', ms:0});
+  session.stopped = {
+    at:Date.now(),
+    elapsedMs:session._turnElapsedMs || 0,
+    canResume:hasRetryableJobs,
+    request:String(session.currentRequest || (session.requests || []).at(-1) || ''),
+    hasChanges:session.changes.length > 0,
+    skippedLabels
+  };
+}
+
+function assistantFocusCanDismissIssue(session, issue){
+  if(!session || !issue || issue.notice)return false;
+  if(!session.changes.length)return false;
+  if(issue.field === 'eventScope')return false;
+  if(session.operation === 'create' && issue.field === 'name')return false;
+  return true;
+}
+
+function assistantFocusDismissIssue(session, field){
+  if(!session)return false;
+  const target = field
+    ? (session.unresolved || []).find(row => row && !row.notice && row.field === field)
+    : (session.unresolved || []).find(row => row && !row.notice);
+  if(!target || !assistantFocusCanDismissIssue(session, target))return false;
+  session.unresolved = (session.unresolved || []).filter(row => row !== target && !(field && row && !row.notice && row.field === field));
+  session.savedFingerprint = '';
+  session.interpretationApproved = null;
+  return true;
+}
+
+function assistantFocusDiscardDraft(session){
+  if(!session)return;
+  session.changes = [];
+  session.unresolved = [];
+  session.itemActions = [];
+  session.pendingFamilies = [];
+  session.continuationError = '';
+  session.correctionError = '';
+  session.stopped = null;
+  session.dependencies = {topics:[], weatherProfile:null};
+  session.savedFingerprint = '';
+  session.interpretationApproved = null;
+}
+
 function assistantFocusWorkLabel(job){
   if(!job)return '';
   if(job.def && job.def.label)return String(job.def.label);
@@ -1849,20 +2034,123 @@ function assistantFocusRunProgress(session){
 }
 
 function assistantFocusActivityHtml(session, model){
+  const esc = assistantFocusEscape;
   if(session._focusInFlight){
     const progress = assistantFocusRunProgress(session);
-    const what = progress.what ? `Reading ${progress.what}` : 'Reading…';
-    const known = progress.total > 0;
+    const llmLabel = String(session._focusLocalLlmStatus || '').trim();
+    const what = llmLabel || (progress.what ? `Reading ${progress.what}` : 'Reading…');
+    const known = !llmLabel && progress.total > 0;
     const meter = known
-      ? `<div class="focus-meter" role="progressbar" aria-valuemin="0" aria-valuemax="${progress.total}" aria-valuenow="${Math.min(progress.done, progress.total)}" aria-label="${assistantFocusEscape(what)}"><span style="width:${Math.round(Math.min(progress.done, progress.total) / progress.total * 100)}%"></span></div>`
-      : `<div class="focus-meter is-busy" role="progressbar" aria-label="${assistantFocusEscape(what)}"><span></span></div>`;
-    return `<div class="focus-progress"><p class="focus-note">${assistantFocusEscape(what)}</p>${meter}</div>`;
+      ? `<div class="focus-meter" role="progressbar" aria-valuemin="0" aria-valuemax="${progress.total}" aria-valuenow="${Math.min(progress.done, progress.total)}" aria-label="${esc(what)}"><span style="width:${Math.round(Math.min(progress.done, progress.total) / progress.total * 100)}%"></span></div>`
+      : `<div class="focus-meter is-busy" role="progressbar" aria-label="${esc(what)}"><span></span></div>`;
+    const liveSteps = assistantFocusLiveStepsHtml(session);
+    const hasActiveStep = Array.isArray(session.thinkingSteps) && session.thinkingSteps.some(row => row && row.status === 'active');
+    const note = (!llmLabel || !hasActiveStep) ? `<p class="focus-note">${esc(what)}</p>` : '';
+    return `<div class="focus-progress">${note}${meter}${liveSteps}</div>`;
   }
   if(model.pending.length || session.continuationError){
     const text = session.continuationError || `Still reading: ${model.pending.join(', ')}.`;
-    return `<p class="focus-note">${assistantFocusEscape(text)} <button type="button" class="btn" data-focus-choice="resume">continue</button></p>`;
+    return `<p class="focus-note">${esc(text)} <button type="button" class="btn focus-inline-btn" data-focus-choice="resume">continue</button></p>`;
   }
   return '';
+}
+
+// Quiet, low-contrast step stream while a turn is running (at most the last 3
+// steps so thinking never crowds out landed changes or the answer).
+function assistantFocusLiveStepsHtml(session){
+  const esc = assistantFocusEscape;
+  const steps = Array.isArray(session && session.thinkingSteps) ? session.thinkingSteps.filter(Boolean) : [];
+  const thoughtText = String(session && session.thinkingText || '').trim();
+  if(!steps.length && !thoughtText)return '';
+  const visible = steps.slice(-3);
+  const rows = visible.map(step => {
+    const icon = step.status === 'done'
+      ? '<i class="ti ti-check focus-step-icon" aria-hidden="true"></i>'
+      : step.status === 'stopped'
+        ? '<i class="ti ti-player-stop focus-step-icon" aria-hidden="true"></i>'
+        : '<span class="focus-step-dot" aria-hidden="true"></span>';
+    const detail = step.detail ? `<span class="focus-step-detail"> · ${esc(step.detail)}</span>` : '';
+    const dur = step.status === 'done' && step.ms >= 600 ? `<span class="focus-step-ms">${esc(assistantFocusFormatDuration(step.ms))}</span>` : '';
+    return `<div class="focus-step is-${esc(step.status || 'active')}">${icon}<span class="focus-step-label">${esc(step.label)}${detail}</span>${dur}</div>`;
+  }).join('');
+  const preview = thoughtText
+    ? `<p class="focus-thought-peek">${esc(thoughtText.slice(-220))}</p>`
+    : '';
+  return `<div class="focus-steps-live" aria-label="Assistant activity">${rows}${preview}</div>`;
+}
+
+// Collapsed-by-default disclosure shown after a turn finishes (or stops) so the
+// user can inspect what the assistant checked without it ever shadowing results.
+function assistantFocusThoughtDisclosureHtml(session, opts){
+  if(!opts || !opts.embedded)return '';
+  const esc = assistantFocusEscape;
+  const steps = Array.isArray(session && session.thinkingSteps)
+    ? session.thinkingSteps.filter(row => row && row.label)
+    : [];
+  const thoughtText = String(session && session.thinkingText || '').trim();
+  if(!steps.length && !thoughtText)return '';
+  const usedLlm = steps.some(row => row.engine === 'local-llm');
+  const elapsed = session._turnElapsedMs || 0;
+  const dur = elapsed >= 300 ? assistantFocusFormatDuration(elapsed) : '';
+  const realSteps = steps.filter(row => row.status !== 'stopped');
+  const stepWord = `${realSteps.length} ${realSteps.length === 1 ? 'step' : 'steps'}`;
+  const hasError = steps.some(row => row.status === 'error');
+  let summary = '';
+  if(hasError){
+    summary = dur ? `Could not run on device · ${dur}` : 'Could not run on device';
+  }else if(session.stopped){
+    summary = dur ? `Stopped after ${dur}` : 'Stopped';
+    if(realSteps.length)summary += ` · ${stepWord}`;
+  }else if(usedLlm){
+    summary = dur ? `Thought for ${dur}` : 'Thought on device';
+    if(realSteps.length > 1)summary += ` · ${stepWord}`;
+  }else{
+    summary = dur ? `Checked in ${dur}` : 'How it read this';
+    if(realSteps.length > 1)summary += ` · ${stepWord}`;
+  }
+  const items = steps.map(step => {
+    const icon = step.status === 'error'
+      ? '<i class="ti ti-alert-circle focus-step-icon" aria-hidden="true"></i>'
+      : step.status === 'stopped'
+        ? '<i class="ti ti-player-stop focus-step-icon" aria-hidden="true"></i>'
+        : '<i class="ti ti-check focus-step-icon" aria-hidden="true"></i>';
+    const detail = step.detail ? `<span class="focus-step-detail"> · ${esc(step.detail)}</span>` : '';
+    const ms = step.ms >= 400 ? `<span class="focus-step-ms">${esc(assistantFocusFormatDuration(step.ms))}</span>` : '';
+    return `<li class="focus-step is-${esc(step.status || 'done')}">${icon}<span class="focus-step-label">${esc(step.label)}${detail}</span>${ms}</li>`;
+  }).join('');
+  const rawThought = thoughtText
+    ? `<pre class="focus-thought-text">${esc(thoughtText)}</pre>`
+    : '';
+  return `<details class="focus-thought" data-focus-thought><summary><i class="ti ti-chevron-right" aria-hidden="true"></i><span>${esc(summary)}</span></summary><div class="focus-thought-body">${items ? `<ul class="focus-thought-list">${items}</ul>` : ''}${rawThought}</div></details>`;
+}
+
+function assistantFocusStoppedHtml(session, opts){
+  if(!opts || !opts.embedded || !session || !session.stopped || session._focusInFlight)return '';
+  const esc = assistantFocusEscape;
+  const info = session.stopped;
+  const hasChanges = session.changes.length > 0;
+  const hasPartialAnswer = Boolean(session.answer && session.answer.stopped);
+  let text = '';
+  if(hasChanges){
+    const skipped = (info.skippedLabels || []).length
+      ? ` before finishing ${info.skippedLabels.join(', ')}`
+      : '';
+    text = `Stopped${skipped} — drop any with ×, or save what looks right.`;
+  }else if(hasPartialAnswer){
+    text = 'Stopped early. Retry or edit your request.';
+  }else{
+    text = 'Stopped before any changes landed.';
+  }
+  const buttons = [];
+  if(info.canResume){
+    buttons.push('<button type="button" class="btn focus-inline-btn" data-focus-choice="resume">continue</button>');
+  }else if(info.request){
+    buttons.push('<button type="button" class="btn focus-inline-btn" data-focus-retry>retry</button>');
+  }
+  if(info.request){
+    buttons.push('<button type="button" class="btn focus-inline-btn" data-focus-revise-stopped>edit request</button>');
+  }
+  return `<div class="focus-stopped-bar" data-focus-stopped><p class="focus-note">${esc(text)}</p>${buttons.length ? `<div class="focus-stopped-actions">${buttons.join('')}</div>` : ''}</div>`;
 }
 
 // Reads "2026-11-12" as "Thu, Nov 12" (with the year only when it differs).
@@ -2085,8 +2373,15 @@ function assistantFocusEmbedBits(session, bits){
   }
 }
 
-function assistantFocusEmbedKicker(session){
-  if(session._focusInFlight)return 'Reading';
+function assistantFocusEmbedKicker(session, inFlight){
+  if(inFlight || session._focusInFlight){
+    if(session._focusLocalLlmStatus)return /loading/i.test(session._focusLocalLlmStatus) ? 'Loading model' : 'Thinking on device';
+    return 'Reading…';
+  }
+  if(session.stopped){
+    if(session.changes.length)return 'Stopped · review changes';
+    return 'Stopped';
+  }
   if(session.changes.length)return 'Proposed change';
   if((session.itemActions || []).some(action => action.ready))return 'Confirm';
   if(session.answer && session.answer.text)return 'Question';
@@ -2094,6 +2389,22 @@ function assistantFocusEmbedKicker(session){
   if(first && first.notice)return first.notice === 'other' ? 'Different item' : 'Question';
   if(first)return 'One more detail';
   return 'Nothing to change';
+}
+
+function assistantFocusChipUncertain(session, chipId){
+  if(!session || !Array.isArray(session.changes))return false;
+  const fields = chipId === 'rhythm' ? ['timesPerPeriod', 'periodDays', 'repeatMode'] : [chipId];
+  return session.changes.some(change => change && change.uncertain && fields.includes(change.field));
+}
+
+function assistantFocusCardState(session, inFlight){
+  if(inFlight)return 'busy';
+  if(session.stopped)return 'stopped';
+  if(session.changes.length)return 'staged';
+  if((session.itemActions || []).some(action => action.ready))return 'confirm';
+  if(session.unresolved.some(row => !row.notice))return 'ask';
+  if(session.answer && session.answer.text)return 'answer';
+  return 'idle';
 }
 
 function assistantFocusPickerHtml(session, question){
@@ -2123,10 +2434,14 @@ function assistantFocusReviewHtml(session, opts){
   const model = assistantFocusReviewModel(session);
   const bits = assistantFocusReviewBits(session, model);
   if(opts.embedded)assistantFocusEmbedBits(session, bits);
+  const inFlight = Boolean(session._focusInFlight || opts.live);
+  let hasUncertainChip = false;
   const chipHtml = chip => {
     const html = assistantFocusChipHtml(chip,session);
-    return opts.embedded && chip.origin === 'changed'
-      ? `<span class="focus-change">${html}<button type="button" class="focus-change-remove" data-focus-drop="${assistantFocusEscape(chip.id)}" aria-label="Remove ${assistantFocusEscape(assistantFocusField(chip.id)?.label || 'frequency')} change" ${session._focusInFlight ? 'disabled' : ''}><i class="ti ti-x" aria-hidden="true"></i></button></span>` : html;
+    if(!(opts.embedded && chip.origin === 'changed'))return html;
+    const uncertain = assistantFocusChipUncertain(session, chip.id);
+    if(uncertain)hasUncertainChip = true;
+    return `<span class="focus-change${uncertain ? ' is-uncertain' : ''}">${html}<button type="button" class="focus-change-remove" data-focus-drop="${assistantFocusEscape(chip.id)}" aria-label="Remove ${assistantFocusEscape(assistantFocusField(chip.id)?.label || 'frequency')} change" ${inFlight ? 'disabled' : ''}><i class="ti ti-x" aria-hidden="true"></i></button></span>`;
   };
   const essentials = bits.essentials.length
     ? `<div class="assistant-chip-row" aria-label="Essentials">${bits.essentials.map(chipHtml).join('')}</div>`
@@ -2134,8 +2449,12 @@ function assistantFocusReviewHtml(session, opts){
   const changes = bits.changes.length
     ? `<div class="assistant-chip-row" aria-label="Changed">${bits.changes.map(chipHtml).join('')}</div>`
     : '';
+  const uncertainNote = opts.embedded && !inFlight && hasUncertainChip
+    ? '<p class="focus-note focus-uncertain-note">Amber chip estimated from wording — tap to adjust.</p>'
+    : '';
   const notes = model.notes.map(note => `<p class="focus-note">${assistantFocusEscape(opts.embedded ? assistantFocusFriendlyDates(note) : note)}</p>`).join('');
   const pending = assistantFocusActivityHtml(session, model);
+  const stoppedBar = assistantFocusStoppedHtml(session, opts);
   const itemActions = assistantFocusActionHtml(session, opts);
   const asked = model.question;
   const picker = asked ? assistantFocusPickerHtml(session, asked) : '';
@@ -2144,38 +2463,59 @@ function assistantFocusReviewHtml(session, opts){
     ? `<button type="button" class="btn" data-focus-open-item="${assistantFocusEscape(asked.openItem.hid)}">open ${assistantFocusEscape(asked.openItem.name)}</button>` : '';
   const openNav = opts.embedded && asked && asked.openNav && typeof opts.canOpenNav === 'function' && opts.canOpenNav(asked.openNav)
     ? `<button type="button" class="btn" data-focus-open-nav="${assistantFocusEscape(asked.openNav)}">open ${assistantFocusEscape(opts.navLabel ? opts.navLabel(asked.openNav) : asked.openNav)}</button>` : '';
+  const skipIssue = opts.embedded && !inFlight && asked && assistantFocusCanDismissIssue(session, asked)
+    ? `<button type="button" class="btn focus-skip-btn" data-focus-dismiss-issue="${assistantFocusEscape(asked.field || '')}">skip &amp; keep staged</button>` : '';
   const question = asked ? `<div class="focus-ask"><p>${assistantFocusEscape(asked.question)}</p>${picker || (asked.choices || []).map(choice => {
     const id = typeof choice === 'string' ? choice : choice.id;
     const label = typeof choice === 'string' ? choice : choice.label;
     return `<button type="button" class="btn" data-focus-choice="${assistantFocusEscape(asked.field || 'choice')}" data-focus-value="${assistantFocusEscape(id)}">${assistantFocusEscape(label)}</button>`;
-  }).join('')}${openItem}${openNav}</div>` : '';
-  const save = `<button type="button" class="btn primary" data-focus-save ${model.canSave ? '' : 'disabled'}>save</button>`;
-  const editing = !session._focusInFlight && (session.operation === 'edit' || String(model.title || '').trim());
+  }).join('')}${openItem}${openNav}${skipIssue}</div>` : '';
+  const save = `<button type="button" class="btn primary" data-focus-save ${model.canSave && !inFlight ? '' : 'disabled'}>save</button>`;
+  const editing = !inFlight && (session.operation === 'edit' || String(model.title || '').trim());
   const edit = `<button type="button" class="btn" data-focus-edit ${editing ? '' : 'disabled'}>${opts.embedded ? 'adjust in editor' : 'edit'}</button>`;
+  const discard = opts.embedded && !inFlight && session.changes.length
+    ? '<button type="button" class="btn focus-discard-btn" data-focus-discard aria-label="Discard staged changes">discard</button>' : '';
   // Save writes a staged change. Edit opens those staged changes. Neither
   // applies to the summary shown before the user has asked for anything.
   // Embedded cards offer Save and Edit only once something is staged; a
   // question or notice alone has nothing for either button to act on.
-  const readyForActions = !session._focusInFlight && (opts.embedded
+  const readyForActions = !inFlight && (opts.embedded
     ? session.changes.length
     : session.changes.length || session.unresolved.length);
-  const actions = readyForActions ? `<div class="btn-row">${save}${edit}</div>` : '';
-  const empty = opts.embedded && !session._focusInFlight && !session.changes.length && !session.unresolved.length
+  const actions = readyForActions ? `<div class="btn-row">${save}${edit}${discard}</div>` : '';
+  const empty = opts.embedded && !inFlight && !session.stopped && !session.changes.length && !session.unresolved.length
     && !(session.itemActions || []).length && !pending && !(session.answer && session.answer.text)
     ? '<p class="focus-note">Nothing to change yet. Name the setting and the new value, like “make it 30 minutes”.</p>' : '';
+  const elapsedSec = inFlight && session._turnStartedAt ? Math.floor((Date.now() - session._turnStartedAt) / 1000) : 0;
+  const headMeta = opts.embedded
+    ? (inFlight
+      ? `<span class="focus-head-right"><span class="focus-elapsed" data-focus-elapsed${elapsedSec > 0 ? '' : ' hidden'}>${elapsedSec > 0 ? `${elapsedSec}s` : ''}</span><button type="button" class="focus-stop-btn" data-focus-stop aria-label="Stop assistant"><i class="ti ti-player-stop" aria-hidden="true"></i><span>Stop</span></button></span>`
+      : session.changes.length
+        ? `<span class="focus-head-badge">${session.changes.length === 1 ? 'not saved' : `${session.changes.length} unsaved`}</span>`
+        : '')
+    : '';
   const head = opts.embedded
-    ? `<div class="focus-review-head"><p class="focus-kicker">${assistantFocusEmbedKicker(session)}</p></div>`
+    ? `<div class="focus-review-head">${inFlight ? '<span class="focus-live-dot" aria-hidden="true"></span>' : ''}<p class="focus-kicker">${assistantFocusEscape(assistantFocusEmbedKicker(session, inFlight))}</p>${headMeta}</div>`
     : `<div class="focus-review-head">
         <p class="focus-kicker">${assistantFocusEscape(model.operation === 'create' ? 'New' : 'Edit')} ${assistantFocusEscape(model.kind)}</p>
         <p class="assistant-preview-name">${assistantFocusFieldHtml('name', model.title, 'focus-name', session)}</p>
       </div>`;
   // A question's answer. Built from app data, so it reads like the app:
   // saved value first, staged value flagged separately when one is waiting.
-  const answer = session.answer && session.answer.text && !session._focusInFlight
-    ? `<div class="focus-answer"><p>${assistantFocusEscape(session.answer.text)}</p></div>` : '';
-  return `<div class="focus-review" data-focus-review>
+  // On-device fallback answers carry a muted source tag so the origin is
+  // never disguised as the deterministic local answer table. While the turn
+  // streams, preserve any arrived text across live progress repaints.
+  const answerSource = session.answer && session.answer.kind === 'local-llm'
+    ? `<p class="focus-answer-source">${session.answer.stopped ? 'stopped early · answered on device' : 'answered on device'}</p>` : '';
+  const liveAnswer = inFlight && session._liveAnswerText
+    ? `<div class="focus-answer focus-answer-live" data-focus-live-answer="true"><p data-focus-live-text="true">${assistantFocusEscape(session._liveAnswerText)}</p></div>` : '';
+  const answer = liveAnswer || (session.answer && session.answer.text && !inFlight
+    ? `<div class="focus-answer"><p>${assistantFocusEscape(session.answer.text)}</p>${answerSource}</div>` : '');
+  const thought = !inFlight ? assistantFocusThoughtDisclosureHtml(session, opts) : '';
+  const cardState = assistantFocusCardState(session, inFlight);
+  return `<div class="focus-review" data-focus-review data-focus-state="${cardState}">
       ${head}
-      ${answer}${essentials}${changes}${pending}${itemActions}${question}${notes}${empty}
+      ${answer}${essentials}${changes}${uncertainNote}${pending}${stoppedBar}${itemActions}${question}${notes}${empty}${thought}
       <p class="focus-status" data-focus-status role="status">${assistantFocusEscape(session.correctionError || '')}</p>
       ${actions}
     </div>`;

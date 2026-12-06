@@ -395,6 +395,13 @@ const DEFAULT_SORT_SETTINGS = {
   localAssistantDebug:false,
   // Thinking depth asked of the model: 'high', 'low', or 'off'.
   localAssistantReasoning:'high',
+  // On-device fallback tier for the open-item Summary chat: 'auto' answers
+  // unmatched questions and rescues dead-end edits with the native tiny LLM;
+  // 'off' keeps every turn on the deterministic + Needle path. The model id
+  // must exist in the native manifest's model list; blank uses the native
+  // recommendation.
+  localAssistantFallback:'auto',
+  localAssistantFallbackModel:'',
   // Retained for settings compatibility. Natural-language routing is always
   // model-first; deterministic code validates tool calls and app data only.
   localAssistantModelOnly:true,
@@ -410,6 +417,13 @@ function normalizeLocalAssistantProvider(value){
   return ['needle','auto','ollama','lmstudio'].includes(value) ? value : 'needle';
 }
 function normalizeLocalAssistantModel(value){
+  return String(value || '').trim().replace(/\s+/g,' ').slice(0,80);
+}
+// The on-device fallback only toggles off; an unknown value stays on (auto).
+function normalizeLocalAssistantFallback(value){
+  return value === 'off' ? 'off' : 'auto';
+}
+function normalizeLocalAssistantFallbackModel(value){
   return String(value || '').trim().replace(/\s+/g,' ').slice(0,80);
 }
 function normalizeLocalAssistantReasoning(value){
