@@ -176,8 +176,12 @@ async function runSwipe(browser, name, phone){
         if(step===7)assert.ok(await pager.evaluate(el=>Math.abs(el.scrollLeft/el.clientWidth-Math.round(el.scrollLeft/el.clientWidth))>.02),
           'content follows the finger before release');
       }
-      if(checkHeight)assert.equal(await pager.evaluate(el=>el.clientHeight),startHeight,
-        'Summary keeps the same pager height throughout the drag to History');
+      if(checkHeight){
+        assert.equal(await pager.evaluate(el=>el.clientHeight),startHeight,
+          'Summary keeps the same pager height throughout the drag to History');
+        assert.equal(await page.locator('.detail-page-tab.on').getAttribute('aria-label'),'history',
+          'navbar highlight updates immediately once the drag crosses halfway');
+      }
       await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     }
     async function move(direction,key,selector='.detail-summary-note'){

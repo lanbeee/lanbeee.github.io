@@ -330,44 +330,58 @@ function bindDetailPagerScroll(pager){
     _detailPagerScrolled = index > 0;
     return true;
   };
-  // Sync tab/dock state only after a swipe settles. Switching Summary's
-  // in-flow phone composer mid-swipe resizes the pager while iOS is snapping.
-  const syncFromScroll = ()=>{
+  // Update navbar highlight immediately as the swipe crosses halfway, but defer
+  // dock changes until scroll settles so Summary's in-flow phone composer never
+  // resizes the pager while iOS is snapping.
+  let pendingDockFrom = null;
+  const syncFromScroll = (settled)=>{
     if(!$('detail-sheet')?.classList.contains('open') && getPane()?.dataset.activeSheet !== 'detail-sheet')return;
     if(align() || !width)return;
+    const previousNav = detailCurrentNav();
+    let changed = false;
     if(detailIsSingleView()){
       const view = pager.scrollLeft >= width / 2 ? 'settings' : 'summary';
-      if(view === detailMinimalView())return;
-      const previousNav = detailCurrentNav();
-      const previousDock = pager.parentElement.querySelector('.sheet-search-dock')?.getBoundingClientRect();
-      detailNavigationRevision += 1;
-      setDetailMinimalView(view);
-      updateDetailPagerDots();
-      animateDetailNavigation(previousNav,previousDock);
-      return;
+      if(view !== detailMinimalView()){
+        detailNavigationRevision += 1;
+        setDetailMinimalView(view);
+        changed = true;
+      }
+    }else{
+      const pages = visibleDetailPages(pager);
+      const nav = pages[Math.max(0,Math.min(pages.length - 1,Math.round(pager.scrollLeft / width)))]?.dataset.detailNav;
+      if(nav && nav !== previousNav){
+        detailNavigationRevision += 1;
+        getSheetInner('detail-sheet').dataset.fullNav = nav;
+        changed = true;
+      }
     }
-    const pages = visibleDetailPages(pager);
-    const nav = pages[Math.max(0,Math.min(pages.length - 1,Math.round(pager.scrollLeft / width)))]?.dataset.detailNav;
-    if(!nav || nav === detailCurrentNav())return;
-    const previousNav = detailCurrentNav();
-    const previousDock = pager.parentElement.querySelector('.sheet-search-dock')?.getBoundingClientRect();
-    detailNavigationRevision += 1;
-    getSheetInner('detail-sheet').dataset.fullNav = nav;
-    updateDetailPagerDots();
-    animateDetailNavigation(previousNav,previousDock);
+    if(changed){
+      if(!settled && pendingDockFrom === null)pendingDockFrom = previousNav;
+      updateDetailPagerDots({syncDock:false});
+    }
+    if(settled){
+      const fromNav = pendingDockFrom ?? (changed ? previousNav : null);
+      pendingDockFrom = null;
+      if(fromNav !== null){
+        const previousDock = pager.parentElement.querySelector('.sheet-search-dock')?.getBoundingClientRect();
+        if(typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
+        animateDetailNavigation(fromNav,previousDock);
+      }
+    }
   };
   pager.addEventListener('scroll',()=>{
     _detailPagerScrolled = pager.scrollLeft > 1;
     if(_detailPagerScrolled && typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
-    align();
+    syncFromScroll(false);
   },{passive:true});
-  if('onscrollend' in pager)pager.addEventListener('scrollend',syncFromScroll);
+  const onSettled = ()=>syncFromScroll(true);
+  if('onscrollend' in pager)pager.addEventListener('scrollend',onSettled);
   else{
     // Older WebKit/iOS has no scrollend. Wait for release and idle momentum.
     let idle, touching = false;
     const onIdle = ()=>{
       clearTimeout(idle);
-      if(!touching)idle = setTimeout(syncFromScroll,120);
+      if(!touching)idle = setTimeout(onSettled,120);
     };
     pager.addEventListener('scroll',onIdle,{passive:true});
     pager.addEventListener('touchstart',()=>{touching = true;clearTimeout(idle);},{passive:true});
@@ -444,7 +458,7 @@ function syncWeatherDetailPage(){
   page.hidden = detailIsSingleView() || event || synced || !page.contains(weather);
 }
 
-function updateDetailPagerDots(){
+function updateDetailPagerDots({syncDock = true} = {}){
   if(_detailOpeningBatch)return;
   const inner = getSheetInner('detail-sheet');
   const pager = inner?.querySelector('.detail-pager');
@@ -455,7 +469,7 @@ function updateDetailPagerDots(){
   bindDetailPagerTabs(dotsWrap,pager);
   if(detailIsSingleView()){
     renderDetailMinimalTabs(dotsWrap);
-    if(typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
+    if(syncDock && typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
     return;
   }
   const pages = visibleDetailPages(pager);
@@ -495,7 +509,7 @@ function updateDetailPagerDots(){
     if(tab.left < left)dotsWrap.scrollLeft += tab.left - left;
     else if(tab.right > bar.right)dotsWrap.scrollLeft += tab.right - bar.right;
   }
-  if(typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
+  if(syncDock && typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
 }
 
 // RENDER: clears legacy tab chrome in pager
