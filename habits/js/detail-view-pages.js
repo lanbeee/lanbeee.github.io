@@ -260,6 +260,10 @@ function detailPageIndexByNav(navKey){
   return visibleDetailPages(pager).findIndex(page=>page.dataset.detailNav === navKey);
 }
 
+function fullDetailPageLeft(pager,page){
+  return pager.scrollLeft + page.getBoundingClientRect().left - pager.getBoundingClientRect().left;
+}
+
 let _detailPagerScrolled = false;
 function scrollDetailToNav(navKey,behavior = 'auto'){
   const pager = getSheetInner('detail-sheet')?.querySelector('.detail-pager');
@@ -267,8 +271,8 @@ function scrollDetailToNav(navKey,behavior = 'auto'){
   if(navKey && navKey !== 'summary' && typeof ensureDetailHydrated === 'function'){
     ensureDetailHydrated(navKey);
   }
-  const index = detailPageIndexByNav(navKey);
-  if(index < 0)return;
+  const page = visibleDetailPages(pager).find(page=>page.dataset.detailNav === navKey);
+  if(!page)return;
   const previousNav = detailCurrentNav();
   const previousDock = behavior === 'smooth' && !matchMedia('(prefers-reduced-motion: reduce)').matches
     ? pager.parentElement.querySelector('.sheet-search-dock')?.getBoundingClientRect() : null;
@@ -276,20 +280,32 @@ function scrollDetailToNav(navKey,behavior = 'auto'){
   if(detailIsSingleView()){
     setDetailMinimalView(navKey === 'summary' ? 'summary' : 'settings');
     updateDetailPagerDots();
-    const page = visibleDetailPages(pager)[index];
     pager.scrollTo({left:navKey === 'summary' ? 0 : pager.clientWidth,behavior:'instant'});
     _detailPagerScrolled = navKey !== 'summary';
     const settings = pager.querySelector('.detail-minimal-settings');
-    if(settings && page && navKey !== 'summary')settings.scrollTo({top:page.getBoundingClientRect().top - settings.getBoundingClientRect().top + settings.scrollTop,behavior:'instant'});
+    if(settings && navKey !== 'summary')settings.scrollTo({top:page.getBoundingClientRect().top - settings.getBoundingClientRect().top + settings.scrollTop,behavior:'instant'});
     animateDetailNavigation(previousNav,previousDock,behavior);
     return;
   }
   // Explicit navigation lands synchronously. Field reveal/focus and a queued
   // Save restore must never compete with an unfinished horizontal animation.
-  getSheetInner('detail-sheet').dataset.fullNav = visibleDetailPages(pager)[index].dataset.detailNav;
-  pager.scrollTo({left:index === 0 ? 0 : index * pager.clientWidth,behavior:'instant'});
-  _detailPagerScrolled = index > 0;
+  getSheetInner('detail-sheet').dataset.fullNav = navKey;
   updateDetailPagerDots();
+  pager.scrollTo({left:fullDetailPageLeft(pager,page),behavior:'instant'});
+  _detailPagerScrolled = navKey !== 'summary';
+  const revision = detailNavigationRevision;
+  requestAnimationFrame(()=>{
+    if(revision !== detailNavigationRevision || detailIsSingleView() || page.hidden || !pager.clientWidth)return;
+    if(!$('detail-sheet').classList.contains('open') && getPane()?.dataset.activeSheet !== 'detail-sheet')return;
+    const left = fullDetailPageLeft(pager,page);
+    if(Math.abs(left - pager.scrollLeft) <= 1)return;
+    // WebKit can leave a programmatic jump between snap points during layout.
+    // Correct the landing once, then return control to native swipe snapping.
+    const snapType = pager.style.scrollSnapType;
+    pager.style.scrollSnapType = 'none';
+    pager.scrollTo({left,behavior:'instant'});
+    pager.style.scrollSnapType = snapType;
+  });
   animateDetailNavigation(previousNav,previousDock,behavior);
 }
 
@@ -319,7 +335,8 @@ function bindDetailPagerScroll(pager){
     width = pager.clientWidth;
     pageSignature = signature;
     const index = detailIsSingleView() ? Number(detailMinimalView() === 'settings') : Math.max(0,pages.findIndex(page=>page.dataset.detailNav === detailCurrentNav()));
-    pager.scrollTo({left:index * width,behavior:'instant'});
+    const left = detailIsSingleView() ? index * width : fullDetailPageLeft(pager,pages[index]);
+    pager.scrollTo({left,behavior:'instant'});
     _detailPagerScrolled = index > 0;
     return true;
   };

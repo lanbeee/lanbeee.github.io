@@ -38,6 +38,30 @@ async function runTabState(browser, name){
     await page.locator('#list .ting-name').filter({hasText:'Dhuhr'}).first().tap();
     await page.locator('#detail-summary [data-summary-field="allowedWindow"]').waitFor();
     const summaryTab = page.locator('.detail-page-tab[aria-label="summary"]');
+    const historyTab = page.locator('.detail-page-tab[aria-label="history"]');
+    await historyTab.tap();
+    await waitPanel('calendar');
+    assert.deepEqual(await visiblePanels(),['calendar'],`${name}: the second tab fills the pager after opening detail`);
+    await summaryTab.tap();
+    await waitPanel('summary');
+
+    if(name === 'webkit'){
+      await page.locator('.detail-pager').evaluate(pager=>{
+        // Emulate an off-target native jump on the next tab tap.
+        const scrollTo = pager.scrollTo;
+        pager.scrollTo = function(options){
+          delete pager.scrollTo;
+          pager.style.scrollSnapType = 'none';
+          scrollTo.call(pager,{...options,left:options.left + 60});
+        };
+      });
+      await historyTab.tap();
+      await waitPanel('calendar');
+      await page.locator('.detail-pager').evaluate(pager=>pager.style.removeProperty('scroll-snap-type'));
+      assert.deepEqual(await visiblePanels(),['calendar'],'WebKit recovers from a landing that exposes the next tab');
+      await summaryTab.tap();
+      await waitPanel('summary');
+    }
     await rAF2(page);
     await summaryTab.tap({trial:true});
     const summaryStart = await summaryTab.boundingBox();
