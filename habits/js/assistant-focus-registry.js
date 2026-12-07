@@ -126,9 +126,15 @@ function assistantFocusContextKind(ctx){
   return {kind, type, repeatMode, breakable:Boolean(ctx && ctx.breakable), scope:ctx && ctx.scope || null};
 }
 
+const ASSISTANT_FOCUS_BULK_BLOCKED_FIELDS = new Set(['name','reminderReset']);
+
 function assistantFocusFieldApplies(field, ctx){
   const spec = typeof field === 'string' ? assistantFocusField(field) : field;
   if(!spec)return false;
+  if(ctx && ctx.bulk && Array.isArray(ctx.bulkStates) && ctx.bulkStates.length){
+    if(ASSISTANT_FOCUS_BULK_BLOCKED_FIELDS.has(spec.id) || spec.scope === 'occurrence' || spec.family === 'exception')return false;
+    return ctx.bulkStates.some(itemState => assistantFocusFieldApplies(spec, itemState));
+  }
   const state = assistantFocusContextKind(ctx);
   if(!spec.kinds.includes(state.kind))return false;
   if(spec.when === 'opportunity' && state.repeatMode !== 'opportunity')return false;

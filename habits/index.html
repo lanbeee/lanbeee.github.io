@@ -138,6 +138,19 @@
       <div id="list"><div class="home-loading" role="status" aria-label="loading agenda"><span></span><span></span><span></span></div></div>
       <div id="home-week-plan" class="home-week-plan" hidden></div>
       <p id="empty" style="display:none">habits, tasks, and planning<br><span class="empty-sub">Saved on this device. Tap Tings for settings, + to add, or tap here to try samples.</span></p>
+      <div class="home-select-bar" id="home-select-bar" role="toolbar" aria-label="bulk selection actions" hidden>
+        <button type="button" class="icon-btn home-select-cancel" id="home-select-cancel" aria-label="exit selection">
+          <i class="ti ti-x" aria-hidden="true"></i>
+        </button>
+        <span class="home-select-count" id="home-select-count" role="status" aria-live="polite">0 selected</span>
+        <button type="button" class="mini-text-btn home-select-all" id="home-select-all">all</button>
+        <button type="button" class="home-select-action home-select-ai" id="home-select-ai">
+          <i class="ti ti-sparkles" aria-hidden="true"></i><span>Ask AI</span>
+        </button>
+        <button type="button" class="home-select-action home-select-edit" id="home-select-edit">
+          <i class="ti ti-checks" aria-hidden="true"></i><span>Edit</span>
+        </button>
+      </div>
     </div>
 
   <div class="pane-overview" id="pane-overview"></div>
@@ -2550,7 +2563,36 @@
           <p class="field-hint" id="bulk-empty" hidden>Nothing matches. Try another search or clear the filters.</p>
         </div>
         <div id="bulk-edit-change" hidden>
+          <div class="bulk-change-summary-bar" id="bulk-change-summary-bar">
+            <span class="bulk-change-summary-text" id="bulk-change-summary-text">0 selected</span>
+            <button type="button" class="mini-text-btn" id="bulk-change-items-btn">change items</button>
+          </div>
+          <div class="seg bulk-mode-switch" id="bulk-mode-switch" role="tablist" aria-label="Bulk edit mode" hidden>
+            <button type="button" class="seg-opt on" role="tab" aria-selected="true" data-bulk-mode="manual">Manual</button>
+            <button type="button" class="seg-opt" role="tab" aria-selected="false" data-bulk-mode="ai"><i class="ti ti-sparkles" aria-hidden="true"></i> Ask AI</button>
+          </div>
           <div id="bulk-edit-rows"></div>
+          <div id="bulk-ai-panel" class="bulk-ai-panel" hidden>
+            <div class="detail-summary-setup bulk-ai-setup" id="bulk-ai-setup" hidden>
+              <p class="field-hint">Download the on-device assistant to edit multiple items with natural language.</p>
+              <button type="button" class="mini-text-btn" id="bulk-ai-setup-btn">open assistant settings</button>
+            </div>
+            <div class="bulk-ai-chat-head" id="bulk-ai-chat-head" hidden>
+              <button type="button" class="mini-text-btn" id="bulk-ai-clear">clear chat</button>
+              <button type="button" class="mini-text-btn" id="bulk-ai-feedback" hidden>feedback</button>
+            </div>
+            <div class="bulk-ai-empty" id="bulk-ai-empty">
+              <p class="field-hint">Ask for setting edits, logging, planning, or questions across all selected items. Nothing changes until you save.</p>
+              <div class="assistant-suggestions bulk-ai-examples">
+                <button type="button" class="assistant-suggest" data-bulk-ai-example="Make them 30 minutes">30 minutes</button>
+                <button type="button" class="assistant-suggest" data-bulk-ai-example="Set priority to high">High priority</button>
+                <button type="button" class="assistant-suggest" data-bulk-ai-example="Snooze them until tomorrow">Snooze until tomorrow</button>
+                <button type="button" class="assistant-suggest" data-bulk-ai-example="Plan them for tomorrow">Plan for tomorrow</button>
+                <button type="button" class="assistant-suggest" data-bulk-ai-example="Mark them done">Mark done</button>
+              </div>
+            </div>
+            <div class="assistant-thread bulk-ai-thread" id="bulk-ai-thread" aria-live="polite"></div>
+          </div>
         </div>
         <div id="bulk-edit-review" hidden>
           <p class="bulk-review-summary" id="bulk-review-summary">0 selected · 0 will change</p>
@@ -2565,6 +2607,25 @@
         <p class="field-hint" id="bulk-step-hint">1 of 3 · Select the items to edit together.</p>
         <input type="search" id="bulk-search" class="bulk-search-input" placeholder="Search items" aria-label="Search items" autocomplete="off" enterkeyhint="done" />
         <input type="search" id="bulk-settings-search" class="bulk-search-input" placeholder="Search settings" aria-label="Search settings" autocomplete="off" enterkeyhint="done" hidden />
+      </div>
+      <div class="bulk-ai-dock" id="bulk-ai-dock" hidden>
+        <div class="detail-ask-guides bulk-ai-guides" id="bulk-ai-guides" hidden>
+          <p class="detail-ask-guides-label" id="bulk-ai-guides-label">Settings you can change</p>
+          <div class="detail-ask-guides-row" id="bulk-ai-guides-row"></div>
+          <p class="detail-ask-hint" id="bulk-ai-hint" hidden></p>
+          <button type="button" class="detail-ask-revise" id="bulk-ai-revise" hidden><i class="ti ti-arrow-back-up" aria-hidden="true"></i>Edit last request</button>
+        </div>
+        <div class="detail-ask bulk-ai-compose" id="bulk-ai-compose">
+          <label class="sr-only" for="bulk-ai-input">Describe a bulk change for the assistant</label>
+          <i class="ti ti-sparkles detail-ask-mark" aria-hidden="true"></i>
+          <span class="assistant-mention detail-ask-tag" id="bulk-ai-tag" hidden>
+            <span class="assistant-mention-label" id="bulk-ai-tag-label"></span>
+            <button type="button" class="assistant-mention-remove" id="bulk-ai-tag-remove" aria-label="Remove setting"><i class="ti ti-x" aria-hidden="true"></i></button>
+          </span>
+          <textarea id="bulk-ai-input" rows="1" maxlength="12000" placeholder="Ask AI to edit selected items…" autocomplete="off" enterkeyhint="send"></textarea>
+          <button type="button" id="bulk-ai-send" class="detail-ask-send" aria-label="send to assistant" disabled><span>Send</span><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
+          <button type="button" id="bulk-ai-stop" class="detail-ask-send detail-ask-stop" aria-label="stop assistant" hidden><span>Stop</span><i class="ti ti-player-stop" aria-hidden="true"></i></button>
+        </div>
       </div>
       <div class="btn-row bulk-edit-actions" id="bulk-edit-actions">
         <button type="button" class="btn primary" id="bulk-edit-continue">Edit 0 items</button>
@@ -2714,7 +2775,9 @@
 <script src="./js/main-runtime.js" defer></script>
 <script src="./js/item-mutations.js" defer></script>
 <script src="./js/bulk-add.js" defer></script>
+<script src="./js/home-select.js" defer></script>
 <script src="./js/bulk-edit.js" defer></script>
+<script src="./js/bulk-assistant.js" defer></script>
 <script src="./js/display-mode.js" defer></script>
 <script src="./js/sw-register.js" defer></script>
 <!-- The experimental assistant loads after the core controller has rendered. -->

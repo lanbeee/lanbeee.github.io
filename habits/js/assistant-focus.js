@@ -221,30 +221,102 @@ function assistantFocusBlank(session){
   return record;
 }
 
+function assistantFocusBulkItems(session, data){
+  if(!session || !session.bulk || !Array.isArray(session.targetIds))return [];
+  const list = data || (typeof load === 'function' ? load() : []);
+  const wanted = new Set(session.targetIds);
+  return list.filter(row => row && row.hid && wanted.has(row.hid)
+    && !(typeof isDeviceCalendarTask === 'function' && isDeviceCalendarTask(row)));
+}
+
+function assistantFocusBulkBaseline(records){
+  const list = Array.isArray(records) ? records : [];
+  const first = list[0] || {};
+  const kinds = [...new Set(list.map(assistantFocusKindOf))];
+  const types = [...new Set(list.map(item => item.type || 'keepup'))];
+  const durations = [...new Set(list.filter(item => Number.isFinite(item.durationMinutes)).map(item => item.durationMinutes))];
+  const priorities = [...new Set(list.filter(item => Number.isFinite(item.priority)).map(item => item.priority))];
+  const topics = [...new Set(list.flatMap(item => Array.isArray(item.topics) ? item.topics : []))];
+  const locationIds = [...new Set(list.flatMap(item => Array.isArray(item.locationIds) ? item.locationIds : []))];
+  const locationPrefs = {};
+  for(const item of list){
+    if(item && item.locationPrefs && typeof item.locationPrefs === 'object'){
+      Object.assign(locationPrefs, item.locationPrefs);
+    }
+  }
+  const base = assistantFocusBlank({kind:kinds.length === 1 ? kinds[0] : (kinds.includes('habit') ? 'habit' : (kinds[0] || 'habit')), draftId:'__bulk__', now:Date.now(), formKeys:[]});
+  return Object.assign({}, base, {
+    hid:'__bulk__',
+    name:`${list.length} selected item${list.length === 1 ? '' : 's'}`,
+    type:types.length === 1 ? types[0] : (types.find(t => t !== 'zero' && t !== 'task') || types[0] || 'keepup'),
+    repeatMode:list.every(item => item.repeatMode === 'opportunity') ? 'opportunity' : 'routine',
+    durationMinutes:durations.length === 1 ? durations[0] : (first.durationMinutes || base.durationMinutes || 20),
+    priority:priorities.length === 1 ? priorities[0] : (first.priority ?? 2),
+    topics,
+    locationIds,
+    locationPrefs,
+    anywhereAllowed:list.some(item => item.anywhereAllowed !== false),
+    breakable:list.some(item => Boolean(item.breakable)),
+    dueDate:(list.find(item => item.type === 'task' && item.dueDate != null) || {}).dueDate ?? null,
+    appointment:kinds.length === 1 && kinds[0] === 'event' && first.appointment ? assistantFocusClone(first.appointment) : null
+  });
+}
+
+function assistantFocusBulkItemState(item, session){
+  const kind = assistantFocusKindOf(item);
+  const kindChange = session && (session.changes || []).find(row => row.field === 'kind' && row.op === 'set');
+  const effectiveKind = kind !== 'event' && kindChange && (kindChange.value === 'habit' || kindChange.value === 'task') ? kindChange.value : kind;
+  const habitKindChange = session && (session.changes || []).find(row => row.field === 'habitKind' && row.op === 'set');
+  const repeatChange = session && (session.changes || []).find(row => row.field === 'repeatMode' && row.op === 'set');
+  const breakableChange = session && (session.changes || []).find(row => row.field === 'breakable' && row.op === 'set');
+  const type = effectiveKind === 'task' ? 'task'
+    : effectiveKind === 'habit' && habitKindChange ? habitKindChange.value
+    : (item.type || (effectiveKind === 'task' ? 'task' : 'keepup'));
+  const repeatMode = effectiveKind === 'habit' && repeatChange ? repeatChange.value : (item.repeatMode || 'routine');
+  const breakable = breakableChange ? breakableChange.value === true : Boolean(item.breakable);
+  return {kind:effectiveKind, effectiveKind, type, repeatMode, breakable, scope:effectiveKind === 'event' ? 'series' : null};
+}
+
 function assistantFocusOpen(opts){
   opts = opts || {};
-  const operation = opts.operation === 'create' ? 'create' : 'edit';
-  const kind = opts.kind === 'task' || opts.kind === 'event' ? opts.kind : 'habit';
+  const bulk = Boolean(opts.bulk);
+  const operation = bulk ? 'edit' : (opts.operation === 'create' ? 'create' : 'edit');
+  let kind = opts.kind === 'task' || opts.kind === 'event' ? opts.kind : 'habit';
   let source = null;
-  if(operation === 'edit'){
+  let targetIds = null;
+  let bulkKinds = null;
+  if(bulk){
+    const data = typeof load === 'function' ? load() : [];
+    const wanted = [...new Set((Array.isArray(opts.targetIds) ? opts.targetIds : []).filter(Boolean))];
+    const records = data.filter(row => row && wanted.includes(row.hid)
+      && !(typeof isDeviceCalendarTask === 'function' && isDeviceCalendarTask(row)));
+    if(!records.length)return null;
+    targetIds = records.map(row => row.hid);
+    bulkKinds = [...new Set(records.map(assistantFocusKindOf))];
+    kind = bulkKinds.length === 1 ? bulkKinds[0] : (bulkKinds.includes('habit') ? 'habit' : bulkKinds[0]);
+    source = assistantFocusBulkBaseline(records);
+  }else if(operation === 'edit'){
     const data = typeof load === 'function' ? load() : [];
     const item = data.find(row => row && row.hid === opts.targetId);
     if(!item)return null;
     if(assistantFocusImported(item))return null;
     source = assistantFocusClone(item);
   }
-  const once = source && source.appointment && source.appointment.repeat === 'once';
+  const once = !bulk && source && source.appointment && source.appointment.repeat === 'once';
   const session = {
     id:`focus-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     epoch:_assistantFocusEpoch,
     operation,
+    bulk,
+    targetIds,
+    bulkKinds,
     kind,
-    targetId:operation === 'edit' ? opts.targetId : null,
-    draftId:operation === 'create' ? (typeof generateHabitId === 'function' ? generateHabitId() : `h-${Date.now().toString(36)}`) : (source && source.hid),
+    targetId:bulk ? null : (operation === 'edit' ? opts.targetId : null),
+    draftId:bulk ? '__bulk__' : (operation === 'create' ? (typeof generateHabitId === 'function' ? generateHabitId() : `h-${Date.now().toString(36)}`) : (source && source.hid)),
     entry:opts.entry || null,
-    occurrenceDate:opts.occurrenceDate || '',
-    eventScope:kind === 'event' && (once || operation === 'create') ? 'series' : null,
-    scopeSource:kind === 'event' && (once || operation === 'create') ? 'once' : null,
+    occurrenceDate:bulk ? '' : (opts.occurrenceDate || ''),
+    eventScope:bulk ? (bulkKinds.includes('event') ? 'series' : null) : (kind === 'event' && (once || operation === 'create') ? 'series' : null),
+    scopeSource:bulk ? (bulkKinds.includes('event') ? 'bulk' : null) : (kind === 'event' && (once || operation === 'create') ? 'once' : null),
     source,
     addForm:opts.addForm || null,
     formKeys:[],
@@ -306,6 +378,7 @@ function assistantFocusCreateIssues(session){
 }
 
 function assistantFocusDraftIssues(session){
+  if(session && session.bulk)return [];
   const issues=assistantFocusCreateIssues(session);
   const record=assistantFocusMaterialize(session);
   // A time without a date cannot be represented by eventTime. Do not show a
@@ -339,6 +412,22 @@ function assistantFocusEffectiveKind(session){
 }
 
 function assistantFocusState(session, record){
+  if(session && session.bulk){
+    const records = assistantFocusBulkItems(session);
+    const bulkStates = records.map(item => assistantFocusBulkItemState(item, session));
+    const kind = assistantFocusEffectiveKind(session);
+    const type = record ? record.type : (kind === 'task' ? 'task' : 'keepup');
+    return {
+      bulk:true,
+      bulkStates,
+      kind,
+      effectiveKind:kind,
+      type:record && record.type || type,
+      repeatMode:record && record.repeatMode || 'routine',
+      breakable:Boolean(record && record.breakable),
+      scope:session.eventScope || null
+    };
+  }
   const kind = assistantFocusEffectiveKind(session);
   const type = record ? record.type : (kind === 'task' ? 'task' : 'keepup');
   return {
@@ -352,6 +441,10 @@ function assistantFocusState(session, record){
 }
 
 function assistantFocusLive(session){
+  if(session && session.bulk){
+    const records = assistantFocusBulkItems(session);
+    return records.length ? assistantFocusBulkBaseline(records) : null;
+  }
   if(!session || session.operation !== 'edit' || !session.targetId)return null;
   const data = typeof load === 'function' ? load() : [];
   return data.find(row => row && row.hid === session.targetId) || null;
@@ -390,13 +483,15 @@ function assistantFocusStage(session, change){
     uncertain:Boolean(change.uncertain),
     family:(assistantFocusField(change.field) || {}).family || change.family || ''
   };
+  if(change.collectionEdits)next.collectionEdits = change.collectionEdits;
+  if(change.preferencePatch)next.preferencePatch = change.preferencePatch;
   const index = session.changes.findIndex(row => row.field === next.field);
   if(index >= 0)session.changes.splice(index, 1, next);
   else session.changes.push(next);
   session.unresolved = session.unresolved.filter(row => row.field !== next.field);
   session.interpretationApproved = null;
   session.savedFingerprint = '';
-  if(previousPrefs){
+  if(previousPrefs && !(session.bulk && next.collectionEdits)){
     const allowed=new Set(next.op==='clear'?[]:next.value||[]);
     const prefs=Object.fromEntries(Object.entries(previousPrefs).filter(([id])=>allowed.has(id)));
     if(Object.keys(prefs).length!==Object.keys(previousPrefs).length)assistantFocusStage(session,
@@ -814,7 +909,9 @@ function assistantFocusStageWeatherRules(session, rules){
 // existing restriction already answers this; the question never runs inference.
 function assistantFocusAskAnywhere(session){
   const places = session.changes.find(change => change.field === 'places');
-  const relevant = session.kind !== 'event' && places?.op === 'set' && places.value?.length;
+  const pureRemoval = Boolean(places && Array.isArray(places.collectionEdits) && places.collectionEdits.length
+    && places.collectionEdits.every(edit => edit && edit.op === 'remove'));
+  const relevant = session.kind !== 'event' && !pureRemoval && places?.op === 'set' && places.value?.length;
   if(!relevant){
     session.unresolved = session.unresolved.filter(row => !row.placeFollowup);
     return;
@@ -968,9 +1065,10 @@ function assistantFocusPickValues(session, fieldId, values, preferenceLevel){
     const level=preferenceLevel || question.preferenceLevel || 'high';
     if(!['high','little','avoid'].includes(level))return {ok:false,error:'Choose a preference.'};
     const prefs={...assistantFocusMaterialize(session).locationPrefs};
-    ids.forEach(id=>{prefs[id]=level;});
+    const patch = {};
+    ids.forEach(id=>{prefs[id]=level; patch[id]=level;});
     assistantFocusContinueSavedCreate(session);
-    assistantFocusStage(session,{field:fieldId,value:prefs,origin:'correction',source:'choice'});
+    assistantFocusStage(session,{field:fieldId,value:prefs,preferencePatch:session.bulk ? patch : null,origin:'correction',source:'choice'});
     session.correctionError='';
     return {ok:true};
   }
@@ -1212,12 +1310,41 @@ function assistantFocusWrite(record, change, session, scratch, data){
   else if(change.field === 'autoMarkMinutes')record.autoMarkMinutes = op === 'clear' ? null : value;
   else if(change.field === 'tapStartsSession')record.tapStartsSession = value === true;
   else if(change.field === 'trackValue')record.trackValue = value === true;
-  else if(change.field === 'places')record.locationIds = op === 'clear' ? [] : value.slice();
+  else if(change.field === 'places'){
+    if(session && session.bulk && Array.isArray(change.collectionEdits) && change.collectionEdits.length){
+      let list = Array.isArray(record.locationIds) ? record.locationIds.slice() : [];
+      for(const edit of change.collectionEdits){
+        const ids = Array.isArray(edit.ids) ? edit.ids : [];
+        if(edit.op === 'add'){
+          for(const id of ids)if(!list.includes(id))list.push(id);
+        }else if(edit.op === 'remove'){
+          list = list.filter(id => !ids.includes(id));
+          if(record.locationPrefs && typeof record.locationPrefs === 'object'){
+            record.locationPrefs = Object.fromEntries(Object.entries(record.locationPrefs).filter(([id]) => !ids.includes(id)));
+          }
+        }
+      }
+      record.locationIds = list;
+    }else{
+      record.locationIds = op === 'clear' ? [] : value.slice();
+      if(session && session.bulk && record.locationPrefs && typeof record.locationPrefs === 'object'){
+        const allowed = new Set(record.locationIds);
+        record.locationPrefs = Object.fromEntries(Object.entries(record.locationPrefs).filter(([id]) => allowed.has(id)));
+      }
+    }
+  }
   else if(change.field === 'autoCompleteOnVisit')record.autoCompleteOnVisit = value === true;
   else if(change.field === 'anywhereAllowed')record.anywhereAllowed = value === true;
   else if(change.field === 'locationPrefs'){
-    record.locationPrefs = op === 'clear' ? {} : Object.assign({}, value);
-    record.locationIds = [...new Set((record.locationIds || []).concat(Object.keys(record.locationPrefs)))];
+    if(op === 'clear'){
+      record.locationPrefs = {};
+    }else if(session && session.bulk && change.preferencePatch){
+      record.locationPrefs = Object.assign({}, record.locationPrefs || {}, change.preferencePatch);
+      record.locationIds = [...new Set((record.locationIds || []).concat(Object.keys(change.preferencePatch)))];
+    }else{
+      record.locationPrefs = Object.assign({}, value);
+      record.locationIds = [...new Set((record.locationIds || []).concat(Object.keys(record.locationPrefs)))];
+    }
   }
   else if(change.field === 'weatherProfile'){
     record.weatherProfileMode = op === 'clear' ? 'none' : value.mode;
@@ -1229,8 +1356,26 @@ function assistantFocusWrite(record, change, session, scratch, data){
   else if(change.field === 'showWeatherAtLocation')record.showWeatherAtLocation = value === true;
   else if(change.field === 'weatherLocationId')record.weatherLocationId = op === 'clear' ? null : value;
   else if(change.field === 'scheduleOptions')record.scheduleOptions = op === 'clear' ? [] : value.slice();
-  else if(change.field === 'scheduleLinks')record.scheduleLinks = op === 'clear' ? [] : value.slice();
-  else if(change.field === 'topics')record.topics = op === 'clear' ? [] : value.slice();
+  else if(change.field === 'scheduleLinks')record.scheduleLinks = op === 'clear' ? [] : value.filter(link => !link || link.anchorHid !== record.hid).slice();
+  else if(change.field === 'topics'){
+    if(session && session.bulk && Array.isArray(change.collectionEdits) && change.collectionEdits.length){
+      let list = Array.isArray(record.topics) ? record.topics.slice() : [];
+      for(const edit of change.collectionEdits){
+        const ids = Array.isArray(edit.ids) ? edit.ids : [];
+        if(edit.op === 'add'){
+          for(const topic of ids){
+            if(!list.some(t => String(t).toLowerCase() === String(topic).toLowerCase()))list.push(topic);
+          }
+        }else if(edit.op === 'remove'){
+          const drop = new Set(ids.map(t => String(t).toLowerCase()));
+          list = list.filter(t => !drop.has(String(t).toLowerCase()));
+        }
+      }
+      record.topics = list;
+    }else{
+      record.topics = op === 'clear' ? [] : value.slice();
+    }
+  }
   else if(change.field === 'pinned')record.pinned = value === true;
   else if(change.field === 'snoozedUntil')record.snoozedUntil = op === 'clear' ? null : value;
   else if(change.field === 'sharedDisplay'){
@@ -1587,14 +1732,204 @@ function assistantFocusWatch(record, session){
   return watch;
 }
 
+function assistantFocusBulkFieldKeys(fieldId){
+  const field = assistantFocusField(fieldId);
+  if(!field)return [];
+  if(field.persist === 'reminders')return [];
+  if(fieldId === 'allowedWindow' || fieldId === 'allowedTimeFixedStart')return ['allowedTimeStart','allowedTimeEnd','allowedTimeFixedStart'];
+  if(fieldId === 'preferredWindow')return ['preferredTimeStart','preferredTimeEnd'];
+  if(fieldId === 'sharedDisplay')return ['showOnSharedDisplay','allowSharedDisplayCompletion'];
+  if(fieldId === 'weatherProfile' || fieldId === 'weatherRules')return ['weatherProfileMode','weatherProfileId'];
+  if(fieldId === 'dueTime')return ['eventTime'];
+  return [field.persist];
+}
+
+function assistantFocusBulkFieldBlocked(record, change, session, itemState){
+  if(!record || !change)return 'unavailable';
+  if(typeof isDeviceCalendarTask === 'function' && isDeviceCalendarTask(record))return 'managed by your phone calendar';
+  const fieldId = change.field;
+  const spec = assistantFocusField(fieldId);
+  if(!spec)return 'not available for this item';
+  if(ASSISTANT_FOCUS_BULK_BLOCKED_FIELDS.has(fieldId) || spec.scope === 'occurrence' || spec.family === 'exception'){
+    return 'single-item setting';
+  }
+  const owned = typeof bulkImportOwnedFields === 'function' ? bulkImportOwnedFields(record) : new Set();
+  if(owned.size && assistantFocusBulkFieldKeys(fieldId).some(key => owned.has(key))){
+    return 'owned by calendar import';
+  }
+  if(record.appointment && ['durationMinutes','timesPerPeriod','periodDays','repeatMode','dueDate','dueTime','hardDue','allowedWindow','allowedTimeFixedStart','breakable'].includes(fieldId) && fieldId !== 'durationMinutes'){
+    return 'not available for events';
+  }
+  const state = itemState || assistantFocusBulkItemState(record, session);
+  if(!assistantFocusFieldApplies(spec, state)){
+    if(spec.kinds.length === 1){
+      if(spec.kinds[0] === 'task')return 'not a task';
+      if(spec.kinds[0] === 'habit')return 'not a habit';
+      if(spec.kinds[0] === 'event')return 'not an event';
+    }
+    if(spec.when === 'breakable')return 'splitting is off';
+    if(spec.when === 'opportunity')return 'not a conditions habit';
+    if(spec.unless === 'zero' && state.type === 'zero')return 'stop habit';
+    return 'not available for this item';
+  }
+  if(fieldId === 'dueTime' && change.op === 'set' && record.dueDate == null){
+    return 'needs a due date';
+  }
+  if(fieldId === 'reminderDue' && ['notification','alarm'].includes(change.value) && !Number.isFinite(record.dueDate)){
+    return 'needs a due date';
+  }
+  if(fieldId === 'sharedDisplay' && change.value === 'complete' && state.kind === 'event'){
+    return 'events cannot be marked done';
+  }
+  return '';
+}
+
+function assistantFocusBulkWatch(session, data){
+  const list = data || (typeof load === 'function' ? load() : []);
+  const records = assistantFocusBulkItems(session, list);
+  const watch = {};
+  for(const record of records){
+    const keys = new Set();
+    for(const change of session.changes || []){
+      assistantFocusBulkFieldKeys(change.field).forEach(k => keys.add(k));
+    }
+    const snap = {};
+    for(const key of keys)snap[key] = assistantFocusClone(record[key]);
+    watch[record.hid] = snap;
+  }
+  return watch;
+}
+
+function assistantFocusBulkPreview(session, data){
+  const list = data || (typeof load === 'function' ? load() : []);
+  const records = assistantFocusBulkItems(session, list);
+  const ordered = (session.changes || []).map((change, index) => ({change, index}))
+    .sort((a, b) => assistantFocusWriteOrder(a.change.field) - assistantFocusWriteOrder(b.change.field) || a.index - b.index)
+    .map(row => row.change);
+  const fieldStats = new Map();
+  for(const change of ordered){
+    const label = (assistantFocusField(change.field) || {}).label || change.field;
+    fieldStats.set(change.field, {field:change.field, label, applied:0, unchanged:0, skipped:0, reasons:{}});
+  }
+  const projected = new Map();
+  const perItem = [];
+  const errors = [];
+  const warnings = [];
+  const reminderHids = [];
+  const native = Boolean(typeof window !== 'undefined' && window.TingsNative && window.TingsNative.isNative);
+  const hasReminderChange = ordered.some(c => String(c.field).startsWith('reminder'));
+  if(hasReminderChange && !native){
+    errors.push({name:'Phone reminders', message:'Phone reminders are available in the mobile app. Nothing was saved.'});
+  }
+  const rawRem = hasReminderChange ? localStorage.getItem(ASSISTANT_FOCUS_REMINDER_KEY) : null;
+  const remBase = rawRem ? JSON.parse(rawRem) : {version:4, enabled:false, items:{}};
+  const stagedRem = hasReminderChange ? assistantFocusReminderPatch(session) : null;
+  for(const record of records){
+    const probe = assistantFocusClone(record);
+    if(probe.appointment){
+      probe.appointment = assistantFocusClone(probe.appointment);
+      probe.appointment.exceptions = Object.assign({}, probe.appointment.exceptions || {});
+    }
+    const scratch = {times:null, days:null, mode:null};
+    const itemChanges = [];
+    let itemTouched = false;
+    let itemReminderTouched = false;
+    const itemSession = Object.assign({}, session, {kind:assistantFocusKindOf(record), eventScope:assistantFocusKindOf(record) === 'event' ? 'series' : null});
+    for(const change of ordered){
+      const stat = fieldStats.get(change.field);
+      const liveState = {
+        kind:assistantFocusKindOf(probe),
+        effectiveKind:assistantFocusKindOf(probe),
+        type:probe.type || 'keepup',
+        repeatMode:probe.repeatMode || 'routine',
+        breakable:Boolean(probe.breakable),
+        scope:assistantFocusKindOf(probe) === 'event' ? 'series' : null
+      };
+      const blocked = assistantFocusBulkFieldBlocked(probe, change, session, liveState);
+      if(blocked){
+        stat.skipped += 1;
+        stat.reasons[blocked] = (stat.reasons[blocked] || 0) + 1;
+        continue;
+      }
+      if(String(change.field).startsWith('reminder')){
+        const owner = `item:${record.hid}`;
+        const beforeVal = assistantFocusFormatValue(change.field, record, itemSession);
+        const afterVal = assistantFocusFormatValue(change.field, probe, itemSession, true);
+        if(beforeVal === afterVal && !stagedRem.reset){
+          stat.unchanged += 1;
+          continue;
+        }
+        stat.applied += 1;
+        itemReminderTouched = true;
+        itemChanges.push({field:change.field, label:stat.label, before:beforeVal, after:afterVal, reminder:true});
+        continue;
+      }
+      const beforeText = assistantFocusFormatValue(change.field, record, itemSession);
+      const beforeSnap = JSON.stringify(probe);
+      assistantFocusWrite(probe, change, session, scratch, list);
+      if(change.field === 'timesPerPeriod' || change.field === 'periodDays' || change.field === 'repeatMode'){
+        assistantFocusApplyTarget(probe, scratch);
+      }
+      if(JSON.stringify(probe) === beforeSnap){
+        stat.unchanged += 1;
+        continue;
+      }
+      stat.applied += 1;
+      itemTouched = true;
+      itemChanges.push({field:change.field, label:stat.label, before:beforeText, after:''});
+    }
+    assistantFocusApplyTarget(probe, scratch);
+    if(probe.appointment && typeof normalizeAppointment === 'function'){
+      const normalizedAppt = normalizeAppointment(probe.appointment);
+      if(normalizedAppt)probe.appointment = normalizedAppt;
+    }
+    if(itemTouched)projected.set(record.hid, probe);
+    if(itemReminderTouched)reminderHids.push(record.hid);
+    if(itemChanges.length)perItem.push({hid:record.hid, name:record.name, emoji:record.emoji || '', changes:itemChanges, itemSession});
+  }
+  const next = projected.size
+    ? (typeof normalize === 'function' ? normalize(list.map(h => projected.get(h.hid) || h)) : list.map(h => projected.get(h.hid) || h))
+    : list;
+  const savedById = new Map(next.map(h => [h.hid, h]));
+  const changedItems = [];
+  const undoItems = [];
+  for(const item of perItem){
+    const before = list.find(h => h.hid === item.hid);
+    const after = savedById.get(item.hid) || before;
+    const recordChanged = projected.has(item.hid) && JSON.stringify(before) !== JSON.stringify(after);
+    const hasRem = reminderHids.includes(item.hid);
+    if(!recordChanged && !hasRem)continue;
+    for(const change of item.changes){
+      if(!change.reminder)change.after = assistantFocusFormatValue(change.field, after, item.itemSession);
+    }
+    changedItems.push({hid:item.hid, name:item.name, emoji:item.emoji || '', changes:item.changes});
+    if(recordChanged){
+      undoItems.push({hid:item.hid, before:assistantFocusClone(before), after:assistantFocusClone(after)});
+    }
+  }
+  return {
+    selected:records.length,
+    changing:changedItems.length,
+    perItem:changedItems,
+    fieldStats:[...fieldStats.values()],
+    errors,
+    warnings,
+    next,
+    undoItems,
+    reminderHids,
+    remBase
+  };
+}
+
 function assistantFocusFingerprint(session){
   return JSON.stringify({
-    id:session.targetId || session.draftId,
+    id:session.bulk ? (session.targetIds || []) : (session.targetId || session.draftId),
     operation:session.operation,
+    bulk:Boolean(session.bulk),
     kind:session.kind,
     scope:session.eventScope,
     date:session.occurrenceDate,
-    changes:session.changes.map(change => [change.op, change.field, change.value, change.origin]),
+    changes:session.changes.map(change => [change.op, change.field, change.value, change.origin, change.collectionEdits || null, change.preferencePatch || null]),
     topics:session.dependencies.topics,
     weather:session.dependencies.weatherProfile,
     reminders:session.reminders
@@ -1608,7 +1943,11 @@ function assistantFocusCanSave(session){
   if(session.operation === 'edit' && !session.changes.length)return false;
   if(session.operation === 'create' && !session.changes.some(change => change.field === 'name' && change.op === 'set' && change.value))return false;
   if(assistantFocusDraftIssues(session).length)return false;
-  if(session.kind === 'event' && session.eventScope == null)return false;
+  if(!session.bulk && session.kind === 'event' && session.eventScope == null)return false;
+  if(session.bulk){
+    const preview = assistantFocusBulkPreview(session);
+    if(!preview.selected || preview.errors.length || !preview.changing)return false;
+  }
   return true;
 }
 
@@ -2182,6 +2521,9 @@ function assistantFocusCommitAction(session, index){
   const actions = session && session.itemActions || [];
   const action = actions[Number(index)];
   if(!action || !action.ready)return {ok:false, error:'Nothing is waiting to confirm.'};
+  if(session.bulk && action.bulkAction){
+    return assistantFocusCommitBulkAction(session, Number(index));
+  }
   const pending=action.pendingComplete||action.pendingPlan;
   const found=assistantFocusFound(session);
   if(!found||!pending||pending.hid!==session.targetId)return {ok:false,error:'The original item is no longer available. Reopen it to try again.'};
@@ -2205,6 +2547,15 @@ function assistantFocusSkipAction(session, index){
 }
 
 function assistantFocusActionDoneText(result){
+  if(result && result.bulk){
+    const count = Number(result.count || 0);
+    const noun = `${count} item${count === 1 ? '' : 's'}`;
+    if(result.action === 'delete')return `Deleted ${noun}. Undo is on the toast.`;
+    if(result.action === 'remove')return `Removed plans for ${noun}. Undo is on the toast.`;
+    if(result.action === 'undo_today')return `Marked ${noun} not done. Undo is on the toast.`;
+    if(result.action === 'log')return `Logged ${noun}. Undo is on the toast.`;
+    return `Planned ${noun}. Undo is on the toast.`;
+  }
   return result.action === 'remove'
     ? `Removed the plan for ${result.name}. Undo is on the toast.`
     : result.action === 'undo_today'
@@ -2470,9 +2821,32 @@ function assistantFocusReviewHtml(session, opts){
     const label = typeof choice === 'string' ? choice : choice.label;
     return `<button type="button" class="btn" data-focus-choice="${assistantFocusEscape(asked.field || 'choice')}" data-focus-value="${assistantFocusEscape(id)}">${assistantFocusEscape(label)}</button>`;
   }).join('')}${openItem}${openNav}${skipIssue}</div>` : '';
-  const save = `<button type="button" class="btn primary" data-focus-save ${model.canSave && !inFlight ? '' : 'disabled'}>save</button>`;
+  const bulkPreview = session.bulk && session.changes.length && !inFlight ? assistantFocusBulkPreview(session) : null;
+  if(session.bulk && !inFlight)session.watched = assistantFocusBulkWatch(session);
+  let bulkSummaryHtml = '';
+  if(bulkPreview){
+    const esc = assistantFocusEscape;
+    const statLines = bulkPreview.fieldStats
+      .filter(stat => stat.skipped > 0 || stat.unchanged > 0)
+      .map(stat => {
+        const parts = [`${stat.label}: ${stat.applied} of ${bulkPreview.selected}`];
+        if(stat.unchanged)parts.push(`${stat.unchanged} unchanged`);
+        for(const [reason, count] of Object.entries(stat.reasons))parts.push(`${count} ${reason}`);
+        return `<p class="focus-note bulk-ai-stat">${esc(parts.join(' · '))}</p>`;
+      }).join('');
+    const errLines = bulkPreview.errors.map(err => `<p class="focus-note bulk-problem-error">${esc(err.message)}</p>`).join('');
+    const itemsHtml = bulkPreview.perItem.length
+      ? `<details class="bulk-ai-preview-items"><summary>${bulkPreview.changing} of ${bulkPreview.selected} item${bulkPreview.selected === 1 ? '' : 's'} will change</summary><ul>${bulkPreview.perItem.map(item => `<li>${item.emoji ? `${esc(item.emoji)} ` : ''}<strong>${esc(item.name)}</strong> — ${item.changes.map(c => `${esc(c.label)} ${esc(String(c.before))} → ${esc(String(c.after))}`).join('; ')}</li>`).join('')}</ul></details>`
+      : `<p class="focus-note">No selected items would change with these values.</p>`;
+    bulkSummaryHtml = `${statLines}${errLines}${itemsHtml}`;
+  }
+  const saveLabel = session.bulk && bulkPreview && bulkPreview.changing > 0
+    ? `save to ${bulkPreview.changing} item${bulkPreview.changing === 1 ? '' : 's'}`
+    : 'save';
+  const save = `<button type="button" class="btn primary" data-focus-save ${model.canSave && !inFlight ? '' : 'disabled'}>${saveLabel}</button>`;
   const editing = !inFlight && (session.operation === 'edit' || String(model.title || '').trim());
-  const edit = `<button type="button" class="btn" data-focus-edit ${editing ? '' : 'disabled'}>${opts.embedded ? 'adjust in editor' : 'edit'}</button>`;
+  const editLabel = session.bulk ? 'adjust manually' : (opts.embedded ? 'adjust in editor' : 'edit');
+  const edit = `<button type="button" class="btn" data-focus-edit ${editing ? '' : 'disabled'}>${editLabel}</button>`;
   const discard = opts.embedded && !inFlight && session.changes.length
     ? '<button type="button" class="btn focus-discard-btn" data-focus-discard aria-label="Discard staged changes">discard</button>' : '';
   // Save writes a staged change. Edit opens those staged changes. Neither
@@ -2485,7 +2859,10 @@ function assistantFocusReviewHtml(session, opts){
   const actions = readyForActions ? `<div class="btn-row">${save}${edit}${discard}</div>` : '';
   const empty = opts.embedded && !inFlight && !session.stopped && !session.changes.length && !session.unresolved.length
     && !(session.itemActions || []).length && !pending && !(session.answer && session.answer.text)
-    ? '<p class="focus-note">Nothing to change yet. Name the setting and the new value, like “make it 30 minutes”.</p>' : '';
+    ? (session.bulk
+      ? '<p class="focus-note">Nothing staged yet. Tell me what to change across these items, like “make them 30 minutes, high priority, add topic health”.</p>'
+      : '<p class="focus-note">Nothing to change yet. Name the setting and the new value, like “make it 30 minutes”.</p>')
+    : '';
   const elapsedSec = inFlight && session._turnStartedAt ? Math.floor((Date.now() - session._turnStartedAt) / 1000) : 0;
   const headMeta = opts.embedded
     ? (inFlight
@@ -2515,7 +2892,7 @@ function assistantFocusReviewHtml(session, opts){
   const cardState = assistantFocusCardState(session, inFlight);
   return `<div class="focus-review" data-focus-review data-focus-state="${cardState}">
       ${head}
-      ${answer}${essentials}${changes}${uncertainNote}${pending}${stoppedBar}${itemActions}${question}${notes}${empty}${thought}
+      ${answer}${essentials}${changes}${bulkSummaryHtml}${uncertainNote}${pending}${stoppedBar}${itemActions}${question}${notes}${empty}${thought}
       <p class="focus-status" data-focus-status role="status">${assistantFocusEscape(session.correctionError || '')}</p>
       ${actions}
     </div>`;
@@ -2848,8 +3225,338 @@ async function assistantFocusCommit(session){
   const fingerprint = assistantFocusFingerprint(session);
   if(session.savedResult && session.savedFingerprint === fingerprint)return Object.assign({idempotent:true}, session.savedResult);
   if(session.saving)return session.saving;
-  session.saving = assistantFocusCommitNow(session, fingerprint).finally(() => { session.saving = null; });
+  const run = session.bulk ? assistantFocusCommitBulk(session, fingerprint) : assistantFocusCommitNow(session, fingerprint);
+  session.saving = run.finally(() => { session.saving = null; });
   return session.saving;
+}
+
+async function assistantFocusCommitBulk(session, fingerprint){
+  const check = ()=>{
+    const data = typeof load === 'function' ? load() : [];
+    const records = assistantFocusBulkItems(session, data);
+    if(!records.length)return {ok:false, error:'None of the selected items are still on the list.'};
+    if(session.watched && JSON.stringify(assistantFocusBulkWatch(session, data)) !== JSON.stringify(session.watched)){
+      session.source = assistantFocusBulkBaseline(records);
+      session.watched = assistantFocusBulkWatch(session, data);
+      session.interpretationApproved = null;
+      return {ok:false, stale:true, error:'One or more selected items changed after this preview. Review the updated changes before saving.'};
+    }
+    const preview = assistantFocusBulkPreview(session, data);
+    if(preview.errors.length)return {ok:false, error:preview.errors[0].message};
+    if(!preview.changing)return {ok:false, error:'None of the selected items would change.'};
+    const settings = assistantFocusSettings();
+    const profile = session.dependencies.weatherProfile;
+    if(profile && profile.mode === 'create'){
+      const existing = typeof normalizeWeatherProfiles === 'function' ? normalizeWeatherProfiles(settings.weatherProfiles) : (settings.weatherProfiles || []);
+      if(existing.length >= (typeof MAX_WEATHER_PROFILES === 'number' ? MAX_WEATHER_PROFILES : 8)){
+        return {ok:false, error:'The weather profile list is full. Nothing was saved.'};
+      }
+    }
+    if(session.dependencies.topics.length){
+      const current = typeof normalizeTopics === 'function' ? normalizeTopics(settings.topics) : (settings.topics || []);
+      const unique = [];
+      current.concat(session.dependencies.topics).forEach(topic => {
+        if(!unique.some(item => item.toLowerCase() === String(topic).toLowerCase()))unique.push(topic);
+      });
+      if(unique.length > 24)return {ok:false, error:'The topic list is full. Nothing was saved.'};
+    }
+    return {ok:true, data, preview, settings};
+  };
+  let pre = check();
+  if(!pre.ok)return pre;
+  const reminderStaged = assistantFocusReminderPatch(session);
+  const needsReminders = pre.preview.reminderHids.length > 0 && (Object.keys(reminderStaged.patch).length || reminderStaged.reset);
+  if(needsReminders){
+    const permission = await assistantFocusReminderPermission(reminderStaged);
+    if(!permission.ok)return permission;
+    if(!assistantFocusAlive(session))return {ok:false, error:'This editor is no longer open.'};
+    if(assistantFocusFingerprint(session) !== fingerprint || !assistantFocusCanSave(session)){
+      return {ok:false, error:'The draft changed while checking reminders. Review it before saving.'};
+    }
+    pre = check();
+    if(!pre.ok)return pre;
+  }
+  const {preview, settings} = pre;
+  const snapshot = {
+    bulk:true,
+    items:preview.undoItems,
+    topicsBefore:assistantFocusClone(settings.topics || []),
+    profilesBefore:assistantFocusClone(settings.weatherProfiles || []),
+    createdTopics:session.dependencies.topics.slice(),
+    reminders:localStorage.getItem(ASSISTANT_FOCUS_REMINDER_KEY)
+  };
+  try{
+    let nextSettings = Object.assign({}, settings);
+    if(session.dependencies.topics.length){
+      nextSettings.topics = typeof normalizeTopics === 'function'
+        ? normalizeTopics((settings.topics || []).concat(session.dependencies.topics))
+        : (settings.topics || []).concat(session.dependencies.topics);
+    }
+    const profile = session.dependencies.weatherProfile;
+    if(profile){
+      const profiles = typeof normalizeWeatherProfiles === 'function'
+        ? normalizeWeatherProfiles(settings.weatherProfiles)
+        : (settings.weatherProfiles || []).slice();
+      if(profile.mode === 'edit'){
+        const idx = profiles.findIndex(item => item && item.id === profile.id);
+        if(idx >= 0)profiles[idx] = {id:profile.id, name:profile.name, rules:profile.rules};
+      }else profiles.push({id:profile.id, name:profile.name, rules:profile.rules});
+      nextSettings.weatherProfiles = typeof normalizeWeatherProfiles === 'function' ? normalizeWeatherProfiles(profiles) : profiles;
+    }
+    snapshot.profilesAfter = assistantFocusClone(nextSettings.weatherProfiles || []);
+    if((session.dependencies.topics.length || profile) && typeof saveSortSettings === 'function'){
+      saveSortSettings(nextSettings);
+    }
+    if(preview.undoItems.length){
+      if(typeof save !== 'function' || !save(preview.next))throw new Error('could not save');
+      for(const entry of preview.undoItems){
+        if(entry.before && entry.before.type === 'task' && typeof cancelPush === 'function' && typeof reminderSignature === 'function'){
+          if(entry.before.dueDate !== entry.after.dueDate || entry.before.eventTime !== entry.after.eventTime || entry.before.delayAllowanceDays !== entry.after.delayAllowanceDays){
+            cancelPush(reminderSignature(entry.before));
+          }
+        }
+      }
+    }
+    if(needsReminders){
+      for(const hid of preview.reminderHids)assistantFocusWriteReminders(session, hid);
+      snapshot.remindersAfter = localStorage.getItem(ASSISTANT_FOCUS_REMINDER_KEY);
+      if(typeof reconcileNativeRemindersNow === 'function')await reconcileNativeRemindersNow();
+      else if(typeof reconcileNativeReminders === 'function')await reconcileNativeReminders();
+      if(Object.hasOwn(reminderStaged.patch,'dnd') && typeof reconcileNativeQuiet === 'function')await reconcileNativeQuiet();
+    }
+    const fresh = assistantFocusBulkItems(session);
+    session.source = assistantFocusBulkBaseline(fresh);
+    session.savedFingerprint = fingerprint;
+    session.savedResult = {ok:true, bulk:true, count:preview.changing, hids:preview.perItem.map(item => item.hid)};
+    if(typeof showActionToast === 'function'){
+      showActionToast(`Updated ${preview.changing} item${preview.changing === 1 ? '' : 's'}`, {
+        type:'bulk-focus-edit', undoLabel:'undo', snapshot
+      });
+    }
+    if(typeof refreshOpenViews === 'function')refreshOpenViews();
+    else if(typeof render === 'function')render();
+    const usesWeather = session.changes.some(c => ['weatherProfile','weatherRules','showWeather','showWeatherAtLocation','weatherLocationId'].includes(c.field));
+    if(usesWeather && typeof refreshWeatherForecast === 'function')void refreshWeatherForecast();
+    return session.savedResult;
+  }catch(error){
+    return {ok:false, error:error && error.message || 'could not save'};
+  }
+}
+
+function assistantFocusUndoBulk(snapshot){
+  if(!snapshot || !snapshot.bulk)return {ok:false};
+  const data = typeof load === 'function' ? load() : [];
+  let touched = false;
+  for(const entry of snapshot.items || []){
+    const index = data.findIndex(item => item && item.hid === entry.hid);
+    if(index < 0)continue;
+    const restored = assistantFocusReverse(data[index], entry.before, entry.after);
+    if(JSON.stringify(restored) !== JSON.stringify(data[index])){
+      data[index] = restored;
+      touched = true;
+    }
+  }
+  const next = typeof normalize === 'function' ? normalize(data) : data;
+  if(touched && typeof save === 'function' && !save(next))return {ok:false, error:'could not undo'};
+  const settings = assistantFocusSettings();
+  const usedTopics = new Set(next.flatMap(item => item.topics || []).concat(settings.defaultTopics || [], settings.taskDefaults && settings.taskDefaults.topics || []).map(topic => topic.toLowerCase()));
+  const oldTopics = new Set((snapshot.topicsBefore || []).map(topic => topic.toLowerCase()));
+  const createdTopics = new Set((snapshot.createdTopics || []).map(topic => topic.toLowerCase()).filter(topic => !oldTopics.has(topic)));
+  const topics = (settings.topics || []).filter(topic => !createdTopics.has(topic.toLowerCase()) || usedTopics.has(topic.toLowerCase()));
+  const usedProfiles = new Set(next.map(item => item.weatherProfileId).filter(Boolean));
+  const beforeProfiles = snapshot.profilesBefore || [];
+  const afterProfiles = snapshot.profilesAfter || beforeProfiles;
+  const profiles = (settings.weatherProfiles || []).flatMap(profile => {
+    const before = beforeProfiles.find(row => row.id === profile.id);
+    const after = afterProfiles.find(row => row.id === profile.id);
+    const shared = next.some(item => item.weatherProfileId === profile.id) || (settings.locations || []).some(place => place.weatherProfileId === profile.id);
+    if(!after || JSON.stringify(before) === JSON.stringify(after) || (!before && usedProfiles.has(profile.id)) || shared)return [profile];
+    const restored = assistantFocusReverse(profile, before, after);
+    return restored ? [restored] : [];
+  });
+  if(typeof saveSortSettings === 'function' && (JSON.stringify(topics) !== JSON.stringify(settings.topics) || JSON.stringify(profiles) !== JSON.stringify(settings.weatherProfiles))){
+    saveSortSettings(Object.assign({}, settings, {topics, weatherProfiles:profiles}));
+  }
+  if(Object.prototype.hasOwnProperty.call(snapshot, 'remindersAfter')){
+    const current = JSON.parse(localStorage.getItem(ASSISTANT_FOCUS_REMINDER_KEY) || '{}');
+    const before = JSON.parse(snapshot.reminders || '{}');
+    const after = JSON.parse(snapshot.remindersAfter || '{}');
+    const restored = assistantFocusReverse(current, before, after);
+    if(current.enabled && JSON.stringify(current.items) !== JSON.stringify(after.items))restored.enabled = true;
+    restored.version = 4;
+    if(!restored.items)restored.items = {};
+    localStorage.setItem(ASSISTANT_FOCUS_REMINDER_KEY, JSON.stringify(restored));
+  }
+  if(typeof reconcileNativeReminders === 'function')void reconcileNativeReminders();
+  if(typeof reconcileNativeQuiet === 'function')void reconcileNativeQuiet();
+  if(typeof refreshOpenViews === 'function')refreshOpenViews();
+  else if(typeof render === 'function')render();
+  return {ok:true};
+}
+
+function assistantFocusCommitBulkAction(session, index){
+  const actions = session && session.itemActions || [];
+  const action = actions[index];
+  if(!action || !action.ready || !action.bulkAction)return {ok:false, error:'Nothing is waiting to confirm.'};
+  const data = typeof load === 'function' ? load() : [];
+  const beforeData = assistantFocusClone(data);
+  const kind = action.kind;
+  const targets = Array.isArray(action.targets) ? action.targets : [];
+  if(!targets.length)return {ok:false, error:'No selected items can take that action.'};
+  const affected = [];
+  if(kind === 'delete'){
+    const dropIds = new Set(targets.map(t => t.hid));
+    const removed = [];
+    for(let i = data.length - 1; i >= 0; i--){
+      const h = data[i];
+      if(!h || !dropIds.has(h.hid))continue;
+      if(typeof habitTimer !== 'undefined' && habitTimer && data[habitTimer.idx]?.hid === h.hid){
+        if(typeof clearHabitTimerSilent === 'function')clearHabitTimerSilent();
+      }
+      if(h.type === 'task' && typeof cancelPush === 'function' && typeof reminderSignature === 'function'){
+        cancelPush(reminderSignature(h));
+      }
+      removed.push({index:i, item:assistantFocusClone(h)});
+      data.splice(i, 1);
+    }
+    if(!removed.length)return {ok:false, error:'Those items are already gone.'};
+    const next = typeof normalize === 'function' ? normalize(data) : data;
+    if(typeof save !== 'function' || !save(next))return {ok:false, error:'could not save'};
+    session.targetIds = (session.targetIds || []).filter(hid => !dropIds.has(hid));
+    actions.splice(index, 1);
+    if(typeof showActionToast === 'function'){
+      showActionToast(`Deleted ${removed.length} item${removed.length === 1 ? '' : 's'}`, {
+        type:'bulk-action-undo', undoLabel:'undo', snapshot:{kind:'delete', removed}
+      });
+    }
+    if(typeof refreshOpenViews === 'function')refreshOpenViews();
+    else if(typeof render === 'function')render();
+    return {ok:true, bulk:true, action:'delete', count:removed.length};
+  }
+  const undoItems = [];
+  for(const target of targets){
+    const idx = data.findIndex(item => item && item.hid === target.hid);
+    if(idx < 0)continue;
+    const item = data[idx];
+    const before = assistantFocusClone(item);
+    let logs = typeof normalizeLogs === 'function' ? normalizeLogs(item.logs) : (Array.isArray(item.logs) ? item.logs.slice() : []);
+    if(kind === 'log' && target.pendingComplete){
+      const p = target.pendingComplete;
+      const entryTs = Number.isFinite(p.at) ? p.at : Date.now();
+      const entry = {ts:entryTs};
+      if(Number.isFinite(p.minutes) && p.minutes > 0)entry.minutes = p.minutes;
+      if(p.value != null && Number.isFinite(Number(p.value)))entry.value = Number(p.value);
+      if(p.note)entry.note = String(p.note);
+      const entryKey = typeof dateKey === 'function' ? dateKey(entryTs) : '';
+      // Consume matching same-day plan if present, just like quickLog/assistantCommitComplete.
+      const planPos = logs.findIndex(l => typeof isPlanLog === 'function' && isPlanLog(l) && typeof dateKey === 'function' && dateKey(logTime(l)) === entryKey);
+      if(planPos >= 0)logs.splice(planPos, 1);
+      logs.push(entry);
+      item.logs = typeof normalizeLogs === 'function' ? normalizeLogs(logs) : logs;
+      if(typeof latestActualLog === 'function')item.lastLog = latestActualLog(item.logs);
+      item.snoozedUntil = null;
+      if(typeof clearSnoozedDateForDay === 'function')clearSnoozedDateForDay(item, entryTs);
+      affected.push(item.hid);
+    }else if(kind === 'undo' && target.pendingComplete){
+      const p = target.pendingComplete;
+      const dayKey = p.date || (typeof dateKey === 'function' ? dateKey(p.at || Date.now()) : '');
+      let pos = -1;
+      for(let i = logs.length - 1; i >= 0; i--){
+        const l = logs[i];
+        if(typeof isPlanLog === 'function' && isPlanLog(l))continue;
+        if(typeof dateKey === 'function' && dateKey(logTime(l)) === dayKey){pos = i; break;}
+      }
+      if(pos < 0)continue;
+      logs.splice(pos, 1);
+      item.logs = typeof normalizeLogs === 'function' ? normalizeLogs(logs) : logs;
+      if(typeof latestActualLog === 'function')item.lastLog = latestActualLog(item.logs);
+      affected.push(item.hid);
+    }else if((kind === 'plan' || kind === 'unplan') && target.pendingPlan){
+      const p = target.pendingPlan;
+      const planDayKey = p.key || p.date || '';
+      if(!planDayKey)continue;
+      if(kind === 'unplan'){
+        const beforeLen = logs.length;
+        logs = logs.filter(l => !(typeof isPlanLog === 'function' && isPlanLog(l) && typeof dateKey === 'function' && dateKey(logTime(l)) === planDayKey));
+        if(logs.length === beforeLen)continue;
+      }else{
+        const base = new Date(`${planDayKey}T12:00:00`);
+        if(Number.isNaN(base.getTime()))continue;
+        const minute = p.timeMin == null ? 12 * 60 : Number(p.timeMin);
+        const ts = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.floor(minute / 60), minute % 60, 0, 0).getTime();
+        logs = logs.filter(l => !(typeof isPlanLog === 'function' && isPlanLog(l) && typeof dateKey === 'function' && dateKey(logTime(l)) === planDayKey));
+        const planEntry = typeof makePlanLog === 'function'
+          ? makePlanLog(ts, {timed:p.timeMin != null, locationId:p.locationId || undefined})
+          : {ts, plan:true, ...(p.timeMin != null ? {timed:true} : {}), ...(p.locationId ? {locationId:p.locationId} : {})};
+        logs.push(planEntry);
+      }
+      item.logs = typeof normalizeLogs === 'function' ? normalizeLogs(logs) : logs;
+      affected.push(item.hid);
+    }
+    if(JSON.stringify(before) !== JSON.stringify(item)){
+      undoItems.push({hid:item.hid, before, after:null});
+    }
+  }
+  if(!undoItems.length)return {ok:false, error:'Nothing changed on those items.'};
+  const next = typeof normalize === 'function' ? normalize(data) : data;
+  if(typeof save !== 'function' || !save(next))return {ok:false, error:'could not save'};
+  for(const u of undoItems){
+    const saved = next.find(item => item && item.hid === u.hid);
+    if(saved)u.after = assistantFocusClone(saved);
+  }
+  actions.splice(index, 1);
+  const actName = kind === 'unplan' ? 'remove' : (kind === 'undo' ? 'undo_today' : kind);
+  const toastText = actName === 'remove' ? `Removed plans for ${undoItems.length} item${undoItems.length === 1 ? '' : 's'}`
+    : actName === 'undo_today' ? `Marked ${undoItems.length} item${undoItems.length === 1 ? '' : 's'} not done`
+    : actName === 'log' ? `Logged ${undoItems.length} item${undoItems.length === 1 ? '' : 's'}`
+    : `Planned ${undoItems.length} item${undoItems.length === 1 ? '' : 's'}`;
+  if(typeof showActionToast === 'function'){
+    showActionToast(toastText, {
+      type:'bulk-action-undo', undoLabel:'undo', snapshot:{kind:'mutate', items:undoItems}
+    });
+  }
+  if(typeof refreshOpenViews === 'function')refreshOpenViews();
+  else if(typeof render === 'function')render();
+  return {ok:true, bulk:true, action:actName, count:undoItems.length};
+}
+
+function assistantFocusUndoBulkAction(snapshot){
+  if(!snapshot)return {ok:false};
+  const data = typeof load === 'function' ? load() : [];
+  if(snapshot.kind === 'delete'){
+    const existingIds = new Set(data.map(h => h && h.hid));
+    const ordered = (snapshot.removed || []).slice().sort((a, b) => a.index - b.index);
+    const restoredHids = [];
+    for(const entry of ordered){
+      if(!entry || !entry.item || existingIds.has(entry.item.hid))continue;
+      const pos = Math.min(Math.max(0, entry.index), data.length);
+      data.splice(pos, 0, assistantFocusClone(entry.item));
+      existingIds.add(entry.item.hid);
+      restoredHids.push(entry.item.hid);
+    }
+    if(!restoredHids.length)return {ok:false, error:'Nothing to restore.'};
+    const next = typeof normalize === 'function' ? normalize(data) : data;
+    if(typeof save !== 'function' || !save(next))return {ok:false, error:'could not undo'};
+    if(typeof refreshOpenViews === 'function')refreshOpenViews();
+    else if(typeof render === 'function')render();
+    return {ok:true, restoredHids};
+  }
+  let touched = false;
+  for(const entry of snapshot.items || []){
+    const idx = data.findIndex(item => item && item.hid === entry.hid);
+    if(idx < 0)continue;
+    const restored = assistantFocusReverse(data[idx], entry.before, entry.after);
+    if(JSON.stringify(restored) !== JSON.stringify(data[idx])){
+      data[idx] = restored;
+      touched = true;
+    }
+  }
+  if(!touched)return {ok:false, error:'Nothing to undo — kept newer edits.'};
+  const next = typeof normalize === 'function' ? normalize(data) : data;
+  if(typeof save !== 'function' || !save(next))return {ok:false, error:'could not undo'};
+  if(typeof refreshOpenViews === 'function')refreshOpenViews();
+  else if(typeof render === 'function')render();
+  return {ok:true};
 }
 
 async function assistantFocusCommitNow(session, fingerprint){

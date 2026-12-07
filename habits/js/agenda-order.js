@@ -31,6 +31,7 @@ function claimCardGesture(row,owner,opts = {}){
   }
   if(opts.force && cur === 'hold'){
     cancelAgendaLongPress({silent:true});
+    if(typeof homeSelectCancelLongPress === 'function')homeSelectCancelLongPress({silent:true});
     row.classList.remove('agenda-drag-ready','agenda-longpress-armed');
     row.dataset.cardGesture = owner;
     return true;
@@ -692,6 +693,7 @@ function cancelAgendaLongPress(opts = {}){
 
 /** Start the long-press that reveals the reorder grip (card or breakable crown). */
 function beginAgendaCardLongPress(row,realIdx,dayBase,e){
+  if(typeof homeSelectActive === 'function' && homeSelectActive())return false;
   if(!row || realIdx == null || dayBase == null || !e)return false;
   if(row.dataset.agendaDraggable !== '1')return false;
   if(_agendaDrag)return false;

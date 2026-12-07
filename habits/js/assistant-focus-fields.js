@@ -203,6 +203,11 @@ function assistantFieldExplicitRename(text){
 }
 
 function assistantFieldApplicable(def, session){
+  if(session && session.bulk){
+    if(def.id==='name' || def.id==='reminderReset' || def.family==='exception')return false;
+    const kinds = Array.isArray(session.bulkKinds) && session.bulkKinds.length ? session.bulkKinds : [assistantFocusEffectiveKind(session)];
+    return def.kinds.some(k => kinds.includes(k)) || session._fieldKindChanging && def.kinds.some(k=>k==='habit'||k==='task');
+  }
   if(def.id==='name' && session.operation==='edit' && !assistantFieldExplicitRename(session.currentRequest||''))return false;
   // Prerequisites are checked when proposals merge, allowing the extraction to
   // run before a kind/mode/splitting change has been validated.
@@ -817,7 +822,7 @@ function assistantFieldCollectionValue(def,text,session){
     error:`I couldn’t match “${edit.operand}” in the ${edit.op} instruction. Choose the final ${def.label.toLowerCase()} for this item.`,selection:before};
   const delta={...edit,ids:parsed.value};
   const value=edit.op==='add'?[...new Set(before.concat(delta.ids))]:before.filter(id=>!delta.ids.includes(id));
-  return {ok:true,collectionEdit:delta,changes:[{field:def.id,op:value.length?'set':'clear',value:value.length?value:null}]};
+  return {ok:true,collectionEdit:delta,changes:[{field:def.id,op:value.length?'set':'clear',value:value.length?value:null,collectionEdits:[delta]}]};
 }
 
 function assistantFieldRemoveValue(def,text,session){
@@ -899,7 +904,7 @@ function assistantFieldSource(def, request, spans){
     const sign=span.text.slice(0,start).match(/[-+−]\s*$/);
     if(sign)start-=sign[0].length;
     const instruction=ASSISTANT_FIELD_TEXT_INSTRUCTIONS[def.id];
-    const named=instruction && own && assistantFieldStripPrefix(span.text.slice(own.index),instruction.prefix);
+    const named=!assistantFieldCollectionOperand(def.id,span.text) && instruction && own && assistantFieldStripPrefix(span.text.slice(own.index),instruction.prefix);
     if(named && named!==span.text.slice(own.index))start=span.text.length-named.length;
     // A leading length belongs to the session, while the title follows it.
     // Keep the remaining original words available to the name extractor.
@@ -1505,49 +1510,55 @@ function assistantGuidePin(state){
 const ASSISTANT_ACTION_PATTERNS = [
   ['unplan', [
     /\bunplan\b/i,
-    /\btake (?:it|this|that) off (?:of )?(?:(?:the|my|today'?s|tomorrow'?s)\s+)?(?:plan|agenda|schedule)\b/i,
-    /\b(?:remove|cancel|clear|drop) (?:the |that |today'?s |tomorrow'?s )?(?:one-day |day )?plan\b/i,
-    /\b(?:do not|don't|dont) plan (?:it|this|that)\b/i,
-    /\bdrop (?:it|this|that) from (?:the |my )?(?:plan|agenda|schedule)\b/i
+    /\btake (?:it|this|that|them|these|those|all(?: of them)?) off (?:of )?(?:(?:the|my|today'?s|tomorrow'?s)\s+)?(?:plan|agenda|schedule)\b/i,
+    /\b(?:remove|cancel|clear|drop) (?:the |that |today'?s |tomorrow'?s )?(?:one-day |day )?plans?\b/i,
+    /\b(?:do not|don't|dont) plan (?:it|this|that|them|these|those|all(?: of them)?)\b/i,
+    /\bdrop (?:it|this|that|them|these|those|all(?: of them)?) from (?:the |my )?(?:plan|agenda|schedule)\b/i
   ]],
   ['undo', [
     /\bundo\b/i,
     /\bunlog\b/i,
-    /\bmark (?:it|this|that) not done\b/i,
-    /\b(?:didn't|did not|didnt) (?:actually )?(?:do|finish|complete) (?:it|this|that)\b/i,
-    /\blogged (?:it|this|that) by mistake\b/i,
+    /\bmark (?:it|this|that|them|these|those|all(?: of them)?) not done\b/i,
+    /\b(?:didn't|did not|didnt) (?:actually )?(?:do|finish|complete) (?:it|this|that|them|these|those|all(?: of them)?)\b/i,
+    /\blogged (?:it|this|that|them|these|those) by mistake\b/i,
     /\b(?:log|completion) was a mistake\b/i,
-    /\b(?:remove|delete) (?:yesterday'?s|today'?s|the|that) (?:log|completion|check-?off)\b/i
+    /\b(?:remove|delete) (?:yesterday'?s|today'?s|the|that|their) (?:logs?|completions?|check-?offs?)\b/i
   ]],
   ['log', [
     /\b(?:forgot|forget|forgotten) to log\b/i,
     /\bmissed logging\b/i,
     /\b(?:didn't|did not|didnt|never) log\b/i,
     /\bback-?date\b/i,
-    /\blog(?:ged|ging)? (?:it|this|that|yesterday|today|tonight|for|on|a completion|the completion)\b/i,
+    /\blog(?:ged|ging)? (?:it|this|that|them|these|those|all(?: of them)?|yesterday|today|tonight|for|on|a completion|the completion)\b/i,
     /\blog(?:ged)?\s+(?:\d+|a |an |one |two |three |four |five |half |quarter)/i,
-    /\bmark(?:ed)? (?:it|this|that|yesterday|today)?\s*(?:as\s+)?(?:done|complete|completed|finished)\b/i,
-    /\b(?:check|tick)(?:ed)? (?:it|this|that)?\s*off\b/i,
-    /\bi (?:already |just )?(?:did|finished|completed|logged) (?:it|this|that)\b/i,
-    /\b(?:did|finished|completed) (?:it|this|that) (?:yesterday|today|tonight|on|last)\b/i,
-    /\brecord (?:that i|a completion|it as done|this as done)\b/i,
-    /\bcount (?:it|this|that) as done\b/i,
-    /\bgot (?:it|this|that) done\b/i,
-    /\bknock(?:ed)? (?:it|this|that) out\b/i
+    /\bmark(?:ed)? (?:it|this|that|them|these|those|all(?: of them)?|yesterday|today)?\s*(?:as\s+)?(?:done|complete|completed|finished)\b/i,
+    /\b(?:check|tick)(?:ed)? (?:it|this|that|them|these|those|all(?: of them)?)?\s*off\b/i,
+    /\bcomplete (?:them|these|those|all(?: of them)?|all selected(?: items?)?)\b/i,
+    /\bi (?:already |just )?(?:did|finished|completed|logged) (?:it|this|that|them|these|those|all(?: of them)?)\b/i,
+    /\b(?:did|finished|completed) (?:it|this|that|them|these|those|all(?: of them)?) (?:yesterday|today|tonight|on|last)\b/i,
+    /\brecord (?:that i|a completion|(?:it|this|them|these) as done)\b/i,
+    /\bcount (?:it|this|that|them|these|those|all(?: of them)?) as done\b/i,
+    /\bgot (?:it|this|that|them|these|those|all(?: of them)?) done\b/i,
+    /\bknock(?:ed)? (?:it|this|that|them|these|those|all(?: of them)?) out\b/i
   ]],
   ['plan', [
-    /\bschedule (?:it|this|that)\b/i,
-    /\b(?:add|put) (?:it|this|that) (?:on|to|onto) (?:the |my )?(?:plan|agenda|schedule)\b/i,
-    /\b(?:add|put) (?:it|this|that) (?:on|to|onto) (?:tomorrow|today|tonight)(?:'s)?(?: (?:plan|agenda|schedule))?\b/i,
+    /\bschedule (?:it|this|that|them|these|those|all(?: of them)?)\b/i,
+    /\b(?:add|put) (?:it|this|that|them|these|those|all(?: of them)?) (?:on|to|onto) (?:the |my )?(?:plan|agenda|schedule)\b/i,
+    /\b(?:add|put) (?:it|this|that|them|these|those|all(?: of them)?) (?:on|to|onto) (?:tomorrow|today|tonight)(?:'s)?(?: (?:plan|agenda|schedule))?\b/i,
     /\bone-day plan\b|\bday plan\b/i,
-    /\bplan (?:it|this|that) on\b/i,
-    /\bplan\s+(?:this|it|that)\s+for\b/i,
+    /\bplan (?:it|this|that|them|these|those|all(?: of them)?) on\b/i,
+    /\bplan\s+(?:this|it|that|them|these|those|all(?: of them)?)\s+for\b/i,
     /\badd (?:a |the )?plan\b/i,
     /\bblock time\b/i,
     /\bset aside time\b/i,
-    /\bpencil (?:it|this|that) in\b/i,
-    /\bbook (?:it|this|that)\b/i
+    /\bpencil (?:it|this|that|them|these|those|all(?: of them)?) in\b/i,
+    /\bbook (?:it|this|that|them|these|those|all(?: of them)?)\b/i
   ]]
+];
+
+const ASSISTANT_BULK_DELETE_PATTERNS = [
+  /\b(?:delete|remove|nuke|trash)\s+(?:them|these|those|all(?:\s+of\s+them)?|(?:all\s+)?(?:the\s+)?selected(?:\s+items?)?|every\s+selected(?:\s+item)?)\b/i,
+  /^(?:please\s+)?(?:delete|remove|nuke|trash)(?:\s+(?:all|the|these|those))?(?:\s+selected)?(?:\s+(?:items?|habits?|tasks?|events?))?\s*[.!?]*$/i
 ];
 
 function assistantActionConcreteDay(text, now){
@@ -1767,14 +1778,17 @@ function assistantActionSettingClause(text){
   return false;
 }
 
-function assistantActionCue(text, ignoreSettings){
+function assistantActionCue(text, ignoreSettings, allowBulkDelete){
   if(!ignoreSettings && assistantActionSettingClause(text))return null;
   // "Plan this in five days" and "put this on November 20" name a day. "Plan
   // this in the morning" and "put this on hold" do not, so they stay settings.
-  if(/\bplan\s+(?:this|it|that)\s+in\b/i.test(text) && assistantActionConcreteDay(text))return 'plan';
-  if(/\b(?:put|add)\s+(?:it|this|that)\s+(?:on|onto|for)\s+(?!hold\b)/i.test(text) && assistantActionConcreteDay(text))return 'plan';
+  if(/\bplan\s+(?:this|it|that|them|these|those|all(?: of them)?)\s+in\b/i.test(text) && assistantActionConcreteDay(text))return 'plan';
+  if(/\b(?:put|add)\s+(?:it|this|that|them|these|those|all(?: of them)?)\s+(?:on|onto|for)\s+(?!hold\b)/i.test(text) && assistantActionConcreteDay(text))return 'plan';
   for(const [kind, patterns] of ASSISTANT_ACTION_PATTERNS){
     if(patterns.some(pattern => pattern.test(text)))return kind;
+  }
+  if(allowBulkDelete && !/\b(?:topic|tag|place|location|reminder|due|time|window|weekday|emoji|colou?r|link|order|preference|weather|profile|plan|log|completion)\b/i.test(text)){
+    if(ASSISTANT_BULK_DELETE_PATTERNS.some(pattern => pattern.test(text)))return 'delete';
   }
   return null;
 }
@@ -1805,9 +1819,12 @@ function assistantActionRegions(request, session, clauses = assistantActionClaus
   const regions = [];
   for(const clause of clauses){
     if(assistantActionSettingClause(clause.text))continue;
-    const kind = assistantActionCue(clause.text);
+    const kind = assistantActionCue(clause.text, false, Boolean(session.bulk));
     if(!kind)continue;
-    if((kind === 'plan' || kind === 'unplan') && session.kind === 'event')continue;
+    const canPlan = session.bulk
+      ? (session.bulkKinds || []).some(k => k !== 'event')
+      : session.kind !== 'event';
+    if((kind === 'plan' || kind === 'unplan') && !canPlan)continue;
     regions.push({...clause, kind, explicit:true});
   }
   return regions;
@@ -1980,9 +1997,10 @@ const ASSISTANT_OTHER_SETTING_NOUNS='duration|priority|frequency|time|schedule|d
 function assistantFocusOtherTarget(session, request){
   if(session.operation!=='edit')return null;
   const current=assistantFocusFound(session);
+  const selectedIds=session.bulk && Array.isArray(session.targetIds) ? new Set(session.targetIds) : null;
   const clauses=assistantFieldSpans(request).flatMap(span=>span.text.split(/\s+and\s+(?=(?:log|plan|schedule|mark|make|set|change|edit|update|switch|open|rename)\b)/i));
   for(const item of load()){
-    if(!item?.name||item.hid===session.targetId||assistantFocusNorm(item.name)===assistantFocusNorm(current?.name))continue;
+    if(!item?.name||item.hid===session.targetId||(selectedIds&&selectedIds.has(item.hid))||assistantFocusNorm(item.name)===assistantFocusNorm(current?.name))continue;
     const name=item.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const subject=new RegExp(`^(?:(?:also|please)\\s+|(?:can|could|would)\\s+(?:you|u)\\s+)*(?:(?:log|unlog|plan|unplan|schedule|book|mark|make|set|change|edit|update|open|rename)\\s+(?:the\\s+)?|switch\\s+to\\s+|for\\s+)["“]?${name}["”]?(?=$|[\\s,:;.!?]|['’]s\\b)`,'i');
     const possessive=new RegExp(`^["“]?${name}["”]?(?:['’]s\\s+(?:duration|priority|frequency|time|schedule)\\b|\\s+should\\s+be\\b)`,'i');
@@ -2052,7 +2070,124 @@ function assistantActionPlace(text){
   return {ok:true, name:hits[0] ? hits[0].name : ''};
 }
 
+function assistantFocusBuildBulkAction(session, kind, source){
+  const data = typeof load === 'function' ? load() : [];
+  const records = typeof assistantFocusBulkItems === 'function' ? assistantFocusBulkItems(session, data) : [];
+  if(!records.length)return {ready:false, bulkAction:true, kind, phrase:source, summary:'None of the selected items are still on the list.'};
+  if(kind === 'delete'){
+    const n = records.length;
+    return {
+      ready:true,
+      bulkAction:true,
+      kind:'delete',
+      phrase:source,
+      summary:`Delete ${n} selected item${n === 1 ? '' : 's'}? Undo will be on the toast.`,
+      label:`delete ${n} item${n === 1 ? '' : 's'}`,
+      targets:records.map(r => ({hid:r.hid, name:r.name}))
+    };
+  }
+  const now = session.now || Date.now();
+  const ask = question => {
+    assistantFocusUnresolve(session, {field:'item-action', family:'request', question});
+    return null;
+  };
+  if(/\b(?:a couple of|a few|several) days ago\b/i.test(source))return ask('Which day do you mean?');
+  const planning = kind === 'plan' || kind === 'unplan';
+  const dates = typeof assistantActionDatePhrases === 'function' ? assistantActionDatePhrases(source) : [];
+  const mode = planning ? 'plan' : 'log';
+  const opposite = planning ? 'log' : 'plan';
+  const parsedDates = dates.map(phrase => ({phrase, day:assistantParseActionDate(phrase, now, mode)}));
+  if(dates.some(phrase => assistantParseActionDate(phrase, now, mode) == null && assistantParseActionDate(phrase, now, opposite) != null)){
+    return ask(planning
+      ? 'Plans can only be added or removed for today or a future day.'
+      : 'Completions can only be logged for today or a past day.');
+  }
+  if(dates.length && parsedDates.some(row => row.day == null))return ask('Which day should I use?');
+  const distinct = [...new Set(parsedDates.filter(row => row.day != null).map(row => row.day))];
+  if(distinct.length > 1)return ask('Which day should I use?');
+  const minutes = assistantActionMinutes(source);
+  if(!minutes.ok)return ask('Which length should I log?');
+  const clocks = assistantActionClocks(source);
+  if(!clocks.ok)return ask('Which time should I use?');
+  if(kind === 'log' && clocks.time)return ask('Completion logs record a day, not an exact clock time. Which day should I log?');
+  if(kind === 'undo' && clocks.time)return ask('Use each item’s history to undo a completion at a specific time.');
+  const value = assistantActionValue(source);
+  const place = assistantActionPlace(source);
+  if(!place.ok)return ask(`Which place: ${(place.choices || []).join(', ')}?`);
+  if(planning && !distinct.length)return ask(kind === 'unplan' ? 'Which day’s plan should I remove?' : 'Which day should I plan?');
+
+  const targets = [];
+  let skipped = 0;
+  let firstSkip = '';
+  const dayKey = distinct.length && typeof dateKey === 'function' ? dateKey(distinct[0]) : '';
+  const places = typeof normalizeLocationRegistry === 'function'
+    ? normalizeLocationRegistry(assistantFocusSettings().locations || [])
+    : (assistantFocusSettings().locations || []);
+  for(const item of records){
+    const index = data.indexOf(item);
+    const found = {habit:item, index, name:item.name, hid:item.hid};
+    if(assistantFocusKindOf(item) === 'event'){
+      skipped += 1;
+      if(!firstSkip)firstSkip = 'Events cannot be logged or planned as one-day habits.';
+      continue;
+    }
+    if(planning){
+      if(item.type === 'zero'){
+        skipped += 1;
+        if(!firstSkip)firstSkip = 'Stop habits cannot be planned.';
+        continue;
+      }
+      const preview = assistantPlanPreview(found, {
+        action:kind === 'unplan' ? 'remove' : 'add',
+        date:dayKey,
+        time:clocks.time ? clocks.time.phrase : '',
+        place:place.name
+      }, {now, catalog:{places}});
+      if(!preview.ok || preview.noChange){
+        skipped += 1;
+        if(!firstSkip)firstSkip = preview.error || preview.ask || preview.text || '';
+        continue;
+      }
+      targets.push({hid:item.hid, name:item.name, pendingPlan:preview.pendingPlan});
+    }else{
+      const preview = assistantCompletePreview(found, {
+        action:kind === 'undo' ? 'undo_today' : 'log',
+        date:dayKey || undefined,
+        minutes:minutes.minutes,
+        value:value.value,
+        note:kind === 'log' ? assistantActionNote(source) : '',
+        timeMin:clocks.time ? clocks.time.mins : null,
+        now
+      });
+      if(!preview.ok || preview.noChange){
+        skipped += 1;
+        if(!firstSkip)firstSkip = preview.error || preview.text || '';
+        continue;
+      }
+      if(kind === 'log')preview.pendingComplete.at = preview.pendingComplete.at ?? now;
+      targets.push({hid:item.hid, name:item.name, pendingComplete:preview.pendingComplete});
+    }
+  }
+  if(!targets.length){
+    return {ready:false, bulkAction:true, kind, phrase:source, summary:firstSkip || 'None of the selected items can take that action.'};
+  }
+  const n = targets.length;
+  const ofTotal = skipped ? ` of ${records.length}` : '';
+  const dayLabel = dayKey ? ` on ${dayKey}` : (kind === 'log' || kind === 'undo' ? ' today' : '');
+  const verbSummary = kind === 'unplan' ? `Remove plans for ${n}${ofTotal} item${n === 1 ? '' : 's'}${dayLabel}`
+    : kind === 'plan' ? `Plan ${n}${ofTotal} item${n === 1 ? '' : 's'}${dayLabel}`
+    : kind === 'undo' ? `Mark ${n}${ofTotal} item${n === 1 ? '' : 's'} not done${dayLabel}`
+    : `Log ${n}${ofTotal} item${n === 1 ? '' : 's'}${dayLabel}`;
+  const skipNote = skipped ? ` (${skipped} skipped)` : '';
+  const label = kind === 'unplan' ? `remove ${n} plan${n === 1 ? '' : 's'}`
+    : kind === 'plan' ? `plan ${n} item${n === 1 ? '' : 's'}`
+    : kind === 'undo' ? `mark ${n} not done`
+    : `log ${n} item${n === 1 ? '' : 's'}`;
+  return {ready:true, bulkAction:true, kind, phrase:source, summary:`${verbSummary}${skipNote}`, label, targets};
+}
+
 function assistantFocusBuildAction(session, kind, source){
+  if(session && session.bulk)return assistantFocusBuildBulkAction(session, kind, source);
   const found = assistantFocusFound(session);
   if(!found)return {ready:false, kind, phrase:source, summary:'That item is no longer on the list.'};
   const now = session.now || Date.now();
@@ -2132,7 +2267,9 @@ async function assistantFieldReadActions(state, extract){
   const session = state.session;
   session.itemActions = [];
   for(const region of state.actionRegions || []){
-    const tool = assistantFocusPackTool('item_action', 'Copy this sentence when it logs, undoes a log, plans, or unplans this item. Empty when it changes a setting.', {
+    const tool = assistantFocusPackTool('item_action', session.bulk
+      ? 'Copy this sentence when it logs, undoes a log, plans, unplans, or deletes these items. Empty when it changes a setting.'
+      : 'Copy this sentence when it logs, undoes a log, plans, or unplans this item. Empty when it changes a setting.', {
       evidence:{type:'string', description:'The whole action sentence, or empty.', enum:[region.text, '']}
     }, ['evidence']);
     let call;
@@ -2779,10 +2916,12 @@ async function assistantFieldExtract(state,row,extract){
   if(['places','topics'].includes(def.id)&&row.spans.some(span=>assistantFieldCollectionOperand(def.id,span.text))){
     const before=(row.baseline[def.id==='places'?'locationIds':'topics']||[]).slice();
     let combined=before;
+    const edits = [];
     for(const span of row.spans){
       const value=values.find(value=>value.instructionSpan===span);
       if(!value?.collectionEdit)continue;
       const edit=value.collectionEdit;
+      edits.push(edit);
       combined=edit.op==='add'?[...new Set(combined.concat(edit.ids))]:combined.filter(id=>!edit.ids.includes(id));
     }
     if(invalid.length)return {status:'needs_input',...invalid[0],selection:combined};
@@ -2790,7 +2929,7 @@ async function assistantFieldExtract(state,row,extract){
     if(values.every(value=>value.collectionEdit))return {status:'extracted',...values[0],
       source:values.map(value=>value.source).join('; '),
       uncertain:values.some(value=>value.uncertain),suppressed:values.some(value=>value.suppressed),
-      changes:[{field:def.id,op:combined.length?'set':'clear',value:combined.length?combined:null}]};
+      changes:[{field:def.id,op:combined.length?'set':'clear',value:combined.length?combined:null,collectionEdits:edits}]};
   }
   let unique=values.filter((v,i)=>!values.slice(0,i).some(other=>JSON.stringify(v.changes)===JSON.stringify(other.changes)));
   // When a broad qualitative day-part ("at night only", "in the morning") is
@@ -2877,7 +3016,10 @@ function assistantFieldMerge(state,row,result){
   for(const change of result.changes){
     // Sibling place edits may have removed an old ranking since this job's
     // snapshot. Merge only explicitly requested preferences into the live draft.
-    if(change.field==='locationPrefs'&&result.preferencePatch)change.value={...assistantFocusMaterialize(session).locationPrefs,...result.preferencePatch};
+    if(change.field==='locationPrefs'&&result.preferencePatch){
+      change.value={...assistantFocusMaterialize(session).locationPrefs,...result.preferencePatch};
+      change.preferencePatch=result.preferencePatch;
+    }
     if(change.field==='weatherRules')assistantFocusStageWeatherRules(session,change.value);
     if(change.field==='topics'){
       const known=new Set((assistantFocusSettings().topics||[]).map(t=>t.toLowerCase()));
@@ -3104,7 +3246,7 @@ async function assistantFocusRunFieldTurn(session,text,opts){
         if(assistantFocusEditSignal(clause.text))return true;
         const question = assistantFocusQuestionIntent(clause.text, session);
         if(question && question.kind !== 'unknown')return false;
-        if(assistantActionCue(clause.text))return true;
+        if(assistantActionCue(clause.text, false, Boolean(session.bulk)))return true;
         return index > 0 && (/\?\s*$/.test(request.slice(0, clause.start))
           || /^(?:only|except|never)\b|\b(?:only|except)\s*[.!?]*$/i.test(clause.text));
       });

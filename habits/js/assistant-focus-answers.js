@@ -98,6 +98,7 @@ const ASSISTANT_FOCUS_EXPLAIN = [
   {id:'undo', re:/^(?:can|could|may) i undo\b|^how (?:do|can) i undo\b|^how (?:do|can) i revert\b/i, text:()=>
     'Yes. Right after this chat saves or logs something, the toast at the bottom shows an undo button that reverses exactly that change.'},
   {id:'saveEffect', re:/\bwhat happens if i (?:tap|press|hit|click) save\b|\bwhat does save do\b/i, text:session=>{
+    const targetNoun = session && session.bulk ? `the ${(session.targetIds || []).length || 'selected'} selected items` : 'this item';
     const rows = (session.changes || []).map(change => {
       const field = assistantFocusField(assistantFocusScopedField(change.field, session));
       const before = assistantFocusFormatValue(change.field, session.operation === 'edit' ? session.source : assistantFocusBlank(session), session);
@@ -105,8 +106,8 @@ const ASSISTANT_FOCUS_EXPLAIN = [
       return `${field && field.label || change.field}: ${before} → ${after}`;
     });
     return rows.length
-      ? `Save writes the staged values to this item: ${rows.join('; ')}. Questions never save anything.`
-      : 'Save writes the staged values to this item. Right now nothing is staged, so a question has nothing to save.';
+      ? `Save writes the staged values to ${targetNoun}: ${rows.join('; ')}. Questions never save anything.`
+      : `Save writes the staged values to ${targetNoun}. Right now nothing is staged, so a question has nothing to save.`;
   }},
   {id:'staged', re:/\bwhat did i (?:ask|tell|say)\b|\bwhat (?:did|have) you (?:change|stage)/i, text:session=>{
     const rows = (session.changes || []).map(change => {
@@ -557,6 +558,23 @@ function assistantFocusSavedValueAnswer(fieldId, session){
     }
     return assistantFocusFormatValue(fieldId, item, session, staged);
   };
+  if(session && session.bulk && typeof assistantFocusBulkItems === 'function'){
+    const records = assistantFocusBulkItems(session);
+    const values = records.map(item => {
+      const itemSession = Object.assign({}, session, {bulk:false, kind:assistantFocusKindOf(item), eventScope:assistantFocusKindOf(item) === 'event' ? 'series' : null});
+      const v = format(item, false);
+      return {name:item.name, text:(v && v !== '—' && v !== 'none') ? v : 'not set'};
+    });
+    const distinct = [...new Set(values.map(v => v.text))];
+    const savedLine = !values.length ? 'No selected items.'
+      : distinct.length === 1 ? `All ${values.length} selected items: ${distinct[0]}.`
+      : `Across ${values.length} selected items: ${values.slice(0, 6).map(v => `${v.name} (${v.text})`).join(', ')}${values.length > 6 ? `, +${values.length - 6} more` : ''}.`;
+    if(preview){
+      const stagedText = format(preview, true);
+      return `${savedLine} Staged for this save: ${stagedText}. Saving still applies the staged value.`;
+    }
+    return savedLine;
+  }
   const savedText = format(base, false);
   const saved = savedText && savedText !== '—' && savedText !== 'none' ? savedText : 'not set';
   const draftPrefix = session.operation === 'create' ? 'Planned for the new item: ' : '';

@@ -4,6 +4,8 @@
 // guarded field-level undo. Changing picker filters never changes Home.
 
 let bulkStep = 'pick'; // pick | change | review
+let bulkChangeMode = 'manual'; // manual | ai
+let bulkOpenedFromHomeSelect = false;
 let bulkSelected = new Set(); // hids — stable identities, not indexes
 let bulkFilters = {search:'',when:'all',type:'all',topic:'all',location:'all',priority:'all',duration:'all',trait:'all',snoozed:false,completed:false};
 let bulkPending = []; // [{id, op, value}] — op 'keep' is never applied
@@ -32,12 +34,15 @@ function openBulkEditPicker(copyHome){
   $('bulk-edit-confirm').hidden = true;
   $('bulk-settings-search').value = '';
   bulkStep = 'pick';
+  bulkChangeMode = 'manual';
+  bulkOpenedFromHomeSelect = false;
   bulkSelected = new Set();
   bulkPending = [];
   bulkReview = null;
   bulkReviewConfirmed = false;
   bulkStaleNotice = false;
   bulkSettingsQuery = '';
+  if(typeof bulkAssistantReset === 'function')bulkAssistantReset();
   bulkFilters = {
     search:copyHome ? (searchQuery || '') : '',
     when:copyHome ? cloneFilterValue(homeWhenFilter) : 'all',
@@ -56,10 +61,50 @@ function openBulkEditPicker(copyHome){
   openSheet('bulk-edit-sheet');
 }
 
+function openBulkEditWithSelection(hids, opts = {}){
+  if(typeof isMinimalMode === 'function' && isMinimalMode())return false;
+  const data = load();
+  const valid = new Set(data.filter(h => h && h.hid && !isDeviceCalendarTask(h)).map(h => h.hid));
+  const picked = (Array.isArray(hids) ? hids : [...(hids || [])]).filter(hid => valid.has(hid));
+  if(!picked.length)return false;
+  $('bulk-edit-sheet').querySelector('.bulk-edit-scroll').scrollTop = 0;
+  $('bulk-picker-filters').open = false;
+  $('bulk-edit-confirm').hidden = true;
+  $('bulk-settings-search').value = '';
+  bulkStep = 'pick';
+  bulkOpenedFromHomeSelect = Boolean(opts.fromHomeSelect);
+  bulkSelected = new Set(picked);
+  bulkPending = [];
+  bulkReview = null;
+  bulkReviewConfirmed = false;
+  bulkStaleNotice = false;
+  bulkSettingsQuery = '';
+  bulkFilters = {search:'',when:'all',type:'all',topic:'all',location:'all',priority:'all',duration:'all',trait:'all',snoozed:false,completed:false};
+  if(typeof bulkAssistantReset === 'function')bulkAssistantReset();
+  const wantAi = opts.mode === 'ai' && typeof bulkAssistantAvailable === 'function' && bulkAssistantAvailable();
+  bulkChangeMode = wantAi ? 'ai' : 'manual';
+  renderBulkPicker();
+  setBulkStep('change');
+  renderBulkEditStep();
+  renderBulkReview();
+  openSheet('bulk-edit-sheet');
+  if(wantAi){
+    if(typeof bulkAssistantEnsureLoaded === 'function')void bulkAssistantEnsureLoaded();
+    requestAnimationFrame(()=>{
+      const input = $('bulk-ai-input');
+      if(input && !input.disabled)input.focus({preventScroll:true});
+    });
+  }
+  return true;
+}
+
 // Closing keeps nothing: selection and chosen changes are in-memory only.
 // Ask before discarding actual work (a selection or chosen changes).
 function bulkEditHasWork(){
-  return bulkSelected.size > 0 || bulkPending.some(p=>p.op !== 'keep');
+  const manualOps = bulkPending.some(p=>p.op !== 'keep');
+  const aiWork = typeof bulkAssistantHasWork === 'function' && bulkAssistantHasWork();
+  if(bulkOpenedFromHomeSelect)return manualOps || aiWork;
+  return bulkSelected.size > 0 || manualOps || aiWork;
 }
 
 function closeBulkEditSheet(){
@@ -68,20 +113,72 @@ function closeBulkEditSheet(){
     confirm.hidden = false;
     const label = $('bulk-edit-confirm-label');
     const ops = bulkPending.filter(p=>p.op !== 'keep').length;
+    const aiWork = typeof bulkAssistantHasWork === 'function' && bulkAssistantHasWork();
     const parts = [];
-    if(bulkSelected.size)parts.push(`${bulkSelected.size} selected item${bulkSelected.size === 1 ? '' : 's'}`);
+    if(!bulkOpenedFromHomeSelect && bulkSelected.size)parts.push(`${bulkSelected.size} selected item${bulkSelected.size === 1 ? '' : 's'}`);
     if(ops)parts.push(`${ops} chosen change${ops === 1 ? '' : 's'}`);
+    if(aiWork)parts.push('staged assistant changes');
     if(label && parts.length)label.textContent = `Discard ${parts.join(' and ')}?`;
     confirm.scrollIntoView({block:'nearest'});
     return;
   }
   if(confirm)confirm.hidden = true;
+  if(typeof bulkAssistantReset === 'function')bulkAssistantReset();
   closeSheet('bulk-edit-sheet');
   bulkStep = 'pick';
+  bulkChangeMode = 'manual';
+  bulkOpenedFromHomeSelect = false;
   bulkSelected = new Set();
   bulkPending = [];
   bulkReview = null;
   bulkSettingsQuery = '';
+}
+
+function renderBulkChangeSummary(){
+  const bar = $('bulk-change-summary-bar');
+  const text = $('bulk-change-summary-text');
+  if(!bar || !text)return;
+  const records = bulkSelectedRecords();
+  if(!records.length){
+    text.textContent = '0 selected';
+    return;
+  }
+  const names = records.slice(0, 3).map(r => r.name).join(', ');
+  const extra = records.length > 3 ? ` +${records.length - 3} more` : '';
+  text.textContent = `${records.length} selected · ${names}${extra}`;
+}
+
+function setBulkChangeMode(mode){
+  const aiAvailable = typeof bulkAssistantAvailable === 'function' && bulkAssistantAvailable();
+  const next = mode === 'ai' && aiAvailable ? 'ai' : 'manual';
+  bulkChangeMode = next;
+  const switcher = $('bulk-mode-switch');
+  if(switcher){
+    switcher.hidden = !aiAvailable;
+    switcher.querySelectorAll('[data-bulk-mode]').forEach(btn => {
+      const on = btn.dataset.bulkMode === next;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+  }
+  const onChange = bulkStep === 'change';
+  const rows = $('bulk-edit-rows');
+  const aiPanel = $('bulk-ai-panel');
+  const aiDock = $('bulk-ai-dock');
+  const searchDock = $('bulk-search-dock');
+  const actionsBar = $('bulk-edit-actions');
+  if(rows)rows.hidden = onChange && next === 'ai';
+  if(aiPanel)aiPanel.hidden = !(onChange && next === 'ai');
+  if(aiDock)aiDock.hidden = !(onChange && next === 'ai');
+  if(searchDock)searchDock.hidden = onChange && next === 'ai';
+  if(actionsBar)actionsBar.hidden = onChange && next === 'ai';
+  if(onChange && next === 'ai'){
+    if(typeof bulkAssistantSyncSelection === 'function')bulkAssistantSyncSelection();
+    if(typeof bulkAssistantEnsureLoaded === 'function')void bulkAssistantEnsureLoaded();
+  }
+  const title = $('bulk-edit-title');
+  if(title && onChange)title.textContent = next === 'ai' ? 'ask AI · bulk edit' : 'choose changes';
+  if(typeof scheduleKeyboardLayout === 'function')scheduleKeyboardLayout();
 }
 
 function setBulkStep(step){
@@ -91,8 +188,12 @@ function setBulkStep(step){
   $('bulk-search').hidden = step !== 'pick';
   $('bulk-settings-search').hidden = step !== 'change';
   $('bulk-step-hint').textContent = step === 'pick' ? '1 of 3 · Select the items to edit together.'
-    : step === 'change' ? `2 of 3 · Choose changes for ${bulkSelected.size} items. Other settings stay as they are.`
-    : '3 of 3 · Check the changes before applying.';
+    : step === 'change' ? (bulkOpenedFromHomeSelect
+      ? `Choose changes for ${bulkSelected.size} item${bulkSelected.size === 1 ? '' : 's'}. Other settings stay as they are.`
+      : `2 of 3 · Choose changes for ${bulkSelected.size} items. Other settings stay as they are.`)
+    : (bulkOpenedFromHomeSelect
+      ? 'Check the changes before applying.'
+      : '3 of 3 · Check the changes before applying.');
   if(changed)$('bulk-edit-sheet').querySelector('.bulk-edit-scroll').scrollTop = 0;
   if(typeof scheduleKeyboardLayout === 'function')scheduleKeyboardLayout();
   const steps = {pick:'bulk-edit-pick',change:'bulk-edit-change',review:'bulk-edit-review'};
@@ -110,6 +211,8 @@ function setBulkStep(step){
   if(back)back.hidden = step === 'pick';
   const title = $('bulk-edit-title');
   if(title)title.textContent = step === 'pick' ? 'bulk edit' : step === 'change' ? 'choose changes' : 'review changes';
+  if(step === 'change')renderBulkChangeSummary();
+  setBulkChangeMode(step === 'change' ? bulkChangeMode : 'manual');
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -249,7 +352,10 @@ function renderBulkPicker(){
   if(clear)clear.disabled = bulkSelected.size === 0;
   const cont = $('bulk-edit-continue');
   if(cont){
-    cont.textContent = `Edit ${bulkSelected.size} item${bulkSelected.size === 1 ? '' : 's'}`;
+    const noun = `item${bulkSelected.size === 1 ? '' : 's'}`;
+    cont.textContent = bulkChangeMode === 'ai'
+      ? `Ask AI for ${bulkSelected.size} ${noun}`
+      : `Edit ${bulkSelected.size} ${noun}`;
     cont.disabled = bulkSelected.size === 0;
   }
 }
@@ -527,7 +633,7 @@ function renderBulkEditStep(){
     const common = bulkCommonValue(op,records,data);
     const applies = bulkAppliesLine(op,pending,records,data);
     const needsValue = bulkOpNeedsValue(op,pending.op);
-    return `<div class="bulk-op-row" data-bulk-op-row="${op.id}">
+    return `<div class="bulk-op-row${pending.op !== 'keep' ? ' is-changed' : ''}" data-bulk-op-row="${op.id}">
       <div class="bulk-op-head">
         <span class="bulk-op-label"><strong>${escapeHtml(op.label)}</strong><small>${escapeHtml(op.hint || '')}</small></span>
         <select class="mini-select bulk-op-select" data-bulk-op="${op.id}" aria-label="${escapeHtml(op.label)} operation">
@@ -545,7 +651,8 @@ function renderBulkEditStep(){
   for(const group of groups){
     const ops = BULK_FIELD_OPS.filter(op=>op.group === group && !op.common);
     if(!ops.some(shown))continue;
-    parts.push(section(group,ops,query !== '' || expanded.has(group)));
+    const hasPending = ops.some(op => bulkPending.some(p => p.id === op.id && p.op !== 'keep'));
+    parts.push(section(group,ops,query !== '' || hasPending || expanded.has(group)));
   }
   host.innerHTML = parts.join('') || '<p class="field-hint">No settings match.</p>';
   syncBulkReviewAction();
@@ -996,10 +1103,13 @@ async function bulkApplyChanges(){
     const reminderEnabled = review.reminderEnabled && {...review.reminderEnabled,appliedItems:review.reminderAfter.items};
     showActionToast(`Updated ${review.changing} item${review.changing === 1 ? '' : 's'}`,{type:'bulk-edit',changes:review.undoEntries,reminderEnabled,openAction:false,undoLabel:'undo'});
     // Work is committed — close without the discard guard.
+    const fromSelect = bulkOpenedFromHomeSelect;
     bulkSelected = new Set();
     bulkPending = [];
     bulkReview = null;
+    if(typeof bulkAssistantReset === 'function')bulkAssistantReset();
     closeBulkEditSheet();
+    if(fromSelect && typeof homeSelectExit === 'function')homeSelectExit();
     refreshOpenViews();
     if(snoozeChanged)renderHomePresentationOnly();
     if(usesWeather && typeof refreshWeatherForecast === 'function')void refreshWeatherForecast();
@@ -1015,7 +1125,23 @@ $('bulk-edit-close')?.addEventListener('click',()=>closeBulkEditSheet());
 $('bulk-edit-confirm-yes')?.addEventListener('click',()=>{
   bulkSelected = new Set();
   bulkPending = [];
+  if(typeof bulkAssistantReset === 'function')bulkAssistantReset();
   closeBulkEditSheet();
+});
+$('bulk-mode-switch')?.addEventListener('click',e=>{
+  const tab = e.target.closest('[data-bulk-mode]');
+  if(!tab)return;
+  setBulkChangeMode(tab.dataset.bulkMode);
+  if(bulkChangeMode === 'ai'){
+    requestAnimationFrame(()=>{
+      const input = $('bulk-ai-input');
+      if(input && !input.disabled)input.focus({preventScroll:true});
+    });
+  }
+});
+$('bulk-change-items-btn')?.addEventListener('click',()=>{
+  setBulkStep('pick');
+  renderBulkPicker();
 });
 $('bulk-edit-confirm-no')?.addEventListener('click',()=>{
   if($('bulk-edit-confirm'))$('bulk-edit-confirm').hidden = true;
@@ -1087,6 +1213,10 @@ $('bulk-clear-selection')?.addEventListener('click',()=>{
 });
 $('bulk-edit-continue')?.addEventListener('click',()=>{
   if(!bulkSelected.size)return;
+  if(bulkOpenedFromHomeSelect && typeof homeSelectActive === 'function' && homeSelectActive()){
+    homeSelectedHids = new Set(bulkSelected);
+    if(typeof syncHomeSelectDom === 'function')syncHomeSelectDom();
+  }
   setBulkStep('change');
   renderBulkEditStep();
 });
@@ -1117,6 +1247,11 @@ $('bulk-edit-rows')?.addEventListener('change',e=>{
     else if(bulkOpNeedsValue(opDesc,pending.op) && pending.value == null)pending.value = bulkDefaultValue(opDesc,pending.op,bulkSelectedRecords());
     // Structural change (new controls) — repaint the whole step.
     renderBulkEditStep();
+    if(pending.op !== 'keep'){
+      requestAnimationFrame(()=>{
+        $('bulk-edit-rows')?.querySelector(`[data-bulk-op-row="${id}"]`)?.scrollIntoView({block:'nearest', behavior:'smooth'});
+      });
+    }
     return;
   }
   const field = e.target.closest('[data-bulk-field]');

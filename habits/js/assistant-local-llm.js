@@ -293,7 +293,24 @@ function assistantLocalLlmSnapshot(session, request, mode, state){
     lines.push(`Now: ${new Date(now).toLocaleString(undefined, {weekday:'long', year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})} (${Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time'})`);
   }catch(_){ lines.push(`Now: ${new Date(now).toLocaleString()}`); }
   const source = session.source || (typeof assistantFocusFound === 'function' ? assistantFocusFound(session) : null);
-  if(source){
+  if(session && session.bulk && typeof assistantFocusBulkItems === 'function'){
+    const selected = assistantFocusBulkItems(session);
+    const itemsDesc = selected.slice(0, 12).map(item => {
+      const k = typeof assistantFocusKindOf === 'function' ? assistantFocusKindOf(item) : (item.type === 'task' ? 'task' : 'habit');
+      const bits = [k];
+      if(item.durationMinutes)bits.push(`${item.durationMinutes}m`);
+      if(item.priority != null)bits.push(`P${item.priority}`);
+      if(item.topics && item.topics.length)bits.push(item.topics.join('/'));
+      return `${item.name} (${bits.join(', ')})`;
+    }).join('; ');
+    lines.push(`Selected items (${selected.length}): ${itemsDesc}${selected.length > 12 ? `; +${selected.length - 12} more` : ''}`);
+    const staged = (session.changes || []).map(change => {
+      const field = typeof assistantFocusField === 'function' ? assistantFocusField(change.field) : null;
+      return `${(field && field.label) || change.field} (${change.source || 'staged'})`;
+    });
+    if(staged.length)lines.push(`Staged, not saved: ${staged.join('; ')}`);
+    if((session.itemActions || []).length)lines.push(`Staged actions, not saved: ${(session.itemActions || []).map(action => action.summary || '').filter(Boolean).join('; ')}`);
+  }else if(source){
     const summary = typeof assistantFocusItemSummary === 'function' ? assistantFocusItemSummary(source) : null;
     const rows = summary ? [...(summary.essentials || []), ...(summary.custom || [])] : [];
     lines.push(`Open item: ${source.name || 'this item'}${rows.length ? ` — ${rows.map(row => `${row.label}: ${row.text}`).join('; ')}` : ''}`);

@@ -2116,6 +2116,7 @@ function render(opts){
     appendTarget.appendChild(row);
     setupSwipe(row);
     setupCardTap(row,realIdx);
+    if(typeof setupEmojiLongPress === 'function')setupEmojiLongPress(row,realIdx,h);
     if(showBreakableSlider)setupBreakableCrown(row,realIdx);
     if(canDrag && typeof setupAgendaDragHandle === 'function')setupAgendaDragHandle(row,realIdx,dayBase);
   };
@@ -2523,6 +2524,16 @@ function render(opts){
   list.querySelectorAll('[data-pulse]').forEach(btn=>{
     btn.addEventListener('click',e=>{
       e.stopPropagation();
+      if(Number(btn.dataset.ignorePulseClickUntil || 0) > Date.now()){
+        e.preventDefault();
+        return;
+      }
+      if(typeof homeSelectActive === 'function' && homeSelectActive()){
+        e.preventDefault();
+        const row = btn.closest('.swipe-row');
+        if(row && row.dataset.hid)homeSelectToggle(row.dataset.hid);
+        return;
+      }
       if(swipeOpenCard){
         e.preventDefault();
         closeAllSwipes();
@@ -2614,6 +2625,7 @@ function render(opts){
   if(!searching && typeof refreshSlippedSheet === 'function')refreshSlippedSheet();
   _homeListFingerprint = homeListFingerprint(Date.now(),data);
   if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
+  if(typeof syncHomeSelectDom === 'function')syncHomeSelectDom();
   updateSortButton(true,data);
   restoreHomeReadingPosition(readingPosition,list);
   if(typeof window.tingsFinishLaunch === 'function')window.tingsFinishLaunch();

@@ -121,6 +121,7 @@ week-view-layout-test.js	ui	once
 overview-week-view-test.js	ui	once
 bulk-add-test.js	ui	once
 bulk-edit-test.js	ui	once
+bulk-select-assistant-test.js	assistant	once
 place-details-test.js	integrations	once
 assistant-questions-test.js	assistant	once
 assistant-local-llm-test.js	assistant	once

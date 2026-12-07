@@ -830,7 +830,7 @@ function keepFocusedInputVisible(){
     && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01
     ? {offsetTop:0,height:document.documentElement.clientHeight} : window.visualViewport;
   const top = Math.max(bounds.top,viewport?.offsetTop || 0) + 8;
-  const footer = active.closest('.detail-sheet,.add-sheet,.settings-sheet,.manager-sheet,.feedback-sheet,.bulk-edit-sheet,.bulk-batch-sheet')?.querySelector('.sheet-search-dock,.add-actions,.manager-footer,.manager-bulk-bar,.feedback-actions,.bulk-edit-actions,.bulk-batch-actions');
+  const footer = active.closest('.detail-sheet,.add-sheet,.settings-sheet,.manager-sheet,.feedback-sheet,.bulk-edit-sheet,.bulk-batch-sheet')?.querySelector('.sheet-search-dock,.add-actions,.manager-footer,.manager-bulk-bar,.feedback-actions,.bulk-edit-actions,.bulk-ai-dock,.bulk-batch-actions');
   const footerTop = footer?.getClientRects().length ? footer.getBoundingClientRect().top : Infinity;
   const bottom = Math.min(bounds.bottom,footerTop,(viewport?.offsetTop || 0) + (viewport?.height || innerHeight)) - 8;
   if(rect.top >= top && rect.bottom <= bottom)return;
@@ -2611,5 +2611,10 @@ document.addEventListener('keydown',e=>{
     const id = pane.dataset.activeSheet;
     unmountPane();
     if (id === 'detail-sheet' && typeof closeDetail === 'function') closeDetail();
+    return;
+  }
+  if (typeof homeSelectActive === 'function' && homeSelectActive()) {
+    e.preventDefault();
+    homeSelectExit();
   }
 });

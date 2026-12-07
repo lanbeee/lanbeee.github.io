@@ -170,6 +170,7 @@ function setupBreakableCrown(row,_realIdx){
   };
 
   crown.addEventListener('pointerdown',e=>{
+    if(typeof homeSelectActive === 'function' && homeSelectActive())return;
     e.stopPropagation();
     // Exclusive gestures: refuse while reorder/swipe owns the card.
     if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'hold')){
@@ -515,6 +516,12 @@ function setupSwipe(row){
     // Reorder and crown scrub are committed gestures. A long-press `hold` is
     // deliberately trackable here: pointerdown fires before touchstart on
     // phones, and horizontal movement upgrades that soft hold to swipe below.
+    if(typeof homeSelectActive === 'function' && homeSelectActive()){
+      touchId = null;
+      moved = false;
+      dx = 0;
+      return;
+    }
     if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'swipe')){
       touchId = null;
       moved = false;
@@ -701,6 +708,11 @@ function closeAllSwipes(){
 function setupCardTap(row,realIdx){
   const card = row.querySelector('.ting-card');
   bindTap(card,e=>{
+    if(Number(card.dataset && card.dataset.ignoreClickUntil || 0) > Date.now())return;
+    if(typeof homeSelectActive === 'function' && homeSelectActive()){
+      if(row.dataset.hid)homeSelectToggle(row.dataset.hid);
+      return;
+    }
     const target = e && e.target;
     const weatherInfo = target && target.closest && target.closest('[data-weather-info]');
     if(weatherInfo){
@@ -1091,6 +1103,22 @@ function executeUndo(){
     if(typeof assistantFocusUndo === 'function')assistantFocusUndo(pendingAction.snapshot);
     hideActionToast();
     showToast('undone');
+    return;
+  }
+  if(pendingAction.type === 'bulk-focus-edit'){
+    const action = pendingAction;
+    const res = typeof assistantFocusUndoBulk === 'function' ? assistantFocusUndoBulk(action.snapshot) : {ok:false};
+    hideActionToast();
+    if(typeof bulkEditHandleUndo === 'function')bulkEditHandleUndo(action, res);
+    showToast(res && res.ok === false && res.error ? res.error : 'undone');
+    return;
+  }
+  if(pendingAction.type === 'bulk-action-undo'){
+    const action = pendingAction;
+    const res = typeof assistantFocusUndoBulkAction === 'function' ? assistantFocusUndoBulkAction(action.snapshot) : {ok:false};
+    hideActionToast();
+    if(typeof bulkEditHandleUndo === 'function')bulkEditHandleUndo(action, res);
+    showToast(res && res.ok === false && res.error ? res.error : 'undone');
     return;
   }
   if(pendingAction.type === 'missed-hide'){

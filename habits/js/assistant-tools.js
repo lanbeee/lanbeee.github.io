@@ -4336,7 +4336,11 @@ function assistantApplyMergedSelector(parent, group, universeReady){
 
 function assistantResolveApplySet(spec, session, context, universe){
   let rows = Array.isArray(universe) ? universe.slice() : assistantCollectItemRows(context);
-  if(spec && (spec.fromRecent === true || spec.fromRecent === 'true')){
+  const bulkIds = session && Array.isArray(session.bulkSelectedHids) && session.bulkSelectedHids.length
+    ? new Set(session.bulkSelectedHids) : null;
+  if(bulkIds){
+    rows = rows.filter(row => row && row.hid && bulkIds.has(row.hid));
+  }else if(spec && (spec.fromRecent === true || spec.fromRecent === 'true')){
     rows = assistantRowsForRecent(session, rows);
     if(!rows.length){
       return {ok:false, ask:'I do not have a previous list. Name a topic or the items.', error:'UNKNOWN'};
@@ -4404,7 +4408,8 @@ function assistantApplyPatchFrom(spec, action){
 function assistantApplyOneGroup(spec, rows, session, context, claimed, opts){
   const action = assistantApplyActionOf(spec);
   if(!action)return {ok:false, ask:'What should I change, snooze, or delete on that set?', error:'action required'};
-  if(!(opts && opts.rest) && !assistantApplyIsNarrow(spec, action)){
+  const bulkScoped = Boolean(session && Array.isArray(session.bulkSelectedHids) && session.bulkSelectedHids.length);
+  if(!(opts && opts.rest) && !bulkScoped && !assistantApplyIsNarrow(spec, action)){
     const verb = action === 'delete' ? 'remove' : 'change';
     return {
       ok:false,
@@ -4509,7 +4514,8 @@ function assistantApplyItems(args, session, context){
       position:parent.position,
       limit:parent.limit
     };
-    const parentNarrow = assistantApplyIsNarrow(parentSelect, 'edit') || assistantApplyIsNarrow(parentSelect, 'delete');
+    const bulkScoped = Boolean(session && Array.isArray(session.bulkSelectedHids) && session.bulkSelectedHids.length);
+    const parentNarrow = bulkScoped || assistantApplyIsNarrow(parentSelect, 'edit') || assistantApplyIsNarrow(parentSelect, 'delete');
     const wantsRest = rawGroups.some(group => group.rest === true || group.rest === 'true');
     if(wantsRest && !parentNarrow){
       return {ok:false, ask:'Say which items the groups share — a topic, names, or the previous list.', error:'selector required'};

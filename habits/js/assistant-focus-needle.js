@@ -91,7 +91,9 @@ function assistantFocusApplicable(session){
 function assistantFocusSystem(session){
   const which = session.operation === 'create'
     ? `Create one ${session.kind} only.`
-    : `Edit only ${session.source && session.source.name || 'this item'}.`;
+    : session.bulk
+      ? `Edit the ${(session.targetIds || []).length || 'selected'} selected items.`
+      : `Edit only ${session.source && session.source.name || 'this item'}.`;
   return `${which} Copy the user's exact words into the record.`;
 }
 
@@ -347,6 +349,8 @@ function assistantFocusStageParsed(session, fieldId, parsed, phrase, confidence,
     op:parsed.op,
     field:fieldId,
     value:parsed.value,
+    collectionEdits:parsed.collectionEdits || null,
+    preferencePatch:parsed.preferencePatch || null,
     source:phrase,
     origin:'extracted',
     uncertain:repaired || (confidence != null && confidence < 0.7)
