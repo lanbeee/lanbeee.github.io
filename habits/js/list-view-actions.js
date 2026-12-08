@@ -724,9 +724,9 @@ function setupCardTap(row,realIdx){
       }
       return;
     }
-    if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'tap'))return;
     if(row.classList.contains('is-agenda-dragging') || row.classList.contains('agenda-longpress-armed'))return;
     if(swipeOpenCard){closeAllSwipes();return;}
+    if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'tap'))return;
     openDetail(realIdx);
   },{ignoreSelector:'button.pulse-btn',immediateTouch:true});
 }

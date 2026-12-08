@@ -300,7 +300,7 @@ const ASSISTANT_FIELD_QUESTION_ALIASES = {
   reminderTravelStart:['departure reminder', 'travel reminder', 'leave reminder'],
   reminderTravelEnd:['arrival reminder'],
   reminderTravelLead:['departure lead'],
-  reminderMissed:['drop warning', 'missed reminder'],
+  reminderMissed:['drop warning', 'missed reminder', 'about to drop', 'drop alarm', 'drop alert'],
   reminderMissedLead:['drop-warning lead'],
   reminderReset:['usual reminders']
 };

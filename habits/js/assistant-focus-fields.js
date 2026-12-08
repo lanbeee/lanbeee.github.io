@@ -48,6 +48,7 @@ const ASSISTANT_FIELD_TEMPORAL_OBJECT = new RegExp(`^(?:the\\s+)?(?:(?:early\\s+
 const ASSISTANT_FIELD_UNMENTIONED_ALLOWED = new Set(['name','frequency','durationMinutes','dueDate','dueTime','appointmentStartDate','appointmentStartMinute','weatherProfile']);
 const ASSISTANT_FIELD_LENGTHS = new Set(['minChunkMinutes','minGapMinutes','durationMinutes','exceptionDuration','timerAutoStopMinutes','autoMarkMinutes']);
 const ASSISTANT_FIELD_EFFORT_CACHE = new Map();
+const ASSISTANT_FIELD_DROP_CUE = `(?:drop\\s+(?:warning|alarm|alert|notif\\w*)|(?:about|going)\\s+to\\s+(?:be\\s+)?drop(?:ped)?|(?:before|when|if)\\s+(?:(?:it|this|that|they)(?:['’]s|['’]re|\\s+(?:is|are))?\\s+)?(?:(?:about|going)\\s+to\\s+)?(?:(?:be\\s+)?drop(?:s|ped|ping)?|not\\s+fit|may\\s+not\\s+fit|won['’]?t\\s+fit|doesn['’]?t\\s+fit|don['’]?t\\s+fit)|before\\s+dropping)`;
 const ASSISTANT_FIELD_SIGNALS = {
   name:ASSISTANT_FIELD_TEXT_INSTRUCTIONS.name.signal,
   kind:/\b(?:convert|turn|change|make|want)\b.{0,24}\b(?:habit|task)\b|\bthis (?:is|should be) a (?:habit|task)\b/i,
@@ -71,8 +72,8 @@ const ASSISTANT_FIELD_SIGNALS = {
   preferredMonthDays:new RegExp(`\\bprefer\\w*\\b[^,;]*\\b(?:month(?:ly)?|${assistantOrdinalSource()}|week|half|fortnight)\\b`,'i'),
   allowedOrdinalWeekdays:new RegExp(`\\b(?:${ASSISTANT_ORDINAL_WEEKDAY}|${assistantOrdinalCueSource()})`,'i'),
   preferredOrdinalWeekdays:new RegExp(`\\bprefer\\w*\\b[^,;]*\\b(?:${ASSISTANT_ORDINAL_WEEKDAY}|${assistantOrdinalCueSource()})`,'i'),
-  allowedWindow:new RegExp(`\\b(?:${ASSISTANT_FIELD_RANGE}|${ASSISTANT_FIELD_OFFSET}|(?:from|between)\\s+(?:the\\s+)?(?:(?:later|earlier)\\s+of|whichever is (?:later|earlier))|(?:no later than|no earlier than)\\s+${ASSISTANT_FIELD_ENDPOINT}|(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\s+${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD})|(?:time\\s+)?window|(?:allowed|preferred)\\s+(?:time(?: window)?|hours)|(?:before|after|between|from)\\s+(?:\\d[\\d:]*(?:\\s*[ap]\\.?m\\.?)?|${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD}|midnight))|(?:every|each|this|in(?: the)?|during(?: the)?)\\s+(?:morning|afternoon|evening)|(?:morning|afternoon|evening|overnight|nighttime)(?=\\s*(?:$|[,;.!?]))|(?:at|during|in|not|never|except|without)\\s+(?:the\\s+)?night(?:time|s)?|any\\s*time|clear (?:the )?(?:hours|window))\\b`,'i'),
-  preferredWindow:new RegExp(`\\bprefer\\w*\\b.{0,40}\\b(?:${ASSISTANT_FIELD_RANGE}|hours?|morning|afternoon|evening|night|nighttime|before|after|between|from)\\b`,'i'),
+  allowedWindow:new RegExp(`\\b(?:${ASSISTANT_FIELD_RANGE}|${ASSISTANT_FIELD_OFFSET}|(?:from|between)\\s+(?:the\\s+)?(?:(?:later|earlier)\\s+of|whichever is (?:later|earlier))|(?:no later than|no earlier than)\\s+${ASSISTANT_FIELD_ENDPOINT}|(?:${assistantSpokenQuantitySource()})\\s+(?:before|after)\\s+${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD})|(?:time\\s+)?window|(?:allowed|preferred)\\s+(?:time(?: window)?|hours)|(?:before|after|between|from)\\s+(?:\\d[\\d:]*(?:\\s*[ap]\\.?m\\.?)?|${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD}|midnight))|(?:every|each|this|in(?: the)?|during(?: the)?|on)\\s+(?:mornings?|afternoons?|evenings?)|(?:mornings|afternoons|evenings|nights)(?=\\s*(?:$|[,;.!?]|only\\b|on\\b|at\\b|in\\b|for\\b|with\\b|and\\b|instead\\b|please\\b))|(?:morning|afternoon|evening|overnight|nighttime)(?=\\s*(?:$|[,;.!?]|only\\b))|(?:at|during|in|not|never|except|without)\\s+(?:the\\s+)?night(?:time|s)?|any\\s*time|clear (?:the )?(?:hours|window))\\b`,'i'),
+  preferredWindow:new RegExp(`\\bprefer\\w*\\b.{0,40}\\b(?:${ASSISTANT_FIELD_RANGE}|hours?|mornings?|afternoons?|evenings?|night(?:time|s)?|overnight|before|after|between|from)\\b`,'i'),
   allowedTimeFixedStart:/\b(?:fixed|exact)(?: start| time)?\b|\bpin (?:the )?start time\b/i,
   durationMinutes:new RegExp(`(?<!\\w)(?:(?:for\\s+)?${assistantSpokenQuantitySource()}|for\\s+\\w+\\s+(?:minutes?|hours?)|double (?:it|the duration)|duration|long|twice as long)\\b`,'i'),
   tapStartsSession:/\b(?:start with a tap|tap to start|(?:tap|tapping|touch)[^;]*\b(?:start|ses?sion|timer)|start\w*[^,;]*\b(?:tap|tapping|touch))\b/i,
@@ -115,8 +116,8 @@ const ASSISTANT_FIELD_SIGNALS = {
   reminderSecondLead:/\b(?:second|2nd|additional) (?:event )?(?:reminder|alert|notification|alarm)\b[^,;]*\b(?:before|lead|advance|early)\b/i,
   reminderStart:/\b(?:(?:start|beginning|first(?: event)?) (?:reminders?|alerts?|alarms?)|(?:remind|alarm|alert|notify)[^,;]*\b(?:start|begin)\w*|remind me(?! to\b)|no reminders|(?:use|with) (?:an? )?(?:alarm|notifications?))\b/i, reminderEnd:/\b(?:(?:end[ -]of[ -]session|completion[ -]time|end|finish) (?:reminders?|alerts?|alarms?)|(?:remind\w*|alarm|alert|notify|notifications?)[^,;]*\b(?:end|finish)\w*)\b/i,
   reminderTravelStart:/\b(?:depart|travel[ -]start|leaving reminder)\w*\b|\b(?:remind|alert|notify|tell)[^,;]*\b(?:leave|leaving)\b/i, reminderTravelEnd:/\b(?:arriv|travel[ -]end)\w*\b/i,
-  reminderMissed:/\b(?:drop warning|missed|cutoff)\b|\b(?:warn|notify)[^,;]*\b(?:fall behind|miss)\b/i, reminderTravelLead:/\b(?:depart|travel|leav)\w*[^,;]*\b(?:before|lead)\b|\b(?:remind|alarm|notif|alert|heads[ -]?up)\w*[^,;]*\bbefore (?:depart|travel|leav)\w*\b/i,
-  reminderStartLead:/\b(?:remind|alarm|notif|alert)\w*[^,;]*\b(?:before|lead)\b/i, reminderMissedLead:/\b(?:drop|missed).{0,25}\b(?:before|lead)\b/i,
+  reminderMissed:new RegExp(`\\b(?:${ASSISTANT_FIELD_DROP_CUE}|missed|cutoff)\\b|\\b(?:warn|notify|remind|alarm|alert)\\w*[^,;]*\\b(?:fall behind|miss(?:ed|ing)?)\\b`,'i'), reminderTravelLead:/\b(?:depart|travel|leav)\w*[^,;]*\b(?:before|lead)\b|\b(?:remind|alarm|notif|alert|heads[ -]?up)\w*[^,;]*\bbefore (?:depart|travel|leav)\w*\b/i,
+  reminderStartLead:/\b(?:remind|alarm|notif|alert)\w*[^,;]*\b(?:before|lead)\b/i, reminderMissedLead:new RegExp(`\\b(?:${ASSISTANT_FIELD_DROP_CUE}|missed)\\b[^,;]{0,25}\\b(?:before|lead|${assistantSpokenQuantitySource()})\\b|\\b(?:${assistantSpokenQuantitySource()})(?:\\s+(?:before|ahead|early|earlier|in advance))?[^,;]{0,25}\\b(?:${ASSISTANT_FIELD_DROP_CUE}|missed)\\b`,'i'),
   reminderReset:/\b(?:usual|default|inherited) remi(?:nd|dn)ers?\b|\breset (?:all |the )?reminders?\b|\breminder (?:customizations|overrides)\b|\bcustom reminder choices\b/i
 };
 const ASSISTANT_FIELD_HINTS = {
@@ -131,9 +132,12 @@ const ASSISTANT_FIELD_HINTS = {
   reminderDueTime:'Local clock time for the task deadline reminder, such as 9am. Exclude the task start time and the number of days before due.',
   reminderSecond:'Delivery mode of the second event alert. Separate from the first/start reminder.',
   reminderSecondLead:'How long before the event to send the second alert, including number and unit. Exclude first alert timing.',
+  reminderStart:'Delivery mode for the start reminder: off, notification, or ringing alarm.',
+  reminderEnd:'Delivery mode for the end-of-session reminder: off, notification, or ringing alarm.',
+  reminderMissed:'Delivery mode for the drop warning when an item is about to drop or be missed: off, notification, or ringing alarm.',
   reminderTravelLead:'How long before departure to remind, including the number or fraction and its time unit.',
   reminderStartLead:'How long before the event start to remind, including the number or fraction and its time unit.',
-  reminderMissedLead:'Missed warning lead time, including the number or fraction and its time unit.',
+  reminderMissedLead:'How early before an item is about to drop to send the drop warning (5 or 15 minutes), including the number or fraction and its time unit.',
   durationMinutes:'Length of one session. Exclude frequency, chunk length, gap and timer.',
   minChunkMinutes:'Smallest permitted block of work when splitting a session. Exclude total session length and rest between sessions.',
   minGapMinutes:'Rest or spacing between two sessions. Exclude session length, chunk length and frequency.',
@@ -297,7 +301,7 @@ const ASSISTANT_FIELD_OWNERSHIP = [
   // still needs its own words, such as every or weekdays.
   {fields:['allowedWeekdays','preferredWeekdays','appointmentWeekdays'], when:/\b(?:(?:do|finish(?:ed)?|plan(?:ned)?)(?:\s+(?:this|it|that))?\s+by|plan-by|(?:due|deadline)(?:\s+date)?)\b/i, unless:/\b(?:weekdays?|weekends?|every|each)\b/i},
   {fields:['frequency','allowedWeekdays','allowedWindow','allowedMonthDays','allowedOrdinalWeekdays'], when:/\bprefer/i, beforeCue:true},
-  {fields:['allowedWindow','preferredWindow'], when:new RegExp(`${ASSISTANT_FIELD_TEXT_INSTRUCTIONS.name.signal.source}.*\\b(?:morning|afternoon|evening|night|nighttime)\\b`,'i'), unless:/\b(?:before|after|between|from|only|in the)\b/i},
+  {fields:['allowedWindow','preferredWindow'], when:new RegExp(`${ASSISTANT_FIELD_TEXT_INSTRUCTIONS.name.signal.source}.*\\b(?:mornings?|afternoons?|evenings?|night(?:time|s)?)\\b`,'i'), unless:/\b(?:before|after|between|from|only|in the)\b/i},
   {fields:['scheduleLinks'], when:new RegExp(`${ASSISTANT_FIELD_TEXT_INSTRUCTIONS.name.signal.source}.*\\b(?:before|after)\\b`,'i')},
   {fields:['allowedWindow'], when:new RegExp(`\\b(?:before|after)\\s+(?:${assistantDurationNumberSource()})(?:\\s+(?:or|and)\\s+(?:${assistantDurationNumberSource()}))*\\s*(?:minutes?|mins?|hours?|days?|weeks?)\\b`,'i')},
   {fields:['habitKind'], when:/\btimer\b|\b(?:stop using|limit (?:it|this|that) to)\b/i},
@@ -363,13 +367,16 @@ function assistantFieldDeadlineReminder(text){
 }
 function assistantFieldSecondReminder(text){return /\b(?:second|2nd|additional) (?:event )?(?:reminder|alert|notification|alarm)\b/i.test(text);}
 function assistantFieldReminderLead(text){
-  const hasLeadCue = /\b(?:lead|before(?:hand)?|ahead|early|earlier|advance)\b/i.test(text);
+  const hasDur = assistantDurationHits(text).length > 0;
+  const isDrop = new RegExp(`\\b(?:${ASSISTANT_FIELD_DROP_CUE}|missed)\\b`, 'i').test(text);
+  const hasLeadCue = /\b(?:lead|ahead|early|earlier|advance)\b/i.test(text)
+    || (/\bbefore(?:hand)?\b/i.test(text) && (!isDrop || hasDur));
   const reminderText = hasLeadCue ? text : text.replace(/\bremind\s+me\s+to\b/ig, '');
-  if((!hasLeadCue&&!assistantDurationHits(text).length) || !/\b(?:remind\w*|alarm|notif\w*|alert|warn\w*|heads[ -]?up|depart\w*|travel|missed|drop.warning)\b/i.test(reminderText))return null;
+  if((!hasLeadCue&&!hasDur) || (!isDrop && !/\b(?:remind\w*|alarm|notif\w*|alert|warn\w*|heads[ -]?up|depart\w*|travel)\b/i.test(reminderText)))return null;
   if(assistantFieldDeadlineReminder(text))return 'reminderDueDays';
   if(assistantFieldSecondReminder(text))return 'reminderSecondLead';
   return /\b(?:depart|travel|leav)\w*\b/i.test(text)?'reminderTravelLead'
-    :/\b(?:missed|drop.warning)\b/i.test(text)?'reminderMissedLead':'reminderStartLead';
+    :isDrop?'reminderMissedLead':'reminderStartLead';
 }
 
 // A single quantity cannot be both a session length and a chunk/gap/timer
@@ -685,7 +692,16 @@ function assistantFieldCue(def,text,from=0){
   if(from===0&&assistantFieldReminderLead(text)===def.id)return /^.*$/s.exec(text);
   if(from===0&&(assistantFieldClear(def,text)||assistantFieldAllRemindersOff(text)&&/^reminder(?:Start|Second|Due|End|TravelStart|TravelEnd|Missed)$/.test(def.id)))return /^.*$/s.exec(text);
   const preferred={preferredWeekdays:'allowedWeekdays',preferredMonthDays:'allowedMonthDays',preferredOrdinalWeekdays:'allowedOrdinalWeekdays',preferredWindow:'allowedWindow'}[def.id];
-  if(from===0&&preferred&&assistantFieldPreference(text)&&ASSISTANT_FIELD_SIGNALS[preferred].test(text))return /^.*$/s.exec(text);
+  if(preferred&&assistantFieldPreference(text)&&ASSISTANT_FIELD_SIGNALS[preferred].test(text)){
+    if(['preferredWeekdays','preferredWindow'].includes(def.id)
+      && ASSISTANT_FIELD_SIGNALS.allowedWeekdays.test(text) && ASSISTANT_FIELD_SIGNALS.allowedWindow.test(text)){
+      const signal=ASSISTANT_FIELD_SIGNALS[preferred];
+      for(const match of text.matchAll(new RegExp(signal.source,signal.flags.replace(/g/g,'')+'g'))){
+        if(match.index>=from)return match;
+      }
+    }
+    if(from===0)return /^.*$/s.exec(text);
+  }
   if(from===0&&def.id==='preferredMonthDays'&&assistantFieldPreference(text)&&!ASSISTANT_FIELD_SIGNALS.allowedWindow.test(text)&&!/\b(?:hours?|am|pm)\b|:/i.test(text)
     &&new RegExp(`\\b(?:${assistantOrdinalSource()}|${assistantIntegerSource()})\\b`,'i').test(text)
     &&!new RegExp(`\\b(?:${ASSISTANT_WEEKDAY_TOKEN})s?\\b`,'i').test(text))return /^.*$/s.exec(text);
@@ -921,7 +937,12 @@ function assistantFieldSource(def, request, spans){
       :/\b(?:before|after|between|from|until|through|earlier|later)\b/i;
     const calendarPrefix=['allowedMonthDays','preferredMonthDays','allowedOrdinalWeekdays','preferredOrdinalWeekdays'].includes(def.id)
       && /\b(?:except|excluding|penultimate|to last|last but one)\b/i.test(prefix);
-    if(/\b(?:no|not|never|don.t|without|or|minus|negative|prefer|avoid|keep|unchanged|clear|remove|drop|rid|off)\b/i.test(prefix)||temporal.test(prefix)||calendarPrefix)start=0;
+    const windowWeekdayPrefix=['allowedWindow','preferredWindow'].includes(def.id)
+      && Boolean(assistantParseWeekdaySet(def.id==='preferredWindow'?prefix.replace(/^\s*prefer(?:red|ably)?\s+/i,''):prefix));
+    const prefixModifier=def.id==='preferredWindow'&&windowWeekdayPrefix
+      ?/\b(?:no|not|never|don.t|without|or|minus|negative|avoid|keep|unchanged|clear|remove|drop|rid|off)\b/i
+      :/\b(?:no|not|never|don.t|without|or|minus|negative|prefer|avoid|keep|unchanged|clear|remove|drop|rid|off)\b/i;
+    if(prefixModifier.test(prefix)||(!windowWeekdayPrefix&&temporal.test(prefix))||calendarPrefix)start=0;
     // Retrieval boundaries, not values: keep the untouched source between
     // setting cues. Coupled lengths (chunks/gaps/timers) keep their units.
     for(const [id,signal] of Object.entries(ASSISTANT_FIELD_SIGNALS)){
@@ -991,7 +1012,8 @@ function assistantFieldEnqueue(state, id, reason, source){
   // Changing a lead time on Edit preserves the existing delivery mode.
   // Create can explicitly request its first reminder without naming a mode.
   if(state.session.operation==='edit'&&['reminderStart','reminderSecond','reminderDue','reminderEnd','reminderTravelStart','reminderTravelEnd','reminderMissed'].includes(id)
-    && /\b(?:before|lead)\b/i.test(state.request)&&!/\b(?:off|notifications?|alarm)\b/i.test(state.request)
+    && (id==='reminderMissed' ? (assistantFieldReminderLead(state.request)==='reminderMissedLead' || /\blead\b/i.test(state.request)) : /\b(?:before|lead)\b/i.test(state.request))
+    && !/\b(?:off|notifications?|alarm)\b/i.test(state.request)
     && !(['reminderDue','reminderSecond'].includes(id)&&/\b(?:notify|remind|alert) me\b/i.test(state.request)))return;
   const prior=state.jobs.find(j=>j.id===id&&j.request!==state.request&&j.status==='queued');
   if(prior && !['explicit','coverage','semantic'].includes(reason))return prior;
@@ -2321,11 +2343,12 @@ function assistantFieldClosedBoundedId(state,session,text){
   const candidates=[
     {id:'scheduleOptions',when:typeof assistantParseConditionalSchedule==='function'&&Boolean(assistantParseConditionalSchedule(text))},
     {id:'frequency',kinds:['habit'],when:cue(/\b(?:daily|weekly|monthly|every|once|twice|times?\s+(?:a|per)\s+(?:day|week|month)|per\s+(?:day|week|month)|a\s+(?:day|week|month))\b/i)},
-    {id:'allowedWindow',when:cue(/\d\s*[ap]\.?m\.?\b|\b[ap]\.?m\.?\b|:\d|\b(?:noon|midnight|sunrise|sunset|fajr|dhuhr|asr|maghrib|isha|morning|afternoon|evening|night)\b|\b(?:between|from|until|till|after|before)\b/i)},
+    {id:'allowedWindow',when:cue(/\d\s*[ap]\.?m\.?\b|\b[ap]\.?m\.?\b|:\d|\b(?:noon|midnight|sunrise|sunset|fajr|dhuhr|asr|maghrib|isha|mornings?|afternoons?|evenings?|night(?:time|s)?|overnight)\b|\b(?:between|from|until|till|after|before)\b/i)},
     {id:'dueDate',kinds:['task'],when:cue(/\b(?:due|deadline|plan[- ]?by|do this by|finish by)\b/i)},
     {id:'dueTime',kinds:['task'],when:cue(/\b(?:start|begin)\b.*\b(?:at|am|pm|:|noon|midnight)\b|\bat\s+\d/i)},
     {id:'breakable',when:cue(/\bsplit/i)},
     {id:'snoozedUntil',when:cue(/\bsnooze\b/i)},
+    {id:'reminderMissed',native:true,when:cue(ASSISTANT_FIELD_SIGNALS.reminderMissed)&&cue(/\b(?:off|notifications?|notify|alarm|alert|remind|reminders|warn)\b/i)},
     {id:'reminderStart',native:true,when:cue(/\bremind/i)&&cue(/\b(?:start|begin)\b/i)},
     {id:'reminderStartLead',native:true,when:cue(/\b(?:remind|notify|alert|warn)\b/i)&&cue(/\b(?:before|ahead|after)\b/i)}
   ];
@@ -2941,7 +2964,7 @@ async function assistantFieldExtract(state,row,extract){
     const isBroadDayPart = v => {
       const src = assistantNormText(v.source || '').replace(/\s+only$/,'').trim();
       return !/\d/.test(src) && !new RegExp(`\\b(?:${ASSISTANT_ANCHOR_WORD}|noon|midday|midnight|before|after|between|from)\\b`).test(src)
-        && /\b(?:morning|afternoon|evening|night(?:time|s)?|overnight)\b/.test(src);
+        && /\b(?:mornings?|afternoons?|evenings?|night(?:time|s)?|overnight)\b/.test(src);
     };
     const windowsOverlap = (broadWin, specWin) => {
       if(!broadWin || !specWin)return false;

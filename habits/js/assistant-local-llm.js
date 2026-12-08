@@ -247,6 +247,7 @@ function assistantLocalLlmSystemPrompt(mode){
     return [
       'You stage changes on the open Tings item when the first parser could not handle or parse the wording. Call a tool immediately; do not just explain in prose.',
       'patch_open_item: setting edits. Cite spanIndex from User spans. Add optional value with concise canonical wording (e.g. "8pm to 12am", "1 day", "Mon, Wed, Fri", "every 2 days") ONLY when the raw span wording needs rephrasing to parse.',
+      'Reminders: reminderMissed = drop warning ("about to drop", "before it drops", "missed") with value off/notification/alarm; reminderMissedLead = 5 min or 15 min. Never invent numbers or lengths not in the span.',
       'complete_open_item: user already did/finished/logged it (action="log") or wants to undo a log (action="undo").',
       'plan_open_item: add/put on a day plan (action="add") or take/remove off a day plan (action="remove").',
       'Never call any tool for negations ("don\'t...", "never mind", "keep as is"), other items, or delete (say deletion is in the item menu).'
@@ -401,7 +402,10 @@ function assistantLocalLlmWriteTools(session){
     'allowedWeekdays','allowedWindow','allowedTimeFixedStart','preferredWeekdays','preferredWindow','allowedMonthDays','allowedOrdinalWeekdays',
     'scheduleOptions','priority','pinned','breakable','minChunkMinutes','minGapMinutes','timerAutoStopMinutes','autoMarkMinutes',
     'tapStartsSession','trackValue','habitKind','places','anywhereAllowed','locationPrefs','topics','snoozedUntil','scheduleLinks',
-    'reminderStart','reminderStartLead','reminderDnd','reminderSound'];
+    'reminderStart','reminderStartLead','reminderEnd','reminderMissed','reminderMissedLead',
+    'reminderTravelStart','reminderTravelEnd','reminderTravelLead',
+    'reminderDue','reminderDueDays','reminderDueTime','reminderSecond','reminderSecondLead',
+    'reminderDnd','reminderSound'];
   const catalog = typeof assistantFieldCatalog === 'function' ? assistantFieldCatalog() : [];
   const fieldIds = session && catalog.length && typeof assistantFieldApplicable === 'function'
     ? allFieldIds.filter(id => {
@@ -626,12 +630,23 @@ function assistantLocalLlmVerifyPatch(call, state, session){
         result.errors.push('Name cannot be changed unless the user explicitly asked to rename the item.');
         continue;
       }
-      const rawDur = (typeof ASSISTANT_FIELD_LENGTHS !== 'undefined' && ASSISTANT_FIELD_LENGTHS.has(effective.id)
+      const isLengthField = typeof ASSISTANT_FIELD_LENGTHS !== 'undefined' && ASSISTANT_FIELD_LENGTHS.has(effective.id);
+      const isQuantityField = (typeof ASSISTANT_FIELD_QUANTITIES !== 'undefined' && Boolean(ASSISTANT_FIELD_QUANTITIES[effective.id]))
+        || effective.id === 'reminderDueDays';
+      const rawDur = (isLengthField
         && typeof assistantDurationHits === 'function' && assistantDurationHits(spanText).length)
         ? assistantParseDuration(spanText) : null;
       const candParsed = assistantFieldNormalize(effective, candidate, {...session, currentRequest:state.request, _fieldSource:spanText});
       if(candParsed && candParsed.ok){
-        const candDur = rawDur != null && candParsed.changes?.[0]?.op === 'set' ? Number(candParsed.changes[0].value) : null;
+        const firstChange = candParsed.changes && candParsed.changes[0];
+        if((isLengthField || isQuantityField) && firstChange && firstChange.op === 'set'){
+          const hasQuantityCue = /\d|[½¼¾]|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|half|quarter|couple|double|twice|triple|minute|minutes|min|mins|hour|hours|hr|hrs|day|days|week|weeks|meter|meters|metre|metres|km|kilometer|kilometers|kilometre|kilometres|pomodoro)\b/i.test(spanText);
+          if(!hasQuantityCue){
+            result.errors.push(`${effective.label}: "${spanText}" does not specify a number or length. Do not invent "${candidate}"; choose a setting that matches "${spanText}" (such as reminderMissed for a drop warning) or ask the user.`);
+            continue;
+          }
+        }
+        const candDur = rawDur != null && firstChange?.op === 'set' ? Number(firstChange.value) : null;
         if(rawDur != null && candDur != null && candDur !== rawDur){
           result.errors.push(`${effective.label}: value "${candidate}" does not match the duration in "${spanText}".`);
           continue;

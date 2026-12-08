@@ -2230,16 +2230,16 @@ function assistantParseWindowFromText(text, strict=false){
   if(/^(?:(?:in|during)\s+(?:the\s+)?)?overnight$/.test(s) || (!strict && /\bovernight\b/.test(s))){
     return assistantWindowFromClocks(22 * 60, 6 * 60);
   }
-  if(/^(?:(?:at|in|during)\s+(?:the\s+)?)?night(?:time|s)?$/.test(s) || (!strict && /\b(?:at|in the|during the)\s+night(?:time)?\b/.test(s))){
+  if(/^(?:(?:at|in|during|on)\s+(?:the\s+)?)?night(?:time|s)?$/.test(s) || (!strict && /\b(?:at|in the|during the)\s+night(?:time|s)?\b/.test(s))){
     return assistantWindowFromClocks(20 * 60, 0);
   }
-  if(/^(?:(?:this|in the|during the|in)\s+)?evening$/.test(s) || (!strict && (/\b(?:this evening|in the evening)\b/.test(s) || (/\bevening\b/.test(s) && !/\bevery evening\b/.test(s))))){
+  if(/^(?:(?:this|in the|during the|in|on)\s+)?evenings?$/.test(s) || (!strict && (/\b(?:this evening|in the evenings?)\b/.test(s) || (/\bevenings?\b/.test(s) && !/\bevery evening\b/.test(s))))){
     return assistantWindowFromClocks(17 * 60, 21 * 60);
   }
-  if(/^(?:(?:this|in the|during the|every|in)\s+)?morning$/.test(s) || (!strict && /\b(?:this morning|in the morning|every morning)\b/.test(s))){
+  if(/^(?:(?:this|in the|during the|every|in|on)\s+)?mornings?$/.test(s) || (!strict && /\b(?:this morning|in the mornings?|every morning|mornings)\b/.test(s))){
     return assistantWindowFromClocks(6 * 60, 12 * 60);
   }
-  if(/^(?:(?:this|in the|during the|in)\s+)?afternoon$/.test(s) || (!strict && /\bthis afternoon\b|\bin the afternoon\b/.test(s))){
+  if(/^(?:(?:this|in the|during the|every|in|on)\s+)?afternoons?$/.test(s) || (!strict && /\b(?:this afternoon|in the afternoons?|every afternoon|afternoons)\b/.test(s))){
     return assistantWindowFromClocks(12 * 60, 17 * 60);
   }
   if(/\bevery night\b|\bevery evening\b/.test(s)){
@@ -2281,7 +2281,7 @@ function assistantParseScheduleBranch(clause, allowImplicitAllDays=false){
       new RegExp(`\\b(?:after|from)?\\s*${ep}\\s*(?:to|until|till|through|[-–])\\s*(?:${ep}|${bareClock})\\b`),
       new RegExp(`\\b${bareClock}\\s+(?:to|until|till|through|[-–])\\s+${clockPart}\\b`),
       new RegExp(`\\b(?:after|before|no earlier than|no later than)\\s+${ep}\\b`),
-      /\b(?:(?:at|in|during)\s+(?:the\s+)?(?:morning|afternoon|evening|night(?:time)?)|overnight)\b/
+      /\b(?:(?:at|in|during|on)\s+(?:the\s+)?(?:mornings?|afternoons?|evenings?|night(?:time|s)?)|mornings|afternoons|evenings|nights|overnight)\b/
     ];
     for(const re of patterns){
       const m = re.exec(rest);

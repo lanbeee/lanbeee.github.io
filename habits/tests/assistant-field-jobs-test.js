@@ -719,6 +719,34 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         t.seed();const declined=t.open();
         await assistantFocusTurn(declined,'Give me a 15 minute heads-up before leaving',t.options({rank,extract:async spec=>spec.jobId?{function_calls:[{name:spec.tool.name,arguments:{[Object.keys(spec.tool.parameters.properties)[0]]:''}}]}:t.reply(spec)}));
         if(declined.changes.length||assistantFocusCanSave(declined)||!declined.unresolved.some(q=>q.field==='reminderTravelLead'))return {error:'declined evidence supplied a value'};
+
+        // Drop-warning wording ("about to drop", "before it is dropped", optional 5/15 min lead) in single and bulk edits.
+        for(const [prompt,expected] of [
+          ["Enable alarm when it's about to drop",{reminderMissed:'alarm'}],
+          ['Notify me before it is dropped',{reminderMissed:'notification'}],
+          ["Enable alarm when it's about to drop 5 mins",{reminderMissed:'alarm',reminderMissedLead:5}],
+          ["Enable alarm 15 mins before it's about to drop",{reminderMissed:'alarm',reminderMissedLead:15}],
+          ['5 mins before it drops',{reminderMissedLead:5}]
+        ]){
+          t.seed();localStorage.removeItem(ASSISTANT_FOCUS_REMINDER_KEY);const s=t.open();
+          await assistantFocusTurn(s,prompt,t.options({rank}));assistantFocusApprove(s);
+          const got=Object.fromEntries(s.changes.map(c=>[c.field,c.value]));
+          if(!assistantFocusCanSave(s)||JSON.stringify(got)!==JSON.stringify(expected)||s.unresolved.length)return {error:'drop-warning wording mismatch',prompt,got,expected,unresolved:s.unresolved};
+          const commit=await assistantFocusCommit(s);
+          if(!commit.ok)return {error:'drop-warning commit failed',prompt,commit};
+          const storedMissed=JSON.parse(localStorage.getItem(ASSISTANT_FOCUS_REMINDER_KEY))?.items?.['item:gym']||{};
+          if(expected.reminderMissed && storedMissed.missed!==expected.reminderMissed)return {error:'drop-warning mode not persisted',prompt,storedMissed};
+          if(expected.reminderMissedLead && storedMissed.missedLeadMinutes!==expected.reminderMissedLead)return {error:'drop-warning lead not persisted',prompt,storedMissed};
+        }
+        // Bulk drop-warning edit (6 prayer habits, reproducing the feedback trace) stages reminderMissed without timerAutoStopMinutes.
+        save(['Juma Prayer','Fajr','Zuhr','Asr','Maghrib','Isha'].map((name,i)=>({hid:`p${i}`,name,type:'keepup',target:7,durationMinutes:10,logs:[]})));
+        localStorage.removeItem(ASSISTANT_FOCUS_REMINDER_KEY);
+        const bulkSession=assistantFocusOpen({operation:'edit',kind:'habit',bulk:true,targetIds:['p0','p1','p2','p3','p4','p5'],entry:'bulk'});
+        await assistantFocusTurn(bulkSession,"Enable alarm when it's about to drop",t.options({rank}));
+        assistantFocusApprove(bulkSession);
+        if(!assistantFocusCanSave(bulkSession)||bulkSession.changes.length!==1||bulkSession.changes[0].field!=='reminderMissed'||bulkSession.changes[0].value!=='alarm'||bulkSession.unresolved.length){
+          return {error:'bulk drop-warning failed',changes:bulkSession.changes,unresolved:bulkSession.unresolved};
+        }
         return true;
       }finally{window.TingsNative=oldNative;window.refreshOpenViews=oldRefresh;}
     });
@@ -800,6 +828,35 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         &&assistantFocusMaterialize(s).pinned&&assistantFocusMaterialize(s).durationMinutes===30;
     });
     assert(boundedCoverage,'an exhausted completeness reply retries once with a closed evidence menu and retains the draft');
+
+    // Day + day-part combinations ("weekday mornings", "weekend evenings", "mornings on weekdays", etc.).
+    const weekdayDayParts=await page.evaluate(async()=>{
+      const t=fieldTest;
+      const cases=[
+        ['weekday mornings',{allowedWeekdays:[1,2,3,4,5],allowedTimeStart:360,allowedTimeEnd:720}],
+        ['only weekday mornings',{allowedWeekdays:[1,2,3,4,5],allowedTimeStart:360,allowedTimeEnd:720}],
+        ['weekday mornings only',{allowedWeekdays:[1,2,3,4,5],allowedTimeStart:360,allowedTimeEnd:720}],
+        ['weekend evenings',{allowedWeekdays:[0,6],allowedTimeStart:1020,allowedTimeEnd:1260}],
+        ['Monday through Friday mornings',{allowedWeekdays:[1,2,3,4,5],allowedTimeStart:360,allowedTimeEnd:720}],
+        ['mornings on weekdays',{allowedWeekdays:[1,2,3,4,5],allowedTimeStart:360,allowedTimeEnd:720}],
+        ['Friday nights',{allowedWeekdays:[5],allowedTimeStart:1200,allowedTimeEnd:0}],
+        ['mornings',{allowedTimeStart:360,allowedTimeEnd:720}],
+        ['afternoons',{allowedTimeStart:720,allowedTimeEnd:1020}],
+        ['evenings',{allowedTimeStart:1020,allowedTimeEnd:1260}],
+        ['nights',{allowedTimeStart:1200,allowedTimeEnd:0}],
+        ['prefer weekday mornings',{preferredWeekdays:[1,2,3,4,5],preferredTimeStart:360,preferredTimeEnd:720}]
+      ];
+      for(const [prompt,expected] of cases){
+        t.seed();const s=t.open();
+        await assistantFocusTurn(s,prompt,t.options());assistantFocusApprove(s);
+        const r=assistantFocusMaterialize(s);
+        const ok=assistantFocusCanSave(s)&&!s.unresolved.length
+          &&Object.entries(expected).every(([k,v])=>JSON.stringify(r[k]??null)===JSON.stringify(v));
+        if(!ok)return {prompt,expected,got:Object.fromEntries(Object.keys(expected).map(k=>[k,r[k]??null])),changes:s.changes,unresolved:s.unresolved};
+      }
+      return true;
+    });
+    assert(weekdayDayParts===true,`weekday + day-part phrases stage both allowed/preferred days and hours cleanly (${JSON.stringify(weekdayDayParts)})`);
 
     // ── Ported from assistant-focus-test.js: Islamic vs generic relative labels & token-budget subdivision ──
     const relativeTimes=await page.evaluate(()=>{
@@ -1053,6 +1110,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         {id:'edit-night-with-hours',operation:'edit',kind:'habit',prompt:'I do this at night only. Allowed hours: After 8 PM till 12.',expected:{name:'Gym',allowedTimeStart:1200,allowedTimeEnd:0}},
         {id:'edit-night-refined-hours',operation:'edit',kind:'habit',prompt:'I do this at night only. Allowed hours: 9 PM to 11 PM.',expected:{name:'Gym',allowedTimeStart:1260,allowedTimeEnd:1380}},
         {id:'edit-conditional-friday-sunrise',operation:'edit',kind:'habit',prompt:"I'm allowed to do this at any time for all the days of the week, but on Friday I'm allowed to do this only from morning sunrise to noon.",expected:{name:'Gym',allowedWeekdays:[0,1,2,3,4,6],allowedTimeStart:null,allowedTimeEnd:null},option:{weekdays:[5],startAnchor:'sunrise',end:720}},
+        {id:'edit-weekday-mornings',operation:'edit',kind:'habit',prompt:'weekday mornings',expected:{name:'Gym',allowedWeekdays:[1,2,3,4,5],allowedTimeStart:360,allowedTimeEnd:720}},
         {id:'edit-snooze-for-a-day',operation:'edit',kind:'habit',prompt:'Snooze for a day.',expected:{name:'Gym',snoozedUntil:new Date('2026-11-01T12:00:00-05:00').getTime()+86400000}}
       ];
       const results=[],failures=[];

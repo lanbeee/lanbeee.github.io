@@ -54,10 +54,23 @@ async function tapLiveCalDay(page,kind){
   },kind);
 }
 
-async function tapInPage(page,selector){
+// Real touch tap: fires pointerdown + pointerup with pointerType='touch'
+// followed by the trailing trusted-like click so bindTap({immediateTouch:true})
+// and its ghost-click guard are exercised exactly as on a phone.
+async function touchTap(page,selector){
   await page.evaluate(sel=>{
     const el = document.querySelector(sel);
-    if(el)el.click();
+    if(!el)throw new Error(`touchTap missing target: ${sel}`);
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const hit = document.elementFromPoint(x,y);
+    if(!hit || (hit !== el && !el.contains(hit))){
+      throw new Error(`touchTap blocked at ${sel}; hit=${hit?.tagName}.${hit?.className}`);
+    }
+    const opts = {bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:1,pointerType:'touch',isPrimary:true};
+    el.dispatchEvent(new PointerEvent('pointerdown',opts));
+    el.dispatchEvent(new PointerEvent('pointerup',opts));
   },selector);
 }
 
@@ -90,6 +103,13 @@ async function progressBar(page){
       headText:(document.querySelector('.tings-coach-head')?.textContent || '').trim()
     };
   });
+}
+
+async function tapInPage(page,selector){
+  await page.evaluate(sel=>{
+    const el = document.querySelector(sel);
+    if(el)el.click();
+  },selector);
 }
 
 // Check real hit targets and the full field/footer geometry, not just CSS sizes.
@@ -142,10 +162,16 @@ async function phoneQuickStart(browser,width,height,task,minimal = false){
   await primary(page,'eName','eKind');
   await checkAddLayout(page,'#type-seg',`${width}×${height} kind`);
   await page.locator(`#type-seg [data-v="${task ? 'task' : 'keepup'}"]`).click();
-  await stage(page,task ? 'eTask' : 'eRhythm');
+  await primary(page,'eKind',task ? 'eTask' : 'eRhythm');
   await checkAddLayout(page,task ? '#ting-due-date' : '#add-frequency',`${width}×${height} ${task ? 'deadline' : 'rhythm'}`);
-  if(task)await page.locator('#ting-due-date').fill('2026-10-20');
-  else{
+  if(task){
+    assert(await page.locator('[data-add-due="today"]').evaluate(btn=>{
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2,r.top + r.height / 2);
+      return hit === btn || btn.contains(hit);
+    }),`${width}×${height} task due presets are tappable inside eTask spotlight`);
+    await page.locator('#ting-due-date').fill('2026-10-20');
+  }else{
     await page.locator('[data-add-rhythm="3,7"]').click();
     if(minimal)assert(!(await page.locator('[data-add-repeat="opportunity"]').isVisible()),'minimal Quick start hides when conditions fit');
     if(width === 393)assert(await page.locator('#add-frequency .add-presets').evaluate(row=>{
@@ -157,19 +183,23 @@ async function phoneQuickStart(browser,width,height,task,minimal = false){
   await primary(page,task ? 'eTask' : 'eRhythm','eSave');
   await checkAddLayout(page,'#do-save',`${width}×${height} save`);
   await page.locator('#do-save').click();
-  await stage(page,'eDetailEffort');
+  await stage(page,'eDetailSummary');
   assert(await page.locator('#add-sheet .add-sheet[data-coach-space]').count() === 0,'leaving the form removes coach layout space');
-  await primary(page,'eDetailEffort','eHomeCard');
+  assert(await page.evaluate(()=>detailCurrentNav() === 'summary'),`${width}×${height} minimal=${minimal}: Quick start lands on the Summary tab after adding`);
+  await primary(page,'eDetailSummary','eHomeCard');
   await primary(page,'eHomeCard','eSwipes');
-  await primary(page,'eSwipes','eAssistant');
-  await primary(page,'eAssistant','eLog');
+  if(minimal){
+    const minimalSwipeCopy = await page.locator('#tings-coach-copy').textContent();
+    assert(!/\btimer\b|\bpin\b/i.test(minimalSwipeCopy),'minimal mode eSwipes copy matches actual visible actions (no timer or pin)');
+  }
+  await primary(page,'eSwipes','eLog');
   await page.evaluate(()=>waitForHomeAgendaRender());
   await page.waitForSelector('#tings-coach[data-coach-stage="eLog"][data-locked="true"]');
   await page.locator('[data-coach-later]').click();
   await primary(page,'eHomeGroups','eCalendar');
-  await page.locator('#open-overview').click();
+  await touchTap(page,'#open-overview');
   await primary(page,'eOverview','eAbout');
-  await page.locator('#open-about').click();
+  await touchTap(page,'#open-about');
   await stage(page,'eMinimal');
   await page.locator('[data-coach-primary]').click();
   assert(await page.evaluate(minimal=>isMinimalMode() === minimal && load().length === 1,minimal),`${width}×${height} ${task ? 'task' : 'habit'} path finishes with one item and preserves mode=${minimal}`);
@@ -190,6 +220,11 @@ async function overlayKeyboardQuickStart(browser,width,height){
   await primary(page,'eIntro','eAdd');
   await page.locator('#open-add').click();
   await stage(page,'eName');
+  await page.locator('#ting-message').focus();
+  await page.keyboard.press('Tab');
+  assert(await page.locator('[data-coach-skip]').evaluate(el=>el === document.activeElement),'Tab moves from the name field to the tour controls');
+  await page.keyboard.press('Shift+Tab');
+  assert(await page.locator('#ting-message').evaluate(el=>el === document.activeElement),'Shift+Tab returns to the highlighted name field');
   await page.locator('#ting-message').fill('Keyboard habit');
   for(const visible of [400,320,280]){
     await page.evaluate(h=>{visualViewport.height=h;visualViewport.dispatchEvent(new Event('resize'));},visible);
@@ -200,14 +235,23 @@ async function overlayKeyboardQuickStart(browser,width,height){
   assert(await page.evaluate(()=>document.activeElement.id !== 'ting-message'),'Continue dismisses the name keyboard');
   await page.evaluate(h=>{visualViewport.height=h;visualViewport.dispatchEvent(new Event('resize'));},height);
   await page.locator('#type-seg [data-v="keepup"]').click();
-  await stage(page,'eRhythm');
+  await primary(page,'eKind','eRhythm');
   await page.locator('#ting-times').fill('3');
   await page.evaluate(()=>{visualViewport.height=300;visualViewport.dispatchEvent(new Event('resize'));});
   await checkAddLayout(page,'#target-slider-row',`${width}×300 overlay keyboard frequency`);
   await primary(page,'eRhythm','eSave');
   assert(await page.evaluate(()=>document.activeElement.id !== 'ting-times'),'Continue dismisses the frequency keyboard before Add');
-  await page.evaluate(()=>window.TingsCoach.stop());
+  await page.evaluate(h=>{visualViewport.height=h;visualViewport.dispatchEvent(new Event('resize'));},height);
+  await page.locator('[data-coach-skip]').click();
+  await page.locator('[data-coach-back]').click();
+  assert(await page.locator('#ting-times').inputValue() === '3','Keep going returns to the in-progress draft');
+  await page.locator('[data-coach-skip]').click();
+  await page.locator('[data-coach-primary]').click();
+  assert(await page.locator('#tings-coach').count() === 0 && await page.locator('#add-sheet.open').count() === 1,'ending Quick Start leaves the Add form open');
   assert(await page.locator('#add-sheet .add-sheet[data-coach-space]').count() === 0,'ending Quick start while adding removes its reserved space');
+  await page.locator('#do-save').click();
+  assert(await page.evaluate(()=>load()[0]?.name === 'Keyboard habit' && load()[0]?.target === 7/3
+    && localStorage.getItem('tings_coach_essentials_v2') === 'skipped'),'the draft can be saved through the normal Add form after the tour ends');
   await page.close();
 }
 
@@ -233,7 +277,7 @@ async function conditionalQuickStart(browser,minimal,choice){
   await page.locator('#ting-message').fill('Conditional walk');
   await primary(page,'eName','eKind');
   await page.locator('#type-seg [data-v="keepup"]').click();
-  await stage(page,'eRhythm');
+  await primary(page,'eKind','eRhythm');
   await page.locator('[data-add-repeat="opportunity"]').click();
   await primary(page,'eRhythm','eConditions');
   assert(await page.locator('[data-coach-primary]').isDisabled(),'conditional Quick start waits for a place or weather rule');
@@ -280,7 +324,7 @@ async function conditionalQuickStart(browser,minimal,choice){
   assert(await page.locator('[data-coach-primary]').isEnabled(),'Back from Add returns to editable conditions');
   await primary(page,'eConditions','eSave');
   await page.locator('#do-save').click();
-  await stage(page,'eDetailEffort');
+  await stage(page,'eDetailSummary');
   assert(await page.evaluate(()=>load().length === 1 && load()[0].repeatMode === 'opportunity'),'conditional Quick start saves one valid conditional habit');
   assert(errors.length === 0,'conditional Quick start has no page errors');
   await page.evaluate(()=>window.TingsCoach.stop());
@@ -300,11 +344,15 @@ async function checkConditionalKeyboard(page,selector,overlay){
       const top=visualViewport?.offsetTop || 0;
       const bottom=top+(visualViewport?.height || innerHeight);
       const hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+      const save=field.closest('#value-log-sheet')?.querySelector('#value-log-save');
+      const action=save?.getBoundingClientRect();
+      const saveHit=action && document.elementFromPoint(action.left+action.width/2,action.top+action.height/2);
       return {inside:rect.top>=Math.max(top,sheet.top)-1 && rect.bottom<=Math.min(bottom,sheet.bottom)+1,
         clear:rect.bottom<=bubble.top,hit:hit===field || field.contains(hit),
-        compact:document.querySelector('#tings-coach').dataset.typing === 'true' && bubble.height<=130};
+        compact:document.querySelector('#tings-coach').dataset.typing === 'true' && bubble.height<=130,
+        footer:!action || (action.bottom <= bubble.top && save.contains(saveHit))};
     });
-    assert(layout.inside && layout.clear && layout.hit && layout.compact,`${selector}: ${overlay ? 'overlay' : 'resized'} keyboard at ${height}px keeps the active field visible and tappable (${JSON.stringify(layout)})`);
+    assert(layout.inside && layout.clear && layout.hit && layout.compact && layout.footer,`${selector}: ${overlay ? 'overlay' : 'resized'} keyboard at ${height}px keeps the active field and its action reachable (${JSON.stringify(layout)})`);
   }
   if(overlay)await page.evaluate(()=>{visualViewport.height=852;visualViewport.offsetTop=0;visualViewport.dispatchEvent(new Event('resize'));});
   else await page.setViewportSize({width:393,height:852});
@@ -338,6 +386,323 @@ async function nativeKeyboardQuickStart(browser){
   await page.close();
 }
 
+async function eventAndOffPathQuickStart(browser){
+  const page = await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
+  const errors = [];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    localStorage.setItem('tings_coach_install_v2','done');
+    window.__tingsForceTimePicker = true;
+  });
+  await page.goto(coachUrl,{waitUntil:'load'});
+  await primary(page,'eIntro','eAdd');
+  await page.locator('#open-add').click();
+  await stage(page,'eName');
+  await page.locator('#ting-message').fill('Team standup');
+  await primary(page,'eName','eKind');
+  await page.locator('#type-seg [data-v="event"]').click();
+  await primary(page,'eKind','eEvent');
+  assert(await page.locator('#add-appointment-fields').isVisible(),'event branch opens and spotlights appointment fields');
+  await page.locator('#add-appt-time').tap();
+  await page.waitForSelector('#time-step-picker.open');
+  await page.keyboard.press('Tab');
+  assert(await page.locator('#time-step-picker').evaluate(el=>el.contains(document.activeElement)),'the time wheel takes over keyboard navigation while open');
+  await page.locator('#time-step-picker-done').tap();
+  await stage(page,'eEvent');
+  assert(await page.locator('#time-step-picker.open').count() === 0,'Done returns to the same event step');
+  const eventDate = await page.locator('#add-appt-date').inputValue();
+  await page.locator('#add-appt-date').fill('');
+  await primary(page,'eEvent');
+  assert(await page.locator('#tings-coach[data-coach-stage="eEvent"]').count() === 1,'an incomplete event stays on its date and time step');
+  await page.locator('#add-appt-date').fill(eventDate);
+  await primary(page,'eEvent','eSave');
+  await page.locator('#do-save').click();
+  await stage(page,'eDetailSummary',5000);
+  assert(await page.evaluate(()=>load().length === 1 && Boolean(load()[0].appointment) && detailCurrentNav() === 'summary'),'event Quick start saves event and opens Summary');
+  await primary(page,'eDetailSummary','eHomeCard');
+  await page.locator('[data-coach-back]').click();
+  await stage(page,'eDetailSummary');
+  assert(await page.locator('[data-coach-countdown]').count() === 0,'Back from Home reopens Summary without re-triggering the 3-2-1 download countdown');
+  await primary(page,'eDetailSummary','eHomeCard');
+  // Off-path tap on showcase step must be shielded, never flash detail open,
+  // and gently nudge the primary button.
+  assert(await page.locator('#tings-coach').getAttribute('data-hole-shielded') === 'true','showcase card step shields the spotlight hole from stray taps');
+  const cardCenter = await page.locator('.ting-card').first().boundingBox();
+  await page.mouse.click(cardCenter.x + cardCenter.width / 2,cardCenter.y + cardCenter.height / 2);
+  assert(await page.locator('#detail-sheet.open').count() === 0,'tapping the card on eHomeCard does not flash detail open');
+  assert(await page.locator('[data-coach-primary].is-nudged').count() === 1,'tapping a shielded showcase card gently nudges Next');
+  await primary(page,'eHomeCard','eSwipes');
+  // Events are not loggable: Quick start skips eLog cleanly and moves to eHomeGroups.
+  await primary(page,'eSwipes','eHomeGroups');
+  // Remembered Week view must work smoothly on eCalendar -> eOverview without a bounce loop.
+  await page.evaluate(()=>localStorage.setItem('tings_calendar_view_v1','week'));
+  await primary(page,'eHomeGroups','eCalendar');
+  await touchTap(page,'#open-overview');
+  await stage(page,'eOverview');
+  assert(await page.locator('#week-sheet.open').count() === 1,'Quick start follows remembered Week view cleanly on eCalendar -> eOverview');
+  await primary(page,'eOverview','eAbout');
+  await page.locator('[data-coach-back]').click();
+  await stage(page,'eOverview');
+  assert(await page.locator('#week-sheet.open').count() === 1,'Back from the Settings prompt reopens the remembered Week view');
+  await primary(page,'eOverview','eAbout');
+  await touchTap(page,'#open-about');
+  await stage(page,'eMinimal');
+  await page.locator('[data-coach-primary]').click();
+  assert(await page.locator('#tings-coach').count() === 0,'event Quick start completes cleanly');
+  await page.locator('#open-about').click();
+  await page.locator('#settings-open-about').click();
+  await page.locator('#start-essentials-coach').click();
+  await primary(page,'eIntro','eAddInfo');
+  await page.locator('[data-coach-skip]').click();
+  await page.locator('[data-coach-primary]').click();
+  assert(await page.evaluate(()=>load().length === 1 && load()[0].name === 'Team standup'),'replaying Quick Start from Help uses the refresher and leaves the saved event intact');
+  // Advanced coach preserves remembered week view after restoring demo state.
+  await page.evaluate(()=>window.startTingsCoach('advanced',{force:true}));
+  await stage(page,'aIntro');
+  await page.locator('[data-coach-chapter="plan"]').click();
+  await stage(page,'aSearch');
+  await page.locator('#open-search').click();
+  await stage(page,'aSearchTools');
+  // Verify Back from aSearchTools returns cleanly to aSearch and closes search.
+  await page.locator('[data-coach-back]').click();
+  await stage(page,'aSearch');
+  await page.locator('#open-search').click();
+  await stage(page,'aSearchTools');
+  await primary(page,'aSearchTools','aCalendar');
+  await touchTap(page,'#open-overview');
+  await stage(page,'aOverview');
+  assert(await page.locator('#overview-sheet.open').count() === 1,'advanced coach Plan chapter anchors Calendar on Overview even when Week view was remembered');
+  await tapLiveCalDay(page,'future');
+  await stage(page,'aOverviewDay');
+  // Verify Back from aOverviewDay closes day-logs-sheet and returns to aOverview.
+  await page.locator('[data-coach-back]').click();
+  await stage(page,'aOverview');
+  assert(await page.locator('#day-logs-sheet.open').count() === 0,'Back from aOverviewDay closes day-logs-sheet cleanly');
+  await page.evaluate(()=>window.TingsCoach.stop());
+  assert(await page.evaluate(()=>localStorage.getItem('tings_calendar_view_v1') === 'week'),'advanced coach restores remembered calendar view on exit');
+  assert(errors.length === 0,'event and off-path Quick start has no page errors');
+  await page.close();
+}
+
+async function summaryAssistantAutoDownloadQuickStart(browser){
+  // 1. Auto-download 3 -> 2 -> 1 triggers download, updates progress live,
+  //    transitions to #detail-ask, clears phone keyboard, handles tab detour
+  //    and cancel-without-restart, and lets Undo toast work after eLog.
+  const page = await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
+  const errors = [];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    localStorage.setItem('tings_coach_install_v2','done');
+    const viewport = new EventTarget();
+    Object.assign(viewport,{height:852,width:393,offsetTop:0,offsetLeft:0,scale:1});
+    Object.defineProperty(window,'visualViewport',{value:viewport,configurable:true});
+  });
+  await page.goto(coachUrl,{waitUntil:'load'});
+  // Wait for deferred assistant bundle and stub real network download.
+  await page.waitForFunction(()=>typeof assistantNeedleDownload === 'function' && typeof assistantNeedleState === 'function',null,{timeout:5000});
+  await page.evaluate(()=>{
+    window.__coachDownloadCalls = 0;
+    window.assistantNeedleCheckDownload = async()=>{};
+    window.assistantNeedleDownload = ()=>{
+      window.__coachDownloadCalls += 1;
+      assistantNeedleState({phase:'downloading',progress:15,error:''});
+      return Promise.resolve(true);
+    };
+    window.assistantNeedleCancelDownload = ()=>{
+      assistantNeedleState({phase:'missing',progress:0,error:''});
+    };
+    assistantNeedleState({phase:'missing',progress:0,error:''});
+  });
+  await primary(page,'eIntro','eAdd');
+  await page.locator('#open-add').click();
+  await stage(page,'eName');
+  await page.locator('#ting-message').fill('Morning stretch');
+  await primary(page,'eName','eKind');
+  await primary(page,'eKind','eRhythm');
+  await primary(page,'eRhythm','eSave');
+  await page.locator('#do-save').click();
+  await stage(page,'eDetailSummary',5000);
+  await page.waitForSelector('[data-coach-countdown]',{timeout:3000});
+  assert((await page.locator('[data-coach-countdown-num]').textContent()).trim() === '3','Summary assistant countdown starts at 3');
+  assert((await page.locator('[data-coach-later]').textContent()).trim() === 'Not now','user has a one-tap Not now button during the 3-2-1 countdown');
+  // Let the 3 -> 2 -> 1 countdown complete automatically (~3.1s).
+  await page.waitForFunction(()=>window.__coachDownloadCalls === 1,null,{timeout:4800});
+  await page.waitForSelector('[data-coach-download]',{timeout:2000});
+  assert((await page.locator('[data-coach-dl-pct]').textContent()).trim() === '15%','auto-download transitions cleanly into live progress');
+  await page.evaluate(()=>assistantNeedleState({phase:'downloading',progress:68,error:''}));
+  assert((await page.locator('[data-coach-dl-pct]').textContent()).trim() === '68%','download progress updates live in place');
+  // Cancelling an in-progress download must NOT restart the 3-2-1 loop.
+  await page.locator('#detail-summary-setup [data-needle-cancel]').click();
+  await page.waitForSelector('[data-coach-download]',{state:'hidden',timeout:2000});
+  await page.waitForTimeout(400);
+  assert(await page.locator('[data-coach-countdown]').count() === 0 && await page.evaluate(()=>window.__coachDownloadCalls === 1),'cancelling download does not restart the auto-download countdown');
+  // Finishing download switches the spotlight to the Summary assistant composer.
+  await page.evaluate(()=>assistantNeedleState({phase:'downloaded',progress:100,error:''}));
+  await page.waitForSelector('#detail-ask',{state:'visible',timeout:3000});
+  assert(/private assistant/i.test(await page.locator('#tings-coach-title').textContent()),'ready state introduces the on-device Summary assistant');
+  // Focusing the composer on a phone moves the coach compactly to the top so
+  // the keyboard and composer stay completely clear and tappable.
+  await page.locator('#detail-ask-input').focus();
+  await page.evaluate(()=>{visualViewport.height=340;visualViewport.dispatchEvent(new Event('resize'));});
+  await page.waitForFunction(()=>document.getElementById('tings-coach')?.dataset.pinTop === 'true' && document.getElementById('tings-coach')?.dataset.typing === 'true',null,{timeout:3000});
+  const askLayout = await page.evaluate(()=>{
+    const input = document.getElementById('detail-ask-input').getBoundingClientRect();
+    const bubble = document.querySelector('.tings-coach-bubble').getBoundingClientRect();
+    const hit = document.elementFromPoint(input.left + input.width / 2,input.top + input.height / 2);
+    return {clear:bubble.bottom <= input.top + 1,topDocked:bubble.top <= 24,hit:hit === document.getElementById('detail-ask-input')};
+  });
+  assert(askLayout.clear && askLayout.topDocked && askLayout.hit,`typing in Summary assistant docks coach at top and keeps composer clear (${JSON.stringify(askLayout)})`);
+  await page.locator('#detail-ask-input').blur();
+  await page.evaluate(()=>{visualViewport.height=852;visualViewport.dispatchEvent(new Event('resize'));});
+  await page.waitForFunction(()=>document.getElementById('tings-coach')?.dataset.pinTop === 'false',null,{timeout:3000});
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  // Off-path detour: a real hit-tested tap on a summary pill (not just DOM .click())
+  // must reach the pill through eDetailSummary's open surface, open its detail tab
+  // without fighting the user, and return cleanly to Summary on Back.
+  const pillHit = await page.evaluate(()=>{
+    const pill = document.querySelector('#detail-summary [data-summary-field]');
+    if(!pill)return {ok:false,reason:'missing'};
+    const r = pill.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2,r.top + r.height / 2);
+    return {ok:hit === pill || pill.contains(hit),hit:hit?.tagName + '.' + hit?.className,pillTop:r.top,bubbleTop:document.querySelector('.tings-coach-bubble')?.getBoundingClientRect().top};
+  });
+  assert(pillHit.ok,`Summary pills stay directly tappable (unblocked by coach guards) during eDetailSummary (${JSON.stringify(pillHit)})`);
+  await page.locator('#detail-summary [data-summary-field]').first().click();
+  await page.waitForFunction(()=>detailCurrentNav() !== 'summary',null,{timeout:3000});
+  await page.waitForFunction(()=>document.getElementById('tings-coach-title')?.textContent === 'Adjusting details',null,{timeout:3000});
+  await page.locator('[data-coach-back]').click();
+  await page.waitForFunction(()=>detailCurrentNav() === 'summary',null,{timeout:3000});
+  // Continue to Home and verify real touch swiping on eSwipes!
+  await primary(page,'eDetailSummary','eHomeCard');
+  await primary(page,'eHomeCard','eSwipes');
+  await page.evaluate(()=>waitForHomeAgendaRender());
+  assert(await page.locator('#tings-coach').getAttribute('data-hole-shielded') === 'false','eSwipes leaves the spotlighted card interactive so the user can swipe it');
+  const swipeClient = await page.context().newCDPSession(page);
+  async function touchSwipeRow(dx){
+    const box = await page.locator('#list .swipe-row').first().boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await swipeClient.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+    for(let i = 1;i <= 10;i++){
+      await swipeClient.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x + dx * i / 10,y,id:1}]});
+      await new Promise(r=>setTimeout(r,10));
+    }
+    await swipeClient.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  }
+  await touchSwipeRow(95);
+  await page.waitForFunction(()=>document.querySelector('#list .swipe-row')?.getAttribute('data-swipe-open') === '1',null,{timeout:3000});
+  assert(/swipe left/i.test(await page.locator('.tings-coach-hint').textContent()),'swiping right on eSwipes updates the hint live to invite swiping left');
+  // Tapping a swipe action during Quick Start preview explains it without flashing sheets or mutating.
+  await page.locator('#list .swipe-row .swipe-action[data-action="activity"]').first().click();
+  assert(await page.locator('#activity-sheet.open').count() === 0,'tapping History on eSwipes does not flash an unexpected sheet');
+  assert(/history/i.test(await page.locator('.tings-coach-hint').textContent()),'tapping a swipe action on eSwipes explains what it does');
+  // Tapping the visible portion of the card while swiped open closes the swipe cleanly.
+  const openCardBox = await page.locator('#list .swipe-row .ting-card').first().boundingBox();
+  const visibleCardX = Math.min(370,openCardBox.x + 80);
+  await page.mouse.click(visibleCardX,openCardBox.y + openCardBox.height / 2);
+  await page.waitForFunction(()=>!document.querySelector('#list .swipe-row')?.getAttribute('data-swipe-open'),null,{timeout:2000});
+  // Tapping the card while closed does not flash detail-sheet open.
+  const closedCardBox = await page.locator('#list .swipe-row .ting-card').first().boundingBox();
+  await page.mouse.click(closedCardBox.x + closedCardBox.width / 2,closedCardBox.y + closedCardBox.height / 2);
+  assert(await page.locator('#detail-sheet.open').count() === 0,'tapping a closed card on eSwipes does not flash detail open');
+  // Swipe left reveals Snooze/Pin/Remove; tapping Remove never deletes the new item.
+  await touchSwipeRow(-95);
+  await page.waitForFunction(()=>document.querySelector('#list .swipe-row')?.getAttribute('data-swipe-open') === '-1',null,{timeout:3000});
+  assert(/next/i.test(await page.locator('.tings-coach-hint').textContent()),'swiping both directions on eSwipes acknowledges completion');
+  await page.locator('#list .swipe-row .swipe-action[data-action="nuke"]').first().click();
+  assert(await page.evaluate(()=>load().length === 1),'tapping Remove during eSwipes preview never deletes the user’s Ting');
+  assert(/disabled|preview/i.test(await page.locator('.tings-coach-hint').textContent()),'tapping Remove on eSwipes tells the user it is preview-only');
+  await primary(page,'eSwipes','eLog');
+  await page.waitForFunction(()=>!document.querySelector('#list .swipe-row')?.getAttribute('data-swipe-open'),null,{timeout:2000});
+  await page.evaluate(()=>waitForHomeAgendaRender());
+  await page.waitForSelector('#tings-coach[data-coach-stage="eLog"][data-locked="true"]');
+  await page.locator('.ting-card [data-pulse]').first().click();
+  await stage(page,'eHomeGroups');
+  assert(/Logged for today/i.test(await page.locator('#tings-coach-title').textContent()),'logging a habit on eLog gives warm confirmation on eHomeGroups');
+  await page.waitForSelector('#action-toast.show #action-undo',{timeout:3000});
+  const toastReachable = await page.evaluate(()=>{
+    const btn = document.querySelector('#action-toast.show #action-undo');
+    const r = btn.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2,r.top + r.height / 2);
+    return hit === btn || btn.contains(hit);
+  });
+  assert(toastReachable,'Undo banner stays clickable above the coach right after logging on eLog');
+  await page.locator('#action-toast.show #action-undo').click();
+  await page.waitForFunction(()=>load()[0].logs.length === 0,null,{timeout:2000});
+  await page.locator('[data-coach-back]').click();
+  await stage(page,'eLog');
+  assert(await page.locator('#tings-coach').getAttribute('data-locked') === 'true','after undoing a test log, Back returns eLog to live one-tap logging');
+  assert(errors.length === 0,'summary assistant auto-download Quick start has no page errors');
+  await page.evaluate(()=>window.TingsCoach.stop());
+  await page.close();
+
+  // 2. Stopping auto-download with "Not now" during the 3-2-1 countdown prevents
+  //    any download from starting.
+  const page2 = await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
+  await page2.addInitScript(()=>{localStorage.setItem('tings_coach_install_v2','done');});
+  await page2.goto(coachUrl,{waitUntil:'load'});
+  await page2.waitForFunction(()=>typeof assistantNeedleDownload === 'function',null,{timeout:5000});
+  await page2.evaluate(()=>{
+    window.__coachDownloadCalls = 0;
+    window.assistantNeedleCheckDownload = async()=>{};
+    window.assistantNeedleDownload = ()=>{window.__coachDownloadCalls += 1;return Promise.resolve(true);};
+    assistantNeedleState({phase:'missing',progress:0,error:''});
+  });
+  await primary(page2,'eIntro','eAdd');
+  await page2.locator('#open-add').click();
+  await stage(page2,'eName');
+  await page2.locator('#ting-message').fill('Read 10 pages');
+  await primary(page2,'eName','eKind');
+  await primary(page2,'eKind','eRhythm');
+  await primary(page2,'eRhythm','eSave');
+  await page2.locator('#do-save').click();
+  await stage(page2,'eDetailSummary',5000);
+  await page2.waitForSelector('[data-coach-countdown]',{timeout:3000});
+  await page2.locator('[data-coach-later]').click();
+  await page2.waitForSelector('[data-coach-countdown]',{state:'hidden',timeout:2000});
+  await page2.waitForTimeout(3300);
+  assert(await page2.evaluate(()=>window.__coachDownloadCalls === 0),'tapping Not now during 3-2-1 prevents automatic assistant download');
+  // Even after declining the assistant download, summary pills above #detail-summary-setup
+  // must stay directly clickable (matching the copy "tap any summary pill above").
+  const declinedPillHit = await page2.evaluate(()=>{
+    const pill = document.querySelector('#detail-summary [data-summary-field]');
+    if(!pill)return false;
+    pill.scrollIntoView({block:'center',behavior:'auto'});
+    const r = pill.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2,r.top + r.height / 2);
+    return hit === pill || pill.contains(hit);
+  });
+  assert(declinedPillHit,'Summary pills stay directly clickable after declining assistant download');
+  await page2.evaluate(()=>window.TingsCoach.stop());
+  await page2.close();
+}
+
+async function nativeRemindersChapterCheck(browser){
+  const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await page.addInitScript(()=>{
+    window.Capacitor = {isNativePlatform:()=>true};
+    window.TingsNative = {isNative:true,platform:'android'};
+    localStorage.setItem('tings_coach_install_v2','done');
+    localStorage.setItem('tings_coach_essentials_v2','done');
+  });
+  await page.goto(coachUrl,{waitUntil:'load'});
+  await page.evaluate(()=>{
+    document.getElementById('settings-reminders')?.removeAttribute('hidden');
+    window.startTingsCoach('advanced',{force:true});
+  });
+  await stage(page,'aIntro');
+  await page.locator('[data-coach-chapter="tuning"]').click();
+  await primary(page,'aSettingsDisplay','aCards');
+  await primary(page,'aCards','aDefaults');
+  await primary(page,'aDefaults','aAppearance');
+  await primary(page,'aAppearance','aReminders');
+  assert(/dated tasks and fixed appointments/i.test(await page.locator('#tings-coach-copy').textContent()),'native tuning chapter includes commitment-only reminders');
+  await primary(page,'aReminders','aOptimizer');
+  await page.evaluate(()=>window.TingsCoach.stop());
+  await page.close();
+}
+
 (async()=>{
   const browser = await chromium.launch({headless:true});
   const nativePage = await browser.newPage({viewport:{width:390,height:844}});
@@ -355,6 +720,9 @@ async function nativeKeyboardQuickStart(browser){
   await phoneQuickStart(browser,393,852,true,true);
   await conditionalQuickStart(browser,false,'new-place');
   await conditionalQuickStart(browser,false,'new-weather');
+  await eventAndOffPathQuickStart(browser);
+  await summaryAssistantAutoDownloadQuickStart(browser);
+  await nativeRemindersChapterCheck(browser);
   const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const errors = [];
   page.on('pageerror',error=>errors.push(error.message));
@@ -382,7 +750,7 @@ async function nativeKeyboardQuickStart(browser){
   await page.locator('[data-coach-later]').click();
   await stage(page,'eIntro');
   const essentialsBar = await progressBar(page);
-  assert(essentialsBar.now === 1 && essentialsBar.max === 16,'staying in the tab chains into the full essentials tour');
+  assert(essentialsBar.now === 1 && essentialsBar.max === 15,'staying in the tab chains into the full essentials tour');
 
   await primary(page,'eIntro','eAdd');
   assert(await page.locator('#tings-coach').getAttribute('data-locked') === 'true','required action steps lock interaction to the highlighted target');
@@ -404,6 +772,10 @@ async function nativeKeyboardQuickStart(browser){
 
   await page.locator('#ting-message').fill(habitName);
   await primary(page,'eName','eKind');
+  await page.locator('[data-coach-skip]').click();
+  assert(await page.locator('#tings-coach-title').textContent() === 'Leave Quick Start?','End tour makes the choice explicit');
+  await page.keyboard.press('Escape');
+  assert(await page.locator('#ting-message').inputValue() === habitName,'closing the exit prompt keeps the draft');
   await page.evaluate(()=>cancelAdd());
   await stage(page,'eAdd');
   assert(true,'coach recovers to the correct step when the add sheet closes unexpectedly');
@@ -413,23 +785,30 @@ async function nativeKeyboardQuickStart(browser){
   await page.locator('#ting-message').fill(habitName);
   await primary(page,'eName','eKind');
   await page.locator('#type-seg [data-v="task"]').click();
-  await stage(page,'eTask');
+  await primary(page,'eKind','eTask');
   assert(await page.locator('#task-due-row').isVisible(),'task branch teaches optional due dates and fixed times');
   await page.locator('[data-coach-back]').click();
   await stage(page,'eKind');
+  await page.locator('#type-seg [data-v="event"]').click();
   await page.locator('#type-seg [data-v="keepup"]').click();
-  await stage(page,'eRhythm');
+  assert(await page.locator('#ting-message').inputValue() === habitName,'switching kinds before Continue keeps the name');
+  await primary(page,'eKind','eRhythm');
   await page.locator('#ting-times').fill('3');
   await page.locator('#ting-days').fill('7');
   await primary(page,'eRhythm','eSave');
   await page.locator('#do-save').click();
-  await stage(page,'eDetailEffort',5000);
-  assert(await page.locator('#detail-sheet').evaluate(el=>el.classList.contains('open')),'coach follows the saved Ting into its real detail screen');
+  await stage(page,'eDetailSummary',5000);
+  assert(await page.locator('#detail-sheet').evaluate(el=>el.classList.contains('open')),'coach follows the saved Ting into its real Summary screen');
 
-  await primary(page,'eDetailEffort','eHomeCard');
+  await primary(page,'eDetailSummary','eHomeCard');
+  await page.evaluate(()=>{
+    const items = load();
+    items[0].trackValue = true;
+    save(items);
+    render();
+  });
   await primary(page,'eHomeCard','eSwipes');
-  await primary(page,'eSwipes','eAssistant');
-  await primary(page,'eAssistant','eLog');
+  await primary(page,'eSwipes','eLog');
   await page.evaluate(()=>waitForHomeAgendaRender());
   await page.waitForSelector('#tings-coach[data-coach-stage="eLog"][data-locked="true"]');
   assert(await page.locator('#tings-coach').getAttribute('data-locked') === 'true','logging practice is a required action');
@@ -438,8 +817,19 @@ async function nativeKeyboardQuickStart(browser){
   await page.locator('[data-coach-back]').click();
   await stage(page,'eLog');
   await page.locator('.ting-card [data-pulse]').first().click();
+  await page.waitForSelector('#value-log-sheet.open');
+  await page.locator('#value-log-input').fill('12');
+  await checkConditionalKeyboard(page,'#value-log-input',false);
+  await page.locator('[data-coach-back]').click();
+  assert(await page.locator('#value-log-sheet.open').count() === 0 && await page.evaluate(()=>load()[0].logs.length === 0),'Back closes the value prompt without skipping or recording practice');
+  await page.locator('.ting-card [data-pulse]').first().click();
+  await page.waitForSelector('#value-log-sheet.open');
+  await page.locator('#value-log-input').fill('12');
+  await page.locator('#value-log-save').click();
   await stage(page,'eHomeGroups');
-  assert(true,'logging practice advances via the real pulse button');
+  await page.locator('[data-coach-back]').click();
+  await primary(page,'eLog','eHomeGroups');
+  assert(await page.evaluate(()=>load()[0].logs.length === 1),'logging practice advances only after a saved entry and Back does not ask for a duplicate');
 
   const guardedNav = await page.evaluate(()=>{
     const btn = document.getElementById('open-add').getBoundingClientRect();
@@ -454,11 +844,18 @@ async function nativeKeyboardQuickStart(browser){
   await primary(page,'eHomeGroups','eCalendar');
   await page.locator('#open-overview').click();
   await stage(page,'eOverview');
+  assert(await page.locator('#tings-coach').getAttribute('data-hole-shielded') === 'false','eOverview keeps Calendar interactive so users can open a day');
+  await tapLiveCalDay(page,'future');
+  await page.waitForSelector('#day-logs-sheet.open',{timeout:3000});
+  await page.waitForFunction(()=>/single day/i.test(document.getElementById('tings-coach-title')?.textContent || ''),null,{timeout:3000});
+  await page.locator('[data-coach-back]').click();
+  await page.waitForSelector('#day-logs-sheet.open',{state:'hidden',timeout:3000});
+  await stage(page,'eOverview');
   await primary(page,'eOverview','eAbout');
   await tapInPage(page,'#open-about');
   await stage(page,'eMinimal');
   assert(await page.locator('#settings-sheet.open').count() === 1,'Quick start opens the real Settings page');
-  assert(/overwhelmed.*Minimal mode.*Tings → Settings → Display/.test(await page.locator('#tings-coach-copy').textContent()),'Quick start explains Minimal mode and how to find it again');
+  assert(/Minimal mode.*Tings → Settings → Display/.test(await page.locator('#tings-coach-copy').textContent()),'Quick start explains Minimal mode and how to find it again');
   const minimalToggle = page.locator('[data-setting-toggle="minimalMode"]');
   assert(await minimalToggle.isVisible(),'Minimal mode is revealed in Display');
   await minimalToggle.click();
@@ -506,6 +903,12 @@ async function nativeKeyboardQuickStart(browser){
   await tapTarget(page,'.dropped-pill');
   await stage(page,'aMissedList',5000);
   assert(await page.locator('#slipped-sheet.open').count() === 1,'tapping the missed count opens the real missed list');
+  // Back from aMissedList must close slipped-sheet and stay on aMissed without bouncing back.
+  await page.locator('[data-coach-back]').click();
+  await stage(page,'aMissed');
+  assert(await page.locator('#slipped-sheet.open').count() === 0,'Back from aMissedList closes slipped-sheet cleanly');
+  await tapTarget(page,'.dropped-pill');
+  await stage(page,'aMissedList',5000);
   await primary(page,'aMissedList','aOpenTime');
   // Closing the slipped sheet can re-render Home, so the free pill and the
   // coach's lock re-mount on the next observer cycle — wait for the lock
@@ -516,6 +919,12 @@ async function nativeKeyboardQuickStart(browser){
   await page.waitForSelector('#free-time-sheet.open',{timeout:5000});
   await stage(page,'aOpenStrip',5000);
   assert(await page.locator('#free-time-sheet.open').count() === 1,'tapping the open-time count opens the real day strip');
+  await page.locator('[data-coach-back]').click();
+  await stage(page,'aOpenTime');
+  assert(await page.locator('#free-time-sheet.open').count() === 0,'Back from aOpenStrip closes free-time-sheet cleanly');
+  await tapTarget(page,'.free-pill');
+  await page.waitForSelector('#free-time-sheet.open',{timeout:5000});
+  await stage(page,'aOpenStrip',5000);
   await primary(page,'aOpenStrip','aIntro');
   assert(await page.locator('[data-coach-chapter="home"].is-done').count() === 1,'finishing a chapter checks it off on the menu');
 
@@ -620,7 +1029,7 @@ async function nativeKeyboardQuickStart(browser){
   assert(/Preferences steer; hard limits reject/.test(await page.locator('.tings-coach-title').textContent()),'weather explains preference versus hard-limit semantics');
   assert(await page.locator('.weather-profile-card .weather-rule').count() === 1,'the coach creates a real temporary weather rule');
   await primary(page,'aWeatherRule','aWeatherAttach');
-  await page.locator('#detail-weather-profile').selectOption({index:1});
+  await page.locator('#detail-weather-profile').selectOption({label:'Outdoor'});
   await stage(page,'aPrayer');
   assert(/general windows, specific options/.test(await page.locator('#tings-coach-copy').textContent()),'relative times are tied back to both schedule levels');
   assert(!/prayer|fajr|isha|asr/i.test(await page.locator('#tings-coach-copy').textContent()),'general relative-time guidance uses inclusive day-part names');
@@ -645,12 +1054,15 @@ async function nativeKeyboardQuickStart(browser){
   await stage(page,'aSettingsDisplay');
   assert(/automatically/.test(await page.locator('#tings-coach-copy').textContent()),'personalization explains automatic agenda inclusion');
   await primary(page,'aSettingsDisplay','aCards');
+  assert(!/easier reach/i.test(await page.locator('#tings-coach-copy').textContent()),'card customization copy omits removed Easier reach option');
   await primary(page,'aCards','aDefaults');
   await primary(page,'aDefaults','aAppearance');
-  await primary(page,'aAppearance','aReminders');
-  assert(/dated tasks and fixed appointments/i.test(await page.locator('#tings-coach-copy').textContent()),'personalization covers commitment-only reminders');
-  await primary(page,'aReminders','aOptimizer');
-  // aOptimizer is now locked to the settings-advanced-head; opening it auto-advances to the toggle step.
+  assert(/color palette/i.test(await page.locator('#tings-coach-copy').textContent()),'appearance step covers color palettes');
+  // On PWA, native-only Reminders section is hidden so tuning skips straight to aOptimizer.
+  await primary(page,'aAppearance','aOptimizer');
+  // aOptimizer keeps Advanced collapsed until the user taps it.
+  await page.waitForFunction(()=>document.getElementById('settings-advanced-head')?.getAttribute('aria-expanded') === 'false',null,{timeout:2000});
+  assert(await page.locator('#settings-advanced-head').getAttribute('aria-expanded') === 'false','optimizer step keeps Advanced collapsed until tapped');
   assert(await page.locator('#tings-coach[data-coach-stage="aOptimizer"]').getAttribute('data-locked') === 'true','optimizer step locks to the Advanced section header');
   await page.locator('#settings-advanced-head').click();
   await stage(page,'aOptimizerToggle');
@@ -675,9 +1087,9 @@ async function nativeKeyboardQuickStart(browser){
   await page.evaluate(()=>window.startTingsCoach('essentials',{force:true}));
   await stage(page,'eIntro');
   await page.locator('[data-coach-skip]').click();
-  assert(await page.locator('[data-coach-skip]').getAttribute('data-armed') === '1','first skip tap arms instead of ending the tour');
-  await page.locator('[data-coach-skip]').click();
-  assert(await page.locator('#tings-coach').count() === 0,'second skip tap ends the tour');
+  assert(await page.locator('[data-coach-back]').textContent() === 'Keep going','the exit prompt gives the user a clear way back');
+  await page.locator('[data-coach-primary]').click();
+  assert(await page.locator('#tings-coach').count() === 0,'confirming End tour closes Quick Start');
   assert(await page.evaluate(()=>localStorage.getItem('tings_coach_essentials_v2')) === 'skipped','skipping is recorded only after confirmation');
 
   // Install guide from About: iconified steps, then the quick-start handover.
@@ -919,7 +1331,24 @@ async function nativeKeyboardQuickStart(browser){
   await primary(desk,'eIntro','eAddInfo');
   await primary(desk,'eAddInfo','eHomeCard');
   await primary(desk,'eHomeCard','eSwipes');
+  await desk.evaluate(()=>waitForHomeAgendaRender());
+  // Desktop mouse-drag swipe preview lets non-touch users drag-swipe the highlighted card too.
+  const deskRowBox = await desk.locator('#list .swipe-row').first().boundingBox();
+  const deskHit = await desk.evaluate(({x,y})=>{
+    const el = document.elementFromPoint(x,y);
+    return {tag:el?.tagName,cls:el?.className,inCard:Boolean(el?.closest('.ting-card')),inRow:Boolean(el?.closest('.swipe-row')),holeShield:document.getElementById('tings-coach')?.dataset.holeShielded};
+  },{x:deskRowBox.x + deskRowBox.width / 2,y:deskRowBox.y + deskRowBox.height / 2});
+  await desk.mouse.move(deskRowBox.x + deskRowBox.width / 2,deskRowBox.y + deskRowBox.height / 2);
+  await desk.mouse.down();
+  await desk.mouse.move(deskRowBox.x + deskRowBox.width / 2 + 110,deskRowBox.y + deskRowBox.height / 2,{steps:8});
+  await desk.mouse.up();
+  const deskSwipeState = await desk.evaluate(()=>{
+    const r = document.querySelector('#list .swipe-row');
+    return {open:r?.getAttribute('data-swipe-open'),transform:r?.querySelector('.ting-card')?.style.transform,leftCount:r?.querySelectorAll('.swipe-actions-left .swipe-action').length,rowW:r?.clientWidth};
+  });
+  assert(deskSwipeState.open === '1',`desktop mouse drag opens the swipe preview cleanly on eSwipes (hit=${JSON.stringify(deskHit)}, state=${JSON.stringify(deskSwipeState)})`);
   await primary(desk,'eSwipes','eAssistant');
+  assert(/Summary|on-device assistant/i.test(await desk.locator('#tings-coach-copy').textContent()),'refresher assistant step accurately points to the per-item Summary assistant');
   await primary(desk,'eAssistant','eHomeGroups');
   await primary(desk,'eHomeGroups','eOverview');
   assert(await desk.locator('#tings-coach[data-coach-stage="eOverview"]').count() === 1,'desktop replay jumps straight to the always-open calendar pane');

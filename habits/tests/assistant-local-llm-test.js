@@ -654,13 +654,54 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       const fakePlace=assistantLocalLlmVerifyPatch(
         {name:'patch_open_item',arguments:{edits:[{field:'places',spanIndex:0,value:'Mars'}]}},
         {request:'Only at Mars',spans:assistantFieldSpans('Only at Mars')},sUnknownPlace);
+      // 4. Local-LLM exposes drop-warning reminder tools and rejects fabricated lengths/numbers.
+      const sDrop=llmTest.open('walk1');
+      const writeTools=assistantLocalLlmWriteTools(sDrop);
+      const patchEnum=writeTools.find(t=>t.name==='patch_open_item')?.parameters?.properties?.edits?.items?.properties?.field?.enum||[];
+      const hasDropTools=patchEnum.includes('reminderMissed')&&patchEnum.includes('reminderMissedLead')&&patchEnum.includes('reminderEnd');
+      const fakeTimer=assistantLocalLlmVerifyPatch(
+        {name:'patch_open_item',arguments:{edits:[{field:'timerAutoStopMinutes',spanIndex:0,value:'10 min'}]}},
+        {request:"Enable alarm when it's about to drop",spans:assistantFieldSpans("Enable alarm when it's about to drop")},sDrop);
+      const fakeLead=assistantLocalLlmVerifyPatch(
+        {name:'patch_open_item',arguments:{edits:[{field:'reminderMissedLead',spanIndex:0,value:'5 min'}]}},
+        {request:"Enable alarm when it's about to drop",spans:assistantFieldSpans("Enable alarm when it's about to drop")},sDrop);
+      // Repair loop: if local-LLM first hallucinates timerAutoStopMinutes=10 on "Enable alarm when it's about to drop",
+      // the verifier rejects it and feeds back the error so round 2 stages reminderMissed=alarm instead.
+      llmTest.reset();
+      llmTest.script([
+        {text:'',toolCalls:[{id:'bad1',name:'patch_open_item',arguments:{edits:[{field:'timerAutoStopMinutes',spanIndex:0,value:'10 min'}]}}]},
+        {text:'',toolCalls:[{id:'fix1',name:'patch_open_item',arguments:{edits:[{field:'reminderMissed',spanIndex:0,value:'alarm'}]}}]}
+      ]);
+      const sDropRescue=llmTest.open('walk1');
+      await assistantFocusTurn(sDropRescue,"Enable alarm when it's about to drop",llmTest.decliningOptions());
+      const dropRescued=window.__llmCalls.length===2
+        &&sDropRescue.changes.length===1&&sDropRescue.changes[0].field==='reminderMissed'&&sDropRescue.changes[0].value==='alarm'
+        &&!sDropRescue.unresolved.length;
+      // Local-LLM rescue can also stage both reminderMissed and reminderMissedLead when a lead time is named.
+      llmTest.reset();
+      llmTest.script([
+        {text:'',toolCalls:[{id:'drop5',name:'patch_open_item',arguments:{edits:[
+          {field:'reminderMissed',spanIndex:0,value:'alarm'},
+          {field:'reminderMissedLead',spanIndex:0,value:'5 min'}
+        ]}}]}
+      ]);
+      const sDropLeadRescue=llmTest.open('walk1');
+      await assistantFocusTurn(sDropLeadRescue,"Enable alarm when it's about to drop 5 mins",llmTest.decliningOptions());
+      const dropLeadRescued=window.__llmCalls.length===1
+        &&sDropLeadRescue.changes.some(c=>c.field==='reminderMissed'&&c.value==='alarm')
+        &&sDropLeadRescue.changes.some(c=>c.field==='reminderMissedLead'&&c.value===5)
+        &&!sDropLeadRescue.unresolved.length;
       return {
         parseRescued,parsePromptHasHint,partialRescued,
         negBlocked:!negWithVal.staged,
         rawDurationKept:rawWins.staged&&sRawWins.changes.some(c=>c.field==='durationMinutes'&&c.value===30),
         durMismatchBlocked:!durMismatch.staged&&!sMismatch.changes.length,
         hardPolicyBlocked:!hardPolicyBlocked.staged&&!sHardPolicy.changes.length,
-        fakePlaceBlocked:!fakePlace.staged&&!sUnknownPlace.changes.length
+        fakePlaceBlocked:!fakePlace.staged&&!sUnknownPlace.changes.length,
+        hasDropTools,
+        fakeTimerBlocked:!fakeTimer.staged&&!fakeLead.staged&&!sDrop.changes.length,
+        dropRescued,
+        dropLeadRescued
       };
     });
     assert(parseRecovery.parseRescued&&parseRecovery.parsePromptHasHint,
@@ -669,6 +710,8 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       'partial Needle success preserved already-staged edits while Tier 2 rescued the failed clause');
     assert(parseRecovery.negBlocked&&parseRecovery.rawDurationKept&&parseRecovery.durMismatchBlocked&&parseRecovery.hardPolicyBlocked&&parseRecovery.fakePlaceBlocked,
       `canonical value recovery keeps negation, raw-value priority, duration-mismatch, hard-policy, and saved-catalog safety guards intact: ${JSON.stringify(parseRecovery)}`);
+    assert(parseRecovery.hasDropTools&&parseRecovery.fakeTimerBlocked&&parseRecovery.dropRescued&&parseRecovery.dropLeadRescued,
+      `local-llm exposes drop-warning reminder tools, blocks invented lengths/leads, repairs hallucinated timer target into reminderMissed=alarm, and stages reminderMissed+lead: ${JSON.stringify(parseRecovery)}`);
 
     console.log('\n[native-needle] JS delegates status, download, focus, and rankFields to window.TingsNative.needle');
     const nativeNeedleCheck=await page.evaluate(async()=>{
