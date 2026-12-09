@@ -705,7 +705,10 @@ function weatherPlannerLocks(now = Date.now()){
   const limit=now+15*60*1000;
   return weatherAgendaRows().filter(row=>{
     const h=row && row.i!=null?data[row.i]:null;
-    return h && (row.kind==='fill' || row.kind==='scheduled')
+    // Breakables are multi-chunk resources placed after fixed items in GLPK and
+    // split across gaps in both engines; locking one by hid cannot protect a
+    // single chunk without blocking or reordering other work.
+    return h && !h.breakable && (row.kind==='fill' || row.kind==='scheduled')
       && Number(row.start)>=now && Number(row.start)<=limit && Number(row.end)>Number(row.start);
   }).map(row=>({hid:data[row.i].hid,start:Number(row.start),end:Number(row.end)})).slice(0,24);
 }
@@ -727,7 +730,7 @@ function weatherAgendaRows(){
 
 function weatherLockedPlacement(fill,state,settings){
   const locks=settings?._weatherContext?.locks;
-  if(!fill?.h?.hid || !Array.isArray(locks))return null;
+  if(!fill?.h?.hid || fill.h.breakable || !Array.isArray(locks))return null;
   return locks.find(lock=>lock.hid===fill.h.hid
     && (!state?.dayBase || (lock.start>=state.dayBase && lock.start<state.dayBase+86400000))) || null;
 }

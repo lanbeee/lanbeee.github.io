@@ -1042,6 +1042,156 @@ function assert(value,message){
     assert(audit.text.includes('WEATHER DEFERRED') && audit.text.includes('no misses'), `${engine}: copied audit is explicit about explained gap`);
   }
 
+  const breakableWeatherLock = await page.evaluate(async fastOnly => {
+    const RealDate = Date;
+    const now = new RealDate(2026, 11, 9, 14, 26, 0, 0).getTime();
+    function FrozenDate(...args) { return args.length ? new RealDate(...args) : new RealDate(now); }
+    FrozenDate.now = () => now; FrozenDate.parse = RealDate.parse; FrozenDate.UTC = RealDate.UTC;
+    Object.setPrototypeOf(FrozenDate, RealDate); FrozenDate.prototype = RealDate.prototype;
+    globalThis.Date = FrozenDate;
+    const prevWeek = typeof _homeRenderedWeek !== 'undefined' ? _homeRenderedWeek : null;
+    try {
+      const day = dayStart(now);
+      const at = (h, m = 0) => day + h * 3600000 + m * 60000;
+      const items = normalize([
+        {
+          hid: 'work-lock', name: 'Work', type: 'keepup', target: 1,
+          durationMinutes: 360, breakable: true, minChunkMinutes: 15, priority: 0,
+          allowedTimeStart: 8 * 60 + 30, allowedTimeEnd: 20 * 60,
+          anywhereAllowed: true, locationIds: [], createdAt: day - 86400000
+        },
+        {
+          hid: 'call-lock', name: 'Call', type: 'task', durationMinutes: 30, priority: 2,
+          allowedTimeStart: 9 * 60, allowedTimeEnd: 17 * 60,
+          anywhereAllowed: true, locationIds: [], createdAt: day - 86400000
+        },
+        {
+          hid: 'prayer-lock', name: 'Prayer', type: 'keepup', target: 1,
+          durationMinutes: 10, priority: 0,
+          allowedTimeStart: 16 * 60 + 40, allowedTimeEnd: 17 * 60 + 20,
+          anywhereAllowed: true, locationIds: [], createdAt: day - 86400000
+        }
+      ]);
+      save(items);
+      // 1) weatherPlannerLocks excludes breakables while still locking imminent fixed rows.
+      _homeRenderedWeek = {
+        days: [{
+          dayBase: day,
+          timeline: [
+            { kind: 'fill', i: 0, start: at(14, 30), end: at(16, 40) },
+            { kind: 'fill', i: 1, start: at(14, 35), end: at(15, 5) }
+          ]
+        }]
+      };
+      const capturedLocks = weatherPlannerLocks(now).map(l => l.hid);
+
+      // 2) Even if a breakable lock is injected, neither GLPK nor Fast drops Work or Prayer.
+      const lockSettings = {
+        ...DEFAULT_SORT_SETTINGS,
+        preset: 'todayFirst', showWeekOnHome: true, agendaOptimizer: true,
+        showDueTasksInAgenda: true, showDueHabitsInAgenda: true,
+        availabilityMinutes: [900, 900, 900, 900, 900, 900, 900],
+        blockedTimes: [{ label: 'sleep', days: [], start: 0, end: 420 }, { label: 'night', days: [], start: 1416, end: 1440 }],
+        _weatherContext: {
+          profiles: [], timezone: 'America/New_York', samples: [], days: [], places: {},
+          locks: [{ hid: 'work-lock', start: at(14, 30), end: at(16, 40) }],
+          revision: 'breakable-lock-test'
+        }
+      };
+      const summary = week => {
+        const fills = (week.days?.[0]?.timeline || []).filter(r => r.kind === 'fill');
+        const byName = nm => fills.filter(r => items[r.i]?.name === nm);
+        return {
+          workMin: byName('Work').reduce((s, r) => s + Math.round((r.end - r.start) / 60000), 0),
+          workChunks: byName('Work').length,
+          prayerPlaced: byName('Prayer').length > 0,
+          callPlaced: byName('Call').length > 0
+        };
+      };
+      const fastLocked = summary(buildWeekAgenda(items, { ...lockSettings, agendaOptimizer: false }, 2));
+      const glpkLocked = !fastOnly
+        ? summary(await buildWeekAgendaAsync(items, lockSettings, 2, { nativeLimitSeconds: 4 }))
+        : null;
+
+      // 3) Stale/displaced lock on a fixed item falls back to best available fit instead of dropping.
+      const staleSettings = {
+        ...lockSettings,
+        _weatherContext: {
+          ...lockSettings._weatherContext,
+          locks: [{ hid: 'call-lock', start: at(14, 0), end: at(14, 30) }]
+        }
+      };
+      const staleState = { dayBase: day, settings: staleSettings, fills: [], registry: [] };
+      const staleFit = pickBestScoredFit(
+        [{ placeStart: at(15, 0), placeEnd: at(15, 30), edge: { seconds: 0 } }],
+        { h: items[1], i: 1, priority: 2 },
+        staleState,
+        { settings: staleSettings }
+      );
+
+      // 4) Breakable whose largest gap fails a weather hard rule still places in a shorter clear gap.
+      const dryProfile = {
+        id: 'dry-work', name: 'Dry',
+        rules: [{ metric: 'precipitation_probability', min: null, max: 30, hard: true, relative: 'none' }]
+      };
+      const weatherSamples = [];
+      for (let hour = 14; hour <= 20; hour += 1) {
+        weatherSamples.push({
+          ts: at(hour),
+          precipitation_probability: hour >= 17 ? 90 : 0,
+          source: 'weekly'
+        });
+      }
+      const outdoorItems = normalize([
+        {
+          hid: 'yard-work', name: 'Yard', type: 'keepup', target: 1,
+          durationMinutes: 240, breakable: true, minChunkMinutes: 30, priority: 1,
+          allowedTimeStart: 14 * 60 + 30, allowedTimeEnd: 20 * 60,
+          weatherProfileMode: 'profile', weatherProfileId: 'dry-work',
+          anywhereAllowed: true, locationIds: [], createdAt: day - 86400000
+        },
+        {
+          hid: 'mid-break', name: 'Mid', type: 'keepup', target: 1,
+          durationMinutes: 15, priority: 0,
+          allowedTimeStart: 16 * 60 + 30, allowedTimeEnd: 16 * 60 + 45,
+          anywhereAllowed: true, locationIds: [], createdAt: day - 86400000
+        }
+      ]);
+      const outdoorSettings = {
+        ...lockSettings,
+        weatherProfiles: [dryProfile],
+        _weatherContext: {
+          profiles: [dryProfile], timezone: 'America/New_York', samples: weatherSamples,
+          days: [], places: {}, locks: [], revision: 'outdoor-tier-test'
+        }
+      };
+      const yardMin = week => (week.days?.[0]?.timeline || [])
+        .filter(r => r.kind === 'fill' && outdoorItems[r.i]?.name === 'Yard')
+        .reduce((s, r) => s + Math.round((r.end - r.start) / 60000), 0);
+      const fastYard = yardMin(buildWeekAgenda(outdoorItems, { ...outdoorSettings, agendaOptimizer: false }, 1));
+      const glpkYard = !fastOnly
+        ? yardMin(await buildWeekAgendaAsync(outdoorItems, outdoorSettings, 1, { nativeLimitSeconds: 4 }))
+        : null;
+
+      return { capturedLocks, fastLocked, glpkLocked, stalePlaced: Boolean(staleFit), fastYard, glpkYard };
+    } finally {
+      _homeRenderedWeek = prevWeek;
+      globalThis.Date = RealDate;
+    }
+  }, FAST_ONLY);
+  assert(!breakableWeatherLock.capturedLocks.includes('work-lock') && breakableWeatherLock.capturedLocks.includes('call-lock'),
+    'weatherPlannerLocks skips breakable rows while keeping imminent fixed-row locks');
+  assert(breakableWeatherLock.fastLocked.workMin >= 250 && breakableWeatherLock.fastLocked.prayerPlaced,
+    `Fast places both daily breakable and narrow P0 fixed item when a breakable lock is present (${JSON.stringify(breakableWeatherLock.fastLocked)})`);
+  if (breakableWeatherLock.glpkLocked) {
+    assert(breakableWeatherLock.glpkLocked.workMin >= 250 && breakableWeatherLock.glpkLocked.prayerPlaced && breakableWeatherLock.glpkLocked.workChunks >= 2,
+      `GLPK places daily breakable across all open gaps when a breakable lock is present (${JSON.stringify(breakableWeatherLock.glpkLocked)})`);
+  }
+  assert(breakableWeatherLock.stalePlaced,
+    'a stale or displaced weather lock on a fixed item falls back to the best available fit instead of dropping it');
+  assert(breakableWeatherLock.fastYard >= 90 && (breakableWeatherLock.glpkYard === null || breakableWeatherLock.glpkYard >= 90),
+    `breakable falls back to a shorter clear gap when its largest gap fails a weather hard rule (fast=${breakableWeatherLock.fastYard}m, glpk=${breakableWeatherLock.glpkYard}m)`);
+
   assert(errors.length===0,'page has no JavaScript errors: '+errors.join(' | '));
 
   await browser.close();
