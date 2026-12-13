@@ -28,7 +28,17 @@ function wireAppointmentFields(host,prefix){
     $(`${prefix}-weekly`).querySelector('.settings-sublabel')?.toggleAttribute('hidden',repeat==='monthly');
     $(`${prefix}-weekly`).querySelector('.schedule-chip-row')?.toggleAttribute('hidden',repeat==='monthly');
   };
-  host.addEventListener('click',e=>{const day=e.target.closest('[data-appointment-day]');if(day){const on=day.getAttribute('aria-pressed')!=='true';day.setAttribute('aria-pressed',String(on));day.classList.toggle('on',on);host.dataset.weekdaysEdited='1';host.dispatchEvent(new Event('change',{bubbles:true}));}});
+  const weekly = $(`${prefix}-weekly`);
+  weekly?.addEventListener('click',e=>{
+    const day=e.target.closest('[data-appointment-day]');
+    if(day){
+      const on=day.getAttribute('aria-pressed')!=='true';
+      day.setAttribute('aria-pressed',String(on));
+      day.classList.toggle('on',on);
+      host.dataset.weekdaysEdited='1';
+      host.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  });
   $(`${prefix}-repeat`).addEventListener('change',sync);
   $(`${prefix}-date`).addEventListener('change',()=>{
     const value=$(`${prefix}-date`).value;
@@ -77,6 +87,8 @@ function applyAddAppointmentDraft(draft){
   $('add-appt-until').min = startDate;
   host.dataset.weekdaysEdited = weekdaysEdited ? '1' : '';
   setAppointmentWeekdayChips(host,weekdays);
+  const monthlyEditor = $('add-appt-monthly')?.querySelector('.ordinal-editor');
+  if(monthlyEditor && typeof paintOrdinalWeekdays === 'function')paintOrdinalWeekdays(monthlyEditor,ordinalWeekdays);
   $('add-appt-repeat').dispatchEvent(new Event('change'));
 }
 function readAppointmentFields(prefix,exceptions={}){
@@ -180,6 +192,7 @@ function renderLocalAppointmentDetail(h){
       if(section){
         section.replaceChildren();const title=document.createElement('summary');title.textContent='phone notifications & alarms';section.append(title);
         if(!one || appointmentOccursOn(h,key)){
+          if(window.TingsNative.quiet)section.append(nativeDndControl(`item:${h.hid}`,'DND during this event',one?key:null));
           section.append(nativeItemReminderControls(`item:${h.hid}`,h.name,{meeting:true,hideMissed:true,dayKey:one?key:null}));
           if(one){const reset=document.createElement('button');reset.type='button';reset.className='mini-text-btn';reset.textContent='use the usual reminders for this date';
             reset.addEventListener('click',async()=>{await nativeResetReminderDate(`item:${h.hid}`,key);paint();showToast('reminders reset');});section.append(reset);}

@@ -26,10 +26,10 @@
     'aBackup','aCalendarImport','aShare','aCleanup','eMinimal'
   ]);
   const DETAIL_STAGES = new Set([
-    'eDetailEffort','aDetailRead','aSchedule','aSchedulePreferences','aGeneralSchedule','aScheduleOrder','aTimesPlaces','aOptionRow','aTaskRules',
+    'eDetailSummary','aDetailRead','aSchedule','aSchedulePreferences','aGeneralSchedule','aScheduleOrder','aTimesPlaces','aOptionRow','aTaskRules',
     'aProgressHistory','aHistoryPlans','aEffort','aEffortTools','aIdentity','aLifecycle','aWeatherAttach'
   ]);
-  const ADD_STAGES = new Set(['eName','eKind','eRhythm','eConditions','eTask','eSave']);
+  const ADD_STAGES = new Set(['eName','eKind','eRhythm','eConditions','eTask','eEvent','eSave']);
   const OVERVIEW_STAGES = new Set(['eOverview','aOverview','aOverviewDay','aOverviewTools']);
   // Sheets each stage group may keep open. Anything else that appears is closed
   // by reconcile(): the coach decides what page is on screen, wander included.
@@ -39,10 +39,13 @@
     [ADD_STAGES,['add-sheet',...PICKER_SHEETS]],
     // Gate stages wait for the user to open their destination sheet themselves.
     [new Set(['eAdd']),['add-sheet',...PICKER_SHEETS]],
+    [new Set(['eLog']),['value-log-sheet']],
     [DETAIL_STAGES,['detail-sheet','order-link-sheet','doing-now-sheet','snooze-sheet','activity-sheet','value-log-sheet','day-logs-sheet',...PICKER_SHEETS]],
     [SETTINGS_STAGES,['settings-sheet',...PICKER_SHEETS]],
-    [OVERVIEW_STAGES,['overview-sheet','day-logs-sheet','activity-sheet','calendar-filter-sheet','value-log-sheet','free-time-sheet','slipped-sheet','day-capacity-sheet']],
-    [new Set(['eCalendar','aCalendar']),['overview-sheet']],
+    [new Set(['eOverview']),['overview-sheet','week-sheet','day-logs-sheet','activity-sheet','calendar-filter-sheet','value-log-sheet','free-time-sheet','slipped-sheet','day-capacity-sheet']],
+    [new Set(['aOverview','aOverviewDay','aOverviewTools']),['overview-sheet','day-logs-sheet','activity-sheet','calendar-filter-sheet','value-log-sheet','free-time-sheet','slipped-sheet','day-capacity-sheet']],
+    [new Set(['eCalendar']),['overview-sheet','week-sheet']],
+    [new Set(['aCalendar']),['overview-sheet']],
     // Day-header pill steps: tapping the highlighted pill really opens its
     // sheet (missed list / open-time strip), so each stage allows exactly
     // that — both the spotlight stage and the sheet-open stage that follows.
@@ -70,6 +73,7 @@
   let trackedHid = '';
   let overviewActivated = false;
   let skipArmTimer = 0;
+  let exitPrompt = false;
   let installDismissed = false;
   let chromeOverlay = false;
   let restViewportHeight = 0;
@@ -88,6 +92,32 @@
   const DEMO_MISSED_HID = '__coach_demo_missed__';
   // Optimizer value before the aOptimizerToggle step, so we can require it to change.
   let optimizerValueAtOptimizerStep = null;
+  // Baselines captured on entering locked steps so reconcile() can advance from
+  // real state changes even when touch ghost-click guards swallow synthetic clicks.
+  let lastLogAtStep = 0;
+  let taskDoneAtStep = false;
+  let logStepBaselineSet = false;
+  let loggingPracticed = false;
+  let weatherCountAtStep = 0;
+  let optionCountAtStep = 0;
+  let breakableAtStep = null;
+  let lastAutoRevealed = '';
+  let nudgeTimer = 0;
+  let spotlightPulseTimer = 0;
+  let summaryCountdown = 0;
+  let summaryCountdownTimer = 0;
+  let summaryCheckToken = 0;
+  let summaryChecking = false;
+  let summaryAutoDownloadOffered = false;
+  let summaryDownloadDeclined = false;
+  let summaryAssistantSaved = false;
+  let lastNeedlePhase = '';
+  let swipedLeft = false;
+  let swipedRight = false;
+  let swipePreviewNote = '';
+  let swipePointerDown = null;
+  let mouseSwipeDrag = null;
+  let swipeClosedAt = 0;
 
   function habits(){
     try{return typeof load === 'function' ? load() : [];}
@@ -125,6 +155,7 @@
   }
   function overviewShown(){
     if(sheetOpen('overview-sheet'))return true;
+    if(mode === 'essentials' && sheetOpen('week-sheet'))return true;
     // Wide tiers keep the overview as a permanent pane — it is on screen
     // whether or not this tour opened it.
     return hasBox(document.querySelector('#pane-overview .overview-sheet'));
@@ -137,14 +168,25 @@
     try{return typeof paneTierActive !== 'function' || !paneTierActive();}
     catch(_){return true;}
   }
+  // Reminders are phone-only (native Android wrapper unhides #settings-reminders);
+  // keep native-only controls absent from the PWA tour too.
+  function remindersStepApplies(){
+    if(window.TingsNative?.isNative)return true;
+    const section = $('settings-reminders');
+    return Boolean(section && !section.hidden);
+  }
   function closeGuidedSheet(id){
     if(!sheetOpen(id) || typeof closeSheet !== 'function')return;
     try{closeSheet(id);}catch(_){}
+    // The coach owns all guards and taps; clear the post-close bottom-nav
+    // suppression so an immediate tap on +, Calendar, or Search is never eaten.
+    document.body.classList.remove('nav-suppressed');
   }
   function openSettings(){
     closeGuidedSheet('about-sheet');
     closeGuidedSheet('privacy-sheet');
     closeGuidedSheet('overview-sheet');
+    closeGuidedSheet('week-sheet');
     closeGuidedSheet('detail-sheet');
     if(typeof resetSettingsSheetState === 'function')resetSettingsSheetState();
     if(typeof syncSettingsControls === 'function')syncSettingsControls();
@@ -153,12 +195,90 @@
   function trackedIndex(){
     const data = habits();
     const hid = trackedHid;
-    const byId = hid ? data.findIndex(h=>h && h.hid === hid) : -1;
-    return byId >= 0 ? byId : (data.length ? 0 : -1);
+    return hid ? data.findIndex(h=>h?.hid === hid) : (data.length ? 0 : -1);
+  }
+  function trackedItem(){
+    const idx = trackedIndex();
+    return idx >= 0 ? habits()[idx] : null;
+  }
+  function trackedIsEvent(){
+    const item = trackedItem();
+    return Boolean(item && typeof isEventItem === 'function' && isEventItem(item));
+  }
+  function expandTrackedCardDetails(){
+    const idx = trackedIndex();
+    const el = document.querySelector(`.swipe-row[data-real-idx="${idx}"]`)
+      || document.querySelector(`.ting-card[data-real="${idx}"]`)
+      || document.querySelector(`.ting-card [data-pulse="${idx}"]`);
+    let parent = el?.parentElement;
+    while(parent){
+      if(parent.tagName === 'DETAILS' && !parent.open)parent.open = true;
+      parent = parent.parentElement;
+    }
+  }
+  function isSwipePreviewStage(){
+    return !exitPrompt && (stage === 'eSwipes' || stage === 'aActions');
+  }
+  function swipePreviewTargetRow(){
+    const idx = trackedIndex();
+    return firstTarget([`.swipe-row[data-real-idx="${idx}"]`,'.swipe-row']);
+  }
+  function swipePreviewDirections(row){
+    const r = row || swipePreviewTargetRow();
+    return {
+      right:Boolean(r?.querySelector('.swipe-actions-left .swipe-action')),
+      left:Boolean(r?.querySelector('.swipe-actions-right .swipe-action'))
+    };
+  }
+  function swipePreviewHint(){
+    if(swipePreviewNote)return swipePreviewNote;
+    const dirs = swipePreviewDirections();
+    if(dirs.right && dirs.left){
+      if(swipedRight && swipedLeft)return 'Nice — tap Next when you’re ready';
+      if(swipedRight)return 'Nice! Now swipe left to see the other actions';
+      if(swipedLeft)return 'Nice! Now swipe right to see the other actions';
+      return 'Try swiping left or right on the card';
+    }
+    if(dirs.left){
+      return swipedLeft ? 'Nice — tap Next when you’re ready' : 'Try swiping left on the card';
+    }
+    if(dirs.right){
+      return swipedRight ? 'Nice — tap Next when you’re ready' : 'Try swiping right on the card';
+    }
+    return '';
+  }
+  function setCoachHint(text,warning = false){
+    const hint = bubble?.querySelector('.tings-coach-hint');
+    if(!hint || !text)return false;
+    hint.classList.toggle('is-warning',Boolean(warning));
+    hint.textContent = text;
+    return true;
+  }
+  function swipeActionPreviewCopy(action){
+    const map = {
+      timer:'Session starts a live timer — preview only during the tour',
+      plan:'Plan or log picks any date — preview only during the tour',
+      activity:'History shows past logs and plans — preview only during the tour',
+      snooze:'Snooze hides a Ting until later — preview only during the tour',
+      unsnooze:'Show brings a snoozed Ting back — preview only during the tour',
+      pin:'Pin holds a Ting at the top of Home — preview only during the tour',
+      'reminders-on':'Remind configures phone alerts — preview only during the tour',
+      'reminders-off':'Quiet turns off phone alerts — preview only during the tour',
+      'open-link':'Opens this Ting’s saved link — preview only during the tour',
+      keep:'Keep turns a sample into your own Ting — preview only during the tour',
+      nuke:'Remove deletes a Ting — disabled during the tour preview'
+    };
+    return map[action] || 'Quick action preview — tap Next to keep going';
   }
   function addKind(){
     const on = document.querySelector('#type-seg .seg-opt.on');
+    if(on?.dataset.v === 'event' || (typeof addAppointmentMode !== 'undefined' && addAppointmentMode))return 'event';
     return on?.dataset.v === 'task' ? 'task' : 'habit';
+  }
+  function logStepApplies(){
+    if(!interactive)return false;
+    if(!trackedHid)return addKind() !== 'event';
+    return !trackedIsEvent();
   }
   function addUsesConditions(){
     return addKind() === 'habit' && $('ting-repeat-mode')?.value === 'opportunity';
@@ -230,11 +350,125 @@
     const n = parseFloat(getComputedStyle(root).getPropertyValue(`--coach-safe-${side}`));
     return Number.isFinite(n) ? n : 0;
   }
+  function summaryAssistantUsesNeedle(){
+    const s = settings();
+    return Boolean(s.localAssistant && (s.localAssistantProvider || 'needle') === 'needle');
+  }
+  function needleStateInfo(){
+    if(typeof assistantNeedleState === 'function'){
+      const st = assistantNeedleState() || {};
+      return {
+        phase:String(st.phase || 'missing'),
+        progress:Math.max(0,Math.min(100,Number(st.progress) || 0)),
+        error:String(st.error || '')
+      };
+    }
+    return {phase:'loading',progress:0,error:''};
+  }
+  function clearSummaryCountdown(){
+    clearInterval(summaryCountdownTimer);
+    summaryCountdownTimer = 0;
+    summaryCountdown = 0;
+  }
+  function startSummaryCountdown(){
+    clearSummaryCountdown();
+    if(!active || exitPrompt || stage !== 'eDetailSummary' || summaryDownloadDeclined)return;
+    if(!summaryAssistantUsesNeedle() || needleStateInfo().phase !== 'missing')return;
+    summaryCountdown = 3;
+    render();
+    summaryCountdownTimer = setInterval(()=>{
+      if(!active || exitPrompt || stage !== 'eDetailSummary' || summaryDownloadDeclined){
+        clearSummaryCountdown();
+        return;
+      }
+      if(needleStateInfo().phase !== 'missing'){
+        clearSummaryCountdown();
+        render();
+        return;
+      }
+      summaryCountdown -= 1;
+      if(summaryCountdown > 0){
+        const numEl = bubble?.querySelector('[data-coach-countdown-num]');
+        const barEl = bubble?.querySelector('[data-coach-countdown-bar]');
+        if(numEl)numEl.textContent = String(summaryCountdown);
+        if(barEl)barEl.style.width = `${Math.round((summaryCountdown / 3) * 100)}%`;
+        if(!numEl)render();
+        return;
+      }
+      clearSummaryCountdown();
+      if(typeof assistantNeedleDownload === 'function'){
+        void assistantNeedleDownload();
+      }
+      render();
+    },1000);
+  }
+  function initSummaryAssistant(){
+    const token = ++summaryCheckToken;
+    clearSummaryCountdown();
+    if(!summaryAssistantUsesNeedle()){
+      summaryChecking = false;
+      return;
+    }
+    summaryChecking = true;
+    const proceed = async()=>{
+      try{
+        if(typeof assistantNeedleState !== 'function' && typeof window.tingsLoadAssistant === 'function'){
+          await window.tingsLoadAssistant();
+        }
+        if(!active || stage !== 'eDetailSummary' || token !== summaryCheckToken)return;
+        if(typeof assistantNeedleCheckDownload === 'function'){
+          await assistantNeedleCheckDownload();
+        }
+        if(!active || stage !== 'eDetailSummary' || token !== summaryCheckToken)return;
+        if(typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
+        if(typeof syncAssistantNeedleControls === 'function')syncAssistantNeedleControls();
+      }catch(_){}
+      if(!active || stage !== 'eDetailSummary' || token !== summaryCheckToken)return;
+      summaryChecking = false;
+      if(exitPrompt)return;
+      const info = needleStateInfo();
+      lastNeedlePhase = info.phase;
+      if(info.phase === 'missing' && !summaryAutoDownloadOffered && !summaryDownloadDeclined){
+        summaryAutoDownloadOffered = true;
+        startSummaryCountdown();
+      }else{
+        render();
+        revealTarget();
+      }
+    };
+    void proceed();
+  }
+  function onNeedleState(){
+    if(!active || stage !== 'eDetailSummary')return;
+    const info = needleStateInfo();
+    const prevPhase = lastNeedlePhase;
+    lastNeedlePhase = info.phase;
+    if(info.phase === 'downloading' || info.phase === 'downloaded'){
+      clearSummaryCountdown();
+      if(info.phase === 'downloaded')summaryDownloadDeclined = false;
+    }else if(prevPhase === 'downloading' && info.phase === 'missing'){
+      summaryDownloadDeclined = true;
+      clearSummaryCountdown();
+    }
+    if(exitPrompt)return;
+    if(info.phase === 'downloading' && prevPhase === 'downloading'){
+      const pctEl = bubble?.querySelector('[data-coach-dl-pct]');
+      const barEl = bubble?.querySelector('[data-coach-dl-bar]');
+      if(pctEl)pctEl.textContent = `${info.progress}%`;
+      if(barEl)barEl.style.width = `${info.progress}%`;
+      if(pctEl)return;
+    }
+    render();
+    revealTarget();
+  }
+
   function essentialsOrder(){
     // One real item and the everyday controls; deeper practice lives in chapters.
+    const kind = addKind();
+    const middle = kind === 'event' ? 'eEvent' : kind === 'task' ? 'eTask' : 'eRhythm';
     const stages = interactive ? [
-      'eIntro','eAdd','eName','eKind',addKind() === 'task' ? 'eTask' : 'eRhythm','eSave',
-      'eDetailEffort','eHomeCard','eSwipes','eAssistant','eLog','eHomeGroups','eCalendar','eOverview',
+      'eIntro','eAdd','eName','eKind',middle,'eSave',
+      'eDetailSummary','eHomeCard','eSwipes',...(logStepApplies() ? ['eLog'] : []),'eHomeGroups','eCalendar','eOverview',
       'eAbout','eMinimal'
     ] : ['eIntro','eAddInfo','eHomeCard','eSwipes','eAssistant','eHomeGroups','eCalendar','eOverview','eAbout','eMinimal'];
     if(interactive && addUsesConditions())stages.splice(stages.indexOf('eSave'),0,'eConditions');
@@ -243,6 +477,7 @@
   function chapterStages(chapter){
     let stages = !isMinimal() && chapter.stages.includes('aFullMode') ? chapter.stages.filter(item=>item !== 'aFullMode') : chapter.stages;
     if(!calendarStepApplies())stages = stages.filter(item=>item !== 'aCalendar');
+    if(!remindersStepApplies())stages = stages.filter(item=>item !== 'aReminders');
     // The missed-list and open-strip stages exist only when their pill does —
     // their unlock is tapping the real thing, so the chapter must not count
     // steps a day without misses or open time can never reach.
@@ -301,32 +536,42 @@
   function essentialsModel(){
     const p = progress('quick start');
     const calendarBtn = calendarStepApplies();
+    const hasLogStep = logStepApplies();
+    const isEvent = trackedIsEvent();
     if(stage === 'eIntro')return {
-      progress:p,title:'Quick start',
+      progress:p,title:interactive ? 'Welcome to Tings' : 'Quick start',
       copy:interactive
-        ? 'Just the essentials: add one habit or task, find your day, and see Settings. Skip anytime; you can replay this from Help.'
-        : 'A short look at adding, logging, the calendar, and Settings. Your saved items stay as they are.',
-      action:interactive ? 'Add my first Ting' : 'Start refresher',next:interactive ? 'eAdd' : 'eAddInfo'
+        ? 'Let’s add your first habit, task, or event together. It takes under a minute, and you can adjust anything or stop anytime.'
+        : 'A short refresher on adding, card shortcuts, the on-device assistant, Calendar, and Settings. Your saved items stay untouched.',
+      action:interactive ? 'Start guide' : 'Start refresher',next:interactive ? 'eAdd' : 'eAddInfo'
     };
     if(stage === 'eAdd')return {
-      progress:p,title:'Start with +',copy:'Tap the + button. We’ll add one together, step by step.',
-      target:['#open-add','#bar-open-add'],hint:'Tap +',locked:true
+      progress:p,title:'Add your first Ting',copy:'Tap + to add a habit, task, or event.',
+      target:['#open-add','#bar-open-add'],hint:'Tap +',locked:true,back:'eIntro'
     };
     if(stage === 'eName')return {
       progress:p,title:'Give it a name',copy:'Short and clear works best, like “Walk” or “Pay the bill.”',
-      target:['#ting-message'],hint:'Type a name',locked:true,keyboard:true,
-      action:'Continue',command:'nameDone',disabled:!String($('ting-message')?.value || '').trim(),back:'eAdd'
+      target:['#ting-message'],hint:String($('ting-message')?.value || '').trim() ? 'Tap Continue when ready' : 'Type a name',locked:true,keyboard:true,
+      action:'Continue',command:'nameDone',disabled:!String($('ting-message')?.value || '').trim()
     };
-    if(stage === 'eKind')return {
-      progress:p,title:'Habit or task?',
-      copy:'Habits repeat. Tasks finish once. Choose the one you’re adding.',
-      target:['#type-seg'],hint:'Choose habit or task',locked:true,
-      action:`Continue with ${addKind()}`,command:'kindDone',back:'eName'
-    };
+    if(stage === 'eKind'){
+      const kindNow = addKind();
+      const kindName = kindNow === 'event' ? 'Event' : kindNow === 'task' ? 'Task' : 'Habit';
+      return {
+        progress:p,title:'Habit, task, or event?',
+        copy:'Habits repeat. Tasks finish once. Events hold a set time. Pick whichever fits best.',
+        target:['#type-seg'],hint:`${kindName} selected · tap Continue`,locked:true,
+        action:'Continue',command:'kindDone',back:'eName'
+      };
+    }
     if(stage === 'eRhythm')return {
       progress:p,title:'How often?',
-      copy:'Pick a preset or enter your own rhythm. You can change it later.',
-      target:['#add-frequency'],action:'Continue',next:addUsesConditions() ? 'eConditions' : 'eSave',back:'eKind',locked:true
+      copy:addUsesConditions()
+        ? 'Conditional habits only appear when your weather or place matches. Tap Continue to set the rule.'
+        : 'Pick a preset or enter your own rhythm — you can always adjust it later.',
+      target:['#add-frequency'],
+      hint:addUsesConditions() ? 'Tap Continue to pick your weather or place rule' : '',
+      action:'Continue',command:'rhythmDone',back:'eKind',locked:true
     };
     if(stage === 'eConditions'){
       if(sheetOpen('location-picker-sheet'))return {
@@ -336,102 +581,273 @@
       };
       if(sheetOpen('weather-manager-sheet'))return {
         progress:p,title:'Set up your conditions',copy:'Save weather rules here, then return to your habit.',
-        target:['#weather-manager-sheet .sheet'],action:'Back to habit',command:'conditionsReturn',locked:true
+        target:['#weather-manager-sheet .sheet'],action:'Back to habit',command:'conditionsReturn',back:'eConditions',locked:true
+      };
+      if(sheetOpen('locations-manager-sheet'))return {
+        progress:p,title:'Set up your conditions',copy:'Save places here, then return to your habit.',
+        target:['#locations-manager-sheet .sheet'],action:'Back to habit',command:'conditionsReturn',back:'eConditions',locked:true
       };
       if(sheetOpen('settings-sheet'))return {
         progress:p,title:'Set up your conditions',copy:'Save weather rules or set your city here, then return to your habit.',
-        target:['#settings-sheet .sheet'],action:'Back to habit',command:'conditionsReturn',locked:true
+        target:['#settings-sheet .sheet'],action:'Back to habit',command:'conditionsReturn',back:'eConditions',locked:true
       };
+      const condDisabled = Boolean($('do-save')?.disabled);
       return {
         progress:p,title:'Choose when it fits',
-        copy:'Choose weather rules, or switch to a place and distance.',
-        target:['#add-sheet .add-content'],action:'Continue',next:'eSave',back:'eRhythm',
-        disabled:Boolean($('do-save')?.disabled),locked:true
+        copy:condDisabled
+          ? 'Pick a weather rule or a place below to unlock Continue. You can switch back to a regular rhythm with Back.'
+          : 'Condition ready — tap Continue, or adjust your rule above.',
+        target:['#add-conditions','#add-sheet .add-content'],
+        hint:condDisabled ? 'Pick a weather rule or place to unlock Continue' : 'Ready · tap Continue',
+        action:'Continue',next:'eSave',back:'eRhythm',
+        disabled:condDisabled,locked:true
       };
     }
     if(stage === 'eTask')return {
       progress:p,title:'Add a date only if you need one',
-      copy:'Leave this blank if it can wait, or choose a deadline. Add a start time later if needed.',
-      target:['#ting-due-date'],action:'Continue',next:'eSave',
+      copy:'Pick a due date if there’s a deadline, and a start time if it’s at a set hour — or leave it open.',
+      target:['#task-due-row','#ting-due-date'],action:'Continue',next:'eSave',
       back:'eKind',locked:true
     };
-    if(stage === 'eSave')return {
-      progress:p,title:'Add it',copy:'That’s all it needs. Tap add — Tings saves it and opens its page.',
-      target:['#do-save'],hint:'Tap add',locked:true,back:addKind() === 'task' ? 'eTask' : addUsesConditions() ? 'eConditions' : 'eRhythm'
+    if(stage === 'eEvent')return {
+      progress:p,title:'Set the date and time',
+      copy:'Choose when this starts and whether it repeats. Tings fits your other plans around it.',
+      target:['#add-appointment-fields'],action:'Continue',command:'eventDone',
+      back:'eKind',locked:true
     };
-    if(stage === 'eDetailEffort')return {
-      progress:p,title:'How long does it take?',
-      copy:'A rough duration helps Tings find time for it. Tap its card anytime to change this or other details.',
-      target:['#detail-minimal-effort','#detail-duration-field','#detail-auto-mark-field'],action:'Back to home',command:'essentialsHome'
-    };
+    if(stage === 'eSave'){
+      const kindNow = addKind();
+      const saveLabel = kindNow === 'event' ? 'add event' : kindNow === 'task' ? 'add task' : 'add habit';
+      return {
+        progress:p,title:'Ready to add it',copy:`That’s all it needs. Tap ${saveLabel} — Tings saves it and opens its Summary page.`,
+        target:['#do-save'],hint:`Tap ${saveLabel}`,locked:true,
+        back:kindNow === 'event' ? 'eEvent' : kindNow === 'task' ? 'eTask' : addUsesConditions() ? 'eConditions' : 'eRhythm'
+      };
+    }
+    if(stage === 'eDetailSummary'){
+      const nav = typeof detailCurrentNav === 'function' ? detailCurrentNav() : 'summary';
+      const detailSurface = '#detail-sheet .detail-sheet';
+      if(nav && nav !== 'summary'){
+        return {
+          progress:p,title:'Adjusting details',
+          copy:'Make any tweaks you like here. Tap Back to return to Summary and the assistant, or head to Home whenever you’re ready.',
+          target:[detailSurface],interactiveTarget:true,pinTop:true,
+          back:'summaryTab',action:'Continue to home',command:'essentialsHome'
+        };
+      }
+      if(!summaryAssistantUsesNeedle()){
+        const askBtn = firstTarget(['#detail-summary-ask']);
+        return {
+          progress:p,title:'Your Ting’s Summary',
+          copy:askBtn
+            ? 'Everything about this Ting lives here. Tap any value above to edit it, or tap Ask assistant below to make changes by typing.'
+            : 'Everything about this Ting lives here. Tap any value to edit it, or use the tabs above to adjust its schedule anytime.',
+          target:askBtn ? ['#detail-summary-ask','#detail-summary'] : ['#detail-summary','.detail-summary-page'],
+          allowSurface:detailSurface,interactiveTarget:true,action:'Continue to home',command:'essentialsHome'
+        };
+      }
+      const info = needleStateInfo();
+      if(summaryChecking || info.phase === 'loading'){
+        return {
+          progress:p,title:'Meet your private assistant',
+          copy:'Instead of hunting through settings, just tell Tings what you want to change. Checking assistant status…',
+          target:['#detail-summary-setup','#detail-ask','.detail-summary-page'],allowSurface:detailSurface,interactiveTarget:true,
+          action:'Continue to home',command:'essentialsHome'
+        };
+      }
+      if(info.phase === 'downloaded'){
+        const chatOpen = Boolean($('detail-summary-chat') && !$('detail-summary-chat').hidden);
+        const busy = Boolean(typeof detailSummary !== 'undefined' && detailSummary?.busy);
+        const askFocused = document.activeElement === $('detail-ask-input')
+          || Boolean($('detail-ask')?.contains(document.activeElement))
+          || Boolean($('detail-ask-guides')?.contains(document.activeElement));
+        const savedNow = summaryAssistantSaved || Boolean($('detail-summary-thread')?.querySelector('[data-detail-proposal].is-retired .focus-kicker')?.textContent?.trim() === 'Saved');
+        if(savedNow){
+          return {
+            progress:p,title:'Saved — nice work!',
+            copy:'Every Ting has this assistant on its Summary tab, and it works offline anytime. Ready to see your Ting on Home?',
+            target:[detailSurface],interactiveTarget:true,pinTop:true,
+            action:'Continue to home',command:'essentialsHome'
+          };
+        }
+        if(chatOpen || askFocused){
+          return {
+            progress:p,title:busy ? 'Reading your request…' : 'Review before saving',
+            copy:busy
+              ? 'Tings is preparing a preview of your change. Nothing saves until you confirm.'
+              : 'Ask for any tweak below, review the preview, and tap Save — or head to Home anytime.',
+            target:[detailSurface],interactiveTarget:true,pinTop:true,
+            action:'Continue to home',command:'essentialsHome'
+          };
+        }
+        return {
+          progress:p,title:'Try your private assistant',
+          copy:isEvent
+            ? 'Ask it to tweak this event — like “make it 45 minutes” — or tap any summary pill above. Nothing saves until you confirm.'
+            : 'Ask it for a tweak below — like “make it 30 minutes” or “weekday mornings” — or tap any summary pill above. Nothing saves until you confirm.',
+          target:['#detail-ask','.detail-bottom-bar','.detail-summary-page'],allowSurface:detailSurface,interactiveTarget:true,
+          action:'Continue to home',command:'essentialsHome'
+        };
+      }
+      if(info.phase === 'downloading'){
+        return {
+          progress:p,title:'Setting up your assistant',
+          copy:'One-time 36.3 MB download so it works privately offline. Tap any summary pill above to edit now, or head to Home while it finishes.',
+          downloadProgress:info.progress,
+          target:['#detail-summary-setup','.detail-summary-page'],allowSurface:detailSurface,interactiveTarget:true,
+          action:'Continue to home',command:'essentialsHome'
+        };
+      }
+      if(info.phase === 'error'){
+        return {
+          progress:p,title:'Download paused',
+          copy:'Couldn’t download right now — no worries. You can retry anytime when you’re online, or tap any summary pill above to edit settings.',
+          target:['#detail-summary-setup','#detail-summary','.detail-summary-page'],allowSurface:detailSurface,interactiveTarget:true,
+          action:'Continue to home',command:'essentialsHome'
+        };
+      }
+      if(summaryCountdown > 0){
+        return {
+          progress:p,title:'Meet your private assistant',
+          copy:'Instead of hunting through settings, just tell Tings what you want — like “30 minutes on weekday mornings.” One-time 36.3 MB download so it stays private and works offline.',
+          countdown:summaryCountdown,
+          target:['#detail-summary-setup','.detail-summary-page'],allowSurface:detailSurface,interactiveTarget:true,
+          later:'Not now',laterCommand:'stopAutoDownload',
+          action:'Continue to home',command:'essentialsHome'
+        };
+      }
+      return {
+        progress:p,title:'Your Ting’s Summary',
+        copy:'Skipped for now — no problem. Tap Download assistant anytime to set it up, or tap any summary pill above to edit settings directly.',
+        target:['#detail-summary-setup','#detail-summary','.detail-summary-page'],allowSurface:detailSurface,interactiveTarget:true,
+        action:'Continue to home',command:'essentialsHome'
+      };
+    }
     if(stage === 'eAddInfo')return {
-      progress:p,title:'Habits repeat. Tasks finish once.',
-      copy:'+ adds both. Habits run on a rhythm. Tasks can wait, carry a due date, or have a set time.',
-      target:['#open-add','#bar-open-add'],action:'Next',next:'eHomeCard'
+      progress:p,title:'Habits, tasks, and events',
+      copy:'+ adds all three. Habits run on a rhythm. Tasks finish once, with or without a due date. Events hold a set time.',
+      target:['#open-add','#bar-open-add'],action:'Next',next:'eHomeCard',back:'eIntro'
     };
     if(stage === 'eHomeCard')return {
-      progress:p,title:'This is its card',
-      copy:'Tap the colored icon to log or finish it. Tap the rest of the card to change its details.',
-      target:[`.ting-card[data-real="${trackedIndex()}"]`,'.ting-card','#list','#empty'],action:'Next',next:'eSwipes'
+      progress:p,title:interactive ? 'Your Ting is on Home' : 'Your cards on Home',
+      copy:isEvent
+        ? 'Events hold their scheduled time on your day automatically. After the tour, tap the card anytime to adjust it or use the assistant.'
+        : interactive
+          ? 'Its colored icon checks it off (you’ll try that in a moment), and tapping the rest of the card opens its Summary and assistant anytime.'
+          : 'Its colored icon checks it off, and tapping the rest of the card opens its Summary and assistant anytime.',
+      target:[`.ting-card[data-real="${trackedIndex()}"]`,'.ting-card','#list','#empty'],action:'Next',next:'eSwipes',
+      back:interactive ? (trackedHid ? 'eDetailSummary' : null) : 'eAddInfo'
     };
-    if(stage === 'eSwipes')return {
-      progress:p,title:'Quick actions on a card',
-      copy:'Swipe right on a habit or task to see its history. Swipe left to snooze or remove it. Tap the action you want.',
-      target:[`.ting-card[data-real="${trackedIndex()}"]`,'.ting-card','#list'],action:'Next',next:'eAssistant',back:'eHomeCard'
-    };
+    if(stage === 'eSwipes'){
+      const minimalNow = isMinimal();
+      const swipeCopy = isEvent
+        ? (minimalNow
+          ? 'Swipe left on an event to remove it, or tap the card anytime to edit a single date or the whole series.'
+          : 'Swipe left on an event to pin or remove it, or tap the card anytime to edit a single date or the whole series.')
+        : (minimalNow
+          ? 'Swipe right for plan/log or history. Swipe left to snooze or remove it. Try swiping this card now!'
+          : 'Swipe right for a timer, plan/log, or history. Swipe left to snooze, pin, or remove it. Try swiping this card now!');
+      return {
+        progress:p,title:'Quick actions on a card',
+        copy:swipeCopy,
+        target:[`.swipe-row[data-real-idx="${trackedIndex()}"]`,'.swipe-row',`.ting-card[data-real="${trackedIndex()}"]`,'.ting-card','#list'],
+        interactiveTarget:true,horizontalPassThrough:true,
+        hint:swipePreviewHint(),
+        action:'Next',
+        next:interactive ? (hasLogStep ? 'eLog' : 'eHomeGroups') : 'eAssistant',back:'eHomeCard'
+      };
+    }
     if(stage === 'eAssistant'){
       const launch = firstTarget(['#open-assistant','#bar-open-assistant']);
       return {
-        progress:p,title:'Ask Tings Assistant',
+        progress:p,title:launch ? 'Ask Tings Assistant' : 'Edit any Ting by asking',
         copy:launch
-          ? 'Open Ask Tings and try “What’s on my schedule today?” Download Needle 3 once to ask questions offline on this device.'
-          : 'In full Settings, open Local assistant to set up Needle 3. After a one-time download, you can ask “What’s on my schedule today?” offline.',
-        target:launch ? [`#${launch.id}`] : [],action:'Next',next:interactive ? 'eLog' : 'eHomeGroups',back:'eSwipes'
+          ? 'Ask Tings lets you chat about your schedule and items using your local server.'
+          : 'Tap any card to open its Summary and ask the private on-device assistant to adjust its duration, days, or schedule — you always review before saving.',
+        target:launch ? [`#${launch.id}`] : [`.ting-card[data-real="${trackedIndex()}"]`,'.ting-card','#list'],
+        action:'Next',next:hasLogStep ? 'eLog' : 'eHomeGroups',back:'eSwipes'
       };
     }
     if(stage === 'eLog'){
-      const idx = trackedIndex();
-      const item = habits()[idx];
+      const item = trackedItem();
       const task = item?.type === 'task';
+      if(sheetOpen('value-log-sheet'))return {
+        progress:p,title:'Log your entry',
+        copy:'Add a value or note if you like, then tap Log. Back returns to the card without saving.',
+        target:['#value-log-sheet .sheet'],hint:'Tap Log',locked:true,
+        later:'Continue without logging',next:'eHomeGroups',back:'eLog'
+      };
+      const nowLogged = (Number(item?.lastLog) || 0) > lastLogAtStep;
+      const nowDone = Boolean(task && typeof isTaskDone === 'function' && isTaskDone(item));
+      if(nowLogged || (nowDone && !taskDoneAtStep) || !item)return {
+        progress:p,title:task ? 'Task complete' : 'Logged for today',
+        copy:task ? 'Completed tasks stay saved in your history.' : 'Use the colored icon on a habit card anytime to record an entry.',
+        action:'Continue',next:'eHomeGroups',back:'eSwipes'
+      };
       const label = task ? 'complete' : 'log';
       return {
-        progress:p,title:task ? 'Mark it done with one tap' : 'Log it with one tap',
+        progress:p,title:task ? 'Try checking it off' : 'Try logging it',
         copy:task
-          ? 'Tap the icon to finish this task. If that was a mistake, you can undo.'
-          : 'Tap the icon to log it for today. If that was a mistake, you can undo.',
-        target:[`[data-pulse="${idx}"]`,'.ting-card [data-pulse]'],hint:`Tap to ${label}`,locked:true,
-        later:'I’ll log later',next:'eHomeGroups',back:'eAssistant'
+          ? 'Tap the icon to finish this task. If you’re just testing, tap Undo on the banner that appears.'
+          : 'Tap the icon to log it for today. If you’re just testing, tap Undo on the banner that appears.',
+        target:[`.ting-card [data-pulse="${trackedIndex()}"]`],hint:`Tap to ${label}`,locked:true,
+        later:task ? 'I’ll finish it later' : 'I’ll log later',next:'eHomeGroups',back:'eSwipes'
       };
     }
-    if(stage === 'eHomeGroups')return {
-      progress:p,title:'Home shows what to do now',
-      copy:'Your list is grouped — what’s due today, what’s late, and what’s coming up.',
-      target:['.section-header','#list'],
-      action:calendarBtn ? 'Show calendar' : 'Next',
-      next:calendarBtn ? 'eCalendar' : 'eOverview',
-      back:interactive ? 'eLog' : 'eAssistant'
-    };
+    if(stage === 'eHomeGroups'){
+      const item = trackedItem();
+      const finishedTask = Boolean(loggingPracticed && item?.type === 'task' && typeof isTaskDone === 'function' && isTaskDone(item));
+      const loggedHabit = Boolean(loggingPracticed && item && item.type !== 'task');
+      return {
+        progress:p,title:finishedTask ? 'Checked off!' : loggedHabit ? 'Logged for today!' : 'Home shows what matters now',
+        copy:finishedTask
+          ? 'Your first task is done and saved in your history (tap Undo below if you were just testing). Normally Home groups what’s due today, what’s late, and what’s coming up.'
+          : loggedHabit
+            ? 'Nice — you can tap Undo below if you were just testing. Home groups your list automatically into what’s due today, what’s late, and what’s coming up.'
+            : 'Your list is grouped automatically — what’s due today, what’s late, and what’s coming up.',
+        target:['.section-header','#list','#empty'],
+        action:calendarBtn ? 'Find Calendar' : 'Next',
+        next:calendarBtn ? 'eCalendar' : 'eOverview',
+        back:hasLogStep ? 'eLog' : (interactive ? 'eSwipes' : 'eAssistant')
+      };
+    }
     if(stage === 'eCalendar')return {
       progress:p,title:'See other days too',copy:'Tap Calendar to look back at past days, or ahead at what’s coming.',
       target:['#open-overview','#bar-open-overview'],hint:'Tap calendar',locked:true,back:'eHomeGroups'
     };
-    if(stage === 'eOverview')return {
-      progress:p,title:'The calendar is the bigger picture',
-      copy:'Tap a day to see past activity or plan ahead. You can explore this whenever you need it.',
-      target:['#overview-sheet .overview-sheet','#pane-overview .overview-sheet'],
-      action:'Next',next:'eAbout',back:calendarBtn ? 'eCalendar' : 'eHomeGroups'
-    };
+    if(stage === 'eOverview'){
+      if(sheetOpen('day-logs-sheet'))return {
+        progress:p,title:'A single day’s plan',
+        copy:'Past days let you log; today and future days let you plan. Tap Back to return to Calendar, or Next to continue.',
+        target:['#day-logs-sheet .day-logs-sheet','#day-logs-sheet .sheet'],interactiveTarget:true,
+        action:'Next',next:'eAbout',back:'overviewSheet'
+      };
+      return {
+        progress:p,title:sheetOpen('week-sheet') ? 'Your schedule for the week' : 'Look back or plan ahead',
+        copy:sheetOpen('week-sheet')
+          ? 'Week view shows when things are scheduled. Try exploring it, or tap Next when you’re ready.'
+          : 'Calendar shows what you’ve done and what’s coming up. Tap any day to peek at its activity and plans, or tap Next.',
+        target:['#overview-sheet .overview-sheet','#week-sheet .week-view-sheet','#pane-overview .overview-sheet'],
+        interactiveTarget:true,
+        action:'Next',next:'eAbout',back:calendarBtn ? 'eCalendar' : 'eHomeGroups'
+      };
+    }
     if(stage === 'eAbout')return {
       progress:p,title:'Find settings here',
-      copy:'Tap the Tings name. Settings opens right away.',
-      target:['#open-about','#bar-open-about'],hint:'Tap Tings',locked:true,later:'Skip',next:'eMinimal',
+      copy:'Tap the Tings name anytime to open Settings and Help.',
+      target:['#open-about','#bar-open-about'],hint:'Tap Tings',locked:true,later:'Finish tour',laterCommand:'finish',
       back:'eOverview'
     };
-    if(stage === 'eMinimal')return {
-      progress:p,title:'Keep it simple if you like',
-      copy:'Feeling overwhelmed? Turn on Minimal mode here to show just the basics. You can switch it off anytime: Tings → Settings → Display. The button at the top right has help, samples, and privacy.',
-      target:['[data-setting-toggle="minimalMode"]'],action:interactive ? 'Start using Tings' : 'Done',command:'finish',back:'eAbout'
-    };
+    if(stage === 'eMinimal'){
+      const minimalOn = isMinimal();
+      return {
+        progress:p,title:'Keep it as simple as you like',
+        copy:minimalOn
+          ? 'Minimal mode is on — Home stays calm with fewer controls. Change it anytime under Tings → Settings → Display. Find Help from the top right of Settings.'
+          : 'Minimal mode shows fewer controls (off right now — try toggling it above if you like). Change it anytime under Tings → Settings → Display. Find Help from the top right of Settings.',
+        target:['[data-setting-toggle="minimalMode"]'],interactiveTarget:true,action:interactive ? 'Start using Tings' : 'Done',command:'finish',back:'eAbout'
+      };
+    }
     return {
       progress:p,title:'You’re ready',
       copy:'Tap the Tings name anytime for settings. The button at the top right has help, samples, and privacy.',
@@ -559,10 +975,11 @@
         command:hasHabits ? 'finish' : 'startEssentials'
       };
     }
+    const hasReminders = remindersStepApplies();
     const models = {
       aFullMode:{title:'Reveal full mode',copy:'Minimal mode hides things to keep Home calm. Turn it off to see every card and control — you can switch back anytime.',target:['[data-setting-toggle="minimalMode"]'],hint:'Turn minimal mode off',locked:true,back:'aIntro'},
       aHome:{title:'Read Home as a plan',copy:'Today is ordered by time and urgency; Overdue and Coming up explain what needs attention next. Cards can show planned time, status, rhythm, place, topics, and recent activity.',target:['.ting-card','#list'],action:'Next',next:'aActions',back:'aIntro'},
-      aActions:{title:'Act without leaving Home',copy:'Tap the icon to log, tap the card to open it, and use its link buttons to open calls, apps, or websites. Swipe for activity, timer, snooze, pin, or remove. Drag a planned row to the top for Do it now; drag between rows for today-only order. Triple-tap a day heading to audit the plan.',target:['.ting-card','.section-header'],action:'Next',next:'aMissed',back:'aHome'},
+      aActions:{title:'Act without leaving Home',copy:'Tap the icon to log, long-press the icon to multi-select for bulk edits, or tap the card to open it. Swipe right for session, plan/log, history, or links; swipe left to snooze, pin, or remove. Drag a planned row to the top for Do it now, drag between rows for today-only order, or scrub a breakable dial. Triple-tap a day heading to audit the plan.',target:['.swipe-row','.ting-card','.section-header'],interactiveTarget:true,horizontalPassThrough:true,hint:swipePreviewHint(),action:'Next',next:'aMissed',back:'aHome'},
       aMissed:{title:'Nothing slips away quietly',copy:'A day header counts what slipped. Tap the count to see every miss.',target:['.dropped-pill'],hint:'Tap the missed count',locked:true,back:'aActions'},
       aMissedList:{title:'Catch up or reschedule',copy:'Log a miss with one tap, open it to change the rhythm, or hide it until tonight.',target:['.slipped-sheet'],action:'Next',next:'aOpenTime',back:'aMissed'},
       aOpenTime:{title:'Use the room a day has left',copy:'The open-time count is your spare minutes. Tap it for the day’s busy and open blocks.',target:['.free-pill'],hint:'Tap the open time',locked:true,back:'aMissed'},
@@ -571,45 +988,45 @@
       aDetailRead:{title:'Open When & where',copy:'Each Ting has tabs for its schedule, weather, planning, tracking, and details. When & where tells the planner which days, times, and places work.',target:['.detail-page-tab[aria-label="when & where"]'],hint:'Tap when & where',locked:true,back:'aIntro'},
       aSchedule:{title:'General schedule · Allowed',copy:'This is the rule that applies everywhere by default. Allowed weekdays, month dates, hours, and places are hard limits the planner must obey. Tap a weekday to try one.',target:['#detail-weekday-chips'],hint:'Tap a day',locked:true,back:'aDetailRead'},
       aSchedulePreferences:{title:'General schedule · Preferred',copy:'Preferred days, dates, hours, and places steer the same general schedule when there is room. They express “best,” never “must.”',target:['#detail-schedule-view-seg [data-schedule-view="preferred"]'],hint:'Tap preferred',locked:true,back:'aSchedule'},
-      aGeneralSchedule:{title:'General time & place',copy:'The general time window applies at every general place you select. Clock uses a time of day; Relative can follow daily times such as dawn, sunrise, or sunset. If one place needs different hours, that belongs in a specific option below.',target:['#detail-simple-allowed-fields','.detail-schedule-places'],action:'Next',next:'aScheduleOrder',back:'aSchedulePreferences'},
+      aGeneralSchedule:{title:'General time & place',copy:'The general time window (or fixed start) applies at every general place you select. Clock uses a time of day; Relative can follow daily times such as dawn, sunrise, or sunset. You can also mark eligible items done automatically when visiting an allowed place. If one place needs different hours, add a specific option below.',target:['#detail-simple-allowed-fields','.detail-schedule-places'],action:'Next',next:'aScheduleOrder',back:'aSchedulePreferences'},
       aScheduleOrder:{title:'Link items that belong together',copy:'Item order can place this before, after, or directly beside another Ting. “Must do on days with” couples their days; dragging Home rows creates a today-only version.',target:['#detail-schedule-order'],action:'Next',next:'aTimesPlaces',back:'aGeneralSchedule'},
       aTimesPlaces:{title:'Add a specific time & place option',copy:'Use a specific option only when a place needs its own days or hours — for example, the park in daylight or the gym in the evening. The general schedule remains the fallback.',target:['#detail-habit-option-add'],hint:'Tap add option',locked:true,back:'aScheduleOrder'},
       aOptionRow:{title:'Specific options are alternatives',copy:'Each row is a complete window with its own place, days, preference, and time. Overlapping weekdays can be an alternative time or a separate session; otherwise the planner still chooses one option for an occurrence. Tap Relative to follow a daily event such as sunrise or sunset.',target:['.habit-option-row .time-mode-toggle [data-time-mode="relative"]','.habit-option-row'],hint:'Tap relative',locked:true,back:'aTimesPlaces'},
-      aTaskRules:{title:'Tasks use the same planner differently',copy:'A date is a deadline; adding a time makes a fixed appointment. Flexibility lets work surface early. From a future calendar day you can plan a habit by that date, while dated tasks can also export to your phone calendar.',target:['[data-detail-nav="schedule"]'],action:'Finish chapter',command:'chapterDone',back:'aOptionRow'},
+      aTaskRules:{title:'Tasks and events use the planner differently',copy:'A task date is a deadline; adding a time makes a fixed appointment. Events hold a set time without logging and support weekly or monthly repeats with per-date overrides. Flexibility lets work surface early, and future calendar days let you plan a habit by that date.',target:['[data-detail-nav="schedule"]'],action:'Finish chapter',command:'chapterDone',back:'aOptionRow'},
 
       aProgressHistory:{title:'See patterns, not just streaks',copy:'History shows a two-week activity and plan strip, full-history totals, pace, and recent gaps. Switch to Gaps to see the spacing between entries.',target:['[data-detail-viz="gaps"]'],hint:'Tap gaps',locked:true,back:'aIntro'},
       aHistoryPlans:{title:'A day can hold activity or intent',copy:'Tap a day here to log the past, plan the future, set or clear Plan by, move a plan, remove it, or change that date’s open time. The Activity button on a card is the compact log-and-plan list.',target:['[data-detail-nav="calendar"]'],action:'Next',next:'aEffort',back:'aProgressHistory'},
-      aEffort:{title:'Tell the planner how much room it needs',copy:'Duration reserves one continuous block. Breakable allows several sessions, with the shortest-session field protecting useful chunk sizes.',target:['#detail-breakable','#detail-effort-duration-grid'],hint:'Try breakable',locked:true,back:'aHistoryPlans'},
+      aEffort:{title:'Tell the planner how much room it needs',copy:'Duration reserves one continuous block. Breakable allows several sessions, with min chunk protecting useful sizes and min gap spacing same-day sessions apart.',target:['#detail-breakable','#detail-effort-duration-grid'],hint:'Try breakable',locked:true,back:'aHistoryPlans'},
       aEffortTools:{title:'Log the work your way',copy:'Value tracking adds an optional number and note. Auto mark can credit scheduled time after it ends; Start session runs a manual timer with an optional target. Stop the timer when you want to log it.',target:['[data-detail-nav="tracking"]'],action:'Next',next:'aIdentity',back:'aEffort'},
-      aIdentity:{title:'Say what kind of Ting it is',copy:'Change the name and emoji here. Habits can build, limit, or stop; tasks finish once. Topics power search and filters; priority is in Time & order.',target:['#detail-emoji-preview','#detail-habit-message'],hint:'Tap the emoji',locked:true,back:'aEffortTools'},
-      aLifecycle:{title:'Actions are the item’s toolbox',copy:'Add calls, links, or app shortcuts and use the link buttons to open them. Choose shared-display access, export dated tasks, share one encrypted item, snooze, or remove with Undo. Pin holds the item above automatic order — tap it to finish.',target:['#detail-pinned'],hint:'Tap pin',locked:true,back:'aIdentity'},
+      aIdentity:{title:'Say what kind of Ting it is',copy:'Change the name, emoji, and color here. Habits can build, limit, or stop; tasks finish once. Topics power search and filters, and apps, links, or calls live just below.',target:['#detail-emoji-preview','#detail-habit-message'],hint:'Tap the emoji',locked:true,back:'aEffortTools'},
+      aLifecycle:{title:'Actions are the item’s toolbox',copy:'Open saved calls, apps, or websites from the header link buttons. Here you can choose shared-display access, share one encrypted item, enable start with a tap, duplicate, change with AI, snooze, or remove with Undo. Search at the bottom jumps to any setting. Pin holds the item above automatic order — tap it to finish.',target:['#detail-pinned'],hint:'Tap pin',locked:true,back:'aIdentity'},
 
-      aSearch:{title:'Search and filters',copy:'Search and topic or place filters change what you see — never what is due or planned.',target:['#open-search','#bar-open-search'],hint:'Tap search',locked:searchReady,back:'aIntro'},
-      aSearchTools:{title:'Find without changing the plan',copy:'Type a name, topic, or place. On a keyboard, / jumps here. Home’s filter button can hold one topic and one place; Current Place sets where today’s travel starts.',target:['#habit-search','#nav-search input'],action:calendarBtn ? 'Open calendar' : 'Next',next:calendarBtn ? 'aCalendar' : 'aOverview',back:'aSearch'},
-      aCalendar:{title:'The calendar is the bigger picture',copy:'The month shows where the week has room, upcoming work, and anything that needs attention.',target:['#open-overview','#bar-open-overview'],hint:'Tap calendar',locked:true,back:'aSearch'},
+      aSearch:{title:'Search and filters',copy:'Search and filters change what you see — never what is due or planned.',target:['#open-search','#bar-open-search'],hint:'Tap search',locked:searchReady,back:'aIntro'},
+      aSearchTools:{title:'Find without changing the plan',copy:'Type a name, topic, or place. On a keyboard, / jumps here. Home’s filter button narrows by topic, place, type, timing, priority, or duration; Current Place sets where today’s travel starts.',target:['#habit-search','#nav-search input'],interactiveTarget:true,action:calendarBtn ? 'Open calendar' : 'Next',next:calendarBtn ? 'aCalendar' : 'aOverview',back:'aSearch'},
+      aCalendar:{title:'The calendar is the bigger picture',copy:'Calendar shows where the week has room, upcoming work, and anything that needs attention — in both Overview and Week views.',target:['#open-overview','#bar-open-overview'],hint:'Tap calendar',locked:true,back:'aSearch'},
       aOverview:calReady
-        ? {title:'Read the week at a glance',copy:'Open time shows where the week has room; planned, on-agenda, and completed marks explain each day. Tap any day to open it.',target:['#overview-calendar'],hint:'Tap any day',locked:true,back:calendarBtn ? 'aCalendar' : 'aSearchTools'}
-        : {title:'Read the week at a glance',copy:'Open time shows where the week has room; a slipping habit stands out from a busy week.',target:['#overview-sheet .overview-sheet','#pane-overview .overview-sheet'],action:'Next',next:'aOverviewTools',back:calendarBtn ? 'aCalendar' : 'aSearch'},
+        ? {title:'Read the week at a glance',copy:'Open time shows where the week has room; planned, on-agenda, and completed marks explain each day. Tap any day to open it, or tap Week above for an agenda or hourly grid.',target:['#overview-calendar'],hint:'Tap any day',locked:true,back:calendarBtn ? 'aCalendar' : 'aSearchTools'}
+        : {title:'Read the week at a glance',copy:'Open time shows where the week has room; a slipping habit stands out from a busy week. Tap Week above for an agenda or hourly grid.',target:['#overview-sheet .overview-sheet','#pane-overview .overview-sheet'],action:'Next',next:'aOverviewTools',back:calendarBtn ? 'aCalendar' : 'aSearch'},
       aOverviewDay:{title:'One day is a small planning desk',copy:'Past and today offer logs; today and future offer plans. Open an item to log, plan, move, or remove it. See open hours checks whether a time is free — then switch days to compare the same slot. Edit Open time for a one-day availability override.',target:['#day-logs-sheet .day-logs-sheet'],action:'Next',next:'aOverviewTools',back:'aOverview'},
-      aOverviewTools:{title:'Change the view, never the plan',copy:'Switch the date range, then filter by topic or place. Tap a row to inspect it, and Today jumps back to the current window.',target:['#overview-filter','#overview-pane-filter','#overview-list'],action:'Finish chapter',command:'chapterDone',back:'aOverview'},
+      aOverviewTools:{title:'Change the view, never the plan',copy:'Switch between Recent, Month, and Week view (Agenda or hourly Grid with color-by and zoom), then filter by topic, place, or type. Tap a row to inspect it, and Today jumps back.',target:['#overview-filter','#overview-pane-filter','#overview-list'],action:'Finish chapter',command:'chapterDone',back:'aOverview'},
 
-      aLocations:{title:'Teach Tings about places',copy:'Add a place by address, map pin, GPS, or coordinates; edit its radius, hours, and closed days. Live location or Home’s Current Place sets where today starts. Travel can use an estimate or your own minutes, with drive, walk, bike, and transit modes. Topics sit just above for grouping and filters.',target:['#settings-locations-head'],action:'Next',next:'aBusy',back:'aIntro'},
+      aLocations:{title:'Teach Tings about places',copy:'Open Manage places to add a place by address, map pin, GPS, or coordinates; set its category, indoor/outdoor type, radius, hours, and closed days. Live location or Home’s Current Place sets where today starts. Travel can use estimates or custom minutes for drive, walk, bike, and transit. Topics sit just above for grouping and filters.',target:['#settings-locations-head'],action:'Next',next:'aBusy',back:'aIntro'},
       aBusy:{title:'Busy times create the real gaps',copy:'Block sleep, work, meals, school, and commutes. A block can repeat, change for one date, or follow daily times such as sunrise or sunset. Tings plans and inserts travel around what remains.',target:['#settings-blocked-head'],action:'Next',next:'aWeather',back:'aLocations'},
       aWeather:{title:'Create a reusable weather profile',copy:'A profile groups the weather rules for a kind of outdoor work. Create one now; you can keep up to ten, such as Running, Gardening, or Air quality.',target:['#weather-profile-add'],hint:'Tap add profile',locked:true,back:'aBusy'},
-      aWeatherRule:{title:'Preferences steer; hard limits reject',copy:'Choose temperature, rain chance or amount, snow, wind, daylight, UV, or air quality. Prefer lower or higher nudges the best time. Min and max set bounds; Hard rejects flexible times outside them. Missing forecast data never blocks a plan.',target:['.weather-profile-card .weather-rule'],action:'Attach to a Ting',next:'aWeatherAttach',back:'aWeather'},
+      aWeatherRule:{title:'Preferences steer; hard limits reject',copy:'Choose temperature, rain chance or amount, snow, wind, daylight, UV, or air quality. Prefer lower or higher nudges the best time. Min and max set bounds; Hard rejects flexible times outside them. Missing forecast data never blocks a plan.',target:['.weather-profile-card .weather-rule'],interactiveTarget:true,action:'Attach to a Ting',next:'aWeatherAttach',back:'aWeather'},
       aWeatherAttach:{title:'Attach it on Weather',copy:'Profiles do nothing until a Ting uses one. On the Weather tab, choose Outdoor. Home-city weather is the default; a saved forecast place is only for work far from home.',target:['#detail-weather-profile'],hint:'Choose Outdoor',locked:true,back:'aWeatherRule'},
       aPrayer:{title:'Relative times follow your city',copy:'Set a city under Locations to use dawn, sunrise, noon, afternoon, sunset, and night. These daily events work in general windows, specific options, and dynamic busy times; they are calculated on your device.',target:['#settings-prayer-head'],action:'Finish chapter',command:'chapterDone',back:'aWeatherAttach'},
 
       aSettingsDisplay:{title:'Make Home comfortable to read',copy:'Home shows Today, Tomorrow, Coming up, and The rest. Fixed appointments, due tasks, plans, and ready habits enter the agenda automatically. The planner schedules the full week; open Calendar and tap a day to see its agenda. Minimal mode changes presentation only.',target:['[data-setting-toggle="minimalMode"]'],action:'Next',next:'aCards',back:'aIntro'},
-      aCards:{title:'Choose what each card explains',copy:'Choose simple, detailed, or custom item information, then set scheduled times and activity dots separately. Show hidden habits when needed; Easier reach pulls long lists down toward your thumb.',target:['#settings-cards-head'],action:'Next',next:'aDefaults',back:'aSettingsDisplay'},
-      aDefaults:{title:'Make new Tings start close to right',copy:'Set the default build, limit, stop, or task type, then rhythm, priority, duration, flexibility, splitting, shortest session, and topics. Each Ting can still override all of it.',target:['#settings-defaults-head'],action:'Next',next:'aAppearance',back:'aCards'},
-      aAppearance:{title:'Make it comfortable to read',copy:'Compact mode fits more on screen. Font size and light, dark, or system theme change presentation only — never the plan.',target:['#settings-appearance-head'],action:'Next',next:'aReminders',back:'aDefaults'},
+      aCards:{title:'Choose what each card explains',copy:'Choose simple, detailed, or custom item details, then set scheduled times (time, symbol, or hidden) and activity dots separately. Show hidden habits when you want to see snoozed items on Home.',target:['#settings-cards-head'],action:'Next',next:'aDefaults',back:'aSettingsDisplay'},
+      aDefaults:{title:'Make new Tings start close to right',copy:'Choose the starting type and separate defaults for habits and tasks — rhythm or due date, priority, duration, flexibility, splitting, automatic completion, and default allowed days, hours, places, and topics. Each Ting can still override all of it.',target:['#settings-defaults-head'],action:'Next',next:'aAppearance',back:'aCards'},
+      aAppearance:{title:'Make it comfortable to read',copy:'Pick a color palette, toggle gentle sounds or compact mode, and choose font size and light, dark, or system theme. These change presentation only — never the plan.',target:['#settings-appearance-head'],action:'Next',next:hasReminders ? 'aReminders' : 'aOptimizer',back:'aDefaults'},
       aReminders:{title:'Reminders are only for commitments',copy:'Turn them on for dated tasks and fixed appointments. Tings does not nag about rhythm habits. Alerts can stay generic, or you can opt in to names, topics, and places in notification text.',target:['#settings-reminders-head'],action:'Next',next:'aOptimizer',back:'aAppearance'},
       aBackup:{title:'Your data lives on this device',copy:'No account, no cloud — backups are the safety net. Export one now; importing replaces everything, and only after you confirm.',target:['#backup-export'],hint:'Tap export',locked:true,back:'aIntro'},
-      aCalendarImport:{title:'Import your calendar',copy:'A calendar PDF stays on this device and becomes timed, already-done meetings the planner works around. Meeting minutes can count toward a habit; all-day events can become dated tasks.',target:['#settings-calendar-head'],action:'Next',next:'aShare',back:'aBackup'},
-      aShare:{title:'Share a screen, or share one Ting',copy:'Publish a limited today-and-tomorrow feed for a fridge or tablet, pair it by QR, and revoke anytime. Scan a new QR to add a display again. Or invite one person to track a single Ting separately. Both are encrypted before leaving this device.',target:['#settings-agenda-head'],action:'Next',next:'aCleanup',back:'aCalendarImport'},
-      aCleanup:{title:'Keep only what stays useful',copy:'Choose how long completed tasks and habit history remain, or clean now. Reset app settings restores defaults without deleting Tings or entries. About → Privacy explains every cloud-up mark; Help and samples are always there too.',target:['#settings-cleanup-head'],action:'Finish chapter',command:'chapterDone',back:'aShare'},
-      aOptimizer:{title:'Choose speed or tighter packing',copy:'Open the Advanced section and try the optimizer toggle — Smarter packing fits more into tight days; Fast answers instantly.',target:['#settings-advanced-head'],hint:'Open Advanced',locked:true,back:'aReminders'},
+      aCalendarImport:{title:'Import your calendar',copy:'Import .ics files from Google, Apple, or Outlook, a calendar PDF, or sync phone calendars on Android. Everything stays on this device as timed meetings the planner works around; meeting minutes can count toward a habit and all-day events can become tasks.',target:['#settings-calendar-head'],action:'Next',next:'aShare',back:'aBackup'},
+      aShare:{title:'Share a screen, or share one Ting',copy:'Pair a second device by QR as a personal clone (two-way sync), shared items only, or a glance display for a fridge or tablet, and revoke anytime. Or invite one person to track a single Ting separately. Both are encrypted before leaving this device.',target:['#settings-agenda-head'],action:'Next',next:'aCleanup',back:'aCalendarImport'},
+      aCleanup:{title:'Keep only what stays useful',copy:'Choose how long completed tasks and habit history remain, or clean now. Reset app settings restores defaults without deleting Tings or entries, and Find in settings searches any option. About → Privacy explains every cloud-up mark; Help and samples are always there too.',target:['#settings-cleanup-head'],action:'Finish chapter',command:'chapterDone',back:'aShare'},
+      aOptimizer:{title:'Choose speed or tighter packing',copy:'Open the Advanced section and try the optimizer toggle — Smarter packing fits more into tight days; Fast answers instantly.',target:['#settings-advanced-head'],hint:'Open Advanced',locked:true,back:hasReminders ? 'aReminders' : 'aAppearance'},
       aOptimizerToggle:{title:'Flip the switch',copy:'Tap the optimizer toggle. Either setting works well — this is about knowing where to change it.',target:['[data-setting-toggle="agendaOptimizer"]','[data-ui-toggle="agendaOptimizer"]'],hint:'Tap optimizer toggle',locked:true,back:'aOptimizer'}
     };
     return {progress:p,...models[stage]};
@@ -631,6 +1048,7 @@
       <div class="tings-coach-guard" data-coach-guard="right"></div>
       <div class="tings-coach-guard" data-coach-guard="bottom"></div>
       <div class="tings-coach-guard" data-coach-guard="left"></div>
+      <div class="tings-coach-guard tings-coach-hole-guard" data-coach-guard="hole"></div>
       <div class="tings-coach-spotlight"></div>
       <section class="tings-coach-bubble" role="dialog" aria-modal="false" aria-labelledby="tings-coach-title" aria-describedby="tings-coach-copy"></section>`;
     document.body.appendChild(root);
@@ -641,11 +1059,16 @@
     root.addEventListener('pointerdown',onGuardPointer,true);
     root.addEventListener('wheel',onGuardWheel,{passive:false});
     document.addEventListener('click',onDocumentClick,true);
+    document.addEventListener('pointerdown',onDocumentPointerDown,true);
+    document.addEventListener('pointermove',onDocumentPointerMove,true);
+    document.addEventListener('pointerup',onDocumentPointerUp,true);
+    document.addEventListener('pointercancel',onDocumentPointerCancel,true);
     document.addEventListener('change',onDocumentChange,true);
     document.addEventListener('keydown',onKeydown,true);
     document.addEventListener('input',onInput,true);
-    document.addEventListener('focusin',queuePosition,true);
-    document.addEventListener('focusout',queuePosition,true);
+    document.addEventListener('focusin',onFocusChange,true);
+    document.addEventListener('focusout',onFocusChange,true);
+    document.addEventListener('tings-needle-state',onNeedleState);
     window.addEventListener('resize',queuePosition);
     window.addEventListener('scroll',queuePosition,true);
     window.visualViewport?.addEventListener('resize',queuePosition);
@@ -656,23 +1079,40 @@
     window.addEventListener('beforeinstallprompt',onInstallGesture);
     window.addEventListener('appinstalled',onAppInstalled);
     observer = new MutationObserver(()=>{reconcile();queuePosition();});
-    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-pressed','disabled']});
+    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-pressed','aria-expanded','disabled','data-full-nav','data-swipe-open']});
   }
 
   function unmount(){
     active = false;
+    summaryCheckToken += 1;
+    summaryChecking = false;
+    clearSummaryCountdown();
+    swipedLeft = false;
+    swipedRight = false;
+    swipePreviewNote = '';
+    swipePointerDown = null;
+    mouseSwipeDrag = null;
+    swipeClosedAt = 0;
+    if(typeof closeAllSwipes === 'function'){try{closeAllSwipes();}catch(_){}}
     observer?.disconnect();
     observer = null;
     cancelAnimationFrame(positionFrame);
     positionFrame = 0;
     clearTimeout(blockedTimer);
+    clearTimeout(nudgeTimer);
+    clearTimeout(spotlightPulseTimer);
     clearTimeout(skipArmTimer);
     document.removeEventListener('click',onDocumentClick,true);
+    document.removeEventListener('pointerdown',onDocumentPointerDown,true);
+    document.removeEventListener('pointermove',onDocumentPointerMove,true);
+    document.removeEventListener('pointerup',onDocumentPointerUp,true);
+    document.removeEventListener('pointercancel',onDocumentPointerCancel,true);
     document.removeEventListener('change',onDocumentChange,true);
     document.removeEventListener('keydown',onKeydown,true);
     document.removeEventListener('input',onInput,true);
-    document.removeEventListener('focusin',queuePosition,true);
-    document.removeEventListener('focusout',queuePosition,true);
+    document.removeEventListener('focusin',onFocusChange,true);
+    document.removeEventListener('focusout',onFocusChange,true);
+    document.removeEventListener('tings-needle-state',onNeedleState);
     window.removeEventListener('resize',queuePosition);
     window.removeEventListener('scroll',queuePosition,true);
     window.visualViewport?.removeEventListener('resize',queuePosition);
@@ -691,15 +1131,24 @@
 
   function render(){
     if(!active || !bubble)return;
-    const m = model();
+    const m = exitPrompt ? {
+      progress:progress('quick start'),title:'Leave Quick Start?',
+      copy:ADD_STAGES.has(stage)
+        ? 'You can finish your draft on your own and replay Quick Start from Help.'
+        : 'You can keep using Tings and replay Quick Start from Help.',
+      back:true,action:'End tour'
+    } : model();
     root.dataset.mode = mode;
     root.dataset.coachStage = stage;
     root.dataset.gated = String(m.roam !== true);
     root.dataset.locked = String(Boolean(m.locked));
     root.dataset.keyboard = String(Boolean(m.keyboard));
+    root.dataset.pinTop = String(Boolean(m.pinTop));
+    root.dataset.exitPrompt = String(Boolean(exitPrompt));
     root.dataset.installDock = m.dock || '';
     root.dataset.chromeOverlay = String(Boolean(chromeOverlay && m.dock));
     root.dataset.handoff = String(Boolean(m.handoff));
+    bubble.setAttribute('aria-modal',String(exitPrompt));
     const compact = Boolean(m.compact);
     const stepsHtml = m.steps?.length ? `<ol class="tings-coach-steps${compact ? ' is-compact' : ''}">${m.steps.map((step,index)=>`
         <li>
@@ -708,6 +1157,21 @@
           ${compact && index < m.steps.length - 1 ? '<i class="tings-step-arrow ti ti-arrow-narrow-right" aria-hidden="true"></i>' : ''}
         </li>`).join('')}</ol>` : '';
     const copyHtml = `<p class="tings-coach-copy" id="tings-coach-copy">${m.copy}</p>`;
+    const countdownHtml = m.countdown > 0 ? `
+      <div class="tings-coach-meter" role="status" aria-live="polite" data-coach-countdown>
+        <div class="tings-coach-meter-row">
+          <span class="tings-coach-meter-label"><i class="ti ti-download" aria-hidden="true"></i>Starting download in <strong data-coach-countdown-num>${m.countdown}</strong>…</span>
+        </div>
+        <span class="tings-coach-meter-track" aria-hidden="true"><i data-coach-countdown-bar style="width:${Math.round((m.countdown / 3) * 100)}%"></i></span>
+      </div>` : '';
+    const downloadHtml = Number.isFinite(m.downloadProgress) ? `
+      <div class="tings-coach-meter is-downloading" role="status" aria-live="polite" data-coach-download>
+        <div class="tings-coach-meter-row">
+          <span class="tings-coach-meter-label"><i class="ti ti-sparkles" aria-hidden="true"></i>Downloading on-device assistant…</span>
+          <strong class="tings-coach-meter-pct" data-coach-dl-pct>${m.downloadProgress}%</strong>
+        </div>
+        <span class="tings-coach-meter-track" aria-hidden="true"><i data-coach-dl-bar style="width:${m.downloadProgress}%"></i></span>
+      </div>` : '';
     const chaptersHtml = m.chapters?.length ? `<div class="tings-coach-chapters" role="list">${m.chapters.map(chapter=>`
         <button type="button" class="tings-coach-chapter${chapter.done ? ' is-done' : ''}${chapter.recommended ? ' is-next' : ''}" data-coach-chapter="${chapter.id}" role="listitem">
           <span class="tings-coach-chapter-glyph"><i class="${chapter.icon}" aria-hidden="true"></i></span>
@@ -721,7 +1185,7 @@
     bubble.innerHTML = `
       <div class="tings-coach-head">
         <span class="tings-coach-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${m.progress.total}" aria-valuenow="${Math.min(m.progress.now,m.progress.total)}" aria-label="${m.progress.label}"><i style="width:${Math.round(m.progress.fraction * 100)}%"></i></span>
-        <button type="button" class="tings-coach-skip" data-coach-skip>skip</button>
+        ${exitPrompt ? '' : `<button type="button" class="tings-coach-skip" data-coach-skip>${mode === 'essentials' ? 'End tour' : 'skip'}</button>`}
       </div>
       <h2 class="tings-coach-title" id="tings-coach-title">${m.title}</h2>
       ${m.handoff ? `<div class="tings-coach-handoff" aria-hidden="true">
@@ -739,36 +1203,49 @@
         </figure>
       </div>` : ''}
       ${m.overlayHint ? `<p class="tings-coach-overlay-hint" role="status">${m.overlayHint}</p>` : ''}
-      ${compact ? `${stepsHtml}${copyHtml}` : `${copyHtml}${chaptersHtml}${noteHtml}${stepsHtml}`}
+      ${compact ? `${stepsHtml}${copyHtml}` : `${copyHtml}${countdownHtml}${downloadHtml}${chaptersHtml}${noteHtml}${stepsHtml}`}
       ${m.hint ? `<p class="tings-coach-hint">${m.hint}</p>` : ''}
       ${(m.back || m.action || m.later) ? `<div class="tings-coach-actions">
-        ${m.back ? '<button type="button" class="tings-coach-action secondary" data-coach-back>Back</button>' : ''}
+        ${m.back ? `<button type="button" class="tings-coach-action secondary" data-coach-back>${exitPrompt ? 'Keep going' : 'Back'}</button>` : ''}
         ${m.later ? `<button type="button" class="tings-coach-action secondary" data-coach-later>${m.later}</button>` : ''}
         ${m.action ? `<button type="button" class="tings-coach-action" data-coach-primary${m.disabled ? ' disabled' : ''}>${m.action}</button>` : ''}
       </div>` : ''}
       ${chromeNudge}`;
-    queuePosition();
+    position();
   }
 
   function setStage(next){
     if(!active || !next || next === stage)return;
+    const coachHadFocus = bubble?.contains(document.activeElement);
+    if(stage === 'eDetailSummary'){
+      summaryCheckToken += 1;
+      summaryChecking = false;
+      clearSummaryCountdown();
+    }
+    if(stage === 'eLog' && sheetOpen('value-log-sheet'))discardValueLogSheet();
     // A field edited on the previous step must not carry its keyboard into
     // the next control (frequency, deadline, and duration all accept typing).
     if(mode === 'essentials' && document.activeElement?.matches('input,textarea,[contenteditable="true"]'))document.activeElement.blur();
     stage = next;
+    lastAutoRevealed = '';
     if(next !== 'iSteps')setChromeOverlay(false);
     prepareStage(next);
     render();
+    if(coachHadFocus && next !== 'eName')focusHeading();
     revealTarget();
   }
 
   function prepareStage(next){
+    if(typeof homeSelectActive === 'function' && homeSelectActive() && typeof homeSelectExit === 'function'){
+      try{homeSelectExit();}catch(_){}
+    }
     if(next === 'aIntro'){
       // The chapter menu is a clean slate: chapters can end with the detail,
       // settings, overview, or a day-header pill sheet open — all of it
       // closes on return.
       closeGuidedSheet('settings-sheet');
       closeGuidedSheet('overview-sheet');
+      closeGuidedSheet('week-sheet');
       closeGuidedDayLogs();
       closeGuidedSheet('detail-sheet');
       closeGuidedSheet('add-sheet');
@@ -776,6 +1253,7 @@
       closeGuidedSheet('sample-habits-sheet');
       closeGuidedSheet('slipped-sheet');
       closeGuidedSheet('free-time-sheet');
+      if(typeof closeSearch === 'function'){try{closeSearch({render:false});}catch(_){}}
       return;
     }
     if(next === 'eAdd'){
@@ -783,14 +1261,49 @@
       return;
     }
     if(next === 'eName'){
-      setTimeout(()=>{if(active && stage === 'eName')$('ting-message')?.focus({preventScroll:true});},70);
+      if(typeof bulkBatchActive === 'function' && bulkBatchActive() && typeof exitBulkBatchMode === 'function'){
+        try{exitBulkBatchMode();}catch(_){}
+      }
+      setTimeout(()=>{if(active && stage === 'eName' && !exitPrompt)$('ting-message')?.focus({preventScroll:true});},70);
       return;
     }
-    if(next === 'eDetailEffort')showDetailPage('effort');
-    if(next === 'eHomeCard' || next === 'eHomeGroups' || next === 'eAbout'
+    if(next === 'eSave' && !String($('ting-message')?.value || '').trim()){
+      setTimeout(()=>{if(active && stage === 'eSave')setStage('eName');},0);
+      return;
+    }
+    if(next === 'eDetailSummary'){
+      if(!sheetOpen('detail-sheet') && trackedIndex() >= 0 && typeof openDetail === 'function')openDetail(trackedIndex());
+      if(typeof detailCurrentNav !== 'function' || detailCurrentNav() !== 'summary')showDetailPage('summary');
+      initSummaryAssistant();
+    }
+    if(next === 'eLog'){
+      if(typeof closeAllSwipes === 'function'){try{closeAllSwipes();}catch(_){}}
+      expandTrackedCardDetails();
+      if(!logStepBaselineSet){
+        const item = trackedItem();
+        lastLogAtStep = Number(item?.lastLog) || 0;
+        taskDoneAtStep = Boolean(item?.type === 'task' && typeof isTaskDone === 'function' && isTaskDone(item));
+        logStepBaselineSet = true;
+      }
+    }
+    if(next === 'eSwipes' || next === 'aActions'){
+      swipedLeft = false;
+      swipedRight = false;
+      swipePreviewNote = '';
+      swipePointerDown = null;
+      mouseSwipeDrag = null;
+      swipeClosedAt = 0;
+      swipeOpenRenderKey = '';
+    }
+    if(next === 'eHomeCard' || next === 'eSwipes' || next === 'eAssistant'){
+      expandTrackedCardDetails();
+    }
+    if(next === 'eHomeCard' || next === 'eSwipes' || next === 'eHomeGroups' || next === 'eAbout'
       || next === 'aHome' || next === 'aActions' || next === 'aMissed' || next === 'aOpenTime' || next === 'aSearch'){
+      if(typeof closeAllSwipes === 'function'){try{closeAllSwipes();}catch(_){}}
       closeGuidedSheet('detail-sheet');
       closeGuidedSheet('overview-sheet');
+      closeGuidedSheet('week-sheet');
       closeGuidedDayLogs();
       closeGuidedSheet('settings-sheet');
       closeGuidedSheet('add-sheet');
@@ -800,16 +1313,22 @@
       if(next !== 'aMissed')closeGuidedSheet('slipped-sheet');
       if(next !== 'aOpenTime')closeGuidedSheet('free-time-sheet');
       closeGuidedSheet('sample-habits-sheet');
+      if(next === 'aSearch' && typeof closeSearch === 'function'){try{closeSearch({render:false});}catch(_){}}
     }
     if(next === 'eCalendar' || next === 'aCalendar'){
       overviewActivated = false;
       closeGuidedSheet('overview-sheet');
+      closeGuidedSheet('week-sheet');
       closeGuidedDayLogs();
       // The search step just opened the search bar, and an open search bar
       // replaces the bottom nav — close it so the calendar button exists.
       if(typeof closeSearch === 'function'){try{closeSearch({render:false});}catch(_){}}
     }
-    if(next === 'iSteps')closeGuidedSheet('overview-sheet');
+    if(next === 'eOverview' && !overviewShown() && typeof openRememberedCalendar === 'function')openRememberedCalendar();
+    if(next === 'iSteps'){
+      closeGuidedSheet('overview-sheet');
+      closeGuidedSheet('week-sheet');
+    }
     if(next === 'aDetailRead' || next === 'aProgressHistory'){
       // Self-sufficient entry: the full-mode detour reaches this stage with no
       // sheet open, so the chapter opens its real detail page here too.
@@ -824,11 +1343,17 @@
     }
     if(next === 'aSchedule' || next === 'aSchedulePreferences' || next === 'aGeneralSchedule' || next === 'aTimesPlaces' || next === 'aOptionRow')showDetailPage('availability');
     if(next === 'aTaskRules')showDetailPage('schedule');
+    if(next === 'aTimesPlaces'){
+      optionCountAtStep = document.querySelectorAll('.habit-option-row').length;
+    }
     if(next === 'aTimesPlaces' || next === 'aOptionRow'){
       const optionsDisc = $('detail-options-disclosure');
       if(optionsDisc)optionsDisc.open = true;
     }
     if(next === 'aHistoryPlans')showDetailPage('calendar');
+    if(next === 'aEffort'){
+      breakableAtStep = $('detail-breakable')?.getAttribute('aria-pressed') ?? null;
+    }
     if(next === 'aEffort' || next === 'aScheduleOrder')showDetailPage('effort');
     if(next === 'aEffortTools')showDetailPage('tracking');
     if(next === 'aIdentity')showDetailPage('identity');
@@ -852,15 +1377,24 @@
       const weatherDisc = $('detail-weather-disclosure');
       if(weatherDisc)weatherDisc.open = true;
       setTimeout(()=>{
-        $('detail-weather-profile')?.scrollIntoView({block:'center',behavior:'auto'});
-        queuePosition();
+        if(active && stage === 'aWeatherAttach'){
+          $('detail-weather-profile')?.scrollIntoView({block:'center',behavior:'auto'});
+          queuePosition();
+        }
       },120);
     }
     if(next === 'aOverviewTools')closeGuidedDayLogs();
     if(SETTINGS_STAGES.has(next)){
       if(!sheetOpen('settings-sheet'))openSettings();
+      if(next === 'aWeather'){
+        weatherCountAtStep = document.querySelectorAll('.weather-profile-card').length;
+      }
+      if(next === 'aOptimizerToggle'){
+        optimizerValueAtOptimizerStep = Boolean(settings().agendaOptimizer);
+      }
       if((next === 'aWeather' || next === 'aWeatherRule') && typeof openWeatherManager === 'function'){
         if(!sheetOpen('weather-manager-sheet'))openWeatherManager();
+        if(next === 'aWeather')weatherCountAtStep = document.querySelectorAll('.weather-profile-card').length;
       }else if(sheetOpen('weather-manager-sheet') && typeof closeWeatherManager === 'function'){
         closeWeatherManager();
       }
@@ -874,12 +1408,15 @@
         aReminders:'#settings-reminders-head',aOptimizer:'#settings-advanced-head',aOptimizerToggle:'[data-setting-toggle="agendaOptimizer"],[data-ui-toggle="agendaOptimizer"]',
         aBackup:'#backup-export',aCalendarImport:'#settings-calendar-head',aShare:'#settings-agenda-head',aCleanup:'#settings-cleanup-head'
       };
-      setTimeout(()=>{if(active && stage === next)showSettingsTarget(settingsTargets[next]);},80);
+      // aOptimizer asks the user to open the Advanced section themselves, so
+      // keep it collapsed on entry instead of pre-opening it.
+      const keepCollapsed = next === 'aOptimizer';
+      setTimeout(()=>{if(active && stage === next)showSettingsTarget(settingsTargets[next],{keepCollapsed});},80);
     }
   }
 
   // Entering a chapter from the menu. Detail-surface chapters need a sheet the
-  // menu does not open: stage first, then open —
+  // menu does not open: stage first, then prepareStage() opens it —
   // reconcile() keys sheet allowances off the current stage, so the detail
   // sheet must never appear while the menu stage (empty allowlist) is active.
   function startChapter(id){
@@ -888,31 +1425,31 @@
     activeChapter = id;
     let stages = chapterStages(chapter);
     if(!stages.length)return;
-    if(stages[0] === 'aDetailRead' || stages[0] === 'aProgressHistory'){
-      setStage(stages[0]);
-      const idx = trackedIndex();
-      if(idx >= 0 && typeof openDetail === 'function')openDetail(idx);
-      return;
-    }
     setStage(stages[0]);
   }
 
   function showDetailPage(key){
+    const forStage = stage;
     setTimeout(()=>{
+      if(!active || stage !== forStage)return;
       const page = document.querySelector(`.detail-page[data-detail-nav="${key}"]`);
       page?.querySelectorAll('details').forEach(el=>el.open = true);
       if(typeof scrollDetailToNav === 'function')scrollDetailToNav(key,'auto');
-      setTimeout(queuePosition,90);
+      setTimeout(()=>{
+        if(!active || stage !== forStage)return;
+        revealTarget();
+        queuePosition();
+      },90);
     },40);
   }
 
-  function showSettingsTarget(selector){
+  function showSettingsTarget(selector,opts = {}){
     const target = document.querySelector(selector);
     if(!target)return;
     const head = target.matches('.settings-collapse-head') ? target : target.closest('.settings-collapsible')?.querySelector('.settings-collapse-head');
     document.querySelectorAll('#settings-sheet .settings-collapse-head').forEach(other=>{
       const body = $(other.dataset.collapseTarget);
-      const opening = other === head;
+      const opening = !opts.keepCollapsed && other === head;
       if(body)body.hidden = !opening;
       other.setAttribute('aria-expanded',String(opening));
     });
@@ -942,7 +1479,7 @@
   // capability probes (dropped pill, free pill, search) are always satisfied.
   // The real data is snapshotted and restored when the coach ends.
 
-  const DEMO_SNAPSHOT_KEYS = ['tings_v2','tings_app_settings_v2','tings_today_suggested_v1','tings_weather_cache_v1'];
+  const DEMO_SNAPSHOT_KEYS = ['tings_v2','tings_app_settings_v2','tings_today_suggested_v1','tings_weather_cache_v1','tings_calendar_view_v1'];
 
   function primeAdvancedDemoState(){
     // Background maintenance must not persist normalized settings while this
@@ -968,10 +1505,10 @@
     // Demo habit: used for the schedule and progress chapters.
     const demoHabit = {
       hid: DEMO_HID,
-      message: '🏃 Morning Run (demo)',
+      name: 'Morning Run (demo)',
       type: 'keepup',
       target: 1,
-      duration: 30,
+      durationMinutes: 30,
       breakable: false,
       priority: 2,
       pinned: false,
@@ -991,10 +1528,10 @@
     // it was never eligible today. The snap.hids seed then surfaces it.
     const missedHabit = {
       hid: DEMO_MISSED_HID,
-      message: '💧 Hydration check (demo)',
+      name: 'Hydration check (demo)',
       type: 'keepup',
       target: 1,
-      duration: 5,
+      durationMinutes: 5,
       breakable: false,
       priority: 1,
       pinned: false,
@@ -1007,7 +1544,7 @@
       ]
     };
 
-    // Extra habits so the search control becomes active (needs >10 items).
+    // Extra habits so the search control becomes active (needs >=10 items).
     const extras = [];
     const extraNames = [
       ['📚','Reading','learn'],['🧘','Meditation','wellness'],['🚶','Walk','fitness'],
@@ -1015,17 +1552,34 @@
       ['🍳','Cook dinner','food'],['💊','Vitamins','health'],['🤸','Stretch','fitness'],
       ['😴','Sleep by 11','wellness'],['📝','Plan tomorrow','productivity'],['🧹','Tidy up','home']
     ];
-    extraNames.forEach(([emoji, msg, topic],i)=>{
+    extraNames.forEach(([emoji, label, topic],i)=>{
       extras.push({
         hid:`__coach_extra_${i}__`,
-        message:`${emoji} ${msg} (demo)`,
-        type:'keepup', target:1, duration:20, breakable:false, priority:1,
+        name:`${label} (demo)`,
+        type:'keepup', target:1, durationMinutes:20, breakable:false, priority:1,
         pinned:false, emoji, topics:[topic],
         logs:[{ts: now - (i % 3 + 1) * 86400000, kind:'actual', value:1}]
       });
     });
 
-    const demoHabits = [demoHabit, missedHabit, ...extras];
+    // Completed demo task: guarantees Search stays available even on narrow
+    // viewports or late at night when fewer than 10 cards fit in Today.
+    const doneTask = {
+      hid: '__coach_demo_done__',
+      name: 'Send invite (demo)',
+      type: 'task',
+      durationMinutes: 10,
+      breakable: false,
+      priority: 2,
+      pinned: false,
+      emoji: '✅',
+      topics: ['home'],
+      logs: [
+        {ts: now - 3600000, kind: 'actual', value: 1}
+      ]
+    };
+
+    const demoHabits = [demoHabit, missedHabit, doneTask, ...extras];
 
     // 3. Merge into existing habits (keep real data if present; prepend demo).
     let existingHabits = [];
@@ -1080,12 +1634,17 @@
       weatherProfiles:[]
     };
     try{localStorage.setItem('tings_app_settings_v2', JSON.stringify(existingSettings));}catch(_){}
+    // Keep the Calendar chapter anchored on Overview even if the user last used Week view.
+    try{localStorage.setItem('tings_calendar_view_v1', 'overview');}catch(_){}
 
     // 6. Reload app data from the just-written localStorage so the UI reflects
-    //    the demo state immediately.  render() is the global home-view refresh.
+    //    the demo state immediately. Bump plannerDataRevision so cached agenda
+    //    keys cannot return the user's pre-demo list, then render and sync nav.
     try{
+      if(typeof bumpPlannerDataRevision === 'function')bumpPlannerDataRevision();
+      if(typeof loadSortSettings === 'function')sortSettings = loadSortSettings();
       if(typeof render === 'function')render();
-      if(typeof updateSortButton === 'function')updateSortButton(true);
+      if(typeof updateSortButton === 'function')updateSortButton(false);
     }catch(_){}
 
     // 7. Set trackedHid so detail-surface chapters open the demo item.
@@ -1103,6 +1662,10 @@
     advancedDemoSnapshot = null;
     globalThis._coachDataIsolationActive = false;
     globalThis._coachDataIsolationUntil = Date.now() + 5000;
+    try{
+      if(typeof bumpPlannerDataRevision === 'function')bumpPlannerDataRevision();
+      if(typeof loadSortSettings === 'function')sortSettings = loadSortSettings();
+    }catch(_){}
     // Reload app data from restored snapshot on the next tick so the coach
     // unmount completes first (avoids MutationObserver re-entrancy).
     setTimeout(()=>{try{if(typeof render === 'function')render();}catch(_){}}, 0);
@@ -1110,6 +1673,9 @@
 
   function finish(value = 'done'){
     remember(value);
+    // Leaving Quick Start hands control back to the app in place, including
+    // any open editor and unsaved draft.
+    if(mode === 'essentials' && value === 'skipped'){unmount();return;}
     if(mode === 'advanced'){
       restoreAdvancedDemoState();
       closeGuidedSheet('settings-sheet');
@@ -1119,31 +1685,86 @@
     closeGuidedSheet('settings-sheet');
     closeGuidedSheet('slipped-sheet');
     closeGuidedSheet('free-time-sheet');
+    closeGuidedSheet('overview-sheet');
+    closeGuidedSheet('week-sheet');
     closeGuidedDayLogs();
     unmount();
   }
 
   function goBack(){
+    if(exitPrompt){showExitPrompt(false);return;}
     const back = model().back;
     if(!back)return;
-    if(stage === 'eConditions' && sheetOpen('location-picker-sheet')){
-      $('picker-cancel')?.click();
-      setStage('eConditions');
+    if(stage === 'eDetailSummary' && back === 'summaryTab'){
+      showDetailPage('summary');
+      render();
       return;
     }
-    if(back === 'eAdd'){
-      if(typeof cancelAdd === 'function')cancelAdd();
-      else closeGuidedSheet('add-sheet');
+    if(stage === 'eOverview' && back === 'overviewSheet'){
+      closeGuidedDayLogs();
+      render();
+      return;
+    }
+    if(stage === 'eLog' && sheetOpen('value-log-sheet')){
+      discardValueLogSheet();
+      return;
+    }
+    if(stage === 'eConditions'){
+      if(sheetOpen('location-picker-sheet')){
+        const searchBack = $('picker-search-back');
+        if(hasBox(searchBack))searchBack.click();
+        else $('picker-cancel')?.click();
+        render();
+        return;
+      }
+      if(sheetOpen('weather-manager-sheet') && typeof closeWeatherManager === 'function'){
+        closeWeatherManager();
+        render();
+        return;
+      }
+      if(sheetOpen('locations-manager-sheet') && typeof closeLocationsManager === 'function'){
+        closeLocationsManager();
+        render();
+        return;
+      }
+      if(sheetOpen('settings-sheet')){
+        if(typeof closeSettingsSheet === 'function')closeSettingsSheet();
+        else closeGuidedSheet('settings-sheet');
+        render();
+        return;
+      }
     }
     if(back === 'eAbout')closeGuidedSheet('settings-sheet');
-    if((back === 'eCalendar' || back === 'aCalendar' || back === 'eOverview')
-      && (sheetOpen('overview-sheet') || overviewActivated || sheetOpen('day-logs-sheet'))){
-      if(back === 'eCalendar' || back === 'aCalendar' || back === 'eOverview'){
-        closeGuidedDayLogs();
-        if(back === 'eCalendar' || back === 'aCalendar')closeGuidedSheet('overview-sheet');
-      }else closeGuidedDayLogs();
+    if(back === 'aMissed')closeGuidedSheet('slipped-sheet');
+    if(back === 'aOpenTime')closeGuidedSheet('free-time-sheet');
+    if(back === 'aSearch' && typeof closeSearch === 'function'){
+      try{closeSearch({render:false});}catch(_){}
+    }
+    if((back === 'eCalendar' || back === 'aCalendar' || back === 'eOverview' || back === 'aOverview')
+      && (sheetOpen('overview-sheet') || sheetOpen('week-sheet') || overviewActivated || sheetOpen('day-logs-sheet'))){
+      closeGuidedDayLogs();
+      if(back === 'eCalendar' || back === 'aCalendar'){
+        closeGuidedSheet('overview-sheet');
+        closeGuidedSheet('week-sheet');
+      }
     }
     setStage(back);
+  }
+
+  function focusHeading(){
+    const heading = $('tings-coach-title');
+    if(!heading)return;
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+  }
+
+  function showExitPrompt(show){
+    exitPrompt = show;
+    if(show)clearSummaryCountdown();
+    document.activeElement?.blur();
+    render();
+    if(show)bubble?.querySelector('[data-coach-back]')?.focus({preventScroll:true});
+    else bubble?.querySelector('[data-coach-skip]')?.focus({preventScroll:true});
   }
 
   function disarmSkip(){
@@ -1168,6 +1789,7 @@
     if(event.target.closest('[data-coach-guard]')){blockTap();return;}
     const skip = event.target.closest('[data-coach-skip]');
     if(skip){
+      if(mode === 'essentials'){showExitPrompt(true);return;}
       // Ending a tour is a two-tap action so a stray tap cannot discard it.
       if(skip.dataset.armed){disarmSkip();finish('skipped');return;}
       skip.dataset.armed = '1';
@@ -1182,6 +1804,13 @@
     if(chapterBtn){startChapter(chapterBtn.dataset.coachChapter);return;}
     if(event.target.closest('[data-coach-later]')){
       const laterModel = model();
+      if(laterModel.laterCommand === 'stopAutoDownload'){
+        summaryDownloadDeclined = true;
+        clearSummaryCountdown();
+        render();
+        return;
+      }
+      if(laterModel.laterCommand === 'finish'){finish();return;}
       if(laterModel.laterCommand === 'startEssentials'){
         if(mode === 'install')remember('done');
         unmount();
@@ -1195,6 +1824,7 @@
     }
     const primary = event.target.closest('[data-coach-primary]');
     if(!primary || primary.disabled)return;
+    if(exitPrompt){finish('skipped');return;}
     const m = model();
     // Commands run before the plain next-hop: a step with both (the install
     // step) uses the command for its primary and next for the later escape.
@@ -1203,15 +1833,31 @@
       const input = $('ting-message');
       if(!String(input?.value || '').trim()){input?.focus();return;}
       input.blur();
-      setTimeout(()=>setStage('eKind'),60);
+      advanceFrom('eName','eKind',60);
       return;
     }
-    if(m.command === 'kindDone'){setStage(addKind() === 'task' ? 'eTask' : 'eRhythm');return;}
+    if(m.command === 'kindDone'){
+      const kind = addKind();
+      setStage(kind === 'event' ? 'eEvent' : kind === 'task' ? 'eTask' : 'eRhythm');
+      return;
+    }
+    if(m.command === 'rhythmDone'){
+      if(document.activeElement?.matches('#ting-times,#ting-days'))document.activeElement.blur();
+      setStage(addUsesConditions() ? 'eConditions' : 'eSave');
+      return;
+    }
+    if(m.command === 'eventDone'){
+      if(validateAppointmentFields('add-appt'))setStage('eSave');
+      else blockTap();
+      return;
+    }
     if(m.command === 'conditionsPlace'){document.activeElement?.blur();$('picker-save')?.click();return;}
     if(m.command === 'conditionsReturn'){
       document.activeElement?.blur();
       if(sheetOpen('weather-manager-sheet') && typeof closeWeatherManager === 'function')closeWeatherManager();
+      else if(sheetOpen('locations-manager-sheet') && typeof closeLocationsManager === 'function')closeLocationsManager();
       else if(typeof closeSettingsSheet === 'function')closeSettingsSheet();
+      else closeGuidedSheet('settings-sheet');
       render();
       return;
     }
@@ -1231,6 +1877,12 @@
       return;
     }
     if(m.command === 'essentialsHome'){
+      clearSummaryCountdown();
+      // Preserve any manual detail adjustment if the user visited another tab.
+      const saveBtn = $('detail-save');
+      if(saveBtn && !saveBtn.disabled){
+        try{saveBtn.click();}catch(_){}
+      }
       closeGuidedSheet('detail-sheet');
       setStage('eHomeCard');
       return;
@@ -1262,15 +1914,53 @@
     event.preventDefault();
   }
 
-  // Locked (required-action) steps warn on outside taps; guided steps block
-  // silently — Next on the bubble is the way forward there.
+  function pulsePrimary(){
+    const primary = bubble?.querySelector('[data-coach-primary]');
+    if(!primary || primary.disabled)return;
+    primary.classList.remove('is-nudged');
+    void primary.offsetWidth;
+    primary.classList.add('is-nudged');
+    clearTimeout(nudgeTimer);
+    nudgeTimer = setTimeout(()=>primary.classList.remove('is-nudged'),420);
+  }
+
+  function pulseSpotlight(){
+    if(!spotlight)return;
+    spotlight.classList.remove('is-pulsing');
+    void spotlight.offsetWidth;
+    spotlight.classList.add('is-pulsing');
+    clearTimeout(spotlightPulseTimer);
+    spotlightPulseTimer = setTimeout(()=>spotlight?.classList.remove('is-pulsing'),460);
+  }
+
+  // Locked (required-action) steps warn on outside taps; showcase steps gently
+  // pulse the primary button so tapping a shielded card or background never
+  // feels frozen or silently broken.
   function blockTap(){
-    if(!bubble || !model().locked)return;
+    if(!bubble || exitPrompt)return;
+    const m = model();
+    if(!m.locked){
+      pulsePrimary();
+      if(m.interactiveTarget)pulseSpotlight();
+      return;
+    }
     const hint = bubble.querySelector('.tings-coach-hint');
     if(hint){
       hint.classList.add('is-warning');
-      hint.textContent = 'Tap the highlighted control to continue';
+      if(m.action && m.disabled){
+        hint.textContent = stage === 'eName'
+          ? 'Type a name first'
+          : stage === 'eConditions'
+            ? 'Pick a weather rule or place first'
+            : 'Complete the highlighted field first';
+      }else if(m.action){
+        hint.textContent = `Adjust the highlighted control, or tap ${m.action}`;
+      }else{
+        hint.textContent = 'Tap the highlighted control to continue';
+      }
     }
+    pulseSpotlight();
+    if(m.action)pulsePrimary();
     bubble.classList.remove('is-blocked');
     void bubble.offsetWidth;
     bubble.classList.add('is-blocked');
@@ -1278,24 +1968,231 @@
     blockedTimer = setTimeout(()=>bubble?.classList.remove('is-blocked'),260);
   }
 
+  function onFocusChange(){
+    if(!active)return;
+    if(stage === 'eDetailSummary'){
+      requestAnimationFrame(()=>{
+        if(active && stage === 'eDetailSummary'){
+          reconcile();
+          queuePosition();
+        }
+      });
+      return;
+    }
+    queuePosition();
+  }
+
+  function advanceFrom(from,next,delay,check){
+    setTimeout(()=>{
+      if(!active || exitPrompt || stage !== from)return;
+      if(check && !check())return;
+      setStage(next);
+    },delay);
+  }
+
+  function applyMouseSwipeFrame(drag,clamped,activeActions,inactiveActions,reveal){
+    const pad = typeof SWIPE_CORNER_PAD === 'number' ? SWIPE_CORNER_PAD : 18;
+    drag.card.style.transition = 'none';
+    if(activeActions)activeActions.style.transition = 'none';
+    if(inactiveActions)inactiveActions.style.transition = 'none';
+    drag.card.style.transform = `translateX(${clamped}px)`;
+    const pct = reveal ? Math.min(1,Math.abs(clamped) / reveal) : 0;
+    if(activeActions){
+      activeActions.style.width = `${Math.abs(clamped) + pad}px`;
+      activeActions.style.pointerEvents = pct > 0.2 ? 'auto' : 'none';
+    }
+    if(inactiveActions){
+      inactiveActions.style.width = '0';
+      inactiveActions.style.pointerEvents = 'none';
+      inactiveActions.inert = true;
+    }
+  }
+
+  function onDocumentPointerDown(event){
+    if(!active || !isSwipePreviewStage() || event.target.closest('#tings-coach'))return;
+    const row = event.target.closest?.('.swipe-row');
+    if(!row)return;
+    swipePointerDown = {
+      id:event.pointerId,
+      x:event.clientX,
+      y:event.clientY,
+      row,
+      wasOpen:Boolean(row.dataset.swipeOpen),
+      type:event.pointerType
+    };
+    if(event.pointerType !== 'mouse' || event.button !== 0)return;
+    if(event.target.closest('.swipe-actions'))return;
+    const card = row.querySelector('.ting-card');
+    if(!card || !event.target.closest('.ting-card'))return;
+    mouseSwipeDrag = {
+      id:event.pointerId,
+      row,
+      card,
+      leftActions:row.querySelector('.swipe-actions-left'),
+      rightActions:row.querySelector('.swipe-actions-right'),
+      startX:event.clientX,
+      startY:event.clientY,
+      dx:0,
+      moved:false,
+      startedOpen:Boolean(row.dataset.swipeOpen)
+    };
+  }
+
+  function onDocumentPointerMove(event){
+    if(!mouseSwipeDrag || event.pointerId !== mouseSwipeDrag.id)return;
+    const drag = mouseSwipeDrag;
+    const ddx = event.clientX - drag.startX;
+    const ddy = event.clientY - drag.startY;
+    if(!drag.moved && (Math.abs(ddx) < 8 || Math.abs(ddy) > Math.abs(ddx)))return;
+    event.preventDefault();
+    if(drag.startedOpen){
+      if(Math.abs(ddx) > 12){
+        if(typeof closeAllSwipes === 'function')closeAllSwipes();
+        drag.moved = true;
+        drag.dx = 0;
+      }
+      return;
+    }
+    drag.moved = true;
+    drag.dx = ddx;
+    const activeActions = ddx > 0 ? drag.leftActions : drag.rightActions;
+    const inactiveActions = ddx > 0 ? drag.rightActions : drag.leftActions;
+    const reveal = typeof swipeRevealWidth === 'function' ? swipeRevealWidth(drag.row,activeActions) : 0;
+    if(!reveal){
+      drag.card.style.transition = 'none';
+      drag.card.style.transform = '';
+      return;
+    }
+    const clamped = Math.max(-reveal,Math.min(reveal,ddx));
+    applyMouseSwipeFrame(drag,clamped,activeActions,inactiveActions,reveal);
+  }
+
+  function onDocumentPointerUp(event){
+    if(mouseSwipeDrag && event.pointerId === mouseSwipeDrag.id){
+      const drag = mouseSwipeDrag;
+      mouseSwipeDrag = null;
+      if(drag.moved){
+        drag.card.dataset.ignoreClickUntil = String(Date.now() + 400);
+        if(!drag.startedOpen){
+          const dir = drag.dx > 0 ? 1 : -1;
+          const activeActions = dir > 0 ? drag.leftActions : drag.rightActions;
+          const inactiveActions = dir > 0 ? drag.rightActions : drag.leftActions;
+          const reveal = typeof swipeRevealWidth === 'function' ? swipeRevealWidth(drag.row,activeActions) : 0;
+          const threshold = typeof SWIPE_THRESHOLD === 'number' ? SWIPE_THRESHOLD : 48;
+          const snap = reveal > 0 && Math.abs(drag.dx) > Math.min(threshold,reveal * 0.55);
+          const snapTrans = typeof SNAP_TRANSITION === 'string' ? SNAP_TRANSITION : 'transform 200ms ease';
+          const widthTrans = typeof WIDTH_TRANSITION === 'string' ? WIDTH_TRANSITION : 'width 200ms ease';
+          const pad = typeof SWIPE_CORNER_PAD === 'number' ? SWIPE_CORNER_PAD : 18;
+          drag.card.style.transition = snapTrans;
+          if(activeActions)activeActions.style.transition = widthTrans;
+          if(inactiveActions)inactiveActions.style.transition = widthTrans;
+          if(snap){
+            drag.card.style.transform = `translateX(${dir * reveal}px)`;
+            if(activeActions){
+              activeActions.style.width = `${reveal + pad}px`;
+              activeActions.style.pointerEvents = 'auto';
+              activeActions.inert = false;
+            }
+            if(inactiveActions){
+              inactiveActions.style.width = '0';
+              inactiveActions.style.pointerEvents = 'none';
+              inactiveActions.inert = true;
+            }
+            if(typeof swipeOpenCard !== 'undefined')swipeOpenCard = drag.card;
+            drag.row.dataset.swipeOpen = String(dir);
+          }else if(typeof closeAllSwipes === 'function'){
+            closeAllSwipes();
+          }
+        }
+        swipePointerDown = null;
+        return;
+      }
+    }
+    if(active && isSwipePreviewStage() && !event.target.closest('#tings-coach')){
+      const card = event.target.closest?.('.ting-card');
+      const row = card?.closest?.('.swipe-row');
+      if(card && row && !event.target.closest('.swipe-actions') && !event.target.closest('.pulse-btn')){
+        const wasOpen = Boolean(row.dataset.swipeOpen || (swipePointerDown && swipePointerDown.wasOpen));
+        const dist = swipePointerDown && swipePointerDown.id === event.pointerId
+          ? Math.hypot(event.clientX - swipePointerDown.x,event.clientY - swipePointerDown.y) : 0;
+        if(!wasOpen && dist <= 10){
+          event.stopImmediatePropagation();
+          card.dataset.ignoreClickUntil = String(Date.now() + 400);
+          swipePreviewNote = 'Swipe sideways on the card, or tap Next';
+          if(!setCoachHint(swipePreviewNote))render();
+          pulsePrimary();
+        }else if(wasOpen && dist <= 10){
+          swipeClosedAt = Date.now();
+        }
+      }
+    }
+    swipePointerDown = null;
+  }
+
+  function onDocumentPointerCancel(event){
+    if(mouseSwipeDrag && event.pointerId === mouseSwipeDrag.id){
+      if(mouseSwipeDrag.moved && typeof closeAllSwipes === 'function')closeAllSwipes();
+      mouseSwipeDrag = null;
+    }
+    swipePointerDown = null;
+  }
+
   function onDocumentClick(event){
     if(!active || event.target.closest('#tings-coach'))return;
-    if(stage === 'eAdd' && event.target.closest('#open-add,#bar-open-add'))setTimeout(()=>setStage('eName'),50);
-    if(stage === 'eKind'){
-      const choice = event.target.closest('#type-seg [data-v]');
-      if(choice)setTimeout(()=>setStage(choice.dataset.v === 'task' ? 'eTask' : 'eRhythm'),60);
+    if(isSwipePreviewStage()){
+      const swipeBtn = event.target.closest('.swipe-action');
+      if(swipeBtn){
+        if(swipeBtn.dataset.action !== 'swipe-more'){
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          swipePreviewNote = swipeActionPreviewCopy(swipeBtn.dataset.action);
+          if(!setCoachHint(swipePreviewNote))render();
+          pulsePrimary();
+        }
+        return;
+      }
+      const pulseBtn = event.target.closest('.pulse-btn');
+      if(pulseBtn){
+        const row = pulseBtn.closest('.swipe-row');
+        if(!row?.dataset.swipeOpen){
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          swipePreviewNote = stage === 'eSwipes' && logStepApplies()
+            ? 'Swipe sideways on the card — tapping to log comes next'
+            : 'Swipe sideways on the card, or tap Next';
+          if(!setCoachHint(swipePreviewNote))render();
+          pulsePrimary();
+        }
+        return;
+      }
+      const card = event.target.closest('.ting-card');
+      if(card && !card.closest('.swipe-row')?.dataset.swipeOpen){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if(Number(card.dataset.ignoreClickUntil || 0) > Date.now() || Date.now() - swipeClosedAt < 450)return;
+        swipePreviewNote = 'Swipe sideways on the card, or tap Next';
+        if(!setCoachHint(swipePreviewNote))render();
+        pulsePrimary();
+        return;
+      }
     }
+    if(stage === 'eOverview' && !exitPrompt && event.target.closest('#overview-create')){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      pulsePrimary();
+      return;
+    }
+    if(stage === 'eAdd' && event.target.closest('#open-add,#bar-open-add'))advanceFrom('eAdd','eName',50,()=>sheetOpen('add-sheet'));
     if(stage === 'eSave' && event.target.closest('#do-save')){
       setTimeout(reconcile,90);
       setTimeout(reconcile,350);
     }
-    if(stage === 'eLog' && event.target.closest('[data-pulse]'))setTimeout(()=>setStage('eHomeGroups'),80);
     if((stage === 'eCalendar' || stage === 'aCalendar') && event.target.closest('#open-overview,#bar-open-overview')){
       overviewActivated = true;
-      setTimeout(()=>setStage(stage === 'eCalendar' ? 'eOverview' : 'aOverview'),80);
+      advanceFrom(stage,stage === 'eCalendar' ? 'eOverview' : 'aOverview',80,()=>overviewShown());
     }
     if(stage === 'eAbout' && event.target.closest('#open-about,#bar-open-about')){
-      setTimeout(()=>setStage('eMinimal'),50);
+      advanceFrom('eAbout','eMinimal',50,()=>sheetOpen('settings-sheet'));
     }
     if(stage === 'aFullMode' && event.target.closest('[data-setting-toggle="minimalMode"]'))setTimeout(reconcile,120);
     // Advanced locked steps advance the tour when the real control is used.
@@ -1303,83 +2200,135 @@
     // before the spotlight moves, so the next stage describes what is on
     // screen rather than what is still animating.
     if(stage === 'aDetailRead' && event.target.closest('.detail-page-tab[aria-label="when & where"]')){
-      setTimeout(()=>setStage('aSchedule'),360);
+      advanceFrom('aDetailRead','aSchedule',360);
     }
     if(stage === 'aSchedule' && event.target.closest('#detail-weekday-chips .schedule-chip')){
-      setTimeout(()=>setStage('aSchedulePreferences'),120);
+      advanceFrom('aSchedule','aSchedulePreferences',120);
     }
     if(stage === 'aSchedulePreferences' && event.target.closest('#detail-schedule-view-seg [data-schedule-view="preferred"]')){
-      setTimeout(()=>setStage('aGeneralSchedule'),150);
+      advanceFrom('aSchedulePreferences','aGeneralSchedule',150);
     }
     if(stage === 'aTimesPlaces' && event.target.closest('#detail-habit-option-add')){
-      setTimeout(()=>setStage('aOptionRow'),150);
+      advanceFrom('aTimesPlaces','aOptionRow',150);
     }
     if(stage === 'aOptionRow' && event.target.closest('.habit-option-row [data-time-mode="relative"]')){
-      setTimeout(()=>setStage('aTaskRules'),150);
+      advanceFrom('aOptionRow','aTaskRules',150);
     }
     if(stage === 'aProgressHistory' && event.target.closest('[data-detail-viz="gaps"]')){
-      setTimeout(()=>setStage('aHistoryPlans'),150);
+      advanceFrom('aProgressHistory','aHistoryPlans',150);
     }
     if(stage === 'aEffort' && event.target.closest('#detail-breakable')){
-      setTimeout(()=>setStage('aEffortTools'),120);
+      advanceFrom('aEffort','aEffortTools',120);
     }
     if(stage === 'aIdentity' && event.target.closest('#detail-emoji-preview')){
-      setTimeout(()=>setStage('aLifecycle'),150);
+      advanceFrom('aIdentity','aLifecycle',150);
     }
     if(stage === 'aMissed' && event.target.closest('.dropped-pill')){
-      setTimeout(()=>{ if(sheetOpen('slipped-sheet'))setStage('aMissedList'); },150);
+      advanceFrom('aMissed','aMissedList',150,()=>sheetOpen('slipped-sheet'));
     }
     if(stage === 'aOpenTime' && event.target.closest('.free-pill')){
-      setTimeout(()=>{ if(sheetOpen('free-time-sheet'))setStage('aOpenStrip'); },150);
+      advanceFrom('aOpenTime','aOpenStrip',150,()=>sheetOpen('free-time-sheet'));
     }
     // $ takes a bare id — $('#open-search') would look up an element whose id
     // is literally "#open-search" and never find it.
     if(stage === 'aSearch' && !$('open-search')?.disabled && event.target.closest('#open-search,#bar-open-search')){
-      setTimeout(()=>setStage('aSearchTools'),120);
+      advanceFrom('aSearch','aSearchTools',120);
     }
     if(stage === 'aOverview' && calDayFromEvent(event)){
-      setTimeout(()=>setStage('aOverviewDay'),200);
+      advanceFrom('aOverview','aOverviewDay',200,()=>sheetOpen('day-logs-sheet'));
     }
     if(stage === 'aBackup' && event.target.closest('#backup-export')){
-      setTimeout(()=>setStage('aCalendarImport'),300);
+      advanceFrom('aBackup','aCalendarImport',300);
     }
     if(stage === 'aWeather' && event.target.closest('#weather-profile-add')){
-      setTimeout(()=>setStage('aWeatherRule'),180);
+      advanceFrom('aWeather','aWeatherRule',180);
     }
     // Optimizer chapter: opening the Advanced section advances to the toggle step.
     if(stage === 'aOptimizer' && event.target.closest('#settings-advanced-head')){
-      setTimeout(()=>setStage('aOptimizerToggle'),180);
+      advanceFrom('aOptimizer','aOptimizerToggle',180);
     }
     // Tapping the optimizer toggle finishes the tuning chapter.
     if(stage === 'aOptimizerToggle' && event.target.closest('[data-setting-toggle="agendaOptimizer"],[data-ui-toggle="agendaOptimizer"]')){
-      setTimeout(()=>{markChapterDone('tuning');setStage('aIntro');},180);
+      setTimeout(()=>{
+        if(!active || stage !== 'aOptimizerToggle')return;
+        markChapterDone('tuning');
+        setStage('aIntro');
+      },180);
     }
   }
 
   function onDocumentChange(event){
     if(!active)return;
-    if(stage === 'aWeatherAttach' && event.target === $('detail-weather-profile') && String(event.target.value || '')){
-      setTimeout(()=>setStage('aPrayer'),180);
+    if(stage === 'aWeatherAttach' && event.target === $('detail-weather-profile')
+      && String(event.target.value || '') && event.target.value !== '__none__'){
+      advanceFrom('aWeatherAttach','aPrayer',180);
     }
   }
 
   function onInput(event){
     if(!active || stage !== 'eName' || event.target !== $('ting-message'))return;
-    render();
+    const filled = Boolean(String(event.target.value || '').trim());
+    const primary = bubble?.querySelector('[data-coach-primary]');
+    if(primary){
+      primary.disabled = !filled;
+      setCoachHint(filled ? 'Tap Continue when ready' : 'Type a name');
+    }else render();
   }
 
   function onKeydown(event){
     if(!active)return;
+    const picker = $('time-step-picker');
+    const pickerOpen = picker?.classList.contains('open');
+    if(mode === 'essentials' && (event.defaultPrevented || event.isComposing))return;
+    if(mode === 'essentials' && event.key === 'Tab'){
+      const m = model();
+      const surfaceSel = m.allowSurface ? (Array.isArray(m.allowSurface) ? m.allowSurface : [m.allowSurface]) : null;
+      const target = pickerOpen ? picker
+        : !exitPrompt && (m.locked || m.interactiveTarget) ? (firstTarget(surfaceSel) || firstTarget(m.target)) : null;
+      const selector = 'button, input, select, textarea, a[href], summary, [tabindex], [contenteditable="true"]';
+      const targets = target ? [target,...target.querySelectorAll(selector)] : [];
+      const actions = pickerOpen ? [] : bubble.querySelectorAll(selector);
+      const focusable = [...targets,...actions]
+        .filter(el=>el.tabIndex >= 0 && !el.disabled && hasBox(el));
+      if(!focusable.length)return;
+      const index = focusable.indexOf(document.activeElement);
+      const next = event.shiftKey ? (index <= 0 ? focusable.length - 1 : index - 1) : (index + 1) % focusable.length;
+      event.preventDefault();
+      focusable[next].focus();
+      return;
+    }
     if(stage === 'eName' && event.target === $('ting-message') && event.key === 'Enter'){
       event.preventDefault();
       event.stopImmediatePropagation();
       if(String(event.target.value || '').trim()){
         event.target.blur();
-        setTimeout(()=>setStage('eKind'),60);
+        advanceFrom('eName','eKind',60);
+      }else{
+        blockTap();
+        const hint = bubble?.querySelector('.tings-coach-hint');
+        if(hint){
+          hint.classList.add('is-warning');
+          hint.textContent = 'Type a name first';
+        }
       }
       return;
     }
+    if(stage === 'eRhythm' && event.target?.matches('#ting-times,#ting-days') && event.key === 'Enter'){
+      event.preventDefault();
+      event.target.blur();
+      queuePosition();
+      return;
+    }
     if(event.key !== 'Escape')return;
+    if(mode === 'essentials'){
+      if(pickerOpen)return;
+      event.preventDefault();
+      if(exitPrompt)showExitPrompt(false);
+      else if(document.activeElement?.matches('input,textarea,[contenteditable="true"]'))document.activeElement.blur();
+      else if(model().back)goBack();
+      else showExitPrompt(true);
+      return;
+    }
     if(document.activeElement === $('ting-message')){
       $('ting-message').blur();
       queuePosition();
@@ -1390,22 +2339,85 @@
   }
 
   let conditionsRenderKey = '';
+  let logRenderKey = '';
+  let summaryRenderKey = '';
+  let kindRenderKey = '';
+  let overviewRenderKey = '';
+  let minimalRenderKey = '';
+  let swipeOpenRenderKey = '';
   function reconcile(){
-    if(!active)return;
+    if(!active || exitPrompt)return;
+    if(typeof homeSelectActive === 'function' && homeSelectActive() && typeof homeSelectExit === 'function'){
+      try{homeSelectExit();}catch(_){}
+    }
+    if(stage === 'eHomeCard' || stage === 'eSwipes' || stage === 'eAssistant' || stage === 'eLog'){
+      expandTrackedCardDetails();
+    }
+    if(stage === 'eAdd' && sheetOpen('add-sheet')){
+      setStage('eName');
+      return;
+    }
     const conditionsEditor = stage === 'eConditions' && (sheetOpen('settings-sheet') || PICKER_SHEETS.some(sheetOpen));
     if(ADD_STAGES.has(stage) && !sheetOpen('add-sheet') && !conditionsEditor){
       const created = newestUntracked();
       if(created && sheetOpen('detail-sheet')){
         trackedHid = created.hid;
-        setStage('eDetailEffort');
+        setStage('eDetailSummary');
       }else if(stage === 'eSave' && trackedHid && sheetOpen('detail-sheet')){
-        setStage('eDetailEffort');
+        setStage('eDetailSummary');
       }else setStage('eAdd');
       return;
     }
+    if(stage === 'eKind' || stage === 'eRhythm'){
+      const key = `${stage}:${addKind()}:${addUsesConditions()}`;
+      if(key !== kindRenderKey){
+        const prev = kindRenderKey;
+        kindRenderKey = key;
+        const p = progress('quick start');
+        const bar = bubble?.querySelector('.tings-coach-progress');
+        const fill = bar?.querySelector('i');
+        if(bar){
+          bar.setAttribute('aria-valuemax',String(p.total));
+          bar.setAttribute('aria-valuenow',String(Math.min(p.now,p.total)));
+        }
+        if(fill)fill.style.width = `${Math.round(p.fraction * 100)}%`;
+        if(stage === 'eKind'){
+          const kindNow = addKind();
+          const kindName = kindNow === 'event' ? 'Event' : kindNow === 'task' ? 'Task' : 'Habit';
+          setCoachHint(`${kindName} selected · tap Continue`);
+        }else if(stage === 'eRhythm' && prev){
+          render();
+        }
+      }
+    }else kindRenderKey = '';
+    if(stage === 'eSwipes' || stage === 'aActions'){
+      const row = swipePreviewTargetRow();
+      const openDir = row?.dataset.swipeOpen || '';
+      if(openDir !== swipeOpenRenderKey){
+        swipeOpenRenderKey = openDir;
+        if(openDir === '1'){swipedRight = true;swipePreviewNote = '';}
+        else if(openDir === '-1'){swipedLeft = true;swipePreviewNote = '';}
+        else{swipePreviewNote = '';}
+        const hintText = swipePreviewHint();
+        if(hintText && !setCoachHint(hintText))render();
+      }
+    }else swipeOpenRenderKey = '';
+    if(stage === 'eOverview'){
+      const key = `${sheetOpen('day-logs-sheet') ? 1 : 0}|${sheetOpen('week-sheet') ? 1 : 0}`;
+      if(key !== overviewRenderKey){overviewRenderKey = key;render();}
+    }else overviewRenderKey = '';
+    if(stage === 'eMinimal'){
+      const key = String(isMinimal());
+      if(key !== minimalRenderKey){
+        const prev = minimalRenderKey;
+        minimalRenderKey = key;
+        if(prev)render();
+      }
+    }else minimalRenderKey = '';
     if(stage === 'eConditions'){
       if(!conditionsEditor && !addUsesConditions()){
-        setStage(addKind() === 'task' ? 'eTask' : 'eRhythm');
+        const kind = addKind();
+        setStage(kind === 'event' ? 'eEvent' : kind === 'task' ? 'eTask' : 'eRhythm');
         return;
       }
       const m = model();
@@ -1414,9 +2426,51 @@
     }else conditionsRenderKey = '';
     if(stage === 'eSave' && newestUntracked() && sheetOpen('detail-sheet')){
       trackedHid = newestUntracked().hid;
-      setStage('eDetailEffort');
+      setStage('eDetailSummary');
       return;
     }
+    if(stage === 'eDetailSummary'){
+      if(!sheetOpen('detail-sheet')){
+        clearSummaryCountdown();
+        if(interactive && !trackedItem()){
+          if(habits().length){trackedHid = habits()[0].hid;setStage('eHomeCard');}
+          else{trackedHid = '';setStage('eAdd');}
+        }else setStage('eHomeCard');
+        return;
+      }
+      const nav = typeof detailCurrentNav === 'function' ? detailCurrentNav() : 'summary';
+      const info = needleStateInfo();
+      const chatOpen = Boolean($('detail-summary-chat') && !$('detail-summary-chat').hidden);
+      const busy = Boolean(typeof detailSummary !== 'undefined' && detailSummary?.busy);
+      const askFocused = document.activeElement === $('detail-ask-input')
+        || Boolean($('detail-ask')?.contains(document.activeElement))
+        || Boolean($('detail-ask-guides')?.contains(document.activeElement));
+      const savedNow = Boolean($('detail-summary-thread')?.querySelector('[data-detail-proposal].is-retired .focus-kicker')?.textContent?.trim() === 'Saved');
+      if(savedNow)summaryAssistantSaved = true;
+      const key = `${nav}|${info.phase}|${chatOpen ? 1 : 0}|${busy ? 1 : 0}|${askFocused ? 1 : 0}|${summaryAssistantSaved ? 1 : 0}|${summaryCountdown > 0 ? 1 : 0}|${summaryChecking ? 1 : 0}`;
+      if(key !== summaryRenderKey){
+        summaryRenderKey = key;
+        render();
+      }
+    }else summaryRenderKey = '';
+    if(stage === 'eLog'){
+      const item = trackedItem();
+      const lastLog = Number(item?.lastLog) || 0;
+      const nowDone = Boolean(item?.type === 'task' && typeof isTaskDone === 'function' && isTaskDone(item));
+      if(lastLog > lastLogAtStep || (nowDone && !taskDoneAtStep)){
+        if(!loggingPracticed){
+          loggingPracticed = true;
+          setStage('eHomeGroups');
+          return;
+        }
+      }else if(loggingPracticed){
+        // The user tapped Undo on the toast and came back — restore live logging.
+        loggingPracticed = false;
+        render();
+      }
+      const valueKey = String(sheetOpen('value-log-sheet'));
+      if(valueKey !== logRenderKey){logRenderKey = valueKey;render();}
+    }else logRenderKey = '';
     if(DETAIL_STAGES.has(stage) && !sheetOpen('detail-sheet')){
       setStage(mode === 'essentials' ? 'eHomeCard' : 'aIntro');
       return;
@@ -1427,7 +2481,31 @@
       // aFullMode is not in that chapter's stage list, so list[0] is aDetailRead.
       const list = order();
       const nxt = list[list.indexOf('aFullMode') + 1] || 'aHome';
-      setTimeout(()=>setStage(nxt),70);
+      advanceFrom('aFullMode',nxt,70);
+      return;
+    }
+    if(stage === 'aDetailRead' && typeof detailCurrentNav === 'function' && detailCurrentNav() === 'availability'){
+      advanceFrom('aDetailRead','aSchedule',180);
+      return;
+    }
+    if(stage === 'aSchedulePreferences' && $('detail-schedule-preferred') && !$('detail-schedule-preferred').hidden){
+      advanceFrom('aSchedulePreferences','aGeneralSchedule',120);
+      return;
+    }
+    if(stage === 'aTimesPlaces' && document.querySelectorAll('.habit-option-row').length > optionCountAtStep){
+      advanceFrom('aTimesPlaces','aOptionRow',120);
+      return;
+    }
+    if(stage === 'aOptionRow' && document.querySelector('.habit-option-row .time-mode-toggle [data-time-mode="relative"].on')){
+      advanceFrom('aOptionRow','aTaskRules',120);
+      return;
+    }
+    if(stage === 'aProgressHistory' && $('detail-viz-gaps') && !$('detail-viz-gaps').hidden){
+      advanceFrom('aProgressHistory','aHistoryPlans',120);
+      return;
+    }
+    if(stage === 'aEffort' && breakableAtStep !== null && $('detail-breakable')?.getAttribute('aria-pressed') !== breakableAtStep){
+      advanceFrom('aEffort','aEffortTools',120);
       return;
     }
     if(stage === 'aLifecycle' && !lifecyclePinStart && $('detail-pinned')?.getAttribute('aria-pressed') === 'true'){
@@ -1457,11 +2535,45 @@
       setStage('aTimesPlaces');
       return;
     }
+    if(stage === 'aSearch' && typeof isSearchOpen === 'function' && isSearchOpen()){
+      setStage('aSearchTools');
+      return;
+    }
+    if(stage === 'eCalendar' && (sheetOpen('overview-sheet') || sheetOpen('week-sheet'))){
+      overviewActivated = true;
+      setStage('eOverview');
+      return;
+    }
+    if(stage === 'aCalendar' && sheetOpen('overview-sheet')){
+      overviewActivated = true;
+      setStage('aOverview');
+      return;
+    }
+    if(stage === 'aOverview' && sheetOpen('day-logs-sheet')){
+      setStage('aOverviewDay');
+      return;
+    }
+    if(stage === 'aWeather' && document.querySelectorAll('.weather-profile-card').length > weatherCountAtStep){
+      advanceFrom('aWeather','aWeatherRule',120);
+      return;
+    }
+    if(stage === 'aOptimizer' && $('settings-advanced-head')?.getAttribute('aria-expanded') === 'true'){
+      advanceFrom('aOptimizer','aOptimizerToggle',120);
+      return;
+    }
+    if(stage === 'aOptimizerToggle' && optimizerValueAtOptimizerStep !== null && Boolean(settings().agendaOptimizer) !== optimizerValueAtOptimizerStep){
+      markChapterDone('tuning');
+      setStage('aIntro');
+      return;
+    }
     if(SETTINGS_STAGES.has(stage) && stage !== 'aFullMode' && !sheetOpen('settings-sheet')){
       setStage(stage === 'eMinimal' ? 'eAbout' : 'aIntro');
       return;
     }
-    if(stage === 'eOverview' && !overviewShown())setStage('eCalendar');
+    if(stage === 'eOverview' && !overviewShown()){
+      setStage(calendarStepApplies() ? 'eCalendar' : 'eHomeGroups');
+      return;
+    }
     if((stage === 'aOverview' || stage === 'aOverviewDay' || stage === 'aOverviewTools') && !overviewShown()){
       setStage('aCalendar');
     }
@@ -1574,7 +2686,7 @@
 
   function position(){
     if(!active || !bubble || !spotlight)return;
-    const m = model();
+    const m = exitPrompt ? {} : model();
     let target = firstTarget(m.target);
     // A tab can have a box while sitting outside its horizontal scrollport or
     // underneath sticky Summary. Sheet entry and the browser's automatic
@@ -1603,8 +2715,11 @@
     const margin = 10;
     const gap = 14;
     bubble.style.maxHeight = `${Math.max(150,view.height - margin * 2)}px`;
-    const editor = stage === 'eConditions' ? firstTarget(['#location-picker-sheet.open .sheet','#weather-manager-sheet.open .sheet','#locations-manager-sheet.open .sheet','#settings-sheet.open .sheet']) : null;
-    const addRail = mode === 'essentials' && ADD_STAGES.has(stage) && view.width <= 520 && (editor || sheetOpen('add-sheet'));
+    const editor = stage === 'eConditions'
+      ? firstTarget(['#location-picker-sheet.open .sheet','#weather-manager-sheet.open .sheet','#locations-manager-sheet.open .sheet','#settings-sheet.open .sheet'])
+      : stage === 'eLog' ? firstTarget(['#value-log-sheet.open .sheet']) : null;
+    const addRail = !exitPrompt && mode === 'essentials' && view.width <= 520
+      && (editor || (ADD_STAGES.has(stage) && sheetOpen('add-sheet')));
     root.dataset.addRail = String(addRail);
     if(restViewportWidth !== view.width){restViewportWidth = view.width;restViewportHeight = view.height;}
     restViewportHeight = Math.max(restViewportHeight,view.height);
@@ -1634,21 +2749,42 @@
       // highlighted field in that remaining area when the keyboard/size changes.
       // The location picker scrolls inside .picker-content; the sheet itself
       // is overflow:hidden, so scroll there, not on the sheet.
-      const scroller = editor?.querySelector('.settings-stack') || editor?.querySelector('.manager-body') || editor?.querySelector('.picker-content') || editor || content;
-      const fieldTarget = typing && stage === 'eConditions' ? document.activeElement : target;
+      const scroller = editor?.querySelector('.settings-stack,.manager-body,.picker-content,.value-log-stack') || editor || content;
+      const fieldTarget = typing && (editor || stage === 'eTask' || stage === 'eEvent') && scroller?.contains(document.activeElement)
+        ? document.activeElement : target;
       if(fieldTarget && fieldTarget !== scroller && scroller?.contains(fieldTarget)){
         const bounds = scroller.getBoundingClientRect();
         const field = fieldTarget.getBoundingClientRect();
         const ceiling = Math.max(view.top,bounds.top) + 10;
         const floor = Math.min(railTop - gap,bounds.bottom) - 10;
-        if(field.bottom > floor)scroller.scrollTop += field.bottom - floor;
-        else if(field.top < ceiling)scroller.scrollTop -= ceiling - field.top;
+        if(field.height <= floor - ceiling){
+          if(field.bottom > floor)scroller.scrollTop += field.bottom - floor;
+          else if(field.top < ceiling)scroller.scrollTop -= ceiling - field.top;
+        }else if(field.top < ceiling || field.top > floor){
+          scroller.scrollTop += field.top - ceiling;
+        }
       }
     }else clearAddSpace();
-    const raw = target?.getBoundingClientRect();
-    const intersects = raw && raw.right > view.left && raw.left < view.right && raw.bottom > view.top && raw.top < view.bottom;
+    let raw = target?.getBoundingClientRect();
+    let intersects = raw && raw.right > view.left && raw.left < view.right && raw.bottom > view.top && raw.top < view.bottom;
+    // If an async render (e.g. GLPK home refresh or detail tab switch) placed
+    // the real target outside the viewport, bring it into view once per stage.
+    if(target && !intersects && !m.keyboard && m.roam !== true){
+      const revealKey = `${stage}:${target.id || target.className}`;
+      if(lastAutoRevealed !== revealKey){
+        lastAutoRevealed = revealKey;
+        try{target.scrollIntoView({block:'center',behavior:'auto'});}catch(_){}
+        raw = target.getBoundingClientRect();
+        intersects = raw && raw.right > view.left && raw.left < view.right && raw.bottom > view.top && raw.top < view.bottom;
+      }
+    }
+    const surfaceEl = m.allowSurface
+      ? firstTarget(Array.isArray(m.allowSurface) ? m.allowSurface : [m.allowSurface]) : null;
+    const holeInteractive = Boolean(m.locked || m.interactiveTarget || surfaceEl);
     root.dataset.hasTarget = String(Boolean(intersects));
     root.dataset.locked = String(Boolean(m.locked && intersects));
+    root.dataset.holeShielded = String(Boolean(intersects && !holeInteractive));
+    root.dataset.allowSurface = String(Boolean(intersects && surfaceEl));
     if(!intersects){
       clearTargetGeometry();
       // No visible target: a gated step still blocks the whole surface (only
@@ -1659,6 +2795,7 @@
         setRect(cover.right,view.right,view.top,0,0);
         setRect(cover.bottom,view.left,view.bottom,0,0);
         setRect(cover.left,view.left,view.top,0,0);
+        if(cover.hole)setRect(cover.hole,0,0,0,0);
       }
       const br = bubble.getBoundingClientRect();
       const left = Math.max(margin,view.left + (view.width - br.width) / 2);
@@ -1680,11 +2817,26 @@
     hole.width = Math.max(0,hole.right - hole.left);
     hole.height = Math.max(0,hole.bottom - hole.top);
     setRect(spotlight,hole.left,hole.top,hole.width,hole.height);
+    const sRaw = surfaceEl?.getBoundingClientRect();
+    const guardBox = sRaw ? {
+      left:Math.max(view.left,sRaw.left),top:Math.max(view.top,sRaw.top),
+      right:Math.min(view.right,sRaw.right),bottom:Math.min(view.bottom,sRaw.bottom)
+    } : hole;
+    guardBox.height = Math.max(0,guardBox.bottom - guardBox.top);
     const byName = Object.fromEntries(guards.map(guard=>[guard.dataset.coachGuard,guard]));
-    setRect(byName.top,view.left,view.top,view.width,hole.top - view.top);
-    setRect(byName.bottom,view.left,hole.bottom,view.width,view.bottom - hole.bottom);
-    setRect(byName.left,view.left,hole.top,hole.left - view.left,hole.height);
-    setRect(byName.right,hole.right,hole.top,view.right - hole.right,hole.height);
+    setRect(byName.top,view.left,view.top,view.width,guardBox.top - view.top);
+    setRect(byName.bottom,view.left,guardBox.bottom,view.width,view.bottom - guardBox.bottom);
+    if(m.horizontalPassThrough && !sRaw){
+      setRect(byName.left,view.left,guardBox.top,0,0);
+      setRect(byName.right,view.right,guardBox.top,0,0);
+    }else{
+      setRect(byName.left,view.left,guardBox.top,guardBox.left - view.left,guardBox.height);
+      setRect(byName.right,guardBox.right,guardBox.top,view.right - guardBox.right,guardBox.height);
+    }
+    if(byName.hole){
+      if(holeInteractive)setRect(byName.hole,0,0,0,0);
+      else setRect(byName.hole,hole.left,hole.top,hole.width,hole.height);
+    }
 
     const br = bubble.getBoundingClientRect();
     const clampLeft = value=>Math.min(view.right - br.width - margin,Math.max(view.left + margin,value));
@@ -1694,7 +2846,11 @@
       {left:clampLeft(view.left + (view.width - br.width) / 2),top:view.bottom - br.height - margin},
       {left:clampLeft(view.left + (view.width - br.width) / 2),top:view.top + margin}
     ];
-    if(m.keyboard || m.pinBottom)candidates.unshift(candidates.splice(2,1)[0]);
+    if(m.pinTop){
+      candidates.unshift({left:clampLeft(view.left + (view.width - br.width) / 2),top:view.top + margin + coachSafe('top')});
+    }else if(m.keyboard || m.pinBottom || typing){
+      candidates.unshift(candidates.splice(2,1)[0]);
+    }
     if(addRail){
       candidates.unshift({left:clampLeft(view.left + (view.width - br.width) / 2),top:view.bottom - br.height - margin - coachSafe('bottom')});
     }
@@ -1713,13 +2869,17 @@
   }
 
   function start(options = {}){
-    if(active)unmount();
+    if(active){
+      if(mode === 'advanced')finish('skipped');
+      else unmount();
+    }
     mode = options.kind === 'advanced' ? 'advanced' : options.kind === 'install' ? 'install' : 'essentials';
     if(mode === 'advanced'){
       primeAdvancedDemoState();
     }
     restViewportHeight = 0;
     restViewportWidth = 0;
+    exitPrompt = false;
     interactive = mode === 'essentials' && habits().length === 0;
     initialHids = new Set(habits().map(h=>h?.hid).filter(Boolean));
     trackedHid = mode === 'advanced' ? DEMO_HID : (habits()[0]?.hid || '');
@@ -1727,19 +2887,51 @@
     installDismissed = false;
     chromeOverlay = false;
     optimizerValueAtOptimizerStep = null;
+    lastLogAtStep = 0;
+    taskDoneAtStep = false;
+    logStepBaselineSet = false;
+    loggingPracticed = false;
+    weatherCountAtStep = 0;
+    optionCountAtStep = 0;
+    breakableAtStep = null;
+    lastAutoRevealed = '';
+    summaryCountdown = 0;
+    summaryCheckToken += 1;
+    summaryChecking = false;
+    summaryAutoDownloadOffered = false;
+    summaryDownloadDeclined = false;
+    summaryAssistantSaved = false;
+    lastNeedlePhase = '';
+    summaryRenderKey = '';
+    kindRenderKey = '';
+    overviewRenderKey = '';
+    minimalRenderKey = '';
+    swipeOpenRenderKey = '';
+    swipedLeft = false;
+    swipedRight = false;
+    swipePreviewNote = '';
+    swipePointerDown = null;
+    mouseSwipeDrag = null;
+    swipeClosedAt = 0;
     stage = mode === 'advanced' ? 'aIntro' : mode === 'install' ? 'iSteps' : 'eIntro';
     active = true;
-    closeGuidedSheet('about-sheet');
-    closeGuidedSheet('privacy-sheet');
-    closeGuidedSheet('settings-sheet');
+    if(typeof closeSearch === 'function'){try{closeSearch({render:false});}catch(_){}}
+    if(typeof closeAllSwipes === 'function'){try{closeAllSwipes();}catch(_){}}
+    if(typeof homeSelectActive === 'function' && homeSelectActive() && typeof homeSelectExit === 'function'){
+      try{homeSelectExit();}catch(_){}
+    }
+    ['about-sheet','privacy-sheet','settings-sheet','sample-habits-sheet','add-sheet','detail-sheet','overview-sheet','week-sheet','slipped-sheet','free-time-sheet','assistant-sheet','home-filter-sheet'].forEach(closeGuidedSheet);
+    closeGuidedDayLogs();
+    document.body.classList.remove('nav-suppressed');
     mount();
     render();
+    if(mode === 'essentials')focusHeading();
     return true;
   }
 
   window.TingsCoach = {
     start,
     stop:()=>finish('skipped'),
-    state:()=>({active,mode,stage,interactive,locked:Boolean(model().locked)})
+    state:()=>({active,mode,stage,interactive,locked:!exitPrompt && Boolean(model().locked)})
   };
 })();

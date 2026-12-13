@@ -170,6 +170,7 @@ function setupBreakableCrown(row,_realIdx){
   };
 
   crown.addEventListener('pointerdown',e=>{
+    if(typeof homeSelectActive === 'function' && homeSelectActive())return;
     e.stopPropagation();
     // Exclusive gestures: refuse while reorder/swipe owns the card.
     if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'hold')){
@@ -515,6 +516,12 @@ function setupSwipe(row){
     // Reorder and crown scrub are committed gestures. A long-press `hold` is
     // deliberately trackable here: pointerdown fires before touchstart on
     // phones, and horizontal movement upgrades that soft hold to swipe below.
+    if(typeof homeSelectActive === 'function' && homeSelectActive()){
+      touchId = null;
+      moved = false;
+      dx = 0;
+      return;
+    }
     if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'swipe')){
       touchId = null;
       moved = false;
@@ -701,6 +708,11 @@ function closeAllSwipes(){
 function setupCardTap(row,realIdx){
   const card = row.querySelector('.ting-card');
   bindTap(card,e=>{
+    if(Number(card.dataset && card.dataset.ignoreClickUntil || 0) > Date.now())return;
+    if(typeof homeSelectActive === 'function' && homeSelectActive()){
+      if(row.dataset.hid)homeSelectToggle(row.dataset.hid);
+      return;
+    }
     const target = e && e.target;
     const weatherInfo = target && target.closest && target.closest('[data-weather-info]');
     if(weatherInfo){
@@ -712,9 +724,9 @@ function setupCardTap(row,realIdx){
       }
       return;
     }
-    if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'tap'))return;
     if(row.classList.contains('is-agenda-dragging') || row.classList.contains('agenda-longpress-armed'))return;
     if(swipeOpenCard){closeAllSwipes();return;}
+    if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'tap'))return;
     openDetail(realIdx);
   },{ignoreSelector:'button.pulse-btn',immediateTouch:true});
 }
@@ -792,7 +804,8 @@ function replaceEntryKind(idx,fromTs,fromPlan,toTs,toPlan,label){
     snoozedUntilAfter,
     openAction:false
   });
-  refreshOpenViews();
+  if(queueHomeActionSettle(pendingAction))refreshCompanionOpenViews();
+  else refreshOpenViews();
   return true;
 }
 
@@ -973,9 +986,23 @@ function planTingOnDay(i,key,timeValue = '',options = {}){
   return true;
 }
 
+// Toast actions can outlive an import, calendar refresh or reorder.
+function resolvePendingEntry(){
+  if(!pendingAction)return false;
+  if(!pendingAction.hid || !['entry','replace-entry','breakable-set'].includes(pendingAction.type))return true;
+  const idx = load().findIndex(h=>h.hid === pendingAction.hid);
+  if(idx < 0){
+    hideActionToast();
+    showToast('Item no longer available');
+    return false;
+  }
+  pendingAction.idx = idx;
+  return true;
+}
+
 // HYBRID: run the contextual secondary action shown in the action toast.
 function runPendingAction(){
-  if(!pendingAction || !Number.isInteger(pendingAction.idx))return;
+  if(!resolvePendingEntry() || !Number.isInteger(pendingAction.idx))return;
   const action = pendingAction.toastAction;
   if(action === 'plan-instead'){
     replaceEntryKind(
@@ -1081,7 +1108,7 @@ function movePlanTo(idx,fromKey,toKey){
 
 // HYBRID: revert last action and refresh
 function executeUndo(){
-  if(!pendingAction)return;
+  if(!resolvePendingEntry())return;
   if(pendingAction.type === 'location-visit'){
     if(undoLocationVisit(pendingAction.changes)){hideActionToast();refreshOpenViews();showToast('undone');}
     return;
@@ -1091,6 +1118,22 @@ function executeUndo(){
     if(typeof assistantFocusUndo === 'function')assistantFocusUndo(pendingAction.snapshot);
     hideActionToast();
     showToast('undone');
+    return;
+  }
+  if(pendingAction.type === 'bulk-focus-edit'){
+    const action = pendingAction;
+    const res = typeof assistantFocusUndoBulk === 'function' ? assistantFocusUndoBulk(action.snapshot) : {ok:false};
+    hideActionToast();
+    if(typeof bulkEditHandleUndo === 'function')bulkEditHandleUndo(action, res);
+    showToast(res && res.ok === false && res.error ? res.error : 'undone');
+    return;
+  }
+  if(pendingAction.type === 'bulk-action-undo'){
+    const action = pendingAction;
+    const res = typeof assistantFocusUndoBulkAction === 'function' ? assistantFocusUndoBulkAction(action.snapshot) : {ok:false};
+    hideActionToast();
+    if(typeof bulkEditHandleUndo === 'function')bulkEditHandleUndo(action, res);
+    showToast(res && res.ok === false && res.error ? res.error : 'undone');
     return;
   }
   if(pendingAction.type === 'missed-hide'){
@@ -1210,7 +1253,8 @@ function executeUndo(){
     const pos = occurrenceKey
       ? logs.findLastIndex(log=>!isPlanLog(log) && logOccurrenceKey(log) === occurrenceKey && logTime(log) === ts)
       : findEntryByKind(logs,ts,Boolean(pendingAction.plan));
-    if(pos >= 0)logs.splice(pos,1);
+    if(pos < 0){hideActionToast();showToast('Entry already removed');return;}
+    logs.splice(pos,1);
     if(consumedPlanTs)logs.push({ts:consumedPlanTs,plan:true});
     data[idx].logs = logs;
     data[idx].lastLog = latestActualLog(logs);
@@ -1223,8 +1267,14 @@ function executeUndo(){
     data[idx].snoozedUntil = snoozedUntil;
     if(Array.isArray(snoozedDates))data[idx].snoozedDates = snoozedDates.slice();
   }
+  // Restoring a row can shift the indices that doNuke adjusted on removal.
+  // Keep live sessions and open value drafts attached to the same records.
+  const restoring = pendingAction.type === 'delete' || pendingAction.type === 'delete-many';
+  const timerItem = restoring && habitTimer && data[habitTimer.idx];
+  const draftItem = restoring && valueLogIdx != null && data[valueLogIdx];
   if(pendingAction.type === 'delete'){
     const {idx,habit} = pendingAction;
+    if(habit.hid && data.some(h=>h.hid === habit.hid)){hideActionToast();showToast('Already restored');return;}
     data.splice(Math.min(idx,data.length),0,habit);
     if(habit.externalId && typeof rebuildCalendarCredits === 'function'){
       rebuildCalendarCredits(data,loadSortSettings().calendarCreditHabitId,{preserveBefore:dayStart(Date.now())});
@@ -1267,7 +1317,8 @@ function executeUndo(){
     if(data[idx]){
       const logs = normalizeLogs(data[idx].logs);
       const pos = findEntryByKind(logs,toTs,toPlan);
-      if(pos >= 0)logs.splice(pos,1);
+      if(pos < 0){hideActionToast();showToast('Entry already removed');return;}
+      logs.splice(pos,1);
       logs.push(fromPlan ? {ts:fromTs,plan:true} : fromTs);
       data[idx].logs = normalizeLogs(logs);
       data[idx].lastLog = latestActualLog(data[idx].logs);
@@ -1330,17 +1381,22 @@ function executeUndo(){
     }
   }
   if(save(data)){
+    if(timerItem)habitTimer.idx = data.indexOf(timerItem);
+    if(draftItem)valueLogIdx = data.indexOf(draftItem);
     // Block undo changes only presentation/capacity immediately. Repaint those
     // rows from the mounted exact week before queueing the replacement solve,
     // mirroring cancelHomeBlockedRow and avoiding a stale missing/editable row.
     if(refreshBlockedPresentation && typeof renderHomePresentationOnly === 'function'){
       renderHomePresentationOnly();
     }
+    const action = pendingAction;
     hideActionToast();
     showToast('undone');
     if(typeof updateSortSampleCount === 'function')updateSortSampleCount();
     if(typeof refreshSampleHabitsSheet === 'function')refreshSampleHabitsSheet();
-    refreshOpenViews();
+    const settle = ['entry','breakable-set','delete','delete-many','replace-entry'].includes(action.type);
+    if(settle && queueHomeActionSettle(action))refreshCompanionOpenViews();
+    else refreshOpenViews();
   }
 }
 

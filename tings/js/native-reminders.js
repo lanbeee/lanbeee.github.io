@@ -58,13 +58,19 @@ function nativeCalendarReminderScope(h){
   }
   label.append(scope);body.append(label);
   const controls=document.createElement('div');body.append(controls);
-  const paint=()=>controls.replaceChildren(nativeItemReminderControls(scope.value==='series' ? `calendar-series:${h.calendarSeriesId}` : `item:${h.hid}`,h.name,{meeting:true,hideMissed:true}));
+  const paint=()=>{
+    const owner=scope.value==='series' ? `calendar-series:${h.calendarSeriesId}` : `item:${h.hid}`;
+    const nodes=[];
+    if(window.TingsNative.quiet)nodes.push(nativeDndControl(owner,'DND during this event'));
+    nodes.push(nativeItemReminderControls(owner,h.name,{meeting:true,hideMissed:true}));
+    controls.replaceChildren(...nodes);
+  };
   scope.addEventListener('change',paint);paint();
   const reset=document.createElement('button');reset.type='button';reset.className='btn';reset.textContent='use the usual reminders for this date';
   reset.addEventListener('click',async()=>{
     const prefs=nativeReminderPreferences();delete prefs.items[`item:${h.hid}`];
     localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(prefs));
-    nativeReminderLastSignature='';await reconcileNativeReminders();paint();showToast('reminders reset');
+    nativeReminderLastSignature='';await reconcileNativeReminders();await reconcileNativeQuiet();paint();showToast('reminders reset');
   });body.append(reset);
   const hint=document.createElement('p');hint.className='field-hint';hint.textContent='Your calendar app may also notify you.';body.append(hint);
   return body;
@@ -131,10 +137,10 @@ function nativeSaveReminderPatch(prefs,owner,patch,dayKey){
 async function nativeResetReminderDate(owner,dayKey,{travelOnly=false}={}){
   const prefs=nativeReminderPreferences(),choice={...prefs.items[owner]},dates={...choice.dates};
   const patch={...dates[dayKey]};
-  for(const edge of travelOnly ? ['travelStart','travelEnd','travelLeadMinutes'] : [...NATIVE_REMINDER_EDGES.map(([edge])=>edge),'startLeadMinutes','secondStartLeadMinutes','dueDaysBefore','dueMinute','travelLeadMinutes','missedLeadMinutes','sound'])delete patch[edge];
+  for(const edge of travelOnly ? ['travelStart','travelEnd','travelLeadMinutes'] : [...NATIVE_REMINDER_EDGES.map(([edge])=>edge),'startLeadMinutes','secondStartLeadMinutes','dueDaysBefore','dueMinute','travelLeadMinutes','missedLeadMinutes','sound','dnd'])delete patch[edge];
   if(Object.keys(patch).length)dates[dayKey]=patch;else delete dates[dayKey];
   prefs.items[owner]={...choice,dates};localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(prefs));
-  nativeReminderLastSignature='';await reconcileNativeReminders();
+  nativeReminderLastSignature='';await reconcileNativeReminders();await reconcileNativeQuiet();
 }
 function nativeCardReminderControls(owner,name,dayKey,{travelOnly=false}={}){
   const host=document.createElement('details');host.className='utility-sheet-disclosure native-card-reminders';
@@ -521,10 +527,12 @@ function renderNativeDetailReminders(h){
   const host = document.querySelector(`[data-detail-nav="${h.source === 'device' ? 'identity' : 'schedule'}"]`);
   if(host){
     const section = document.createElement('details');section.className = 'detail-disclosure';section.id = 'detail-native-reminders';
-    section.open = nativeReminderAnyOn(`item:${h.hid}`);
+    section.open = nativeReminderAnyOn(`item:${h.hid}`) || nativeReminderChoices(nativeReminderPreferences(),`item:${h.hid}`)?.dnd === true;
     const summary = document.createElement('summary');summary.textContent = 'reminders';
     section.append(summary);
-    if(window.TingsNative.quiet && !isEventItem(h))section.append(nativeDndControl(`item:${h.hid}`,'DND during session'));
+    if(window.TingsNative.quiet && !(h.source==='device' && h.calendarSeriesId)){
+      section.append(nativeDndControl(`item:${h.hid}`,isEventItem(h) ? 'DND during this event' : 'DND during session'));
+    }
     section.append(h.source==='device' && h.calendarSeriesId ? nativeCalendarReminderScope(h) : nativeItemReminderControls(`item:${h.hid}`,h.name,{hideMissed:isEventItem(h) || isOpportunityHabit(h),meeting:isEventItem(h)}));
     host.append(section);
   }
@@ -585,8 +593,15 @@ function openQuickReminders(i){
   const nameEl = document.getElementById('reminder-quick-name');
   if(nameEl)nameEl.textContent = h.name;
   const body = document.getElementById('reminder-quick-body');
-  if(body)body.replaceChildren(nativeItemReminderControls(`item:${h.hid}`,h.name,
-    {hideMissed:isEventItem(h) || isOpportunityHabit(h),meeting:isEventItem(h)}));
+  if(body){
+    const nodes = [];
+    if(window.TingsNative?.quiet && h.type !== 'zero' && !(h.source==='device' && h.calendarSeriesId)){
+      nodes.push(nativeDndControl(`item:${h.hid}`,isEventItem(h) ? 'DND during this event' : 'DND during session'));
+    }
+    nodes.push(nativeItemReminderControls(`item:${h.hid}`,h.name,
+      {hideMissed:isEventItem(h) || isOpportunityHabit(h),meeting:isEventItem(h)}));
+    body.replaceChildren(...nodes);
+  }
   openSheet('reminder-quick-sheet',{reopen:()=>{
     const idx = load().findIndex(item=>item.hid === quickReminderHid);
     if(idx >= 0)openQuickReminders(idx);
@@ -1057,7 +1072,7 @@ function queueNativeReminders(){
   if(!window.TingsNative?.isNative)return;
   queueNativeBackgroundSnapshot();
   clearTimeout(nativeReminderTimer);
-  nativeReminderTimer = setTimeout(()=>void reconcileNativeReminders(),250);
+  nativeReminderTimer = setTimeout(()=>{void reconcileNativeReminders();void reconcileNativeQuiet();},250);
 }
 let nativeReminderReconcileQueue = Promise.resolve();
 function reconcileNativeReminders(){
@@ -1506,26 +1521,55 @@ function nativeCatchupRule(raw,weekly=false){
   return {enabled:raw?.enabled===true,minute:Number.isInteger(minute)&&minute>=0&&minute<1440?minute:weekly?1080:540,day:Number.isInteger(day)&&day>=0&&day<=6?day:0};
 }
 function compileNativeQuietSchedule(data,settings,prefs,now=Date.now()){
+  const resolvedPrefs=nativeCalendarReminderPreferences(prefs || nativeReminderPreferences(),data);
   const intervals=[],blocks=normalizeBlockedTimes(settings.blockedTimes);
-  const selected=new Set(blocks.map((b,i)=>prefs.items?.[nativeBusyReminderKey(b,i)]?.dnd ? i : -1).filter(i=>i>=0));
+  const selected=new Set(blocks.map((b,i)=>resolvedPrefs.items?.[nativeBusyReminderKey(b,i)]?.dnd ? i : -1).filter(i=>i>=0));
+  // Wall clocks are retained for timezone/reboot recovery before a new solve.
+  const local=ts=>{const d=new Date(ts);return `${dateKey(ts)}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:00`;};
   if(selected.size)for(let offset=0;offset<42;offset++){
     const base=offsetCalendarDay(dayStart(now),offset),end=offsetCalendarDay(base,1);
     for(const row of agendaBlockedIntervals(dateKey(base),settings,base,end)){
       if(!selected.has(row.blockIndex))continue;
-      // Wall clocks are retained for timezone/reboot recovery before a new solve.
-      const local=ts=>{const d=new Date(ts);return `${dateKey(ts)}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:00`;};
       const clock=minute=>{const d=new Date(base);d.setHours(0,minute,0,0);return d.getTime();};
       const start=clock(row.startMin),finish=clock(row.endMin);
       if(finish<=now)continue;
       intervals.push({start,end:finish,startLocal:local(start),endLocal:local(finish)});
     }
   }
+  let eventSelected=false;
+  const horizonEnd=offsetCalendarDay(dayStart(now),42);
+  for(const item of data || []){
+    if(!item || !isEventItem(item) || isCalendarIgnored(item,settings))continue;
+    const owner=`item:${item.hid}`;
+    const ownerChoice=resolvedPrefs.items?.[owner];
+    const anyDnd=ownerChoice?.dnd===true || Object.values(ownerChoice?.dates || {}).some(entry=>entry?.dnd===true);
+    if(!anyDnd)continue;
+    if(isLocalAppointment(item)){
+      for(let offset=0;offset<42;offset++){
+        const base=offsetCalendarDay(dayStart(now),offset),key=dateKey(base);
+        const occ=appointmentOccurrence(item,key);
+        if(!occ || occ.end<=now)continue;
+        const choice=nativeReminderChoices(resolvedPrefs,owner,key);
+        if(choice?.dnd!==true)continue;
+        eventSelected=true;
+        intervals.push({start:occ.start,end:occ.end,startLocal:local(occ.start),endLocal:local(occ.end)});
+      }
+    }else if(Number.isFinite(item.eventTime)){
+      const start=item.eventTime,finish=start+clampDuration(item.durationMinutes)*60000;
+      if(finish<=now || start>=horizonEnd)continue;
+      const choice=nativeReminderChoices(resolvedPrefs,owner,dateKey(start));
+      if(choice?.dnd!==true)continue;
+      eventSelected=true;
+      intervals.push({start,end:finish,startLocal:local(start),endLocal:local(finish)});
+    }
+  }
   const doing=typeof getDoingNow==='function'?getDoingNow():null,h=doing && data.find(h=>h.hid===doing.hid);
-  if(h && !isEventItem(h) && h.type!=='zero' && !(h.type==='task' && isTaskDone(h)) && isDoingNowActive(doing,now) && prefs.items?.[`item:${h.hid}`]?.dnd){
+  if(h && !isEventItem(h) && h.type!=='zero' && !(h.type==='task' && isTaskDone(h)) && isDoingNowActive(doing,now) && resolvedPrefs.items?.[`item:${h.hid}`]?.dnd){
     const midnight=offsetCalendarDay(dayStart(now),1);
     intervals.push({start:doing.startedAt,end:doing.completionMode==='auto'?Math.min(midnight,doing.targetAt):midnight,session:true});
   }
-  return {timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,daily:nativeCatchupRule(prefs.daily),weekly:nativeCatchupRule(prefs.weekly,true),busySelected:selected.size>0,intervals};
+  intervals.sort((a,b)=>a.start-b.start || a.end-b.end);
+  return {timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,daily:nativeCatchupRule(resolvedPrefs.daily),weekly:nativeCatchupRule(resolvedPrefs.weekly,true),busySelected:selected.size>0 || eventSelected,intervals};
 }
 let nativeQuietQueue=Promise.resolve();
 function reconcileNativeQuiet(){
@@ -1534,13 +1578,15 @@ function reconcileNativeQuiet(){
   nativeQuietQueue=nativeQuietQueue.catch(()=>{}).then(()=>api.reconcile(config));
   return nativeQuietQueue.catch(error=>{console.warn('Quiet schedule reconciliation failed',error);});
 }
-function nativeDndControl(owner,name){
+function nativeDndControl(owner,name,dayKey=null){
   const label=document.createElement('label');label.className='native-dnd-field';
-  const input=document.createElement('input');input.type='checkbox';input.checked=nativeReminderPreferences().items?.[owner]?.dnd===true;
+  const input=document.createElement('input');input.type='checkbox';
+  input.checked=nativeReminderChoices(nativeReminderPreferences(),owner,dayKey)?.dnd===true;
   input.setAttribute('aria-label',name);
-  input.title='Needs Do Not Disturb access. Your other exceptions stay. Sessions still work without it.';
+  input.title='Needs Do Not Disturb access. Your other exceptions stay. Sessions and events still work without it.';
   input.addEventListener('change',async()=>{
-    const prefs=nativeReminderPreferences();prefs.items[owner]={...prefs.items[owner],dnd:input.checked};localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(prefs));
+    const prefs=nativeReminderPreferences();
+    nativeSaveReminderPatch(prefs,owner,{dnd:input.checked},dayKey);
     try{
       if(input.checked && window.TingsNative.quiet && !(await window.TingsNative.quiet.status()).granted){
         showToast('Allow Do Not Disturb access. Your other exceptions stay.',6000);

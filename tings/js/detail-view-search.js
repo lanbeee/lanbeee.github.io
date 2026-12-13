@@ -14,7 +14,8 @@ function resetDetailDisclosures(h){
     'detail-options-disclosure':Boolean(h.scheduleOptions?.length),
     'detail-order-disclosure':Boolean(h.scheduleLinks?.length),
     'detail-links-disclosure':Boolean(h.links?.length),
-    'detail-native-reminders':typeof nativeReminderAnyOn === 'function' && nativeReminderAnyOn(`item:${h.hid}`)
+    'detail-native-reminders':(typeof nativeReminderAnyOn === 'function' && nativeReminderAnyOn(`item:${h.hid}`))
+      || (typeof nativeReminderChoices === 'function' && typeof nativeReminderPreferences === 'function' && nativeReminderChoices(nativeReminderPreferences(),`item:${h.hid}`)?.dnd === true)
   };
   Object.entries(configured).forEach(([id,open])=>{if($(id))$(id).open = open;});
 }

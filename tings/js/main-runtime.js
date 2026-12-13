@@ -977,7 +977,7 @@ for(const id of ['toast','action-toast']){
   });
 }
 $('action-open')?.addEventListener('click',()=>{
-  if(!canOpenFromAction(pendingAction))return;
+  if(!resolvePendingEntry() || !canOpenFromAction(pendingAction))return;
   const idx = pendingAction.idx;
   hideActionToast();
   openDetail(idx);
@@ -986,7 +986,7 @@ $('action-plan')?.addEventListener('click',()=>{
   runPendingAction();
 });
 $('snooze-until-planned')?.addEventListener('click',()=>{
-  if(!pendingAction || !pendingAction.plan || !pendingAction.ts || pendingAction.ts <= Date.now())return;
+  if(!resolvePendingEntry() || !pendingAction.plan || !pendingAction.ts || pendingAction.ts <= Date.now())return;
   const idx = pendingAction.idx;
   const until = pendingAction.ts;
   hideActionToast();

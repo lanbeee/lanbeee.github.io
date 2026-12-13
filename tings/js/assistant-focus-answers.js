@@ -98,6 +98,7 @@ const ASSISTANT_FOCUS_EXPLAIN = [
   {id:'undo', re:/^(?:can|could|may) i undo\b|^how (?:do|can) i undo\b|^how (?:do|can) i revert\b/i, text:()=>
     'Yes. Right after this chat saves or logs something, the toast at the bottom shows an undo button that reverses exactly that change.'},
   {id:'saveEffect', re:/\bwhat happens if i (?:tap|press|hit|click) save\b|\bwhat does save do\b/i, text:session=>{
+    const targetNoun = session && session.bulk ? `the ${(session.targetIds || []).length || 'selected'} selected items` : 'this item';
     const rows = (session.changes || []).map(change => {
       const field = assistantFocusField(assistantFocusScopedField(change.field, session));
       const before = assistantFocusFormatValue(change.field, session.operation === 'edit' ? session.source : assistantFocusBlank(session), session);
@@ -105,8 +106,8 @@ const ASSISTANT_FOCUS_EXPLAIN = [
       return `${field && field.label || change.field}: ${before} → ${after}`;
     });
     return rows.length
-      ? `Save writes the staged values to this item: ${rows.join('; ')}. Questions never save anything.`
-      : 'Save writes the staged values to this item. Right now nothing is staged, so a question has nothing to save.';
+      ? `Save writes the staged values to ${targetNoun}: ${rows.join('; ')}. Questions never save anything.`
+      : `Save writes the staged values to ${targetNoun}. Right now nothing is staged, so a question has nothing to save.`;
   }},
   {id:'staged', re:/\bwhat did i (?:ask|tell|say)\b|\bwhat (?:did|have) you (?:change|stage)/i, text:session=>{
     const rows = (session.changes || []).map(change => {
@@ -187,6 +188,7 @@ const ASSISTANT_FOCUS_FIELD_READS = [
   ['showWeather', /\b(?:show|hide|see) (?:the )?forecast\b|\bforecast (?:shown|visible)\b/i],
   ['weatherLocationId', /\bforecast (?:place|location)\b/i],
   ['scheduleOptions', /\b(?:alternatives?|alternate times?)\b/i],
+  ['appointmentOrdinalWeekdays', /\b(?:which|what) (?:week|day) of the month\b|\bmonthly (?:repeat )?(?:days|weekdays)\b/i],
   ['appointmentWeekdays', /\b(?:which|what) (?:days|weekdays)\b.{0,20}\b(?:repeat|event)\b/i],
   ['appointmentRepeat', /\b(?:how|what) (?:often|frequency).{0,20}\bevent\b|\b(?:does|is) this event repeat/i],
   ['appointmentUntil', /\b(?:until|end date)\b.{0,20}\bevent\b|\bevent (?:repeat )?(?:end|until)\b/i],
@@ -278,6 +280,7 @@ const ASSISTANT_FIELD_QUESTION_ALIASES = {
   appointmentRepeat:['event repeat', 'repeats for an event'],
   appointmentStartDate:['event start date'],
   appointmentWeekdays:['repeat weekdays'],
+  appointmentOrdinalWeekdays:['monthly repeat days', 'event monthly weekdays'],
   appointmentUntil:['event end date'],
   appointmentStartMinute:['event start time', 'start time'],
   exceptionTime:['time on this date'],
@@ -299,7 +302,7 @@ const ASSISTANT_FIELD_QUESTION_ALIASES = {
   reminderTravelStart:['departure reminder', 'travel reminder', 'leave reminder'],
   reminderTravelEnd:['arrival reminder'],
   reminderTravelLead:['departure lead'],
-  reminderMissed:['drop warning', 'missed reminder'],
+  reminderMissed:['drop warning', 'missed reminder', 'about to drop', 'drop alarm', 'drop alert'],
   reminderMissedLead:['drop-warning lead'],
   reminderReset:['usual reminders']
 };
@@ -557,6 +560,23 @@ function assistantFocusSavedValueAnswer(fieldId, session){
     }
     return assistantFocusFormatValue(fieldId, item, session, staged);
   };
+  if(session && session.bulk && typeof assistantFocusBulkItems === 'function'){
+    const records = assistantFocusBulkItems(session);
+    const values = records.map(item => {
+      const itemSession = Object.assign({}, session, {bulk:false, kind:assistantFocusKindOf(item), eventScope:assistantFocusKindOf(item) === 'event' ? 'series' : null});
+      const v = format(item, false);
+      return {name:item.name, text:(v && v !== '—' && v !== 'none') ? v : 'not set'};
+    });
+    const distinct = [...new Set(values.map(v => v.text))];
+    const savedLine = !values.length ? 'No selected items.'
+      : distinct.length === 1 ? `All ${values.length} selected items: ${distinct[0]}.`
+      : `Across ${values.length} selected items: ${values.slice(0, 6).map(v => `${v.name} (${v.text})`).join(', ')}${values.length > 6 ? `, +${values.length - 6} more` : ''}.`;
+    if(preview){
+      const stagedText = format(preview, true);
+      return `${savedLine} Staged for this save: ${stagedText}. Saving still applies the staged value.`;
+    }
+    return savedLine;
+  }
   const savedText = format(base, false);
   const saved = savedText && savedText !== '—' && savedText !== 'none' ? savedText : 'not set';
   const draftPrefix = session.operation === 'create' ? 'Planned for the new item: ' : '';
@@ -583,7 +603,12 @@ function assistantFocusSavedValueAnswer(fieldId, session){
     return rhythm ? `${draftPrefix}It repeats ${rhythm}.` : `${draftPrefix}No repeat rhythm is set yet.`;
   }
   if(fieldId === 'allowedWeekdays')return saved === 'not set' ? 'No specific days — any day works.' : `${draftPrefix}It's set for ${saved}.`;
-  if(fieldId === 'places')return saved === 'not set' ? 'No saved places — it can happen anywhere.' : `${draftPrefix}It's set for ${saved}.`;
+  if(fieldId === 'places'){
+    if(saved==='not set'||saved==='no place')return base.anywhereAllowed===false
+      ? 'No place is selected. Choose a place or allow this anywhere.'
+      : 'No saved places — it can happen anywhere.';
+    return `${draftPrefix}It's set for ${saved}.`;
+  }
   if(fieldId === 'anywhereAllowed')return `${draftPrefix}${saved}.`;
   if(fieldId === 'dueDate' || fieldId === 'planByDate'){
     const friendly = typeof assistantFocusSummaryText === 'function' && record

@@ -36,7 +36,7 @@ const ASSISTANT_FOCUS_EXTRACT_FIELDS = {
   alternatives:[['scheduleOptions','options']],
   order:[['scheduleLinks','order']],
   organization:[['topics','topics'],['pinned','pinned'],['snoozedUntil','snooze'],['sharedDisplay','display'],['links','links']],
-  event:[['appointmentRepeat','repeat'],['appointmentStartDate','date'],['appointmentWeekdays','weekdays'],['appointmentUntil','until'],['appointmentStartMinute','time']],
+  event:[['appointmentRepeat','repeat'],['appointmentStartDate','date'],['appointmentWeekdays','weekdays'],['appointmentOrdinalWeekdays','ordinalWeekdays'],['appointmentUntil','until'],['appointmentStartMinute','time']],
   exception:[['exceptionTime','time'],['exceptionDuration','duration'],['exceptionEmoji','emoji'],['exceptionColor','color'],['exceptionCancelled','cancelled'],['exceptionReset','reset']],
   reminders:[['reminderDnd','dnd'],['reminderSound','sound'],['reminderStart','start'],['reminderSecond','second'],['reminderSecondLead','secondLead'],['reminderDue','due'],['reminderDueDays','dueDays'],['reminderDueTime','dueTime'],['reminderEnd','end'],['reminderTravelStart','travelStart'],['reminderTravelEnd','travelEnd'],['reminderMissed','missed'],['reminderTravelLead','travelLead'],['reminderStartLead','startLead'],['reminderMissedLead','missedLead'],['reminderReset','reset']]
 };
@@ -91,7 +91,9 @@ function assistantFocusApplicable(session){
 function assistantFocusSystem(session){
   const which = session.operation === 'create'
     ? `Create one ${session.kind} only.`
-    : `Edit only ${session.source && session.source.name || 'this item'}.`;
+    : session.bulk
+      ? `Edit the ${(session.targetIds || []).length || 'selected'} selected items.`
+      : `Edit only ${session.source && session.source.name || 'this item'}.`;
   return `${which} Copy the user's exact words into the record.`;
 }
 
@@ -290,7 +292,7 @@ function assistantFocusDurationSlot(phrase){
 }
 
 function assistantFocusPhraseParsed(fieldId, phrase, session){
-  if(fieldId === 'appointmentRepeat' && /\b(?:once|weekly|every week)\b/i.test(phrase))return assistantFocusNormalize(fieldId, phrase, session);
+  if(fieldId === 'appointmentRepeat' && /\b(?:once|weekly|monthly|every (?:week|month))\b/i.test(phrase))return assistantFocusNormalize(fieldId, phrase, session);
   if(fieldId === 'timesPerPeriod' || fieldId === 'periodDays'){
     const rhythm = typeof assistantParseRhythm === 'function' ? assistantParseRhythm(phrase) : null;
     if(!rhythm)return null;
@@ -347,6 +349,8 @@ function assistantFocusStageParsed(session, fieldId, parsed, phrase, confidence,
     op:parsed.op,
     field:fieldId,
     value:parsed.value,
+    collectionEdits:parsed.collectionEdits || null,
+    preferencePatch:parsed.preferencePatch || null,
     source:phrase,
     origin:'extracted',
     uncertain:repaired || (confidence != null && confidence < 0.7)

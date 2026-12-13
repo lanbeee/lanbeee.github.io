@@ -2859,15 +2859,27 @@ function pickBestScoredFit(fits,fill,state,opts = {}){
   const spare = opts.spareWindows || [];
   const urgency = opts.urgency != null ? opts.urgency
     : (typeof weekUrgency === 'function' ? weekUrgency(fill.h) : 0);
-  const earliest = fits.reduce((m,f)=>Math.min(m,f.placeStart),fits[0].placeStart);
+  const weatherSettings=opts.settings || (state && state.settings) || (typeof sortSettings !== 'undefined' ? sortSettings : null);
+  const locked=typeof weatherLockedPlacement==='function' ? weatherLockedPlacement(fill,state,weatherSettings) : null;
+  const candidateFits=(()=>{
+    if(!locked)return fits;
+    // A weather-refresh stability lock keeps an imminent card at its clock when
+    // that slot is still feasible and weather-safe, but must never drop the
+    // item if the clock moved or a higher-priority commitment claimed that gap.
+    const lockedFits=fits.filter(fit=>{
+      if(Math.abs(Number(fit.placeStart)-Number(locked.start))>60000)return false;
+      const weather=typeof weatherFitAssessment==='function'
+        ? weatherFitAssessment(fill,fit,state,weatherSettings) : null;
+      return !(weather && weather.hardFail);
+    });
+    return lockedFits.length ? lockedFits : fits;
+  })();
+  const earliest = candidateFits.reduce((m,f)=>Math.min(m,f.placeStart),candidateFits[0].placeStart);
   let best = null;
   let bestScore = Infinity;
   let bestCore = Infinity;
   let bestTerms = null;
-  for(const fit of fits){
-    const weatherSettings=opts.settings || (state && state.settings) || (typeof sortSettings !== 'undefined' ? sortSettings : null);
-    const locked=typeof weatherLockedPlacement==='function' ? weatherLockedPlacement(fill,state,weatherSettings) : null;
-    if(locked && Math.abs(Number(fit.placeStart)-Number(locked.start))>60000)continue;
+  for(const fit of candidateFits){
     const weather = typeof weatherFitAssessment === 'function'
       ? weatherFitAssessment(fill,fit,state,weatherSettings)
       : null;

@@ -1728,6 +1728,36 @@ function packSwipeActions(parts){
     + more;
 }
 
+function setHomeEmptySamplesActive(active){
+  const on = Boolean(active);
+  document.querySelector('.pane-list')?.classList.toggle('is-empty-samples',on);
+  document.body?.classList.toggle('home-empty-samples',on);
+}
+
+function openHomeEmptySamples(){
+  if(typeof openSampleHabitsSheet === 'function')openSampleHabitsSheet();
+  else if(typeof openSheet === 'function')openSheet('about-sheet');
+}
+
+document.addEventListener('click',e=>{
+  if(e.defaultPrevented)return;
+  if(!document.body?.classList.contains('home-empty-samples'))return;
+  const empty = $('empty');
+  if(!empty || empty.inert || empty.style.display === 'none')return;
+  if(document.body.classList.contains('modal-open')
+    || document.body.classList.contains('fullpage-open')
+    || document.body.classList.contains('home-select-mode')
+    || document.querySelector('.sheet-wrap.open, .bottom-nav.search-open, #time-step-picker.open')
+    || window.TingsCoach?.state?.().active)return;
+  const target = e.target instanceof Element ? e.target : null;
+  if(!target)return;
+  const panes = Number(document.body.dataset.paneCount || 1);
+  if(panes > 1 && !target.closest('.pane-list'))return;
+  if(target.closest('button, a, input, select, textarea, label, summary, [role="button"], .topbar, .app-bar, .bottom-nav, .sheet-wrap, #toast, #action-toast, #reminder-banner, #home-tag-filter, #home-select-bar, #home-week-plan, .pane-overview, .pane-detail'))return;
+  if(window.getSelection?.()?.toString().trim())return;
+  openHomeEmptySamples();
+});
+
 // RENDER: samples shortcut under a populated home list. It is not a habit, so
 // a tap opens the samples sheet instead of detail. Blank home keeps #empty.
 function appendHomeSamplesLink(list){
@@ -1803,7 +1833,10 @@ function render(opts){
   const searchSnap = searching ? getHomeSearchSnapshot(sortSettings) : null;
   if(!searching)_homeSearchIndexCache = null;
   const data = searchSnap ? searchSnap.data : load();
-  const wantsPlannedWeek = !o.deferAgenda
+  if(data.length || searching)setHomeEmptySamplesActive(false);
+  // On first use there is nothing to schedule. Mount onboarding immediately.
+  const emptyLaunch = !data.length && document.documentElement.dataset.launchState === 'loading';
+  const wantsPlannedWeek = !emptyLaunch && !o.deferAgenda
     && !o.__optimizedWeek
     && !o.__optimizerFallback
     && sortSettings.preset === 'todayFirst'
@@ -1821,6 +1854,7 @@ function render(opts){
   list.innerHTML = '';
   list.classList.toggle('preserve-row-heights',Boolean(readingPosition));
   empty.onclick = null;
+  setHomeEmptySamplesActive(false);
   // Search is habit lookup — the quota bar can't move while typing (only a
   // save() changes stored size, and save() refreshes the bar itself), so skip
   // the full-dataset JSON.stringify it costs per keystroke render.
@@ -1871,12 +1905,9 @@ function render(opts){
         ? 'all clear<br><span class="empty-sub">completed tasks stay searchable; use + to add what is next</span>'
         : 'nothing active<br><span class="empty-sub">use Calendar for scheduled items, or + to add a habit</span>';
     }else{
-      empty.innerHTML = 'habits, tasks, and planning<br><span class="empty-sub">Saved on this device. Tap Tings for settings, + to add, or tap here to try samples.</span>';
+      empty.innerHTML = 'habits, tasks, and planning<br><span class="empty-sub">Saved on this device. Tap Tings for settings, + to add, or tap anywhere to try samples.</span>';
       empty.classList.add('is-action');
-      empty.onclick = ()=>{
-        if(typeof openSampleHabitsSheet === 'function')openSampleHabitsSheet();
-        else if(typeof openSheet === 'function')openSheet('about-sheet');
-      };
+      setHomeEmptySamplesActive(true);
     }
     _homeListFingerprint = homeListFingerprint(Date.now(),data);
     if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
@@ -2054,6 +2085,7 @@ function render(opts){
 
     const row = document.createElement('div');
     row.className = 'swipe-row' + (canDrag ? ' has-agenda-drag' : '');
+    row._homeBoundIndex = realIdx;
     row.dataset.realIdx = realIdx;
     if(dayBase != null)row.dataset.dayBase = String(dayBase);
     if(agendaRow && Number.isFinite(agendaRow.start)){
@@ -2116,6 +2148,7 @@ function render(opts){
     appendTarget.appendChild(row);
     setupSwipe(row);
     setupCardTap(row,realIdx);
+    if(typeof setupEmojiLongPress === 'function')setupEmojiLongPress(row,realIdx,h);
     if(showBreakableSlider)setupBreakableCrown(row,realIdx);
     if(canDrag && typeof setupAgendaDragHandle === 'function')setupAgendaDragHandle(row,realIdx,dayBase);
   };
@@ -2126,27 +2159,24 @@ function render(opts){
     // for the first launch after install or after a placement-changing edit.
     list.classList.remove('is-progressive');
     const labels = {0:'today',1:'coming up',2:'coming up',3:'the rest'};
-    const fastOrder = todayFirstActive && !searching
-      ? [...indices].sort((a,b)=>{
-        const pa = Number(Boolean(data[b].pinned)) - Number(Boolean(data[a].pinned));
-        if(pa)return pa;
-        const ca = todayCategory(data[a],sortSettings);
-        const cb = todayCategory(data[b],sortSettings);
-        if(ca !== cb)return ca - cb;
-        return indices.indexOf(a) - indices.indexOf(b);
-      })
-      : [...indices].sort((a,b)=>Number(Boolean(data[b].pinned)) - Number(Boolean(data[a].pinned)) || indices.indexOf(a) - indices.indexOf(b));
+    // Calculate each category once. Stable sort keeps the existing order
+    // within a group without scanning the full list for every comparison.
+    const grouped = todayFirstActive && !searching;
+    const fastOrder = indices.map(realIdx=>({
+      realIdx,
+      pinned:Number(Boolean(data[realIdx].pinned)),
+      category:grouped ? todayCategory(data[realIdx],sortSettings) : 0
+    })).sort((a,b)=>b.pinned-a.pinned || a.category-b.category);
     let fastCat = -1;
     let fastHeaderForPinned = false;
-    fastOrder.forEach(realIdx=>{
+    fastOrder.forEach(({realIdx,category})=>{
       const h = data[realIdx];
       if(h.pinned){
         if(!fastHeaderForPinned){ appendSectionHeader(list,'pinned'); fastHeaderForPinned = true; }
         appendHabitCard(realIdx,null,'');
         return;
       }
-      if(todayFirstActive && !searching){
-        const category = todayCategory(h,sortSettings);
+      if(grouped){
         const cat = category === 1 ? 2 : category;
         if(cat !== fastCat){
           const label = labels[cat];
@@ -2523,6 +2553,16 @@ function render(opts){
   list.querySelectorAll('[data-pulse]').forEach(btn=>{
     btn.addEventListener('click',e=>{
       e.stopPropagation();
+      if(Number(btn.dataset.ignorePulseClickUntil || 0) > Date.now()){
+        e.preventDefault();
+        return;
+      }
+      if(typeof homeSelectActive === 'function' && homeSelectActive()){
+        e.preventDefault();
+        const row = btn.closest('.swipe-row');
+        if(row && row.dataset.hid)homeSelectToggle(row.dataset.hid);
+        return;
+      }
       if(swipeOpenCard){
         e.preventDefault();
         closeAllSwipes();
@@ -2614,6 +2654,7 @@ function render(opts){
   if(!searching && typeof refreshSlippedSheet === 'function')refreshSlippedSheet();
   _homeListFingerprint = homeListFingerprint(Date.now(),data);
   if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
+  if(typeof syncHomeSelectDom === 'function')syncHomeSelectDom();
   updateSortButton(true,data);
   restoreHomeReadingPosition(readingPosition,list);
   if(typeof window.tingsFinishLaunch === 'function')window.tingsFinishLaunch();

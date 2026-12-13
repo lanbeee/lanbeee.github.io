@@ -456,7 +456,7 @@ function assistantEditTarget(text){
 // boundary) and subtract exclusions before returning any executable value.
 // Unknown or contradictory pieces invalidate the whole expression.
 function assistantParseWeekdaySet(text){
-  let s=assistantNormText(assistantEditTarget(text)).replace(/\bday['’]s\b/g,'days').replace(/[.!?]+$/,'').trim();
+  let s=assistantNormText(assistantEditTarget(text)).replace(/\bworkdays\b/g,'weekdays').replace(/\bday['’]s\b/g,'days').replace(/[.!?]+$/,'').trim();
   const day=`(?:${ASSISTANT_WEEKDAY_TOKEN})s?`;
   const group=part=>{
     let rest=part,days=[];
@@ -1353,7 +1353,30 @@ function assistantUpcomingWeekday(want, now, skipToday){
   return assistantAddCalendarDays(base, delta);
 }
 
-function assistantParseDue(value, now){
+// "Later" moves an existing date. "In" and "from today" always use today.
+// Set day 1 before moving months so Jan 31 + one month stays in February.
+function assistantCalendarOffset(value, now, current){
+  const text=assistantNormText(value).replace(/[.!?]+$/, '').replace(/\b(?:a )?couple of (?=days|weeks|months|years)/,'2 ');
+  const match=text.match(new RegExp(`^(?:(in|back by|back|by) )?(a|an|${assistantIntegerSource()}) (days?|weeks?|months?|years?)(?: (later|earlier|from today|from now|from tomorrow|ahead|out|away|in the future))?$`,'i'));
+  if(!match)return null;
+  const [,prefix,quantity,unit,suffix]=match;
+  if(!prefix&&!suffix || prefix&&suffix&&prefix!=='in')return null;
+  const n=/^an?$/.test(quantity)?1:assistantParseExactCount(quantity,0,366);
+  const maxCount={d:366,w:52,m:12,y:1};
+  if(n==null||n>maxCount[unit[0]])return null;
+  const shift=prefix!=='in' && (!suffix||suffix==='later'||suffix==='earlier');
+  const base=assistantDayBase(shift&&Number.isFinite(current)?current:(now??Date.now()));
+  const date=new Date(assistantAddCalendarDays(base,suffix==='from tomorrow'?1:0));
+  const delta=suffix==='earlier'?-n:n;
+  if(/^[dw]/.test(unit))return assistantAddCalendarDays(date.getTime(),delta*(unit[0]==='w'?7:1));
+  const day=date.getDate();
+  date.setMonth(date.getMonth()+delta*(unit[0]==='y'?12:1),1);
+  const last=new Date(date.getFullYear(),date.getMonth()+1,0).getDate();
+  date.setDate(Math.min(day,last));
+  return date.getTime();
+}
+
+function assistantParseDue(value, now, current){
   const ts = now != null ? Number(now) : Date.now();
   const base = assistantDayBase(ts);
   let s = assistantNormText(value);
@@ -1376,16 +1399,8 @@ function assistantParseDue(value, now){
   if(!s)return null;
   s=s.replace(/^the\s+(?=day after tomorrow$)/,'');
   if(s==='the next day'||s==='next day')return assistantAddCalendarDays(base,1);
-  const countAhead = (raw, unit, extra) => {
-    const n = raw === 'a' || raw === 'an' ? 1 : assistantParseExactCount(raw, 0, 366);
-    if(n == null)return null;
-    const days = n * (String(unit).startsWith('week') ? 7 : 1) + (extra || 0);
-    return days <= 366 ? assistantAddCalendarDays(base, days) : null;
-  };
-  const relative=s.match(new RegExp(`^in\\s+(a|an|${assistantIntegerSource()})\\s+(days?|weeks?)$`,'i'));
-  if(relative)return countAhead(relative[1], relative[2], 0);
-  const shifted=s.match(new RegExp(`^(?:in\\s+)?(a|an|${assistantIntegerSource()})\\s+(days?|weeks?)\\s+(from now|from today|from tomorrow|in the future|later|ahead|out|away)$`,'i'));
-  if(shifted)return countAhead(shifted[1], shifted[2], shifted[3] === 'from tomorrow' ? 1 : 0);
+  const offset=assistantCalendarOffset(s,ts,current);
+  if(offset!=null)return offset;
   if(s === 'today' || s === 'tonight' || s === 'this evening' || s === 'this afternoon' || s === 'this morning')return base;
   if(s === 'tomorrow' || s === 'tommorow' || s === 'tmrw')return assistantAddCalendarDays(base, 1);
   if(s === 'day after tomorrow' || s === 'day after tommorow' || s === 'day after tmrw')return assistantAddCalendarDays(base, 2);
@@ -2230,16 +2245,16 @@ function assistantParseWindowFromText(text, strict=false){
   if(/^(?:(?:in|during)\s+(?:the\s+)?)?overnight$/.test(s) || (!strict && /\bovernight\b/.test(s))){
     return assistantWindowFromClocks(22 * 60, 6 * 60);
   }
-  if(/^(?:(?:at|in|during)\s+(?:the\s+)?)?night(?:time|s)?$/.test(s) || (!strict && /\b(?:at|in the|during the)\s+night(?:time)?\b/.test(s))){
+  if(/^(?:(?:at|in|during|on)\s+(?:the\s+)?)?night(?:time|s)?$/.test(s) || (!strict && /\b(?:at|in the|during the)\s+night(?:time|s)?\b/.test(s))){
     return assistantWindowFromClocks(20 * 60, 0);
   }
-  if(/^(?:(?:this|in the|during the|in)\s+)?evening$/.test(s) || (!strict && (/\b(?:this evening|in the evening)\b/.test(s) || (/\bevening\b/.test(s) && !/\bevery evening\b/.test(s))))){
+  if(/^(?:(?:this|in the|during the|in|on)\s+)?evenings?$/.test(s) || (!strict && (/\b(?:this evening|in the evenings?)\b/.test(s) || (/\bevenings?\b/.test(s) && !/\bevery evening\b/.test(s))))){
     return assistantWindowFromClocks(17 * 60, 21 * 60);
   }
-  if(/^(?:(?:this|in the|during the|every|in)\s+)?morning$/.test(s) || (!strict && /\b(?:this morning|in the morning|every morning)\b/.test(s))){
+  if(/^(?:(?:this|in the|during the|every|in|on)\s+)?mornings?$/.test(s) || (!strict && /\b(?:this morning|in the mornings?|every morning|mornings)\b/.test(s))){
     return assistantWindowFromClocks(6 * 60, 12 * 60);
   }
-  if(/^(?:(?:this|in the|during the|in)\s+)?afternoon$/.test(s) || (!strict && /\bthis afternoon\b|\bin the afternoon\b/.test(s))){
+  if(/^(?:(?:this|in the|during the|every|in|on)\s+)?afternoons?$/.test(s) || (!strict && /\b(?:this afternoon|in the afternoons?|every afternoon|afternoons)\b/.test(s))){
     return assistantWindowFromClocks(12 * 60, 17 * 60);
   }
   if(/\bevery night\b|\bevery evening\b/.test(s)){
@@ -2281,7 +2296,7 @@ function assistantParseScheduleBranch(clause, allowImplicitAllDays=false){
       new RegExp(`\\b(?:after|from)?\\s*${ep}\\s*(?:to|until|till|through|[-–])\\s*(?:${ep}|${bareClock})\\b`),
       new RegExp(`\\b${bareClock}\\s+(?:to|until|till|through|[-–])\\s+${clockPart}\\b`),
       new RegExp(`\\b(?:after|before|no earlier than|no later than)\\s+${ep}\\b`),
-      /\b(?:(?:at|in|during)\s+(?:the\s+)?(?:morning|afternoon|evening|night(?:time)?)|overnight)\b/
+      /\b(?:(?:at|in|during|on)\s+(?:the\s+)?(?:mornings?|afternoons?|evenings?|night(?:time|s)?)|mornings|afternoons|evenings|nights|overnight)\b/
     ];
     for(const re of patterns){
       const m = re.exec(rest);

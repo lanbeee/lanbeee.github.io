@@ -71,6 +71,7 @@ const ASSISTANT_FOCUS_FIELDS = [
   {id:'appointmentRepeat', label:'Repeats', family:'event', kinds:['event'], persist:'appointment', clear:false, scope:'series'},
   {id:'appointmentStartDate', label:'Start date', family:'event', kinds:['event'], persist:'appointment', clear:false, scope:'series'},
   {id:'appointmentWeekdays', label:'Repeat weekdays', family:'event', kinds:['event'], persist:'appointment', clear:false, scope:'series'},
+  {id:'appointmentOrdinalWeekdays', label:'Monthly repeat days', family:'event', kinds:['event'], persist:'appointment', clear:false, scope:'series'},
   {id:'appointmentUntil', label:'End date', family:'event', kinds:['event'], persist:'appointment', clear:true, scope:'series'},
   {id:'appointmentStartMinute', label:'Start time', family:'event', kinds:['event'], persist:'appointment', clear:false, scope:'series'},
 
@@ -81,7 +82,7 @@ const ASSISTANT_FOCUS_FIELDS = [
   {id:'exceptionCancelled', label:'This date', family:'exception', kinds:['event'], persist:'appointment', clear:false, scope:'occurrence'},
   {id:'exceptionReset', label:'Use the usual values', family:'exception', kinds:['event'], persist:'appointment', clear:false, scope:'occurrence'},
 
-  {id:'reminderDnd', label:'Do Not Disturb during session', family:'reminders', kinds:['habit','task'], persist:'reminders', clear:false, unless:'zero'},
+  {id:'reminderDnd', label:'Do Not Disturb during session', family:'reminders', kinds:['habit','task','event'], persist:'reminders', clear:false, unless:'zero'},
   {id:'reminderSound', label:'Notification sound', family:'reminders', kinds:['habit','task','event'], persist:'reminders', clear:true, unless:'zero'},
   {id:'reminderStart', label:'Start reminder', family:'reminders', kinds:['habit','task','event'], persist:'reminders', clear:false},
   {id:'reminderSecond', label:'Second event reminder', family:'reminders', kinds:['event'], persist:'reminders', clear:false},
@@ -126,9 +127,15 @@ function assistantFocusContextKind(ctx){
   return {kind, type, repeatMode, breakable:Boolean(ctx && ctx.breakable), scope:ctx && ctx.scope || null};
 }
 
+const ASSISTANT_FOCUS_BULK_BLOCKED_FIELDS = new Set(['name','reminderReset']);
+
 function assistantFocusFieldApplies(field, ctx){
   const spec = typeof field === 'string' ? assistantFocusField(field) : field;
   if(!spec)return false;
+  if(ctx && ctx.bulk && Array.isArray(ctx.bulkStates) && ctx.bulkStates.length){
+    if(ASSISTANT_FOCUS_BULK_BLOCKED_FIELDS.has(spec.id) || spec.scope === 'occurrence' || spec.family === 'exception')return false;
+    return ctx.bulkStates.some(itemState => assistantFocusFieldApplies(spec, itemState));
+  }
   const state = assistantFocusContextKind(ctx);
   if(!spec.kinds.includes(state.kind))return false;
   if(spec.when === 'opportunity' && state.repeatMode !== 'opportunity')return false;

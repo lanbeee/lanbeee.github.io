@@ -1165,10 +1165,15 @@ function largestFeasibleBreakableFit(state,fill,remainingMinutes,minChunkMinutes
     }
     if(!alternatives.length)return null;
     alternatives.sort((a,b)=>b.durMin - a.durMin);
-    const topDuration = alternatives[0].durMin;
-    const best = pickBestScoredFit(
-      alternatives.filter(fit=>fit.durMin === topDuration),fill,state,opts);
-    return best ? {fit:best,fill} : null;
+    for(let idx = 0;idx < alternatives.length;){
+      const tierDur = alternatives[idx].durMin;
+      let endIdx = idx + 1;
+      while(endIdx < alternatives.length && alternatives[endIdx].durMin === tierDur)endIdx += 1;
+      const best = pickBestScoredFit(alternatives.slice(idx,endIdx),fill,state,opts);
+      if(best)return {fit:best,fill};
+      idx = endIdx;
+    }
+    return null;
   }
   const resolveLoc = (anchor)=>Object.prototype.hasOwnProperty.call(fill,'locationId')
     ? fill.locationId
@@ -1332,13 +1337,19 @@ function largestFeasibleBreakableFit(state,fill,remainingMinutes,minChunkMinutes
       candidate.placeEnd = candidate.placeStart + adjusted * 60000;
     }
   }
-  // Prefer larger sessions first (continuous), then soft score among ties.
+  // Prefer larger feasible sessions first (continuous), then soft score among ties.
+  // If every candidate at the largest duration is rejected (e.g. weather hard
+  // limit on that interval), continue down to the next largest gap.
   candidates.sort((a,b)=>b.durMin - a.durMin);
-  const topDur = candidates[0].durMin;
-  const top = candidates.filter(c=>c.durMin === topDur);
-  const best = pickBestScoredFit(top,fill,state,opts);
-  if(!best)return null;
-  return { fit:best, fill };
+  for(let idx = 0;idx < candidates.length;){
+    const tierDur = candidates[idx].durMin;
+    let endIdx = idx + 1;
+    while(endIdx < candidates.length && candidates[endIdx].durMin === tierDur)endIdx += 1;
+    const best = pickBestScoredFit(candidates.slice(idx,endIdx),fill,state,opts);
+    if(best)return { fit:best, fill };
+    idx = endIdx;
+  }
+  return null;
 }
 
 /**

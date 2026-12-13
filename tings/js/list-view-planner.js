@@ -917,9 +917,10 @@ const HOME_AGENDA_CACHE_KEY = 'tings_home_agenda_cache_v8';
 const HOME_AGENDA_CACHE_FRESH_MS = 10 * 60 * 1000;
 // A usable unplanned list is better than making a slow phone look frozen.
 // The worker keeps running and replaces this fallback with the planned week.
-const HOME_COLD_BOOT_SKELETON_MAX_MS = 8 * 1000;
+const HOME_COLD_BOOT_SKELETON_MAX_MS = 4500;
 const HOME_AGENDA_QUIET_MS = 600;
 const HOME_AGENDA_BUFFER_MS = 320;
+const HOME_QUICK_LOG_BUFFER_MS = 240;
 const HOME_QUICK_LOG_SETTLE_MS = 1050;
 const HOME_QUICK_LOG_SOLVE_DEBOUNCE_MS = 350;
 const HOME_QUICK_LOG_LAST_ITEM_SETTLE_MS = 220;
@@ -932,28 +933,27 @@ let _homeAgendaRevealPromise = Promise.resolve();
 let _homeQuickLogBatch = null;
 let _homeQuickLogBatchPromise = Promise.resolve();
 
-function setHomeAgendaProgress(state,{durationMs = null,paused = false,restart = false} = {}){
+function setHomeAgendaProgress(state,{durationMs,paused = false} = {}){
   const el = $('home-agenda-progress');
   if(!el)return;
   if(!state){
     el.removeAttribute('data-state');
     el.removeAttribute('data-paused');
+    el.removeAttribute('data-quick-log');
     return;
   }
   if(state === 'batch'){
-    if(Number.isFinite(durationMs) && durationMs > 0){
-      el.style.setProperty('--agenda-batch-ms',`${Math.round(durationMs)}ms`);
+    el.dataset.quickLog = 'true';
+    if(durationMs > 0)el.style.setProperty('--agenda-batch-ms',`${Math.round(durationMs)}ms`);
+    // Freeze the current fill on contact. Resume from here even if a second
+    // completion extends the batch or scrolling interrupts the countdown.
+    if(paused && !el.dataset.paused){
+      const bar = el.querySelector('.home-agenda-progress-bar');
+      el.style.setProperty('--agenda-held-fill',getComputedStyle(bar).transform);
     }
-    if(restart){
-      el.removeAttribute('data-state');
-      void el.offsetWidth;
-    }
-    el.dataset.state = 'batch';
-    if(paused)el.dataset.paused = 'true';
-    else el.removeAttribute('data-paused');
-    return;
   }
-  el.removeAttribute('data-paused');
+  if(paused)el.dataset.paused = 'true';
+  else el.removeAttribute('data-paused');
   el.dataset.state = state;
 }
 
@@ -1016,6 +1016,14 @@ function cancelHomeQuickLogBatch(reason){
   return true;
 }
 
+// Either the settle timer or the worker can finish first. Wake the same
+// commit check on success and failure, but only for the matching batch.
+function homeQuickLogResultReady(gate){
+  const batch = _homeQuickLogBatch;
+  if(batch && batch.gatePromise === gate)attemptHomeQuickLogCommit(batch.token);
+  return gate;
+}
+
 function attemptHomeQuickLogCommit(token){
   const batch = _homeQuickLogBatch;
   if(!batch || batch.token !== token)return;
@@ -1027,10 +1035,26 @@ function attemptHomeQuickLogCommit(token){
   }
   if(homeQuickLogBatchHolding()){
     batch.paused = true;
-    setHomeAgendaProgress('batch',{paused:true,restart:false});
+    setHomeAgendaProgress('batch',{paused:true});
     clearTimeout(batch.holdTimer);
     batch.holdTimer = setTimeout(()=>attemptHomeQuickLogCommit(token),90);
     return;
+  }
+  // Keep the stationary cards live throughout a slow solve. Another log
+  // can still supersede it, and presentation refreshes stay deferred.
+  if(batch.presolveStarted && _optimizerHomeRequestKey){
+    // A minute rollover can invalidate a result while we wait. Retry before
+    // covering the cards so the replacement solve also runs in the background.
+    if(!_optimizerHomeWorkerInFlight){
+      const data = load();
+      if(_optimizerHomeRequestKey !== optimizerHomeStateKey(data)){
+        queueOptimizedHomeRender(data,{__quickLogPresolve:true,__quickLogGate:batch.gatePromise});
+      }
+    }
+    if(_optimizerHomeWorkerInFlight){
+      setHomeAgendaProgress('solving');
+      return;
+    }
   }
   _homeQuickLogBatch = null;
   clearTimeout(batch.solveTimer);
@@ -1042,7 +1066,7 @@ function attemptHomeQuickLogCommit(token){
     && sortSettings?.preset === 'todayFirst'
     && typeof buildWeekAgendaOffMain === 'function';
   if(wantsPlanned){
-    beginHomeAgendaUpdate();
+    beginHomeAgendaUpdate({quickLog:true});
     if(batch.presolveStarted && _optimizerHomeRequestKey){
       batch.gateResolve(true);
     }else{
@@ -1054,12 +1078,15 @@ function attemptHomeQuickLogCommit(token){
   }
   batch.gateResolve(false);
   if($('list')?.querySelector('.ting-card')){
-    beginHomeAgendaUpdate();
-    setTimeout(()=>{
-      render();
-      if(typeof refreshCompanionOpenViews === 'function')refreshCompanionOpenViews();
+    beginHomeAgendaUpdate({quickLog:true});
+    const started = _homeAgendaUpdateStarted;
+    waitForHomeAgendaQuiet(()=>_homeAgendaUpdateStarted === started).then(current=>{
+      if(current){
+        render();
+        if(typeof refreshCompanionOpenViews === 'function')refreshCompanionOpenViews();
+      }
       batch.resolveBatch();
-    },HOME_AGENDA_BUFFER_MS);
+    });
     return;
   }
   render();
@@ -1067,11 +1094,44 @@ function attemptHomeQuickLogCommit(token){
   batch.resolveBatch();
 }
 
+// Undo, delete and restore need no rapid-log debounce. Reuse the same
+// protected swap and invalidate any older solve before it can publish.
+function queueHomeActionSettle(action){
+  const list = $('list');
+  if(!list || searchQuery.trim() || sortSettings?.preset !== 'todayFirst'
+    || typeof buildWeekAgendaOffMain !== 'function' || list.querySelector('.home-loading'))return false;
+  // An Undo pressed on the toast during concealment must not uncover stale
+  // controls or leave a completed progress bar over a replacement solve.
+  if(_homeAgendaUpdateStarted != null){
+    if(_optimizerHomeRequestKey)supersedeHomeOptimizerRequest('action during agenda swap');
+    setHomeAgendaProgress('solving');
+    return false;
+  }
+  if(swipeOpenCard)closeAllSwipes();
+  const data = load();
+  const indices = new Map(data.map((h,i)=>[h.hid,i]));
+  for(const row of list.querySelectorAll('.swipe-row[data-hid]')){
+    const i = indices.get(row.dataset.hid);
+    // Detail, swipe and gesture closures retain the index from mount, even
+    // when the planner updates data-real-idx. Only those stale rows must wait.
+    row.inert = i !== row._homeBoundIndex;
+    row.classList.toggle('is-pending-removal',i == null);
+    if(i == null || row.dataset.hid !== action.hid || action.type === 'delete')continue;
+    const card = row.querySelector('.ting-card.is-batch-logged');
+    if(card && !action.plan){
+      card.classList.remove('is-done','is-batch-logged','logged');
+      card.querySelector('[data-pulse]')?.setAttribute('aria-pressed','false');
+    }
+    row._syncBreakableProgress?.(data[i]);
+  }
+  return queueHomeQuickLogSettle(null,{immediate:true});
+}
+
 // Hold the home list stationary during rapid tap-tap-tap completions so
 // subsequent cards stay under the user's thumb while a thin horizontal bar
 // communicates when the replan will take over.
-function queueHomeQuickLogSettle(card){
-  if(!homeQuickLogBatchCanDefer(card))return false;
+function queueHomeQuickLogSettle(card,{immediate = false} = {}){
+  if(!immediate && !homeQuickLogBatchCanDefer(card))return false;
   if(!_homeQuickLogBatch){
     let resolveBatch;
     _homeQuickLogBatchPromise = new Promise(done=>{resolveBatch = done;});
@@ -1102,16 +1162,15 @@ function queueHomeQuickLogSettle(card){
   batch.presolveStarted = false;
 
   const list = $('list');
-  const remainingUndone = homeQuickLogRemainingUndoneCards(list);
-  const settleMs = remainingUndone > 0 ? HOME_QUICK_LOG_SETTLE_MS : HOME_QUICK_LOG_LAST_ITEM_SETTLE_MS;
-  const solveDelayMs = remainingUndone > 0 ? HOME_QUICK_LOG_SOLVE_DEBOUNCE_MS : 0;
+  const allowMoreLogs = !immediate && homeQuickLogRemainingUndoneCards(list) > 0;
+  const settleMs = allowMoreLogs ? HOME_QUICK_LOG_SETTLE_MS : HOME_QUICK_LOG_LAST_ITEM_SETTLE_MS;
+  const solveDelayMs = allowMoreLogs ? HOME_QUICK_LOG_SOLVE_DEBOUNCE_MS : 0;
   batch.settleAt = performance.now() + settleMs;
   batch.paused = homeQuickLogBatchHolding();
-  setHomeAgendaProgress('batch',{durationMs:settleMs,paused:batch.paused,restart:true});
+  setHomeAgendaProgress('batch',{durationMs:settleMs,paused:batch.paused});
 
-  const status = $('home-agenda-update-status');
-  if(status)status.textContent = 'Holding list steady for more completions…';
-
+  // The Undo toast already announces each completion. Reserve agenda
+  // announcements for the single protected swap at the end of the batch.
   const startPresolve = ()=>{
     if(_homeQuickLogBatch !== batch || batch.token !== token)return;
     const searching = Boolean(typeof searchQuery === 'string' && searchQuery.trim());
@@ -1136,7 +1195,10 @@ function buildHomeAgendaSkeletons(list){
     const face = document.createElement('div');
     face.className = 'agenda-skeleton-face';
     face.setAttribute('aria-hidden','true');
-    const card = row.querySelector('.ting-card');
+    // Only measure text runs near the viewport. Farther rows still receive
+    // a neutral placeholder if the user scrolls during the swap.
+    const nearby = bounds.bottom >= -innerHeight && bounds.top <= innerHeight * 2;
+    const card = nearby && row.querySelector('.ting-card');
     const add = (el,kind)=>{
       const rect = el.getBoundingClientRect();
       const style = getComputedStyle(el);
@@ -1157,7 +1219,8 @@ function buildHomeAgendaSkeletons(list){
         let width = Math.min(slot.width,rect.right-slot.left);
         let height = Math.min(slot.height,rect.bottom-slot.top);
         if(kind === 'icon')width = height = Math.min(width,height,44);
-        else height = Math.min(height,kind === 'progress' ? 5 : 9);
+        else if(kind === 'progress')height = Math.min(height,5);
+        else height = Math.min(height,Math.max(4,Math.min(10,Math.round(slot.height * .55))));
         if(width < 2 || height < 2)continue;
         const part = document.createElement('span');
         part.className = 'agenda-skeleton-part';
@@ -1174,7 +1237,13 @@ function buildHomeAgendaSkeletons(list){
         .forEach(el=>add(el,'text'));
       card.querySelectorAll('.breakable-status-bar,.breakable-crown,.breakable-scrub-hint,.ting-trail')
         .forEach(el=>add(el,'progress'));
-    }else{
+    }else if(nearby && row.matches('.home-samples-link,.travel-card,.blocked-card')){
+      // Trace the icon tile and both lines, including clipped route names.
+      row.querySelectorAll('.home-samples-mark,.timeline-card-icon,:scope > i,.blocked-cancel-mark i')
+        .forEach(el=>add(el,'icon'));
+      row.querySelectorAll('.home-samples-copy > *,.timeline-card-title-row > b,.timeline-card-copy > small,.weather-period-pill')
+        .forEach(el=>add(el,'text'));
+    }else if(nearby){
       row.querySelectorAll('i,svg').forEach(el=>add(el,'icon'));
       row.querySelectorAll('span').forEach(el=>{if(!el.children.length)add(el,'text');});
     }
@@ -1197,7 +1266,7 @@ function cancelHomeAgendaReveal(){
   cancelAnimationFrame(reveal.frame);
   clearTimeout(reveal.timer);
   reveal.cover?.remove();
-  reveal.list.classList.remove('is-agenda-revealing');
+  reveal.list.classList.remove('is-agenda-revealing','is-mounting','is-quick-log-swap');
   reveal.list.inert = false;
   reveal.list.removeAttribute('aria-busy');
   for(const el of reveal.companions)el.inert = false;
@@ -1263,6 +1332,7 @@ function revealHomeAgenda(list,cover){
   cancelHomeAgendaReveal();
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ready = ()=>{
+    list.classList.remove('is-quick-log-swap');
     list.inert = false;
     list.removeAttribute('aria-busy');
     const status = $('home-agenda-update-status');
@@ -1278,8 +1348,11 @@ function revealHomeAgenda(list,cover){
   list.inert = true;
   for(const el of companions)el.inert = true;
   list.setAttribute('aria-busy','true');
-  list.classList.add('is-agenda-revealing');
-  if(cover)void cover.offsetWidth;
+  list.classList.add('is-agenda-revealing','is-mounting');
+  if(cover){
+    cover.classList.toggle('is-quick-log-swap',list.classList.contains('is-quick-log-swap'));
+    void cover.offsetWidth;
+  }
   // render() finishes mounting and restoring the reading position this turn.
   // Let its first frame overlap the old skeleton instead of exposing a gap.
   reveal.frame = requestAnimationFrame(()=>{
@@ -1289,8 +1362,9 @@ function revealHomeAgenda(list,cover){
     reveal.scrollY = window.scrollY;
     reveal.paneScroll = list.closest('.pane-list')?.scrollTop || 0;
     reveal.started = true;
+    list.classList.remove('is-mounting');
     if(cover)cover.style.opacity = '0';
-    const duration = parseFloat(getComputedStyle(list).getPropertyValue('--dur-slow')) || 260;
+    const duration = parseFloat(getComputedStyle(list).getPropertyValue('--agenda-reveal-ms')) || 260;
     reveal.timer = setTimeout(()=>{
       if(_homeAgendaReveal !== reveal)return;
       cancelHomeAgendaReveal();
@@ -1307,7 +1381,7 @@ document.addEventListener('pointerdown',event=>{
   _homeAgendaLastInteraction = performance.now();
   if(_homeQuickLogBatch && !_homeQuickLogBatch.paused){
     _homeQuickLogBatch.paused = true;
-    setHomeAgendaProgress('batch',{paused:true,restart:false});
+    setHomeAgendaProgress('batch',{paused:true});
   }
 },{capture:true,passive:true});
 for(const name of ['pointerup','pointercancel']){
@@ -1324,7 +1398,7 @@ for(const name of ['pointerup','pointercancel']){
       clearTimeout(batch.holdTimer);
       const tok = batch.token;
       batch.settleTimer = setTimeout(()=>attemptHomeQuickLogCommit(tok),rem);
-      setHomeAgendaProgress('batch',{durationMs:rem,paused:false,restart:true});
+      setHomeAgendaProgress('batch',{durationMs:rem,paused:false});
     }
   },{capture:true,passive:true});
 }
@@ -1347,7 +1421,7 @@ for(const name of ['scroll','input','keydown','focusout']){
         clearTimeout(batch.settleTimer);
         clearTimeout(batch.scrollResumeTimer);
         batch.paused = true;
-        setHomeAgendaProgress('batch',{paused:true,restart:false});
+        setHomeAgendaProgress('batch',{paused:true});
         const rem = Math.max(HOME_QUICK_LOG_SCROLL_EXTEND_MS,batch.settleAt - performance.now());
         batch.settleTimer = setTimeout(()=>attemptHomeQuickLogCommit(tok),rem);
         batch.scrollResumeTimer = setTimeout(()=>{
@@ -1355,7 +1429,7 @@ for(const name of ['scroll','input','keydown','focusout']){
           if(homeQuickLogBatchHolding())return;
           batch.paused = false;
           const left = Math.max(240,batch.settleAt - performance.now());
-          setHomeAgendaProgress('batch',{durationMs:left,paused:false,restart:true});
+          setHomeAgendaProgress('batch',{durationMs:left,paused:false});
         },90);
       }
     }
@@ -1398,9 +1472,11 @@ function homeAgendaInteractionActive(){
 }
 
 async function waitForHomeAgendaQuiet(isCurrent){
+  const bufferMs = $('list')?.classList.contains('is-quick-log-swap')
+    ? HOME_QUICK_LOG_BUFFER_MS : HOME_AGENDA_BUFFER_MS;
   while(isCurrent()){
     const buffering = _homeAgendaUpdateStarted != null
-      && performance.now() - _homeAgendaUpdateStarted < HOME_AGENDA_BUFFER_MS;
+      && performance.now() - _homeAgendaUpdateStarted < bufferMs;
     if(!buffering && !homeAgendaInteractionActive())return true;
     await new Promise(resolve=>setTimeout(resolve,80));
   }
@@ -1409,14 +1485,15 @@ async function waitForHomeAgendaQuiet(isCurrent){
 
 async function bufferHomeAgendaPaint(isCurrent){
   if(!await waitForHomeAgendaQuiet(isCurrent))return false;
-  if(_homeRenderedWeek && $('list')?.querySelector('.ting-card')){
+  // A slow cold boot may have exposed the grouped fallback without a week.
+  if($('list')?.querySelector('.ting-card')){
     beginHomeAgendaUpdate();
     return waitForHomeAgendaQuiet(isCurrent);
   }
   return true;
 }
 
-function beginHomeAgendaUpdate(){
+function beginHomeAgendaUpdate({quickLog = false} = {}){
   const list = $('list');
   if(!list || list.classList.contains('is-agenda-updating'))return;
   cancelHomeAgendaReveal();
@@ -1434,7 +1511,8 @@ function beginHomeAgendaUpdate(){
   // explain why its old controls are temporarily unavailable.
   status.textContent = 'Updating agenda…';
   _homeAgendaUpdateStarted = performance.now();
-  setHomeAgendaProgress('solving');
+  list.classList.toggle('is-quick-log-swap',quickLog);
+  setHomeAgendaProgress(quickLog ? 'ready' : 'solving');
   // Establish the transparent overlay before starting its short crossfade.
   void list.offsetWidth;
   list.classList.add('is-agenda-updating');
@@ -1444,7 +1522,10 @@ function beginHomeAgendaUpdate(){
 
 function finishHomeAgendaUpdate(){
   const list = $('list');
-  const changing = _homeAgendaUpdateStarted != null || Boolean(list?.querySelector('.home-loading'));
+  // The launch screen already owns the first fade (including native). Don't
+  // measure an invisible snapshot or leave cards inert after it disappears.
+  const changing = document.documentElement.dataset.launchState !== 'loading'
+    && (_homeAgendaUpdateStarted != null || Boolean(list?.querySelector('.home-loading')));
   const cover = changing && list ? captureHomeAgendaSkeletonCover(list) : null;
   if(list){
     list.classList.remove('is-agenda-updating');
@@ -1481,7 +1562,7 @@ function homeAgendaCacheStateKey(data){
 function readHomeAgendaCacheRecord(data){
   try{
     const cached = Storage.read(HOME_AGENDA_CACHE_KEY);
-    if(!cached || cached.version !== HOME_AGENDA_CACHE_VERSION || !cached.week)return null;
+    if(!cached || cached.version !== HOME_AGENDA_CACHE_VERSION || !Array.isArray(cached.week?.days) || !cached.week.days.length)return null;
     if(cached.key !== homeAgendaCacheStateKey(data))return null;
     if(dateKey(cached.savedAt) !== dateKey(Date.now()))return null;
     return cached;
@@ -1577,6 +1658,8 @@ function scheduleIdlePlannerWarmAndBuild(data,opts){
   const run = ()=>{
     _idlePlannerRefreshTimer = null;
     if(typeof document !== 'undefined' && document.visibilityState === 'hidden')return;
+    // A tap or edit can supersede the cached plan before the first idle frame.
+    if(_homeQuickLogBatch || _optimizerHomeRequestKey || !_homeRenderedWeek)return;
     // Warm is fire-and-forget and exact-mode only — never block the replan
     // behind a GLPK compile (especially in fast mode).
     const exact = Boolean(
@@ -1592,10 +1675,10 @@ function scheduleIdlePlannerWarmAndBuild(data,opts){
     // only runs when the clock actually needs a new packing. If that mounted
     // plan is still only feasible, spend idle time on background refinement.
     let reuseFarDays = true;
-    if(_homeRenderedWeek && typeof homeAgendaTickPlan === 'function'){
+    if(_optimizerHomeReadyDirtyKey === homePlannerDirtyKey(live)){
       const plan = homeAgendaTickPlan(_homeRenderedWeek,Date.now());
       if(plan.kind === 'keep' || plan.kind === 'clock-shift'){
-        if(typeof tickHomeAgendaWhileOpen === 'function')tickHomeAgendaWhileOpen();
+        tickHomeAgendaWhileOpen();
         adoptHomeAgendaReadyState(_homeRenderedWeek,live,true);
         _homeListFingerprint = homeListFingerprint();
         if(exact)maybeScheduleHomeAgendaRefinement(_homeRenderedWeek);
@@ -1730,17 +1813,18 @@ function queueOptimizedHomeRender(data,opts){
   plannerPerfMark('planner-queue-start');
   // The covered DOM keeps its geometry, but planner/native consumers still
   // need current identities immediately after a deletion, undo, or reorder.
+  const facesChanged = _homeRenderedWeek && homeCardFaceChanged(data);
   if(_homeRenderedWeek){
     const changedIdentity = _homeRenderedWeek.days?.some(day=>(day.timeline || []).some(row=>
       row.i != null && row.h?.hid !== data[row.i]?.hid));
     rehydrateAgendaWeekHabits(_homeRenderedWeek,data,{preserveHabitIds:true});
-    if((changedIdentity || homeCardFaceChanged(data)) && typeof syncAutoMarkChunkPlans === 'function'){
+    if((changedIdentity || facesChanged) && typeof syncAutoMarkChunkPlans === 'function'){
       syncAutoMarkChunkPlans(data,_homeRenderedWeek);
     }
     const indices = new Map(data.map((h,i)=>[h.hid,i]));
     document.querySelectorAll('#list .swipe-row[data-hid]').forEach(row=>{
       const i = indices.get(row.dataset.hid);
-      if(i == null)return;
+      if(i == null || row.dataset.realIdx === String(i))return;
       row.dataset.realIdx = String(i);
       const card = row.querySelector('.ting-card');
       if(card)card.dataset.real = String(i);
@@ -1753,7 +1837,7 @@ function queueOptimizedHomeRender(data,opts){
   if(!quickLogPresolve && _optimizerHomeReadyKey === key && _optimizerHomeReadyWeek){
     if(opts && opts.__backgroundRefresh
       && homeAgendaPlanSignature(_homeRenderedWeek,data) === homeAgendaPlanSignature(_optimizerHomeReadyWeek,data)
-      && !homeCardFaceChanged(data)){
+      && !facesChanged){
       _homeRenderedWeek = _optimizerHomeReadyWeek;
       if(typeof syncAutoMarkChunkPlans === 'function')syncAutoMarkChunkPlans(data,_homeRenderedWeek);
       _homeListFingerprint = homeListFingerprint();
@@ -1779,7 +1863,7 @@ function queueOptimizedHomeRender(data,opts){
     // start or publish another scheduling result.
     if(!$('list')?.classList.contains('is-agenda-updating') && !(opts && opts.__backgroundRefresh)
       && _homeRenderedWeek && Array.isArray(_homeRenderedWeek.days)){
-      if(homeCardFaceChanged(data))return repaintMountedHomeForCardFace(_homeRenderedWeek,opts);
+      if(facesChanged)return repaintMountedHomeForCardFace(_homeRenderedWeek,opts);
       render({...opts,__fromOptimizer:true,__optimizedWeek:_homeRenderedWeek});
       _homeListFingerprint = homeListFingerprint();
       return true;
@@ -1798,14 +1882,13 @@ function queueOptimizedHomeRender(data,opts){
   // Direct/cold renders use the latest compatible plan, avoiding both a blank
   // launch and reordered phases.
   let paintedFromCache = false;
-  if(!(opts && opts.__backgroundRefresh) && !quickLogPresolve){
+  const refreshMounted = opts?.__skipFreshnessGate && _homeRenderedWeek && !facesChanged;
+  if(!opts?.__backgroundRefresh && !quickLogPresolve && !refreshMounted){
     plannerPerfMark('planner-cache-read');
     const cached = cachedHomeAgenda(data);
     if(cached){
       render({...opts,__fromOptimizer:true,__optimizedWeek:cached});
-      const needsReplan = homeAgendaTickPlan(cached,Date.now()).kind === 'imminent-solve';
       paintedFromCache = !(opts && opts.__skipFreshnessGate);
-      if(needsReplan || !paintedFromCache)beginHomeAgendaUpdate();
       // Seed day0Only without claiming the live minute key, so idle can still
       // refresh today when the clock has moved, while far days reuse this week.
       adoptHomeAgendaReadyState(cached,data,false);
@@ -1823,7 +1906,6 @@ function queueOptimizedHomeRender(data,opts){
     _homeListFingerprint = homeListFingerprint();
     plannerPerfMark('planner-first-paint');
   }
-  if(opts && opts.__reopenRefresh && !paintedFromCache && !quickLogPresolve)beginHomeAgendaUpdate();
 
   // Compatible same-day cache: paint now and let idle keep/shift or day-0
   // reuse own any clock update so cold open does not pay a full-week GLPK.
@@ -1891,13 +1973,26 @@ function queueOptimizedHomeRender(data,opts){
   const optimizerBuild = typeof buildWeekAgendaOffMain === 'function'
     ? buildWeekAgendaOffMain(data,settings,7,exactMode ? 'exact' : 'fast',buildOpts)
     : buildWeekAgendaAsync(data,settings,7,buildOpts);
+  // A compatible plan stays interactive. Avoid flashing the bar for quick
+  // cache checks, and leave routine clock ticks silent.
+  const refreshTimer = (opts?.__reopenRefresh || opts?.__fromIdleRefresh)
+    ? setTimeout(()=>{
+        if(token === _optimizerHomeRequestToken && _optimizerHomeWorkerInFlight
+          && !_homeQuickLogBatch && _homeAgendaUpdateStarted == null)setHomeAgendaProgress('solving');
+      },200)
+    : null;
   // Keep the intentional cold-open animation, but never indefinitely. If a
   // phone's Worker/WASM bring-up stalls, reveal the usable grouped list after
   // a bounded wait; the exact result still replaces it when it arrives.
+  let showedFallback = false;
   const coldBootTimer = $('list')?.querySelector('.home-loading')
     ? setTimeout(()=>{
         if(token !== _optimizerHomeRequestToken)return;
-        if($('list')?.querySelector('.home-loading'))render({...opts,deferAgenda:true});
+        if($('list')?.querySelector('.home-loading')){
+          render({...opts,deferAgenda:true});
+          showedFallback = true;
+          setHomeAgendaProgress('solving');
+        }
       },HOME_COLD_BOOT_SKELETON_MAX_MS)
     : null;
   _optimizerHomeRenderError = null;
@@ -1906,18 +2001,16 @@ function queueOptimizedHomeRender(data,opts){
     if(token !== _optimizerHomeRequestToken)return;
     _optimizerHomeWorkerInFlight = false;
     if(opts && opts.__quickLogGate){
-      const proceed = await opts.__quickLogGate;
+      const proceed = await homeQuickLogResultReady(opts.__quickLogGate);
       if(!proceed || token !== _optimizerHomeRequestToken)return;
     }
-    if(!week || !Array.isArray(week.days)){
-      _optimizerHomeRequestKey = '';
-      finishHomeAgendaUpdate();
-      syncHomePlannerStatusIndicators();
-      return;
-    }
+    if(!Array.isArray(week?.days) || !week.days.length)throw new Error('Missing home agenda');
     const currentData = load();
     const changed = homeAgendaPlanSignature(_homeRenderedWeek,currentData) !== homeAgendaPlanSignature(week,currentData);
+    // A minute rollover during a long solve invalidates the result. Retry
+    // before covering a usable list, then recheck after the gesture buffer.
     if((changed || homeCardFaceChanged(currentData) || _homeAgendaUpdateStarted != null)
+      && key === optimizerHomeStateKey(currentData)
       && !await bufferHomeAgendaPaint(()=>token === _optimizerHomeRequestToken))return;
     _optimizerHomeRequestKey = '';
     syncHomePlannerStatusIndicators();
@@ -1927,6 +2020,8 @@ function queueOptimizedHomeRender(data,opts){
       const retryOpts = opts ? {...opts} : {};
       delete retryOpts.__quickLogPresolve;
       delete retryOpts.__quickLogGate;
+      // A clock retry must not send visible fallback cards back to launch.
+      if(showedFallback && !homeCardFaceChanged())retryOpts.__backgroundRefresh = true;
       if(retryOpts.__backgroundRefresh)queueOptimizedHomeRender(load(),retryOpts);
       else render(retryOpts);
       return;
@@ -1986,21 +2081,25 @@ function queueOptimizedHomeRender(data,opts){
     if(token !== _optimizerHomeRequestToken)return;
     _optimizerHomeWorkerInFlight = false;
     if(opts && opts.__quickLogGate){
-      const proceed = await opts.__quickLogGate;
+      const proceed = await homeQuickLogResultReady(opts.__quickLogGate);
       if(!proceed || token !== _optimizerHomeRequestToken)return;
     }
+    if(quickLogPresolve && !await waitForHomeAgendaQuiet(()=>token === _optimizerHomeRequestToken))return;
     _optimizerHomeRenderError = error;
     _optimizerHomeRequestKey = '';
     syncHomePlannerStatusIndicators();
-    // Keep the fast planner already on screen. A cold open still sitting on
-    // the skeleton animation gets the basic list instead of loading forever.
-    // (If the skeleton behavior is disabled above, this guard never fires:
-    // the deferAgenda paint has already replaced the skeleton.)
-    if($('list')?.querySelector('.home-loading'))render({...opts,deferAgenda:true});
+    // After a mutation the mounted week can lack a restored item. Rebuild
+    // from saved records if no replacement plan is available.
+    if(quickLogPresolve || $('list')?.querySelector('.home-loading'))render({...opts,deferAgenda:true});
     else if(_homeAgendaUpdateStarted != null && _homeRenderedWeek){
       render({...opts,__fromOptimizer:true,__optimizedWeek:_homeRenderedWeek});
     }
     finishHomeAgendaUpdate();
+  }).finally(()=>{
+    clearTimeout(refreshTimer);
+    if(token === _optimizerHomeRequestToken && !_homeQuickLogBatch && _homeAgendaUpdateStarted == null){
+      setHomeAgendaProgress('');
+    }
   });
   return true;
 }
