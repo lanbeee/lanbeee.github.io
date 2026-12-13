@@ -99,6 +99,7 @@ prayer-midnight-test.js	planner	once
 numeric-input-ux-test.js	ui	once
 opportunity-items-test.js	planner	once
 event-ux-test.js	ui	once
+event-enhancements-test.js	ui	once
 detail-edit-flow-test.js	ui	once
 assistant-external-test.js	assistant	once
 native-widgets-test.js	ui	once

@@ -493,7 +493,9 @@ function assistantEmptyDraft(){
     weatherLocationName:null,
     scheduleLinks:null,
     scheduleOptions:null,
-    links:null
+    links:null,
+    appointment:null,
+    dnd:null
   };
 }
 
@@ -1097,6 +1099,21 @@ function assistantNormalizeDraftArgs(args, now){
     const color = assistantParseEmojiColor(out.emojiColor);
     if(color != null)out.emojiBgColor = color;
   }
+  if(out.dnd != null && typeof assistantParseBool === 'function'){
+    const flag = assistantParseBool(out.dnd);
+    if(flag != null)out.dnd = flag;
+    else delete out.dnd;
+  }
+  if(out.cancelDate != null && typeof assistantParseBool === 'function'){
+    const flag = assistantParseBool(out.cancelDate);
+    if(flag != null)out.cancelDate = flag;
+    else delete out.cancelDate;
+  }
+  if(out.ordinalWeekdays != null && typeof assistantParseOrdinalWeekdays === 'function'){
+    const text = Array.isArray(out.ordinalWeekdays) ? out.ordinalWeekdays.join(', ') : String(out.ordinalWeekdays);
+    const rules = assistantParseOrdinalWeekdays(text);
+    if(rules && rules.length)out.parsedOrdinalWeekdays = rules;
+  }
   if(out.breakable != null && typeof assistantParseBreakable === 'function'){
     const parsed = assistantParseBreakable(out.breakable);
     if(parsed){
@@ -1235,7 +1252,7 @@ function assistantDraftKey(row){
 function assistantStageTurnDraft(session, draft){
   if(!session || !draft || !draft.name)return;
   session._focusOnly = false;
-  if(draft.kind === 'task' || draft.kind === 'habit')assistantEnsureDraftHid(draft);
+  if(draft.kind === 'task' || draft.kind === 'habit' || draft.kind === 'event')assistantEnsureDraftHid(draft);
   const list = Array.isArray(session.turnDrafts) ? session.turnDrafts.slice() : [];
   const key = assistantDraftKey(draft);
   const idx = list.findIndex(row => assistantDraftKey(row) === key);
@@ -1246,15 +1263,15 @@ function assistantStageTurnDraft(session, draft){
 
 function assistantWorkingItemRow(item){
   if(!item || typeof item !== 'object')return null;
-  const kind = item.kind || (item.type === 'task' ? 'task' : (item.type ? 'habit' : ''));
-  if(kind && kind !== 'task' && kind !== 'habit')return null;
+  const kind = item.kind || (typeof isEventItem === 'function' && isEventItem(item) ? 'event' : (item.type === 'task' ? 'task' : (item.type ? 'habit' : '')));
+  if(kind && kind !== 'task' && kind !== 'habit' && kind !== 'event')return null;
   const name = String(item.name || '').trim();
   if(!name)return null;
   return {
     index:item.index,
     hid:item.hid || assistantEnsureDraftHid(item),
     name,
-    type:kind === 'task' || item.type === 'task' ? 'task' : 'habit',
+    type:kind === 'event' ? 'event' : (kind === 'task' || item.type === 'task' ? 'task' : 'habit'),
     habit:item
   };
 }
@@ -1383,6 +1400,7 @@ function assistantApplyExtraDraftFields(next, raw, catalog, data, opts){
   if(raw.autoMarkMinutes !== undefined)next.autoMarkMinutes = raw.autoMarkMinutes;
   if(typeof raw.autoCompleteOnVisit === 'boolean')next.autoCompleteOnVisit = raw.autoCompleteOnVisit;
   if(typeof raw.trackValue === 'boolean')next.trackValue = raw.trackValue;
+  if(typeof raw.dnd === 'boolean')next.dnd = raw.dnd;
   if(typeof raw.pinned === 'boolean')next.pinned = raw.pinned;
   if(raw.snoozedUntil !== undefined)next.snoozedUntil = raw.snoozedUntil;
   if(typeof raw.sharedDisplay === 'boolean')next.showOnSharedDisplay = raw.sharedDisplay;
@@ -1535,7 +1553,8 @@ function assistantApplyDraftItem(args, draft, catalog, now, settings, data, requ
   }
   const hasRhythm = raw.timesPerPeriod != null || raw.periodDays != null || raw.rhythm
     || raw.weekdays != null || raw.allowedWeekdays != null || raw.clearWeekdays;
-  let kind = raw.kind === 'habit' ? 'habit' : (raw.kind === 'task' ? 'task' : (same ? next.kind : null));
+  let kind = raw.kind === 'event' ? 'event' : (raw.kind === 'habit' ? 'habit' : (raw.kind === 'task' ? 'task' : (same ? next.kind : null)));
+  if(!kind && (raw.repeat || raw.startDate || raw.startTime || raw.until || raw.occurrenceDate || raw.parsedOrdinalWeekdays))kind = 'event';
   if(!kind && hasRhythm)kind = 'habit';
   if(!kind && same && next.kind)kind = next.kind;
   if(same && seed.kind && settingFollow)kind = seed.kind;
@@ -1565,7 +1584,105 @@ function assistantApplyDraftItem(args, draft, catalog, now, settings, data, requ
     if(pri == null || !Number.isFinite(pri))return {ok:false, error:'priority must be 0-5, urgent, or someday'};
     next.priority = pri;
   }
-  if(kind === 'task'){
+  if(kind === 'event'){
+    const prevAppt = next.appointment && typeof next.appointment === 'object'
+      ? {
+        repeat:next.appointment.repeat || 'once',
+        startDate:next.appointment.startDate || '',
+        startMinute:next.appointment.startMinute ?? null,
+        weekdays:Array.isArray(next.appointment.weekdays) ? next.appointment.weekdays.slice() : [],
+        ordinalWeekdays:Array.isArray(next.appointment.ordinalWeekdays) ? next.appointment.ordinalWeekdays.map(r=>({...r})) : [],
+        until:next.appointment.until || '',
+        exceptions:Object.fromEntries(Object.entries(next.appointment.exceptions || {}).map(([k,v])=>[k,{...v}]))
+      }
+      : {repeat:'once', startDate:'', startMinute:null, weekdays:[], ordinalWeekdays:[], until:'', exceptions:{}};
+    const startRaw = raw.startDate != null && raw.startDate !== '' ? raw.startDate : raw.due;
+    const timeRaw = raw.startTime != null && raw.startTime !== '' ? raw.startTime : raw.dueTime;
+    const hasOccurrence = raw.occurrenceDate != null && String(raw.occurrenceDate).trim() !== '';
+    if(hasOccurrence){
+      const occTs = assistantParseDue(raw.occurrenceDate, now);
+      const occKey = occTs != null && typeof dateKey === 'function' ? dateKey(occTs) : '';
+      if(!occKey)return {ok:false, error:'occurrenceDate must be a date such as today, tomorrow, or YYYY-MM-DD'};
+      const patch = Object.assign({}, prevAppt.exceptions[occKey]);
+      if(typeof raw.cancelDate === 'boolean'){
+        if(raw.cancelDate)patch.cancelled = true;
+        else delete patch.cancelled;
+      }
+      if(timeRaw != null && timeRaw !== ''){
+        const mins = assistantParseClock(timeRaw);
+        if(mins == null)return {ok:false, error:'startTime must be HH:MM or 9am'};
+        patch.startMinute = mins;
+      }
+      if(raw.durationMinutes != null && raw.durationMinutes !== '' && next.durationMinutes != null){
+        patch.durationMinutes = next.durationMinutes;
+        if(same && seed.durationMinutes != null)next.durationMinutes = seed.durationMinutes;
+      }
+      if(raw.emoji != null)patch.emoji = raw.emoji;
+      if(raw.emojiBgColor != null)patch.emojiBgColor = raw.emojiBgColor;
+      if(Object.keys(patch).length)prevAppt.exceptions[occKey] = patch;
+      else delete prevAppt.exceptions[occKey];
+      next.appointment = prevAppt;
+    }else{
+      if(startRaw != null && startRaw !== ''){
+        const parsedDate = assistantParseDue(startRaw, now);
+        if(parsedDate == null)return {ok:false, error:'startDate must be today, tomorrow, a weekday, or YYYY-MM-DD'};
+        prevAppt.startDate = typeof dateKey === 'function' ? dateKey(parsedDate) : '';
+      }else if(!prevAppt.startDate){
+        prevAppt.startDate = typeof dateKey === 'function' ? dateKey(now != null ? Number(now) : Date.now()) : '';
+      }
+      if(timeRaw != null && timeRaw !== ''){
+        const mins = assistantParseClock(timeRaw);
+        if(mins == null)return {ok:false, error:'startTime must be HH:MM or 9am'};
+        prevAppt.startMinute = mins;
+      }else if(prevAppt.startMinute == null && raw.window && raw.window.start && raw.window.start.kind === 'clock'){
+        prevAppt.startMinute = raw.window.start.minutes;
+        if(next.durationMinutes == null){
+          const derived = assistantDurationFromClockWindow(raw.window);
+          if(derived)next.durationMinutes = derived;
+        }
+      }
+      if(raw.parsedOrdinalWeekdays && raw.parsedOrdinalWeekdays.length){
+        prevAppt.ordinalWeekdays = raw.parsedOrdinalWeekdays.map(r=>({...r}));
+      }
+      if(Array.isArray(raw.allowedWeekdays) && raw.allowedWeekdays.length){
+        prevAppt.weekdays = [...new Set(raw.allowedWeekdays.map(Number).filter(d=>Number.isInteger(d) && d >= 0 && d <= 6))].sort((a,b)=>a-b);
+      }
+      const repeatVal = String(raw.repeat || '').trim().toLowerCase();
+      if(['once','weekly','monthly'].includes(repeatVal)){
+        prevAppt.repeat = repeatVal;
+      }else if(raw.parsedOrdinalWeekdays && raw.parsedOrdinalWeekdays.length){
+        prevAppt.repeat = 'monthly';
+      }else if(Array.isArray(raw.allowedWeekdays) && raw.allowedWeekdays.length){
+        prevAppt.repeat = 'weekly';
+      }
+      if(prevAppt.repeat === 'weekly' && !prevAppt.weekdays.length && prevAppt.startDate){
+        const dayIdx = new Date(`${prevAppt.startDate}T12:00:00`).getDay();
+        if(Number.isInteger(dayIdx))prevAppt.weekdays = [dayIdx];
+      }
+      if(raw.until != null && raw.until !== ''){
+        const untilStr = String(raw.until).trim();
+        if(/^(none|off|clear)$/i.test(untilStr)){
+          prevAppt.until = '';
+        }else{
+          const parsedUntil = assistantParseDue(untilStr, now);
+          if(parsedUntil == null)return {ok:false, error:'until must be a date such as YYYY-MM-DD, or none'};
+          prevAppt.until = typeof dateKey === 'function' ? dateKey(parsedUntil) : '';
+        }
+      }
+      if(prevAppt.startMinute == null){
+        return {ok:false, error:'startTime is required for an event'};
+      }
+      if(prevAppt.repeat === 'monthly' && !prevAppt.ordinalWeekdays.length){
+        return {ok:false, error:'ordinalWeekdays is required for a monthly event, e.g. "first Monday of every month"'};
+      }
+      if(prevAppt.until && prevAppt.startDate && prevAppt.until < prevAppt.startDate){
+        return {ok:false, error:'until date must be on or after startDate'};
+      }
+      if(next.durationMinutes == null && !same)next.durationMinutes = 60;
+      next.appointment = prevAppt;
+    }
+    next.allowSharedDisplayCompletion = false;
+  }else if(kind === 'task'){
     if(raw.due != null && raw.due !== ''){
       const due = assistantParseDue(raw.due, now);
       if(due == null)return {ok:false, error:'due must be today, tomorrow, a weekday, or YYYY-MM-DD'};
@@ -1602,7 +1719,7 @@ function assistantApplyDraftItem(args, draft, catalog, now, settings, data, requ
       }
     }
   }
-  if(raw.window && typeof raw.window === 'object' && !Array.isArray(raw.window)){
+  if(kind !== 'event' && raw.window && typeof raw.window === 'object' && !Array.isArray(raw.window)){
     const applied = assistantApplyWindow(next, raw.window);
     if(!applied.ok)return applied;
     Object.assign(next, applied.draft);
@@ -1738,6 +1855,9 @@ function assistantCompleteDay(opts, now){
 }
 
 function assistantCompletePreview(found, options){
+  if(found.habit && typeof isEventItem === 'function' && isEventItem(found.habit)){
+    return {ok:false, error:'Events reserve their time and cannot be marked done.'};
+  }
   const opts = typeof options === 'number' ? {minutes:options} : (options || {});
   const undo = ['undo_today', 'undo'].includes(assistantNormText(opts.action));
   const action = undo ? 'undo_today' : 'log';
@@ -1818,6 +1938,41 @@ function assistantLookupSummaryText(found, context){
   if(onDone)state = `${name} is already done${onDone.clock ? ` (it was at ${onDone.clock})` : ' today'}.`;
   else if(onOpen)state = onOpen.clock ? `${name} is on today at ${onOpen.clock}.` : `${name} is on today.`;
   else if(overdue)state = `${name} is overdue.`;
+  if(habit && typeof isEventItem === 'function' && isEventItem(habit)){
+    const appt = typeof isLocalAppointment === 'function' && isLocalAppointment(habit);
+    const schedule = appt && typeof appointmentSummary === 'function' ? appointmentSummary(habit) : '';
+    const state = schedule ? `${name} is an event (${schedule}).` : `${name} is a calendar event.`;
+    const now = context.now != null ? Number(context.now) : Date.now();
+    const todayBase = assistantDayBase(now);
+    const occurrenceLabel = ts => {
+      const base = assistantDayBase(ts);
+      const delta = Math.round((base - todayBase) / 86400000);
+      const day = delta === 0 ? 'today'
+        : delta === 1 ? 'tomorrow'
+          : new Date(base).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
+      const mins = new Date(ts).getHours() * 60 + new Date(ts).getMinutes();
+      const clock = typeof assistantFriendlyClock === 'function' ? assistantFriendlyClock(mins) : new Date(ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+      return `${day} at ${clock}`;
+    };
+    let nextTs = null;
+    if(appt && typeof appointmentOccurrence === 'function'){
+      const d = new Date(`${dateKey(now)}T12:00:00`);
+      if(habit.appointment.startDate > dateKey(now))d.setTime(new Date(`${habit.appointment.startDate}T12:00:00`).getTime());
+      for(let i = 0; i < 370; i++){
+        const occ = appointmentOccurrence(habit, dateKey(d.getTime()));
+        if(occ && occ.end > now){ nextTs = occ.start; break; }
+        d.setDate(d.getDate() + 1);
+      }
+    }else if(Number.isFinite(habit.eventTime) && habit.eventTime + clampDuration(habit.durationMinutes) * 60000 > now){
+      nextTs = habit.eventTime;
+    }
+    const nextText = nextTs != null ? ` Next occurrence: ${occurrenceLabel(nextTs)}.` : ' No upcoming occurrence is scheduled.';
+    const places = (habit.locationIds || []).map(id => ((context.settings && context.settings.locations) || []).find(l => l && l.id === id)?.name).filter(Boolean);
+    const placeText = places.length ? ` Place: ${places.join(', ')}.` : '';
+    const dndOn = typeof nativeReminderPreferences === 'function' && nativeReminderPreferences().items?.[`item:${habit.hid}`]?.dnd === true;
+    const dndText = dndOn ? ' Do Not Disturb is on.' : '';
+    return state + nextText + placeText + dndText;
+  }
   if(habit && habit.type === 'task'){
     if(!state && typeof isTaskDone === 'function' && isTaskDone(habit))state = `${name} is already done.`;
     if(!state && habit.dueDate != null){
@@ -1908,6 +2063,9 @@ function assistantLookupSummaryText(found, context){
 }
 
 function assistantLookupHistoryText(found){
+  if(found.habit && typeof isEventItem === 'function' && isEventItem(found.habit)){
+    return `${found.name} is an event — events reserve fixed time and do not record completion history.`;
+  }
   const logs = typeof normalizeLogs === 'function' ? normalizeLogs(found.habit && found.habit.logs) : [];
   const actual = logs.filter(log => !(typeof isPlanLog === 'function' && isPlanLog(log))
     && (typeof logTime !== 'function' || logTime(log) <= Date.now()));
@@ -1928,6 +2086,12 @@ function assistantLookupHistoryText(found){
 }
 
 function assistantLookupStatsText(found){
+  if(found.habit && typeof isEventItem === 'function' && isEventItem(found.habit)){
+    const schedule = typeof isLocalAppointment === 'function' && isLocalAppointment(found.habit) && typeof appointmentSummary === 'function'
+      ? ` Schedule: ${appointmentSummary(found.habit)}.`
+      : '';
+    return `${found.name} is an event — events do not track streaks or completion pace.${schedule}`;
+  }
   const h = found.habit || {};
   const actual = typeof actualLogs === 'function' ? actualLogs(h.logs) : [];
   if(h.type === 'task'){
@@ -2014,6 +2178,9 @@ function assistantDeletePreview(found){
 
 function assistantPlanPreview(found, args, context){
   const action = assistantNormText(args && args.action) === 'remove' ? 'remove' : 'add';
+  if(found.habit && typeof isEventItem === 'function' && isEventItem(found.habit)){
+    return {ok:false, error:'Events have fixed dates. Edit the event instead of adding a one-day plan.'};
+  }
   if(found.habit && found.habit.type === 'zero'){
     return {ok:false, error:'Stop habits cannot be planned; they only record lapses.'};
   }
@@ -2064,11 +2231,14 @@ function assistantCollectItemRows(context){
   const todayBase = assistantDayBase(now);
   return (Array.isArray(context && context.data) ? context.data : []).map((habit, index) => {
     if(!habit || !habit.name)return null;
-    const type = habit.type === 'task' ? 'task' : 'habit';
-    const done = type === 'task'
-      ? (typeof isTaskDone === 'function' && isTaskDone(habit))
-      : (typeof completedToday === 'function' && completedToday(habit, now));
-    const taskOverdue = type === 'task' && !done && habit.dueDate != null && assistantDayBase(habit.dueDate) < todayBase;
+    const eventItem = typeof isEventItem === 'function' && isEventItem(habit);
+    const type = eventItem ? 'event' : (habit.type === 'task' ? 'task' : 'habit');
+    const done = eventItem
+      ? false
+      : (type === 'task'
+        ? (typeof isTaskDone === 'function' && isTaskDone(habit))
+        : (typeof completedToday === 'function' && completedToday(habit, now)));
+    const taskOverdue = !eventItem && type === 'task' && !done && habit.dueDate != null && assistantDayBase(habit.dueDate) < todayBase;
     const haystack = assistantNormText([habit.name].concat(habit.topics || []).join(' '));
     const facts = assistantHabitQueryFacts(habit, {done:Boolean(done), overdue:Boolean(taskOverdue)}, context, index);
     const overdue = facts ? Number(facts.overdueDays) > 0 : taskOverdue;
@@ -2077,7 +2247,7 @@ function assistantCollectItemRows(context){
 }
 
 function assistantFilterCollectedRows(rows, spec){
-  const kind = ['task','habit'].includes(assistantNormText(spec && spec.kind))
+  const kind = ['task','habit','event'].includes(assistantNormText(spec && spec.kind))
     ? assistantNormText(spec.kind)
     : 'all';
   const status = ['open','done','overdue'].includes(assistantNormText(spec && spec.status))
@@ -2096,7 +2266,7 @@ function assistantFilterCollectedRows(rows, spec){
 
 function assistantAnswerItems(args, context){
   const query = assistantNormText(args && args.query);
-  const kind = ['task','habit'].includes(assistantNormText(args && args.kind))
+  const kind = ['task','habit','event'].includes(assistantNormText(args && args.kind))
     ? assistantNormText(args.kind)
     : 'all';
   const status = ['open','done','overdue'].includes(assistantNormText(args && args.status))
@@ -2131,7 +2301,7 @@ function assistantAnswerItems(args, context){
   if(!queried.rows.length)return {ok:true, text:`No ${label}${search ? ` match “${String(args.search).trim()}”` : ''} match the query.`, items:[]};
   const more = queried.total > queried.rows.length ? `, and ${queried.total - queried.rows.length} more` : '';
   const countLabel = queried.total === 1
-    ? label.replace(/items$/, 'item').replace(/habits$/, 'habit').replace(/tasks$/, 'task')
+    ? label.replace(/items$/, 'item').replace(/habits$/, 'habit').replace(/tasks$/, 'task').replace(/events$/, 'event')
     : label;
   return {ok:true, items:queried.rows, text:`${queried.total} matching ${countLabel}: ${queried.rows.map(row => row.name).join(', ')}${more}.`};
 }
@@ -2206,7 +2376,15 @@ function assistantPriorityFacts(habit){
 }
 
 function assistantFrequencyFacts(habit){
-  if(!habit || habit.type === 'task')return {frequency:'once', timesPerWeek:0};
+  if(!habit)return {frequency:'once', timesPerWeek:0};
+  if(typeof isLocalAppointment === 'function' && isLocalAppointment(habit)){
+    const a = habit.appointment;
+    if(a.repeat === 'weekly')return {frequency:`weekly (${(a.weekdays || []).length}d/wk)`, timesPerWeek:(a.weekdays || []).length};
+    if(a.repeat === 'monthly')return {frequency:'monthly', timesPerWeek:Math.round(((a.ordinalWeekdays || []).length / 4.33) * 10) / 10};
+    return {frequency:'once', timesPerWeek:0};
+  }
+  if(typeof isEventItem === 'function' && isEventItem(habit))return {frequency:'once', timesPerWeek:0};
+  if(habit.type === 'task')return {frequency:'once', timesPerWeek:0};
   const parts = typeof rhythmParts === 'function' ? rhythmParts(habit.target) : null;
   const times = parts && parts.times || 1;
   const days = parts && parts.days || 7;
@@ -2219,6 +2397,7 @@ function assistantFrequencyFacts(habit){
 }
 
 function assistantHabitOverdueFacts(habit, now = Date.now()){
+  if(typeof isEventItem === 'function' && isEventItem(habit))return {overdueDays:0, dueInDays:null, daysSinceLast:null};
   if(isOpportunityHabit(habit))return {overdueDays:0,dueInDays:null,daysSinceLast:habit.lastLog == null ? null : Math.round((dayStart(now)-dayStart(habit.lastLog))/86400000)};
   if(!habit)return {overdueDays:0, dueInDays:null, daysSinceLast:null};
   const todayBase = assistantDayBase(now);
@@ -2250,9 +2429,12 @@ function assistantHabitQueryFacts(habit, extra, context, index){
   const now = context && context.now != null ? Number(context.now) : Date.now();
   const due = assistantHabitOverdueFacts(habit, now);
   const settings = context && context.settings || (typeof loadSortSettings === 'function' ? loadSortSettings() : null);
-  const done = habit.type === 'task'
-    ? Boolean(typeof isTaskDone === 'function' && isTaskDone(habit))
-    : Boolean(typeof completedToday === 'function' && completedToday(habit, now));
+  const eventItem = typeof isEventItem === 'function' && isEventItem(habit);
+  const done = eventItem
+    ? false
+    : (habit.type === 'task'
+      ? Boolean(typeof isTaskDone === 'function' && isTaskDone(habit))
+      : Boolean(typeof completedToday === 'function' && completedToday(habit, now)));
   const snoozed = Boolean(habit.snoozedUntil && habit.snoozedUntil > now);
   const status = snoozed ? 'snoozed' : done ? 'done' : due.overdueDays > 0 ? 'overdue' : due.dueInDays === 0 ? 'due' : 'open';
   let urgency = null;
@@ -2269,7 +2451,7 @@ function assistantHabitQueryFacts(habit, extra, context, index){
   const facts = {
     name:String(habit.name || '').slice(0, 48),
     hid:habit.hid || undefined,
-    type:habit.type === 'task' ? 'task' : 'habit',
+    type:eventItem ? 'event' : (habit.type === 'task' ? 'task' : 'habit'),
     priority:pri.priority,
     priorityRank:pri.priorityRank,
     pinned:Boolean(habit.pinned),
@@ -3580,9 +3762,21 @@ function assistantWriteWindowToRecord(record, window, role, data){
 function assistantHabitToDraft(habit, index, settings, data){
   const draft = assistantEmptyDraft();
   if(!habit)return draft;
-  draft.kind = habit.type === 'task' ? 'task' : 'habit';
-  draft.habitKind = habit.type === 'task' ? null : habit.type;
+  const isEvent = typeof isEventItem === 'function' && isEventItem(habit);
+  draft.kind = isEvent ? 'event' : (habit.type === 'task' ? 'task' : 'habit');
+  draft.habitKind = (isEvent || habit.type === 'task') ? null : habit.type;
   draft.repeatMode = normalizeRepeatMode(habit.repeatMode,habit.type);
+  if(typeof isLocalAppointment === 'function' && isLocalAppointment(habit)){
+    draft.appointment = {
+      repeat:habit.appointment.repeat,
+      startDate:habit.appointment.startDate,
+      startMinute:habit.appointment.startMinute,
+      weekdays:Array.isArray(habit.appointment.weekdays) ? habit.appointment.weekdays.slice() : [],
+      ordinalWeekdays:Array.isArray(habit.appointment.ordinalWeekdays) ? habit.appointment.ordinalWeekdays.map(r=>({...r})) : [],
+      until:habit.appointment.until || '',
+      exceptions:Object.fromEntries(Object.entries(habit.appointment.exceptions || {}).map(([k,v])=>[k,{...v}]))
+    };
+  }
   draft.name = String(habit.name || '').slice(0, ASSISTANT_NAME_MAX);
   draft.hid = habit.hid;
   draft.index = index;
@@ -3600,7 +3794,7 @@ function assistantHabitToDraft(habit, index, settings, data){
         draft.dueTime = assistantClockLabel(when.getHours() * 60 + when.getMinutes());
       }
     }
-  }else if(typeof rhythmParts === 'function' && habit.target != null){
+  }else if(draft.kind === 'habit' && typeof rhythmParts === 'function' && habit.target != null){
     const parts = rhythmParts(habit.target);
     draft.timesPerPeriod = parts.times;
     draft.periodDays = parts.days;
@@ -4024,7 +4218,7 @@ function assistantApplyDraftBatch(args, session, context){
   const siblings = items.map(item => {
     const stub = {
       name:String(item && item.name || '').trim(),
-      kind:item && item.kind === 'habit' ? 'habit' : 'task'
+      kind:item && item.kind === 'event' ? 'event' : (item && item.kind === 'habit' ? 'habit' : 'task')
     };
     assistantEnsureDraftHid(stub);
     return stub;
@@ -4056,7 +4250,7 @@ function assistantApplyDraftBatch(args, session, context){
   }
   if(!drafts.length)return {ok:false, error:'nothing to add'};
   session.drafts = drafts;
-  session.draft = drafts.find(row => row.kind === 'habit' || row.kind === 'task') || drafts[0];
+  session.draft = drafts.find(row => row.kind === 'habit' || row.kind === 'task' || row.kind === 'event') || drafts[0];
   return {ok:true, drafts, draft:session.draft};
 }
 
@@ -4136,7 +4330,7 @@ function assistantPreflightApplyDrafts(rows){
 
 function assistantRebindDraftOrderLinks(drafts){
   const rows = (Array.isArray(drafts) ? drafts : []).filter(row =>
-    row && (row.kind === 'habit' || row.kind === 'task')
+    row && (row.kind === 'habit' || row.kind === 'task' || row.kind === 'event')
     && Array.isArray(row.scheduleLinks) && row.scheduleLinks.length);
   if(!rows.length || typeof load !== 'function')return;
   const data = load();
@@ -4175,9 +4369,9 @@ function assistantCommitDrafts(drafts){
   if(!preflight.ok)return preflight;
   if(rows.length === 1)return assistantCommitDraft(rows[0]);
   const places = rows.filter(row => row.kind === 'location');
-  const items = rows.filter(row => row.kind === 'habit' || row.kind === 'task');
+  const items = rows.filter(row => row.kind === 'habit' || row.kind === 'task' || row.kind === 'event');
   const settingsRows = rows.filter(row => row.kind === 'weather' || row.kind === 'busy' || row.kind === 'topic');
-  const others = rows.filter(row => row.kind !== 'location' && row.kind !== 'habit' && row.kind !== 'task'
+  const others = rows.filter(row => row.kind !== 'location' && row.kind !== 'habit' && row.kind !== 'task' && row.kind !== 'event'
     && row.kind !== 'weather' && row.kind !== 'busy' && row.kind !== 'topic');
   const saved = [];
   for(const place of places){
@@ -4301,7 +4495,7 @@ function assistantApplyIsNarrow(spec, action){
   const status = assistantNormText(spec.status);
   if(status && status !== 'all')return true;
   const kind = assistantNormText(spec.kind);
-  if((kind === 'task' || kind === 'habit') && action !== 'delete')return true;
+  if((kind === 'task' || kind === 'habit' || kind === 'event') && action !== 'delete')return true;
   return false;
 }
 
@@ -4463,6 +4657,7 @@ function assistantApplyOneGroup(spec, rows, session, context, claimed, opts){
   for(const row of fresh){
     const habit = assistantApplyHabitAt(data, row);
     if(!habit)return {ok:false, error:`${row.name} is no longer on the list`};
+    if(typeof isDeviceCalendarTask === 'function' && isDeviceCalendarTask(habit))continue;
     const base = typeof assistantHabitToDraft === 'function'
       ? assistantHabitToDraft(habit, row.index, context.settings, data)
       : assistantEmptyDraft();
@@ -4934,6 +5129,8 @@ function assistantDraftFingerprint(draft){
     sl:draft.scheduleLinks || null,
     so:draft.scheduleOptions || null,
     lk:draft.links || null,
+    ap:draft.appointment || null,
+    dnd:draft.dnd,
     pb:draft.planByDate,
     sid:draft.settingId || null,
     wp:draft.weatherProposed || null,
@@ -4991,12 +5188,26 @@ function assistantDraftSummary(draft, settings){
     }
     return parts.filter(Boolean).join(' · ');
   }
-  const parts = [draft.name, draft.kind === 'habit' ? 'habit' : 'task'];
+  const parts = [draft.name, draft.kind === 'event' ? 'event' : (draft.kind === 'habit' ? 'habit' : 'task')];
   if(draft.repeatMode === 'opportunity')parts.push(`when conditions fit · at most once / ${draft.periodDays || 7}d`);
   const duration = draft.durationMinutes != null
     ? draft.durationMinutes
     : (settings && settings.defaultDurationMinutes);
   if(duration)parts.push(`${duration} min`);
+  if(draft.kind === 'event' && draft.appointment){
+    const a = draft.appointment;
+    const clock = a.startMinute != null && typeof assistantFriendlyClock === 'function' ? assistantFriendlyClock(a.startMinute) : '';
+    if(a.repeat === 'weekly'){
+      const days = assistantWeekdaySummary(a.weekdays);
+      parts.push([days || 'weekly', clock].filter(Boolean).join(' · '));
+    }else if(a.repeat === 'monthly'){
+      const ord = typeof ordinalWeekdaySummary === 'function' ? ordinalWeekdaySummary(a.ordinalWeekdays) : 'monthly';
+      parts.push([ord || 'monthly', clock].filter(Boolean).join(' · '));
+    }else{
+      parts.push([a.startDate, clock].filter(Boolean).join(' '));
+    }
+    if(a.until)parts.push(`until ${a.until}`);
+  }
   if(draft.kind === 'habit' && draft.repeatMode !== 'opportunity' && draft.timesPerPeriod && draft.periodDays){
     const dayLabel = assistantWeekdaySummary(draft.allowedWeekdays);
     const weekdayCadence = dayLabel && draft.periodDays === 7 && (
@@ -5040,6 +5251,7 @@ function assistantDraftSummary(draft, settings){
   if(Array.isArray(draft.scheduleLinks) && draft.scheduleLinks.length){
     parts.push(draft.scheduleLinks.map(link => `${link.direction} ${link.name || ''}`.trim()).join(', '));
   }
+  if(typeof draft.dnd === 'boolean')parts.push(draft.dnd ? 'DND on' : 'DND off');
   if(Array.isArray(draft.links) && draft.links.length)parts.push('link');
   return parts.filter(Boolean).join(' · ');
 }
@@ -5075,52 +5287,67 @@ function assistantFormatToday(catalog, opts){
 function assistantDraftToHabit(draft, settings, now, data){
   const ts = now != null ? Number(now) : Date.now();
   const s = settings || {};
+  const isEvent = draft.kind === 'event' && Boolean(draft.appointment);
   const isHabit = draft.kind === 'habit';
-  const type = isHabit
-    ? (draft.habitKind === 'reduce' || draft.habitKind === 'zero' || draft.habitKind === 'keepup'
-      ? draft.habitKind
-      : (draft.repeatMode === 'opportunity' ? 'keepup'
-        : s.defaultType === 'reduce' || s.defaultType === 'zero' ? s.defaultType : 'keepup'))
-    : 'task';
+  const type = isEvent
+    ? (draft.appointment.repeat === 'once' ? 'task' : 'keepup')
+    : isHabit
+      ? (draft.habitKind === 'reduce' || draft.habitKind === 'zero' || draft.habitKind === 'keepup'
+        ? draft.habitKind
+        : (draft.repeatMode === 'opportunity' ? 'keepup'
+          : s.defaultType === 'reduce' || s.defaultType === 'zero' ? s.defaultType : 'keepup'))
+      : 'task';
   const times = draft.repeatMode === 'opportunity' ? 1 : draft.timesPerPeriod || 1;
   const days = draft.periodDays || (draft.repeatMode === 'opportunity'
     ? rhythmParts(s.defaultTarget || 7).days : Math.round(s.defaultTarget || 7));
-  const target = (type === 'zero' || type === 'task')
-    ? null
-    : (typeof targetFromRhythmParts === 'function' ? targetFromRhythmParts(times, days) : days / times);
+  const target = isEvent
+    ? (type === 'keepup' ? 1 : null)
+    : (type === 'zero' || type === 'task')
+      ? null
+      : (typeof targetFromRhythmParts === 'function' ? targetFromRhythmParts(times, days) : days / times);
   const record = {
     name:String(draft.name || '').slice(0, ASSISTANT_NAME_MAX),
     type,
     target,
-    repeatMode:normalizeRepeatMode(draft.repeatMode,type),
+    repeatMode:isEvent ? 'routine' : normalizeRepeatMode(draft.repeatMode,type),
     lastLog:null,
     logs:[],
     emoji:draft.emoji != null ? draft.emoji : '',
     emojiBgColor:draft.emojiBgColor != null ? draft.emojiBgColor : '',
     pinned:draft.pinned != null ? Boolean(draft.pinned) : false,
     showOnSharedDisplay:draft.showOnSharedDisplay != null ? Boolean(draft.showOnSharedDisplay) : true,
-    allowSharedDisplayCompletion:draft.allowSharedDisplayCompletion != null ? Boolean(draft.allowSharedDisplayCompletion) : true,
+    allowSharedDisplayCompletion:isEvent ? false : (draft.allowSharedDisplayCompletion != null ? Boolean(draft.allowSharedDisplayCompletion) : true),
     priority:draft.priority != null ? draft.priority : (s.defaultPriority != null ? s.defaultPriority : 2),
     topics:Array.isArray(draft.topics)
       ? draft.topics.slice()
       : (Array.isArray(s.defaultTopics) ? s.defaultTopics.slice() : []),
-    locationIds:draft.places && Array.isArray(draft.places.ids) ? draft.places.ids.slice() : [],
-    anywhereAllowed:draft.places ? Boolean(draft.places.anywhere || !draft.places.ids.length) : true,
-    locationPrefs:draft.locationPrefs && typeof draft.locationPrefs === 'object' ? Object.assign({}, draft.locationPrefs) : {},
-    durationMinutes:draft.durationMinutes != null ? draft.durationMinutes : s.defaultDurationMinutes,
-    breakable:draft.breakable != null ? Boolean(draft.breakable) : Boolean(s.defaultBreakable),
+    locationIds:draft.places && Array.isArray(draft.places.ids) ? (isEvent ? draft.places.ids.slice(0, 1) : draft.places.ids.slice()) : [],
+    anywhereAllowed:isEvent ? true : (draft.places ? Boolean(draft.places.anywhere || !draft.places.ids.length) : true),
+    locationPrefs:isEvent ? {} : (draft.locationPrefs && typeof draft.locationPrefs === 'object' ? Object.assign({}, draft.locationPrefs) : {}),
+    durationMinutes:draft.durationMinutes != null ? draft.durationMinutes : (isEvent ? 60 : s.defaultDurationMinutes),
+    breakable:isEvent ? false : (draft.breakable != null ? Boolean(draft.breakable) : Boolean(s.defaultBreakable)),
     minChunkMinutes:draft.minChunkMinutes != null ? draft.minChunkMinutes : s.defaultMinChunkMinutes,
     createdAt:ts,
-    earlyWindowDays:draft.earlyWindowDays != null ? draft.earlyWindowDays : s.defaultEarlyWindowDays,
-    delayAllowanceDays:draft.delayAllowanceDays != null ? draft.delayAllowanceDays : s.defaultDelayAllowanceDays,
-    autoMarkMinutes:draft.autoMarkMinutes !== undefined ? draft.autoMarkMinutes : s.defaultAutoMarkMinutes,
-    autoCompleteOnVisit:Boolean(draft.autoCompleteOnVisit),
-    trackValue:Boolean(draft.trackValue),
-    showWeather:Boolean(draft.showWeather),
-    showWeatherAtLocation:Boolean(draft.showWeatherAtLocation),
-    weatherLocationId:draft.weatherLocationId || null
+    earlyWindowDays:isEvent ? 0 : (draft.earlyWindowDays != null ? draft.earlyWindowDays : s.defaultEarlyWindowDays),
+    delayAllowanceDays:isEvent ? 0 : (draft.delayAllowanceDays != null ? draft.delayAllowanceDays : s.defaultDelayAllowanceDays),
+    autoMarkMinutes:isEvent ? null : (draft.autoMarkMinutes !== undefined ? draft.autoMarkMinutes : s.defaultAutoMarkMinutes),
+    autoCompleteOnVisit:isEvent ? false : Boolean(draft.autoCompleteOnVisit),
+    trackValue:isEvent ? false : Boolean(draft.trackValue),
+    showWeather:isEvent ? false : Boolean(draft.showWeather),
+    showWeatherAtLocation:isEvent ? false : Boolean(draft.showWeatherAtLocation),
+    weatherLocationId:isEvent ? null : (draft.weatherLocationId || null)
   };
   if(draft.hid || draft.pendingHid)record.hid = draft.hid || draft.pendingHid;
+  if(isEvent){
+    const appt = typeof normalizeAppointment === 'function' ? normalizeAppointment(draft.appointment) : draft.appointment;
+    if(appt)record.appointment = appt;
+    record.weatherProfileMode = 'none';
+    record.weatherProfileId = null;
+    record.allowedWeekdays = appt ? appt.weekdays.slice() : [];
+    record.allowedTimeFixedStart = true;
+    record.allowedTimeStart = appt ? appt.startMinute : null;
+    record.allowedTimeEnd = null;
+  }
   if(isHabit){
     record.allowedWeekdays = typeof normalizeAllowedWeekdays === 'function'
       ? normalizeAllowedWeekdays(draft.allowedWeekdays || [])
@@ -5136,7 +5363,7 @@ function assistantDraftToHabit(draft, settings, now, data){
       : (Array.isArray(draft.preferredMonthDays) ? draft.preferredMonthDays.slice() : []);
     record.planByDate = draft.planByDate != null ? draft.planByDate : null;
   }
-  if(type === 'task'){
+  if(!isEvent && type === 'task'){
     record.dueDate = draft.dueDate;
     if(draft.dueTime && draft.dueDate && typeof parseTaskWhen === 'function'){
       const key = typeof dateKey === 'function' ? dateKey(draft.dueDate) : '';
@@ -5151,8 +5378,10 @@ function assistantDraftToHabit(draft, settings, now, data){
     record.weatherProfileMode = draft.weather.mode;
     record.weatherProfileId = draft.weather.mode === 'profile' ? draft.weather.profileId : null;
   }
-  assistantWriteWindowToRecord(record, draft.window, 'allowed', data);
-  assistantWriteWindowToRecord(record, draft.preferredWindow, 'preferred', data);
+  if(!isEvent){
+    assistantWriteWindowToRecord(record, draft.window, 'allowed', data);
+    assistantWriteWindowToRecord(record, draft.preferredWindow, 'preferred', data);
+  }
   if(Array.isArray(draft.scheduleLinks)){
     record.scheduleLinks = draft.scheduleLinks.map(link => ({
       anchorHid:link.anchorHid,
@@ -5417,7 +5646,15 @@ function assistantCommitDraft(draft){
       : currentTopics.concat(draft.topics);
     if(mergedTopics.length !== currentTopics.length)assistantPersistSettings({topics:mergedTopics});
   }
+  if(typeof draft.dnd === 'boolean'){
+    if(!(typeof window !== 'undefined' && window.TingsNative && window.TingsNative.isNative && window.TingsNative.quiet)){
+      return {ok:false, error:'Do Not Disturb is only available in the Android app. Nothing was saved.'};
+    }
+  }
   const record = assistantDraftToHabit(draft, typeof loadSortSettings === 'function' ? loadSortSettings() : settings, Date.now(), data);
+  if(draft.kind === 'event' && draft.appointment && !record.appointment){
+    return {ok:false, error:'The event needs a valid date, start time, and repeat days. Nothing was saved.'};
+  }
   let next;
   let index;
   if(existing >= 0){
@@ -5444,6 +5681,13 @@ function assistantCommitDraft(draft){
   next = typeof normalize === 'function' ? normalize(next) : next;
   if(!save(next))return {ok:false, error:'could not save'};
   const habit = next[index];
+  if(typeof draft.dnd === 'boolean' && habit && habit.hid && typeof NATIVE_REMINDERS_KEY === 'string'){
+    const prefs = typeof nativeReminderPreferences === 'function' ? nativeReminderPreferences() : {version:4, enabled:false, items:{}};
+    const owner = `item:${habit.hid}`;
+    prefs.items[owner] = Object.assign({}, prefs.items[owner], {dnd:draft.dnd});
+    localStorage.setItem(NATIVE_REMINDERS_KEY, JSON.stringify(prefs));
+    if(typeof reconcileNativeQuiet === 'function')void reconcileNativeQuiet();
+  }
   draft.hid = habit && habit.hid;
   draft.index = index;
   return {ok:true, index, habit, updated:existing >= 0};

@@ -368,7 +368,7 @@ function assistantLocalLlmReadTools(){
     {name:'answer_items', description:'List, filter, or count items; today progress.',
       parameters:{type:'object', required:['query'], properties:{
         query:{type:'string', enum:['list','progress']},
-        kind:{type:'string', enum:['all','task','habit']},
+        kind:{type:'string', enum:['all','task','habit','event']},
         status:{type:'string', enum:['all','open','done','overdue']},
         search:{type:'string'},
         priority:{type:'integer'},
@@ -402,6 +402,9 @@ function assistantLocalLlmWriteTools(session){
     'allowedWeekdays','allowedWindow','allowedTimeFixedStart','preferredWeekdays','preferredWindow','allowedMonthDays','allowedOrdinalWeekdays',
     'scheduleOptions','priority','pinned','breakable','minChunkMinutes','minGapMinutes','timerAutoStopMinutes','autoMarkMinutes',
     'tapStartsSession','trackValue','habitKind','places','anywhereAllowed','locationPrefs','topics','snoozedUntil','scheduleLinks',
+    'links','sharedDisplay','emoji','emojiBgColor',
+    'appointmentRepeat','appointmentStartDate','appointmentStartMinute','appointmentWeekdays','appointmentOrdinalWeekdays','appointmentUntil',
+    'exceptionTime','exceptionDuration','exceptionEmoji','exceptionColor','exceptionCancelled','exceptionReset',
     'reminderStart','reminderStartLead','reminderEnd','reminderMissed','reminderMissedLead',
     'reminderTravelStart','reminderTravelEnd','reminderTravelLead',
     'reminderDue','reminderDueDays','reminderDueTime','reminderSecond','reminderSecondLead',
@@ -413,27 +416,34 @@ function assistantLocalLlmWriteTools(session){
       return def && assistantFieldApplicable(def, session);
     })
     : allFieldIds;
-  return [
-    {name:'complete_open_item', description:'Log a completion ("did", "finished", "done") or undo a completion on the open item.',
-      parameters:{type:'object', required:['action','spanIndex'], properties:{
-        action:{type:'string', enum:['log','undo']},
-        spanIndex:{type:'integer'},
-        dateSpanIndex:{type:'integer'},
-        minutesSpanIndex:{type:'integer'}, valueSpanIndex:{type:'integer'}, noteSpanIndex:{type:'integer'}
-      }}},
-    {name:'plan_open_item', description:'Add ("put on plan", "schedule for Friday") or remove ("take off plan") a one-day plan on the open item.',
-      parameters:{type:'object', required:['action','spanIndex'], properties:{
-        action:{type:'string', enum:['add','remove']},
-        spanIndex:{type:'integer'},
-        dateSpanIndex:{type:'integer'}, timeSpanIndex:{type:'integer'}, placeSpanIndex:{type:'integer'}
-      }}},
+  const isEvent = Boolean(session && session.kind === 'event');
+  const tools = [];
+  if(!isEvent){
+    tools.push(
+      {name:'complete_open_item', description:'Log a completion ("did", "finished", "done") or undo a completion on the open item.',
+        parameters:{type:'object', required:['action','spanIndex'], properties:{
+          action:{type:'string', enum:['log','undo']},
+          spanIndex:{type:'integer'},
+          dateSpanIndex:{type:'integer'},
+          minutesSpanIndex:{type:'integer'}, valueSpanIndex:{type:'integer'}, noteSpanIndex:{type:'integer'}
+        }}},
+      {name:'plan_open_item', description:'Add ("put on plan", "schedule for Friday") or remove ("take off plan") a one-day plan on the open item.',
+        parameters:{type:'object', required:['action','spanIndex'], properties:{
+          action:{type:'string', enum:['add','remove']},
+          spanIndex:{type:'integer'},
+          dateSpanIndex:{type:'integer'}, timeSpanIndex:{type:'integer'}, placeSpanIndex:{type:'integer'}
+        }}}
+    );
+  }
+  tools.push(
     {name:'patch_open_item', description:'Change saved settings ONLY (never for completions or one-day plans). Cite spanIndex; add canonical value only if the raw span needs rephrasing.',
       parameters:{type:'object', required:['edits'], properties:{edits:{type:'array', items:{type:'object', required:['field','spanIndex'], properties:{
         field:{type:'string', enum:fieldIds},
         spanIndex:{type:'integer'},
         value:{type:'string', description:'Optional canonical wording when the raw span failed to parse (e.g. "8pm to 12am", "1 day", "Mon, Wed, Fri").'}
       }}}}}}
-  ];
+  );
+  return tools;
 }
 
 function assistantLocalLlmParseArgs(call){
@@ -515,7 +525,7 @@ async function assistantLocalLlmReadAdapter(call, session, ctx){
   return {ok:false, error:`Unknown tool ${name}`};
 }
 
-const ASSISTANT_LOCAL_LLM_OPEN_PRONOUNS = new Set(['', 'this', 'it', 'that', 'this item', 'this habit', 'this task', 'current']);
+const ASSISTANT_LOCAL_LLM_OPEN_PRONOUNS = new Set(['', 'this', 'it', 'that', 'this item', 'this habit', 'this task', 'this event', 'current']);
 
 // Open-item identity is preserved: omitted names and pronouns resolve by
 // session.targetId, never by fuzzy search, so two saved "Walk" items can never
@@ -609,10 +619,12 @@ function assistantLocalLlmVerifyPatch(call, state, session){
     const spanText = span.text;
     const target = typeof assistantFocusPreferField === 'function' ? (assistantFocusPreferField(def.id, spanText) || def.id) : def.id;
     const effective = target !== def.id ? catalog.find(row => row.id === target) || def : def;
-    const allowDontSplit = effective.id === 'breakable'
+    const allowNegativePolarity = (effective.id === 'breakable'
       && ASSISTANT_LOCAL_LLM_DONT_SPLIT.test(spanText)
-      && !/\b(?:change|edit|touch|modify|keep|preserve)\b/i.test(spanText);
-    if((!allowDontSplit && ASSISTANT_LOCAL_LLM_NEGATION.test(spanText)) || ASSISTANT_LOCAL_LLM_PRESERVE.test(spanText)){
+      && !/\b(?:change|edit|touch|modify|keep|preserve)\b/i.test(spanText))
+      || effective.id === 'reminderDnd'
+      || effective.id === 'exceptionCancelled';
+    if((!allowNegativePolarity && ASSISTANT_LOCAL_LLM_NEGATION.test(spanText)) || ASSISTANT_LOCAL_LLM_PRESERVE.test(spanText)){
       result.errors.push(`“${spanText}” keeps the current setting, so no change was staged. Do not call a write tool for it.`);
       continue;
     }

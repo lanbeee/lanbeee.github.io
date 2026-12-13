@@ -3,7 +3,7 @@
 // and never lets prose write localStorage. Keep this list short: tool schemas
 // compete with thinking tokens.
 
-const ASSISTANT_INTENTS = ['create_task','create_habit','create_setting','ask_today','ask_weather','ask_schedule','ask_items','ask_settings','complete_item','plan_item','delete_item','lookup_item','unclear','unsupported'];
+const ASSISTANT_INTENTS = ['create_task','create_habit','create_event','create_setting','ask_today','ask_weather','ask_schedule','ask_items','ask_settings','complete_item','plan_item','delete_item','lookup_item','unclear','unsupported'];
 const ASSISTANT_SETTING_KINDS = ['weather','location','busy','topic'];
 const ASSISTANT_STEPS = ['classify','extract','complete','plan','delete','lookup','query','answer'];
 const ASSISTANT_ANCHORS = ['fajr','sunrise','dhuhr','asr','maghrib','isha'];
@@ -80,7 +80,7 @@ const ASSISTANT_QUERY_PROPERTIES = {
 };
 
 const ASSISTANT_DRAFT_ITEM_PROPERTIES = {
-  kind:{type:'string', enum:['task','habit']},
+  kind:{type:'string', enum:['task','habit','event']},
   create:{type:['boolean','string','null'], description:'true = the request adds something new; false = it changes an item that already exists. Omit only when the request could genuinely be either.'},
   habitKind:{type:['string','null'], description:'keepup/build, reduce/limit, or zero/stop'},
   repeatMode:{type:['string','null'],enum:['routine','opportunity',null],description:'opportunity = optional keepup eligible at its priority when place/weather fits, with no overdue or missed days. At most once per periodDays; uses existing visits without creating a trip. routine = normal required rhythm. Do not use reduce for optional activities.'},
@@ -93,6 +93,14 @@ const ASSISTANT_DRAFT_ITEM_PROPERTIES = {
   topics:{type:['array','string','null'], items:{type:'string'}, description:'"health, wellness", catalog topic names, or none'},
   due:{type:['string','null'], description:'today, tomorrow, a weekday, or YYYY-MM-DD'},
   dueTime:{type:['string','null'], description:'24h HH:MM or 7pm'},
+  repeat:{type:['string','null'], enum:['once','weekly','monthly',null], description:'For kind event: once, weekly, or monthly'},
+  startDate:{type:['string','null'], description:'For kind event: start date (today, tomorrow, a weekday, or YYYY-MM-DD)'},
+  startTime:{type:['string','null'], description:'For kind event: fixed start clock (24h HH:MM or 9am)'},
+  until:{type:['string','null'], description:'For repeating event: end date YYYY-MM-DD, or none'},
+  ordinalWeekdays:{type:['array','string','null'], items:{type:'string'}, description:'For monthly event: e.g. "first Monday of every month" or "last Friday"'},
+  occurrenceDate:{type:['string','null'], description:'For editing one date of a repeating event: YYYY-MM-DD or date phrase'},
+  cancelDate:{type:['boolean','string','null'], description:'With occurrenceDate on a repeating event: true cancels that date, false restores it'},
+  dnd:{type:['boolean','string','null'], description:'Silence the phone with Do Not Disturb during this item or event (Android only)'},
   hardDue:{type:['boolean','string','null'], description:'true = due day is firm (no late days)'},
   planBy:{type:['string','null'], description:'keepup/reduce do-by date: today, tomorrow, or YYYY-MM-DD'},
   rhythm:{type:['string','null'], description:'plain English: "every Tuesday, Wednesday and Friday", "every two days", "three times in eight days", "every weekend", "five times a week"'},
@@ -142,7 +150,7 @@ function assistantBatchItemProperties(){
 function assistantLooksLikeMultiItem(text){
   const s = String(text || '');
   if(!s)return false;
-  const creates = (s.match(/\b(?:add|create|remind me to|new (?:task|habit))\b/gi) || []).length;
+  const creates = (s.match(/\b(?:add|create|remind me to|new (?:task|habit|event))\b/gi) || []).length;
   if(creates >= 2)return true;
   if(/\b(?:add these|add all(?: of)?(?: these| them| this)?|add both|the following|a few things|several things|these items|set up my (?:week|semester|schedule))\b/i.test(s))return true;
   if(/\b(?:and also add|then add|plus add|as well as adding)\b/i.test(s))return true;
@@ -163,7 +171,7 @@ function assistantApplySelectorProperties(opts){
   const out = {
     action:{type:['string','null'], enum:['edit','delete','snooze','show',null], description:'edit changes settings. delete removes the matched items. snooze hides them. show clears a snooze. Omit when the patch fields already say which.'},
     search:{type:['string','null'], description:'Name or topic fragment, such as dental. Matches the whole saved set, not only names already listed.'},
-    kind:{type:['string','null'], enum:['all','task','habit',null]},
+    kind:{type:['string','null'], enum:['all','task','habit','event',null]},
     status:{type:['string','null'], enum:['all','open','done','overdue',null]},
     names:{type:['array','string','null'], items:{type:'string'}, description:'Saved titles, or names copied from recent.items'},
     fromRecent:{type:['boolean','null'], description:'Start from the previous list (those, these, them)'},
@@ -190,7 +198,7 @@ function assistantApplyGroupProperties(){
 
 const ASSISTANT_TOOL_DEFS = {
   classify_intent:{
-    description:'Classify only when you cannot call the final tool directly. create_task creates a new one-off action or reminder, even with a date; create_habit creates a repeating action. plan_item plans or unplans a dated occurrence of an existing saved item or currentDraft. create_setting is a weather profile, place, busy time, or topic. ask_weather and ask_schedule use live data; availability, missed-item, agenda ranking, and what-if questions are ask_schedule. Broad saved-item analysis is ask_items. Put filtering, ranking, ordinals, counts, or duration totals into the final answer_schedule/answer_items call rather than deriving them yourself. Several questions or an action plus a question require a tool for every part. ask_settings covers saved configuration; lookup_item covers one item’s next time/history/stats/why. complete_item, plan_item, and delete_item preview actions. apply_items changes, snoozes, shows, or deletes a matching set. If a name or request is ambiguous, call find_item or ask_user instead of guessing. A whole-week reschedule, or deleting every saved item with no topic or name, is unsupported — not unclear. currentDraft and recent hold conversational context.',
+    description:'Classify only when you cannot call the final tool directly. create_task creates a new one-off action or reminder, even with a date; create_habit creates a repeating action; create_event creates a fixed-time single or repeating calendar event. plan_item plans or unplans a dated occurrence of an existing saved item or currentDraft. create_setting is a weather profile, place, busy time, or topic. ask_weather and ask_schedule use live data; availability, missed-item, agenda ranking, and what-if questions are ask_schedule. Broad saved-item analysis is ask_items. Put filtering, ranking, ordinals, counts, or duration totals into the final answer_schedule/answer_items call rather than deriving them yourself. Several questions or an action plus a question require a tool for every part. ask_settings covers saved configuration; lookup_item covers one item’s next time/history/stats/why. complete_item, plan_item, and delete_item preview actions. apply_items changes, snoozes, shows, or deletes a matching set. If a name or request is ambiguous, call find_item or ask_user instead of guessing. A whole-week reschedule, or deleting every saved item with no topic or name, is unsupported — not unclear. currentDraft and recent hold conversational context.',
     parameters:{
       type:'object',
       required:['intent'],
@@ -208,7 +216,7 @@ const ASSISTANT_TOOL_DEFS = {
     }
   },
   draft_batch:{
-    description:'Create several new items from one request — a list, a pasted schedule, two habits, errands plus places. Call this once instead of many draft_item calls. Each item uses the same fields as draft_item. Recurring meetings are habits. Skip a row that is TBA with no days and no times. Unknown place names go in places with a dummy address — do not ask. The user will set the real address later. One new item, even with a long instruction, is still draft_item. Changing, snoozing, or deleting items that already exist is apply_items, not draft_batch. before/after may name another row in this call, or a draft already staged this turn.',
+    description:'Create several new items from one request — a list, a pasted schedule, two habits, errands plus places, or calendar events. Call this once instead of many draft_item calls. Each item uses the same fields as draft_item (kind task, habit, or event). Fixed-time meetings or classes use kind event with repeat, startDate, startTime, weekdays/ordinalWeekdays, and durationMinutes. Skip a row that is TBA with no days and no times. Unknown place names go in places with a dummy address — do not ask. The user will set the real address later. One new item, even with a long instruction, is still draft_item. Changing, snoozing, or deleting items that already exist is apply_items, not draft_batch. before/after may name another row in this call, or a draft already staged this turn.',
     parameters:{
       type:'object',
       required:['items'],
@@ -234,7 +242,7 @@ const ASSISTANT_TOOL_DEFS = {
     }
   },
   apply_items:{
-    description:'Change, snooze, show, or delete saved tasks and habits that match a topic, name, or filter. Tings selects the members. Do not invent the list and do not call draft_item once per row. search "dental" matches every saved name or topic, including ones that were not listed yet. names are exact titles. fromRecent true is those/these/them from the previous list. conditions, sortBy, sortOrder, position, and limit work like answer_items. One shared change puts the patch on this call: durationMinutes 180 or "3 hours", snooze "3 days", priority, topics, windowText, and the other draft_item fields. Different changes use groups. rest true on a later group takes whatever the earlier groups left. action delete removes the set; snooze hides it; show clears a snooze. Deleting every saved item with no topic, name, or filter is unsupported. One item is still draft_item or delete_item.',
+    description:'Change, snooze, show, or delete saved tasks, habits, and events that match a topic, name, or filter. Tings selects the members. Do not invent the list and do not call draft_item once per row. search "dental" matches every saved name or topic, including ones that were not listed yet. names are exact titles. fromRecent true is those/these/them from the previous list. conditions, sortBy, sortOrder, position, and limit work like answer_items. One shared change puts the patch on this call: durationMinutes 180 or "3 hours", snooze "3 days", priority, topics, windowText, dnd, and the other draft_item fields. Different changes use groups. rest true on a later group takes whatever the earlier groups left. action delete removes the set; snooze hides it; show clears a snooze. Deleting every saved item with no topic, name, or filter is unsupported. One item is still draft_item or delete_item.',
     parameters:{
       type:'object',
       properties:Object.assign({}, assistantApplySelectorProperties(), assistantApplyPatchProperties(), {
@@ -331,13 +339,13 @@ const ASSISTANT_TOOL_DEFS = {
     }
   },
   answer_items:{
-    description:'Query saved tasks and habits with deterministic facts, filters, sorting, ordinals, counts, and duration totals. list handles broad questions such as most urgent, second most important, overdue P0 habits longer than 30 minutes, or how many pinned tasks exist. Use conditions for AND filters, sortBy/sortOrder for ranking, position for first/second/etc., and aggregate for counts or duration math. progress is the concise today summary. Never filter, rank, count, or calculate from a returned list yourself—put the full operation in this tool call. If the request has another independent clause, call its matching tool too.',
+    description:'Query saved tasks, habits, and events with deterministic facts, filters, sorting, ordinals, counts, and duration totals. list handles broad questions such as most urgent, second most important, overdue P0 habits longer than 30 minutes, upcoming events, or how many pinned tasks exist. Use conditions for AND filters, sortBy/sortOrder for ranking, position for first/second/etc., and aggregate for counts or duration math. progress is the concise today summary. Never filter, rank, count, or calculate from a returned list yourself—put the full operation in this tool call. If the request has another independent clause, call its matching tool too.',
     parameters:{
       type:'object',
       required:['query'],
       properties:{
         query:{type:'string', enum:['list','progress']},
-        kind:{type:['string','null'], enum:['all','task','habit',null]},
+        kind:{type:['string','null'], enum:['all','task','habit','event',null]},
         status:{type:['string','null'], enum:['all','open','done','overdue',null]},
         search:{type:['string','null'], description:'optional name or topic text filter'},
         ...ASSISTANT_QUERY_PROPERTIES,
@@ -439,7 +447,7 @@ function assistantIsSettingKind(kind){
 }
 
 function assistantIsItemKind(kind){
-  return kind === 'habit' || kind === 'task';
+  return kind === 'habit' || kind === 'task' || kind === 'event';
 }
 
 function assistantStepTools(step){
@@ -711,6 +719,21 @@ function assistantCompactDraft(draft){
     if(Array.isArray(draft.preferredWeekdays) && draft.preferredWeekdays.length)out.preferredWeekdays = draft.preferredWeekdays.slice();
     if(Array.isArray(draft.preferredMonthDays) && draft.preferredMonthDays.length)out.preferredMonthDays = draft.preferredMonthDays.slice();
   }
+  if(draft.kind === 'event' && draft.appointment){
+    out.repeat = draft.appointment.repeat;
+    out.startDate = draft.appointment.startDate;
+    if(draft.appointment.startMinute != null && typeof assistantClockLabel === 'function'){
+      out.startTime = assistantClockLabel(draft.appointment.startMinute);
+    }
+    if(Array.isArray(draft.appointment.weekdays) && draft.appointment.weekdays.length){
+      out.weekdays = draft.appointment.weekdays.slice();
+    }
+    if(Array.isArray(draft.appointment.ordinalWeekdays) && draft.appointment.ordinalWeekdays.length){
+      out.ordinalWeekdays = draft.appointment.ordinalWeekdays.slice();
+    }
+    if(draft.appointment.until)out.until = draft.appointment.until;
+  }
+  if(typeof draft.dnd === 'boolean')out.dnd = draft.dnd;
   if(draft.dueDate != null)out.dueDate = draft.dueDate;
   if(draft.dueTime)out.dueTime = draft.dueTime;
   if(draft.earlyWindowDays != null)out.earlyDays = draft.earlyWindowDays;

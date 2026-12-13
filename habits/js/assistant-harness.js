@@ -17,7 +17,7 @@ function assistantSystemPrompt(){
     'Use complete_item to log or undo completion, plan_item to plan or unplan an occurrence of an existing saved item on one date, and delete_item to remove one item. Use apply_items to change, snooze, show, or delete a matching set. These tools preview changes for confirmation.',
     '',
     'CREATION AND EDITING',
-    'A task is one-off; a habit repeats; a setting is a weather profile, place, busy time, or topic. A new one-off reminder creates a task (create_task / draft_item with create true), including when a date is given. A repeating reminder creates a habit. Use plan_item only when the request refers to an existing saved item or currentDraft. Use draft_item once for one task/habit and include every requested field. Set create true when the request makes something new and false when it changes something that already exists; omit it only when the request could genuinely be either. Use a short title, flat fields, and omit unspecified fields. Use draft_batch once for several new items. before/after name another item by its title — saved, already staged this turn, or another row in the same call. Put adjacency wording such as “right after, same day” in order; do not use order alone to name the other item. Use apply_items when the change, snooze, show, or delete hits more than one saved item — do not call draft_item once per row and do not create replacements. search is a name or topic ("dental" matches every saved dental item). fromRecent means those/them. groups apply different changes; rest true takes the items earlier groups left. Example: all dental appointments to three hours is apply_items search "dental", durationMinutes 180. Example: all dental appointments to a saved place is apply_items search "dental", placeNames that place. Use draft_setting only for a setting that is not already saved. Recurring meetings are habits. Weather conditions belong in weatherText even when no profile exists; draft_item will create and attach that profile on save.',
+    'A task is one-off; a habit repeats; an event holds a fixed calendar time (once, weekly, or monthly) without completion tracking; a setting is a weather profile, place, busy time, or topic. A new one-off reminder creates a task (create_task / draft_item with create true), including when a date is given. A repeating reminder creates a habit. A fixed-time calendar appointment, class, or meeting creates an event (kind "event", startDate, startTime, durationMinutes, optional repeat once/weekly/monthly, weekdays or ordinalWeekdays, until, placeNames, dnd). Use plan_item only when the request refers to an existing saved item or currentDraft. Use draft_item once for one task/habit/event and include every requested field. Set create true when the request makes something new and false when it changes something that already exists; omit it only when the request could genuinely be either. Use a short title, flat fields, and omit unspecified fields. Use draft_batch once for several new items. before/after name another item by its title — saved, already staged this turn, or another row in the same call. Put adjacency wording such as “right after, same day” in order; do not use order alone to name the other item. Use apply_items when the change, snooze, show, or delete hits more than one saved item — do not call draft_item once per row and do not create replacements. search is a name or topic ("dental" matches every saved dental item). fromRecent means those/them. groups apply different changes; rest true takes the items earlier groups left. Example: all dental appointments to three hours is apply_items search "dental", durationMinutes 180. Example: all dental appointments to a saved place is apply_items search "dental", placeNames that place. Use draft_setting only for a setting that is not already saved. Weather conditions belong in weatherText even when no profile exists; draft_item will create and attach that profile on save.',
     'currentDraft is the item being edited. “it”, “this”, and “that” refer to currentDraft, otherwise recent.referent when appropriate. A question about it uses lookup_item; done uses complete_item; plan/unplan uses plan_item; remove uses delete_item. A named saved place may update placeNames on the current item; do not turn it into a new item.',
     '',
     'GROUNDING',
@@ -89,7 +89,7 @@ function assistantNeedleProposalQuestion(proposal){
   const operations=proposal.toolCalls.map(call=>{
     const args=call.args || {},name=args.name ? `“${args.name}”` : 'the current item';
     if(call.name === 'answer_schedule')return `Show ${args.query === 'week' ? 'this week’s agenda' : args.query === 'missed' ? 'missed items' : args.query === 'free' ? 'free time' : 'the agenda'}${args.date ? ' for '+args.date : ''}.`;
-    if(call.name === 'answer_items')return `${args.aggregate === 'count' ? 'Count' : 'Show'} your ${args.kind === 'habit' ? 'habits' : args.kind === 'task' ? 'tasks' : 'saved items'}${args.search ? ' matching “'+args.search+'”' : ''}.`;
+    if(call.name === 'answer_items')return `${args.aggregate === 'count' ? 'Count' : 'Show'} your ${args.kind === 'habit' ? 'habits' : args.kind === 'task' ? 'tasks' : args.kind === 'event' ? 'events' : 'saved items'}${args.search ? ' matching “'+args.search+'”' : ''}.`;
     if(call.name === 'answer_settings')return `Explain ${({calendar:'calendar import',reminders:'phone notifications',sharing:'display pairing',widgets:'Android widgets',places:'saved places',weather:'weather profiles',topics:'topics',busy:'busy times'})[args.kind] || 'Tings capabilities'}.`;
     if(call.name === 'complete_item')return args.latest ? 'Undo the most recent completion from today.'
       : args.action === 'undo_today' ? `Undo today’s latest completion of ${name}.` : `Log ${name}${args.minutes ? ' for '+args.minutes+' minutes' : ' as done'}.`;
@@ -283,7 +283,7 @@ function assistantPublishTurnDrafts(session){
   staged.forEach(row => add(row, true));
   (Array.isArray(session.drafts) ? session.drafts : []).forEach(row => add(row, false));
   if(merged.length > 1)session.drafts = merged;
-  session.draft = merged.find(row => row.kind === 'habit' || row.kind === 'task') || merged[merged.length - 1];
+  session.draft = merged.find(row => row.kind === 'habit' || row.kind === 'task' || row.kind === 'event') || merged[merged.length - 1];
 }
 
 function assistantQueuedCreate(queuedCalls){
@@ -968,7 +968,7 @@ function assistantApplyLocalPatch(session, parsed, context){
   session._focusOnly = false;
   session.intent = typeof assistantIsSettingKind === 'function' && assistantIsSettingKind(draft.kind)
     ? 'create_setting'
-    : (draft.kind === 'habit' ? 'create_habit' : 'create_task');
+    : (draft.kind === 'event' ? 'create_event' : (draft.kind === 'habit' ? 'create_habit' : 'create_task'));
   session.awaiting = null;
   session.pendingEdit = null;
   assistantTracePush(session, {
@@ -991,7 +991,7 @@ function assistantOpenNamedDraft(session, context, name, parsed){
   assistantFocusHabit(session, found, context);
   session.awaiting = null;
   session.pendingEdit = null;
-  session.intent = session.draft.kind === 'habit' ? 'create_habit' : 'create_task';
+  session.intent = session.draft.kind === 'event' ? 'create_event' : (session.draft.kind === 'habit' ? 'create_habit' : 'create_task');
   return assistantApplyLocalPatch(session, parsed, context);
 }
 
@@ -1128,7 +1128,7 @@ function assistantPreviewResult(session, context, thinking){
   if(!drafts.length){
     return {type:'error', text:'I could not get a name for that item.', thinking, session};
   }
-  session.draft = drafts.find(row => row.kind === 'habit' || row.kind === 'task') || drafts[0];
+  session.draft = drafts.find(row => row.kind === 'habit' || row.kind === 'task' || row.kind === 'event') || drafts[0];
   session.drafts = drafts;
   session.awaiting = null;
   const settings = context && context.settings;

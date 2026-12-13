@@ -1728,6 +1728,36 @@ function packSwipeActions(parts){
     + more;
 }
 
+function setHomeEmptySamplesActive(active){
+  const on = Boolean(active);
+  document.querySelector('.pane-list')?.classList.toggle('is-empty-samples',on);
+  document.body?.classList.toggle('home-empty-samples',on);
+}
+
+function openHomeEmptySamples(){
+  if(typeof openSampleHabitsSheet === 'function')openSampleHabitsSheet();
+  else if(typeof openSheet === 'function')openSheet('about-sheet');
+}
+
+document.addEventListener('click',e=>{
+  if(e.defaultPrevented)return;
+  if(!document.body?.classList.contains('home-empty-samples'))return;
+  const empty = $('empty');
+  if(!empty || empty.style.display === 'none')return;
+  if(document.body.classList.contains('modal-open')
+    || document.body.classList.contains('fullpage-open')
+    || document.body.classList.contains('home-select-mode')
+    || document.querySelector('.sheet-wrap.open, .bottom-nav.search-open, #time-step-picker.open')
+    || window.TingsCoach?.state?.().active)return;
+  const target = e.target instanceof Element ? e.target : null;
+  if(!target)return;
+  const panes = Number(document.body.dataset.paneCount || 1);
+  if(panes > 1 && !target.closest('.pane-list'))return;
+  if(target.closest('button, a, input, select, textarea, label, summary, [role="button"], .topbar, .app-bar, .bottom-nav, .sheet-wrap, #toast, #action-toast, #reminder-banner, #home-tag-filter, #home-select-bar, #home-week-plan, .pane-overview, .pane-detail'))return;
+  if(window.getSelection?.()?.toString().trim())return;
+  openHomeEmptySamples();
+});
+
 // RENDER: samples shortcut under a populated home list. It is not a habit, so
 // a tap opens the samples sheet instead of detail. Blank home keeps #empty.
 function appendHomeSamplesLink(list){
@@ -1803,6 +1833,7 @@ function render(opts){
   const searchSnap = searching ? getHomeSearchSnapshot(sortSettings) : null;
   if(!searching)_homeSearchIndexCache = null;
   const data = searchSnap ? searchSnap.data : load();
+  if(data.length || searching)setHomeEmptySamplesActive(false);
   const wantsPlannedWeek = !o.deferAgenda
     && !o.__optimizedWeek
     && !o.__optimizerFallback
@@ -1821,6 +1852,7 @@ function render(opts){
   list.innerHTML = '';
   list.classList.toggle('preserve-row-heights',Boolean(readingPosition));
   empty.onclick = null;
+  setHomeEmptySamplesActive(false);
   // Search is habit lookup — the quota bar can't move while typing (only a
   // save() changes stored size, and save() refreshes the bar itself), so skip
   // the full-dataset JSON.stringify it costs per keystroke render.
@@ -1871,12 +1903,9 @@ function render(opts){
         ? 'all clear<br><span class="empty-sub">completed tasks stay searchable; use + to add what is next</span>'
         : 'nothing active<br><span class="empty-sub">use Calendar for scheduled items, or + to add a habit</span>';
     }else{
-      empty.innerHTML = 'habits, tasks, and planning<br><span class="empty-sub">Saved on this device. Tap Tings for settings, + to add, or tap here to try samples.</span>';
+      empty.innerHTML = 'habits, tasks, and planning<br><span class="empty-sub">Saved on this device. Tap Tings for settings, + to add, or tap anywhere to try samples.</span>';
       empty.classList.add('is-action');
-      empty.onclick = ()=>{
-        if(typeof openSampleHabitsSheet === 'function')openSampleHabitsSheet();
-        else if(typeof openSheet === 'function')openSheet('about-sheet');
-      };
+      setHomeEmptySamplesActive(true);
     }
     _homeListFingerprint = homeListFingerprint(Date.now(),data);
     if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);

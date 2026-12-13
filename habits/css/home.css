@@ -878,6 +878,10 @@ body.compact-mode .ting-card:has(.ting-info.no-trail) .pulse-btn .ti{font-size:2
 }
 .empty-sub{color:var(--text3);font-size:13px;display:inline-block;max-width:320px;}
 #empty.is-action{cursor:pointer;}
+body.home-empty-samples[data-pane-count="1"],
+body.home-empty-samples:not([data-pane-count]),
+.pane-list.is-empty-samples{cursor:pointer;}
+body.home-empty-samples :is(.topbar,.app-bar,.bottom-nav,.sheet-wrap,#toast,#action-toast,#reminder-banner,#home-tag-filter,#home-select-bar,#home-week-plan,.pane-overview,.pane-detail){cursor:default;}
 .home-samples-link{
   appearance:none;-webkit-appearance:none;width:100%;margin:0;border:0;
   border-radius:var(--card-radius,20px);background:var(--bg);color:var(--text);

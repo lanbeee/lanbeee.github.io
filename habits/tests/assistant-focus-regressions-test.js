@@ -86,7 +86,7 @@ function assert(ok, message){
             timerAutoStopMinutes:'30 minutes',autoMarkMinutes:'5 minutes',tapStartsSession:'yes',trackValue:'yes',places:'Home',anywhereAllowed:'no',autoCompleteOnVisit:'yes',locationPrefs:'prefer Home',
             weatherProfile:'Dry',weatherRules:'temperature above 10 C',showWeather:'yes',showWeatherAtLocation:'yes',weatherLocationId:'Home',
             scheduleOptions:'Monday from 6pm to 8pm',scheduleLinks:'after Meeting',topics:'Fitness',pinned:'yes',snoozedUntil:'tomorrow',sharedDisplay:'view',links:'https://example.com',
-            appointmentRepeat:'weekly',appointmentStartDate:'2026-11-09',appointmentWeekdays:'Monday',appointmentUntil:'2026-12-01',appointmentStartMinute:'9am',
+            appointmentRepeat:'weekly',appointmentStartDate:'2026-11-09',appointmentWeekdays:'Monday',appointmentOrdinalWeekdays:'first Monday of every month',appointmentUntil:'2026-12-01',appointmentStartMinute:'9am',
             exceptionTime:'10am',exceptionDuration:'30 minutes',exceptionEmoji:'🌟',exceptionColor:'blue',exceptionCancelled:'cancel',exceptionReset:'reset',
             reminderDue:'notification',reminderDueDays:'1',reminderDueTime:'9am',reminderSecond:'alarm',reminderSecondLead:'1440',reminderDnd:'yes',reminderStart:'alarm',reminderEnd:'off',reminderTravelStart:'notification',reminderTravelEnd:'off',reminderMissed:'notification',
             reminderTravelLead:'15',reminderStartLead:'15',reminderMissedLead:'15',reminderReset:'reset',reminderSound:'warm'};

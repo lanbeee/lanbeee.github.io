@@ -186,6 +186,8 @@ const cases=[
   ['appointmentRepeat','Repeat weekly','weekly',{kind:'event'}],
   ['appointmentStartDate','Set start date to 2027-01-07','2027-01-07',{kind:'event'}],
   ['appointmentWeekdays','Repeat on Monday and Wednesday',[1,3],{kind:'event'}],
+  ['appointmentOrdinalWeekdays','Repeat monthly on the first Monday of every month',[{ordinal:1,weekday:1}],{id:'event-monthly-ordinal',kind:'event',extra:{appointmentRepeat:'monthly'},selectAll:true}],
+  ['reminderDnd','Turn on Do Not Disturb during this event',true,{id:'event-dnd-on',kind:'event',native:true,selectAll:true}],
   ['appointmentUntil','Repeat until 2027-02-01','2027-02-01',{kind:'event'}],
   ['appointmentStartMinute','Start at 10am',600,{kind:'event'}],
   ['appointmentStartMinute','Start at 10am',600,{kind:'event',scope:'occurrence',covers:['exceptionTime']}],

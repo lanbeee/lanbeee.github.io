@@ -691,9 +691,9 @@ function assistantFocusNormalize(fieldId, raw, session){
     if(!days)return fail('Name the days of the month, or say any.');
     return {ok:true, op:days.length ? 'set' : 'clear', value:days};
   }
-  if(fieldId === 'allowedOrdinalWeekdays' || fieldId === 'preferredOrdinalWeekdays'){
+  if(fieldId === 'allowedOrdinalWeekdays' || fieldId === 'preferredOrdinalWeekdays' || fieldId === 'appointmentOrdinalWeekdays'){
     const rules=assistantParseOrdinalWeekdays(text);
-    if(!rules)return fail('Which weekday and week of the month? For example, the last Friday of each month.');
+    if(!rules || (fieldId === 'appointmentOrdinalWeekdays' && !rules.length))return fail('Which weekday and week of the month? For example, the last Friday of each month.');
     return {ok:true,op:rules.length?'set':'clear',value:rules};
   }
   if(fieldId === 'allowedWindow' || fieldId === 'preferredWindow'){
@@ -741,8 +741,9 @@ function assistantFocusNormalize(fieldId, raw, session){
     return {ok:true, op:until == null ? 'clear' : 'set', value:until};
   }
   if(fieldId === 'appointmentRepeat'){
-    const repeat = /week/.test(text.toLowerCase()) ? 'weekly' : (/once|\bone\b|single (?:event|occurrence)/.test(text.toLowerCase()) ? 'once' : '');
-    if(!repeat)return fail('An event repeats once, or every week.');
+    const lower = text.toLowerCase();
+    const repeat = /\b(?:month|monthly|every month)\b/.test(lower) ? 'monthly' : (/week/.test(lower) ? 'weekly' : (/once|\bone\b|single (?:event|occurrence)/.test(lower) ? 'once' : ''));
+    if(!repeat)return fail('An event repeats once, every week, or every month.');
     return {ok:true, op:'set', value:repeat};
   }
   if(fieldId === 'exceptionCancelled'){
@@ -979,7 +980,7 @@ function assistantFocusQuestionPicker(session, question){
     const enums = {
       priority:['0','1','2','3','4','5'], kind:['habit','task'], habitKind:['build','limit','stop'],
       repeatMode:['routine','opportunity'], conditionTrigger:['weather','location'],
-      appointmentRepeat:['once','weekly'],
+      appointmentRepeat:['once','weekly','monthly'],
       reminderDueDays:['0','1','2','7']
     };
     const booleans = ['autoCompleteOnVisit','tapStartsSession','reminderDnd','hardDue','breakable','trackValue','pinned','anywhereAllowed','showWeather','showWeatherAtLocation','allowedTimeFixedStart'];
@@ -1385,6 +1386,7 @@ function assistantFocusWrite(record, change, session, scratch, data){
   else if(change.field === 'appointmentRepeat' && record.appointment)record.appointment.repeat = value;
   else if(change.field === 'appointmentStartDate' && record.appointment)record.appointment.startDate = value;
   else if(change.field === 'appointmentWeekdays' && record.appointment)record.appointment.weekdays = value.slice();
+  else if(change.field === 'appointmentOrdinalWeekdays' && record.appointment)record.appointment.ordinalWeekdays = value.map(rule=>({...rule}));
   else if(change.field === 'appointmentUntil' && record.appointment)record.appointment.until = op === 'clear' ? '' : value;
   else if(change.field === 'appointmentStartMinute' && record.appointment)record.appointment.startMinute = value;
   else if(String(change.field).startsWith('exception') && record.appointment){
@@ -1544,6 +1546,7 @@ function assistantFocusFormatValue(fieldId, record, session, staged, lookups = {
   if(fieldId === 'appointmentRepeat')return record.appointment ? record.appointment.repeat : '—';
   if(fieldId === 'appointmentStartDate')return record.appointment ? record.appointment.startDate : '—';
   if(fieldId === 'appointmentWeekdays')return record.appointment ? assistantFocusFormatWeekdays(record.appointment.weekdays) : '—';
+  if(fieldId === 'appointmentOrdinalWeekdays')return record.appointment && typeof ordinalWeekdaySummary === 'function' ? (ordinalWeekdaySummary(record.appointment.ordinalWeekdays) || 'none') : 'none';
   if(fieldId === 'appointmentUntil')return record.appointment && record.appointment.until ? record.appointment.until : 'none';
   if(fieldId === 'appointmentStartMinute')return record.appointment ? (typeof assistantFriendlyClock === 'function' ? assistantFriendlyClock(record.appointment.startMinute) : String(record.appointment.startMinute)) : '—';
   if(String(fieldId).startsWith('exception')){
@@ -1566,7 +1569,7 @@ function assistantFocusFormatValue(fieldId, record, session, staged, lookups = {
     if(staged)choice = Object.assign({}, patch.reset && date ? owner : choice, patch.patch);
     const edge = ASSISTANT_FOCUS_REMINDER_EDGES;
     const lead = ASSISTANT_FOCUS_REMINDER_TIMING;
-    if(fieldId === 'reminderDnd')return choice.dnd ? 'DND during session' : 'DND off';
+    if(fieldId === 'reminderDnd')return choice.dnd ? (session.kind === 'event' ? 'DND during event' : 'DND during session') : 'DND off';
     if(fieldId === 'reminderSound'){
       const id = nativeReminderSoundId(staged && Object.hasOwn(patch.patch,'sound') && !patch.patch.sound && date ? owner : choice);
       if(!id)return 'the default';
@@ -2124,13 +2127,14 @@ function assistantFocusDetailSelector(field, session){
     if(!window.TingsNative?.isNative)return null;
     const edges = ASSISTANT_FOCUS_REMINDER_EDGES;
     if(edges[field])return `#detail-native-reminders [data-reminder-edge="${edges[field]}"]`;
-    return ({reminderDnd:'#detail-native-reminders [aria-label="DND during session"]', reminderSound:'#detail-native-reminders [data-reminder-sound]', reminderTravelLead:'#detail-native-reminders [data-reminder-lead]', reminderMissedLead:'#detail-native-reminders [data-reminder-missed-lead]', reminderStartLead:'#detail-native-reminders [aria-label="event reminder timing"]', reminderSecondLead:'#detail-native-reminders [aria-label="second event reminder timing"]', reminderDueDays:'#detail-native-reminders [aria-label$="due date reminder day"]', reminderDueTime:'#detail-native-reminders [aria-label$="due date reminder time"]', reminderReset:'#detail-native-reminders'})[field] || null;
+    return ({reminderDnd:'#detail-native-reminders .native-dnd-field input', reminderSound:'#detail-native-reminders [data-reminder-sound]', reminderTravelLead:'#detail-native-reminders [data-reminder-lead]', reminderMissedLead:'#detail-native-reminders [data-reminder-missed-lead]', reminderStartLead:'#detail-native-reminders [aria-label="event reminder timing"]', reminderSecondLead:'#detail-native-reminders [aria-label="second event reminder timing"]', reminderDueDays:'#detail-native-reminders [aria-label$="due date reminder day"]', reminderDueTime:'#detail-native-reminders [aria-label$="due date reminder time"]', reminderReset:'#detail-native-reminders'})[field] || null;
   }
   if(session.kind === 'event'){
     const event = {
       durationMinutes:'detail-appt-duration', places:'detail-appt-place',
       appointmentRepeat:'detail-appt-repeat', appointmentStartDate:'detail-appt-date',
-      appointmentStartMinute:'detail-appt-time', appointmentWeekdays:'detail-appt-weekly', appointmentUntil:'detail-appt-until',
+      appointmentStartMinute:'detail-appt-time', appointmentWeekdays:'detail-appt-weekly',
+      appointmentOrdinalWeekdays:'detail-appt-monthly', appointmentUntil:'detail-appt-until',
       exceptionTime:'detail-appt-time', exceptionDuration:'detail-appt-duration',
       exceptionEmoji:'detail-emoji', exceptionColor:'detail-emoji-bg',
       exceptionCancelled:'detail-appt-skip', exceptionReset:'detail-appt-reset'
@@ -2638,7 +2642,7 @@ function assistantFocusSummaryText(fieldId, record, session, lookups = {}){
     const iso = record.appointment && record.appointment.startDate;
     return iso ? day(new Date(`${iso}T12:00:00`).getTime()) : 'not set';
   }
-  if(fieldId === 'appointmentRepeat')return record.appointment && record.appointment.repeat === 'weekly' ? 'weekly' : 'one time';
+  if(fieldId === 'appointmentRepeat')return record.appointment && record.appointment.repeat === 'weekly' ? 'weekly' : (record.appointment && record.appointment.repeat === 'monthly' ? 'monthly' : 'one time');
   if(fieldId === 'allowedWeekdays' || fieldId === 'preferredWeekdays' || fieldId === 'appointmentWeekdays'){
     const days = fieldId === 'appointmentWeekdays' ? record.appointment && record.appointment.weekdays : record[fieldId];
     return (typeof assistantWeekdaySummary === 'function' && assistantWeekdaySummary(days)) || assistantFocusFormatWeekdays(days);
@@ -2687,6 +2691,7 @@ function assistantFocusItemSummary(item,seedLookups = null){
     if(field.id === 'anywhereAllowed' && !(item.locationIds || []).length)return;
     if(field.id === 'autoMarkMinutes' && autoMarkFollowsDuration)return;
     if(kind === 'event' && field.id === 'appointmentWeekdays' && text('appointmentRepeat') !== 'weekly')return;
+    if(kind === 'event' && field.id === 'appointmentOrdinalWeekdays' && text('appointmentRepeat') !== 'monthly')return;
     if(field.family === 'reminders'){
       if(!native)return;
       const value = text(field.id);
@@ -2960,7 +2965,7 @@ function assistantFocusPreflight(session, record){
   }
   if(session.kind === 'event'){
     const appointment = typeof normalizeAppointment === 'function' ? normalizeAppointment(record.appointment) : record.appointment;
-    if(!appointment)return {ok:false, error:'The event needs a date, a start time, and at least one weekday when it repeats. Nothing was saved.'};
+    if(!appointment)return {ok:false, error:'The event needs a date, a start time, and repeat days when it repeats. Nothing was saved.'};
     record.appointment = appointment;
   }
   const profile = session.dependencies.weatherProfile;
@@ -3049,7 +3054,7 @@ function assistantFocusWriteReminders(session, hid){
   const owner = `item:${hid}`;
   const choice = Object.assign({}, prefs.items[owner]);
   const date = session.eventScope === 'occurrence' ? session.occurrenceDate : '';
-  const overrides = [...Object.values(ASSISTANT_FOCUS_REMINDER_EDGES),...Object.values(ASSISTANT_FOCUS_REMINDER_TIMING),'sound'];
+  const overrides = [...Object.values(ASSISTANT_FOCUS_REMINDER_EDGES),...Object.values(ASSISTANT_FOCUS_REMINDER_TIMING),'sound','dnd'];
   if(date){
     const dates = Object.assign({}, choice.dates);
     const entry = Object.assign({}, dates[date]);

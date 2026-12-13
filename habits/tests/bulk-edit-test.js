@@ -698,7 +698,7 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.match(reviewRem,/On the due date → alarm: 1 item/);
     assert.match(reviewRem,/1 needs a due date/);
     assert.match(reviewRem,/If it may not fit → alarm: 3 items/);
-    assert.match(reviewRem,/Silence the phone → on: 4 items/);
+    assert.match(reviewRem,/Silence the phone → on: 5 items/);
     assert.match(reviewRem,/Notification sound → Calm: 5 items/);
     assert.match(await page.locator('#bulk-review-items').textContent(),/replaces overrides on 1 date/);
     assert.equal(await page.locator('.bulk-problem-error').count(),0);
@@ -714,8 +714,8 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       missed:'alarm',missedLeadMinutes:5,dnd:true,sound:'calm'
     },'a one-date exception is replaced by the bulk choice');
     assert.deepEqual(savedRem.items['item:meet'],{
-      start:'alarm',startSecond:'alarm',end:'alarm',startLeadMinutes:60,secondStartLeadMinutes:30,sound:'calm'
-    },'an event keeps start and end reminders only');
+      start:'alarm',startSecond:'alarm',end:'alarm',startLeadMinutes:60,secondStartLeadMinutes:30,dnd:true,sound:'calm'
+    },'an event keeps start, end, sound, and DND reminders');
     assert.equal(savedRem.items['item:pay'].due,'alarm');
     assert.equal(savedRem.items['item:pay'].dueDaysBefore,1);
     assert.equal(savedRem.items['item:pay'].dueMinute,510);

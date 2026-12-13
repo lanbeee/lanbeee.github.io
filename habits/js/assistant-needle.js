@@ -528,6 +528,8 @@ function assistantNeedleTools(source){
       task.parameters.properties.time=task.parameters.properties.dueTime;delete task.parameters.properties.dueTime;
       task.core=['name','date','time','durationMinutes'];task.argumentNames={date:'due',time:'dueTime'};
       out.push({...task,name:'create_reminder',description:'Create a task to remind the user to do something.'});
+      add(original,'add_event','Add a fixed-time single or repeating calendar event.',
+        ['name','startDate','startTime','durationMinutes','repeat','weekdays'],{kind:'event',create:true});
       add(original,'change_item','Change the priority, topics, weather, or places of one existing task or habit.',
         ['name','priority','placeNames','weatherText','topics'],{create:false});
       add(original,'change_frequency','Change how often an existing task or habit repeats.',
@@ -606,6 +608,8 @@ function assistantNeedleTools(source){
           ['aggregate','search'],{query:'list',kind:'habit'});
         add(original,'get_tasks','List or count your saved one-off tasks.',
           ['aggregate','search'],{query:'list',kind:'task'});
+        add(original,'get_events','List or count your saved calendar events.',
+          ['aggregate','search'],{query:'list',kind:'event'});
       }
       const alias = aliases[name];
       const core = name === 'answer_items' ? ['kind','search','status','aggregate'] : name === 'apply_items' ? ['action','search','names','durationMinutes','priority','snooze','placeNames']

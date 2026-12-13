@@ -476,7 +476,7 @@ function assistantPendingDrafts(){
 function assistantFocusMetaText(draft){
   const drafts = assistantPendingDrafts();
   if(drafts.length > 1){
-    const items = drafts.filter(row => row.kind === 'habit' || row.kind === 'task').length;
+    const items = drafts.filter(row => row.kind === 'habit' || row.kind === 'task' || row.kind === 'event').length;
     const places = drafts.filter(row => row.kind === 'location').length;
     const bits = [];
     const settingsCount = drafts.filter(row => row.kind === 'weather' || row.kind === 'busy' || row.kind === 'topic').length;
@@ -530,7 +530,7 @@ function syncAssistantFocusBar(){
   const kicker = $('assistant-focus-kicker');
   if(name){
     const drafts = assistantPendingDrafts();
-    const items = drafts.filter(row => row.kind === 'habit' || row.kind === 'task');
+    const items = drafts.filter(row => row.kind === 'habit' || row.kind === 'task' || row.kind === 'event');
     name.textContent = drafts.length > 1
       ? (items[0] && items[0].name ? `${items[0].name} +${drafts.length - 1}` : `${drafts.length} drafts`)
       : draft.name;
@@ -933,7 +933,7 @@ function assistantPreviewBody(text){
 }
 
 function assistantBatchKicker(drafts){
-  const items = (drafts || []).filter(row => row.kind === 'habit' || row.kind === 'task').length;
+  const items = (drafts || []).filter(row => row.kind === 'habit' || row.kind === 'task' || row.kind === 'event').length;
   const places = (drafts || []).filter(row => row.kind === 'location').length;
   const settingsCount = (drafts || []).filter(row => row.kind === 'weather' || row.kind === 'busy' || row.kind === 'topic').length;
   const bits = [];
