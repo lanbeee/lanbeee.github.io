@@ -1743,7 +1743,7 @@ document.addEventListener('click',e=>{
   if(e.defaultPrevented)return;
   if(!document.body?.classList.contains('home-empty-samples'))return;
   const empty = $('empty');
-  if(!empty || empty.style.display === 'none')return;
+  if(!empty || empty.inert || empty.style.display === 'none')return;
   if(document.body.classList.contains('modal-open')
     || document.body.classList.contains('fullpage-open')
     || document.body.classList.contains('home-select-mode')
@@ -1834,7 +1834,9 @@ function render(opts){
   if(!searching)_homeSearchIndexCache = null;
   const data = searchSnap ? searchSnap.data : load();
   if(data.length || searching)setHomeEmptySamplesActive(false);
-  const wantsPlannedWeek = !o.deferAgenda
+  // On first use there is nothing to schedule. Mount onboarding immediately.
+  const emptyLaunch = !data.length && document.documentElement.dataset.launchState === 'loading';
+  const wantsPlannedWeek = !emptyLaunch && !o.deferAgenda
     && !o.__optimizedWeek
     && !o.__optimizerFallback
     && sortSettings.preset === 'todayFirst'
@@ -2083,6 +2085,7 @@ function render(opts){
 
     const row = document.createElement('div');
     row.className = 'swipe-row' + (canDrag ? ' has-agenda-drag' : '');
+    row._homeBoundIndex = realIdx;
     row.dataset.realIdx = realIdx;
     if(dayBase != null)row.dataset.dayBase = String(dayBase);
     if(agendaRow && Number.isFinite(agendaRow.start)){
@@ -2156,27 +2159,24 @@ function render(opts){
     // for the first launch after install or after a placement-changing edit.
     list.classList.remove('is-progressive');
     const labels = {0:'today',1:'coming up',2:'coming up',3:'the rest'};
-    const fastOrder = todayFirstActive && !searching
-      ? [...indices].sort((a,b)=>{
-        const pa = Number(Boolean(data[b].pinned)) - Number(Boolean(data[a].pinned));
-        if(pa)return pa;
-        const ca = todayCategory(data[a],sortSettings);
-        const cb = todayCategory(data[b],sortSettings);
-        if(ca !== cb)return ca - cb;
-        return indices.indexOf(a) - indices.indexOf(b);
-      })
-      : [...indices].sort((a,b)=>Number(Boolean(data[b].pinned)) - Number(Boolean(data[a].pinned)) || indices.indexOf(a) - indices.indexOf(b));
+    // Calculate each category once. Stable sort keeps the existing order
+    // within a group without scanning the full list for every comparison.
+    const grouped = todayFirstActive && !searching;
+    const fastOrder = indices.map(realIdx=>({
+      realIdx,
+      pinned:Number(Boolean(data[realIdx].pinned)),
+      category:grouped ? todayCategory(data[realIdx],sortSettings) : 0
+    })).sort((a,b)=>b.pinned-a.pinned || a.category-b.category);
     let fastCat = -1;
     let fastHeaderForPinned = false;
-    fastOrder.forEach(realIdx=>{
+    fastOrder.forEach(({realIdx,category})=>{
       const h = data[realIdx];
       if(h.pinned){
         if(!fastHeaderForPinned){ appendSectionHeader(list,'pinned'); fastHeaderForPinned = true; }
         appendHabitCard(realIdx,null,'');
         return;
       }
-      if(todayFirstActive && !searching){
-        const category = todayCategory(h,sortSettings);
+      if(grouped){
         const cat = category === 1 ? 2 : category;
         if(cat !== fastCat){
           const label = labels[cat];

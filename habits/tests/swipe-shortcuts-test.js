@@ -286,6 +286,9 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     assert.equal(await page.locator('#list [data-action="assistant"]').count(),0,'AI editing stays in Summary, outside swipe tray');
     await page.evaluate(()=>{setMinimalMode(true);render();});
     assert.equal(await page.locator('#list [data-action="assistant"]').count(),0,'minimal swipe has no AI shortcut either');
+    // openTrayDirect bypasses hit testing. Let the display-mode render finish
+    // before opening its tray, just as a real swipe on an inert list must.
+    await page.evaluate(()=>waitForHomeAgendaRender());
     const beforeLog = await page.evaluate(()=>load()[0].logs.length);
     await activate('swipe-main',1,'plan');
     await page.locator('#day-entry-date').fill('2026-10-10');

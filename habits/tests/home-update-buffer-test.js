@@ -156,15 +156,50 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
     // keep controls intact until the finger releases.
     await page.mouse.move(2,300);
     await page.mouse.down();
+    const fill = ()=>page.evaluate(()=>{
+      const track = $('home-agenda-progress').firstElementChild;
+      return track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width;
+    });
+    const heldFill = await fill();
     await page.waitForTimeout(1200);
+    assert(Math.abs(await fill()-heldFill)<.01,'holding the list freezes the bar in place');
     assert(await page.evaluate(()=>!$('list').inert && homeQuickLogBatchActive()
       && $('home-agenda-progress').dataset.paused === 'true'),
       'holding a pointer pauses batch settling so skeletons never ambush an active gesture');
     await page.mouse.up();
 
-    // Once the batch settles, skeletons cover the list and protect stale rows
-    // while the thin horizontal bar switches into solving state.
+    // A slow solve must not spend its remaining runtime under placeholders.
+    await page.waitForFunction(()=>$('home-agenda-progress').dataset.state === 'solving');
+    await page.waitForTimeout(700);
+    const waitingFill = await fill();
+    assert(waitingFill >= heldFill-.01 && waitingFill > .5 && waitingFill < 1,
+      'progress does not rewind or indicate completion while a slow solve is pending');
+    assert(await page.evaluate(()=>{
+      renderHomePresentationOnly();
+      const list = $('list');
+      return !list.inert && !list.querySelector('.agenda-skeleton-face')
+        && window.beforeBufferNode === list.querySelector('.swipe-row')
+        && list.querySelectorAll('.is-batch-logged').length === 2
+        && Math.abs(list.querySelectorAll('.swipe-row')[1].getBoundingClientRect().top-window.beforeSecondTop)<0.5;
+    }),'slow planning leaves the same checked cards and their neighbors in place');
+
+    await page.evaluate(()=>{
+      const field = document.createElement('input');
+      field.id = 'buffer-note';
+      document.body.appendChild(field);
+      field.focus();
+      field.value = 'draft';
+      window.finishBufferSolve();
+    });
+    await page.waitForTimeout(800);
+    assert(await page.evaluate(()=>!$('list').inert && document.activeElement.id === 'buffer-note'
+      && $('buffer-note').value === 'draft'),'a finished solve waits while a field has focus');
+    await page.evaluate(()=>{
+      $('buffer-note').blur();$('buffer-note').remove();
+    });
     await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:4000});
+    // Hold the cover while measuring it, even on slow screenshot runners.
+    await page.mouse.down();
     const pending = await page.evaluate(()=>{
       const list = $('list');
       renderHomePresentationOnly();
@@ -180,7 +215,7 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
     });
     assert(pending.shellStable,'page navigation stays in place and usable during the update');
     assert(pending.inert && pending.busy === 'true' && pending.masked,'settling visibly covers and disables old controls');
-    assert.equal(pending.progressState,'solving','thin bar switches cleanly into solving state under skeletons');
+    assert.equal(pending.progressState,'ready','bar finishes when the list is ready to swap');
     assert(pending.sameNode && Math.abs(pending.delta)<1,'buffer preserves mounted rows and list height');
     const slots = await page.locator('#list .swipe-row').first().evaluate(row=>{
       const face = row.querySelector('.agenda-skeleton-face');
@@ -211,24 +246,16 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       getComputedStyle(face,'::after').animationName),'none','reduced motion keeps static placeholders');
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.waitForTimeout(220);
+    assert(Math.abs(await fill()-1)<.01,'progress reaches the end under the protective cover');
+    assert.equal(await page.locator('.home-samples-link .agenda-skeleton-part[data-part="text"]').count(),2,
+      'the samples shortcut retains both lines of text under the cover');
     await page.screenshot({path:`test-results/home-buffer-${layout}.png`,animations:'disabled'});
     const box = await page.locator('#list .swipe-row').first().boundingBox();
+    await page.mouse.up();
     await page.mouse.click(box.x+30,box.y+box.height/2);
     assert.equal(await page.evaluate(()=>actualLogs(load()[0].logs).length),1,'a tap on the covered row cannot log it again');
 
     await page.evaluate(()=>{
-      const field = document.createElement('input');
-      field.id = 'buffer-note';
-      document.body.appendChild(field);
-      field.focus();
-      field.value = 'draft';
-      window.finishBufferSolve();
-    });
-    await page.waitForTimeout(800);
-    assert(await page.evaluate(()=>$('list').inert && document.activeElement.id === 'buffer-note'
-      && $('buffer-note').value === 'draft'),'a finished solve waits while a field has focus');
-    await page.evaluate(()=>{
-      $('buffer-note').blur();$('buffer-note').remove();
       const closed = document.createElement('div');
       closed.id = 'buffer-closed-editor';
       closed.className = 'sheet-wrap';
@@ -240,7 +267,14 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
     assert(await page.evaluate(()=>$('list').inert && $('list').getAttribute('aria-busy') === 'true'
       && Boolean(document.querySelector('.home-agenda-transition'))),
       'the old skeleton and incoming cards overlap while controls remain protected');
+    const incoming = await page.locator('#list [data-pulse="2"]').first().boundingBox();
+    await page.mouse.move(incoming.x+incoming.width/2,incoming.y+incoming.height/2);
+    await page.mouse.down();
+    assert(await page.evaluate(()=>$('list').inert),'press begins during the protected reveal');
     await settle();
+    await page.mouse.up();
+    assert.equal(await page.evaluate(()=>actualLogs(load()[2].logs).length),0,
+      'a press starting during reveal cannot log the new card on release');
     await page.evaluate(()=>$('buffer-closed-editor').remove());
     assert.equal(await page.locator('#list .swipe-row[data-hid="first"]').count(),0,'first completed task leaves when the finished plan appears');
     assert.equal(await page.locator('#list .swipe-row[data-hid="second"]').count(),0,'second completed task leaves in the same single settled transition');
@@ -277,6 +311,38 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
     await settle();
     assert.equal(await page.locator('#list .ting-name').first().textContent(),'Final title','only the latest edit becomes visible');
     console.log('ok: rapid edits discard obsolete results without uncovering the list');
+
+    await page.evaluate(()=>{
+      window.resumeRow = $('list').querySelector('.swipe-row');
+      _optimizerHomeReadyKey = '';
+      renderHomeIfChanged(true,{__reopenRefresh:true});
+    });
+    await page.waitForTimeout(300);
+    assert(await page.evaluate(()=>!$('list').inert && window.resumeRow.isConnected
+      && !$('list').querySelector('.agenda-skeleton-face')
+      && $('home-agenda-progress').dataset.state === 'solving'),'slow reopen keeps the mounted agenda usable');
+    await page.evaluate(()=>window.finishBufferSolve());
+    await settle();
+    assert(await page.evaluate(()=>window.resumeRow.isConnected && !$('home-agenda-progress').dataset.state),
+      'an identical reopen clears progress without replacing cards');
+
+    await page.evaluate(()=>{
+      const data = load();
+      const week = structuredClone(_homeRenderedWeek);
+      week.days[0].timeline.find(row=>row.kind === 'fill').dropAt = Date.now()-1000;
+      saveHomeAgendaCache(data,week);
+      _optimizerHomeReadyKey = '';
+      render();
+      window.cachedRow = $('list').querySelector('.swipe-row');
+    });
+    await page.waitForFunction(()=>_optimizerHomeWorkerInFlight);
+    assert(await page.evaluate(()=>window.cachedRow.isConnected && !$('list').inert
+      && !$('list').querySelector('.agenda-skeleton-face')),'expired cached slot remains visible during idle replan');
+    await page.evaluate(()=>window.finishBufferSolve());
+    await settle();
+    assert(await page.evaluate(()=>!$('list').inert && !$('home-agenda-progress').dataset.state),
+      'idle refresh leaves no cover or progress');
+    console.log('ok: stale cache and foreground resume keep usable cards');
 
     // Deliver a changed background plan while a finger is still down. The
     // original node must survive the gesture and its follow-up click window.
@@ -341,7 +407,7 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       quickLog(Number(second.dataset.realIdx),second.querySelector('.ting-card'));
       return survivor;
     });
-    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:4000});
+    await page.waitForFunction(()=>$('home-agenda-progress').dataset.state === 'solving',null,{timeout:4000});
     await page.evaluate(()=>window.finishBufferSolve());
     await settle();
     const survivorTop = await page.locator(`#list .swipe-row[data-hid="${survivor.hid}"]`).first()
@@ -385,9 +451,24 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       const data = load();
       render({__optimizedWeek:buildWeekAgenda(data,sortSettings,7)});
       adoptHomeAgendaReadyState(_homeRenderedWeek,data,true);
-      const before = $('list').getBoundingClientRect().height;
+      const list = $('list');
+      appendHomeTravelCard(list,'start','end',Date.now());
+      appendHomeBlockedCard(list,{label:'Meeting with a long title that overflows the available space',
+        start:Date.now(),end:Date.now()+1800000});
+      const before = list.getBoundingClientRect().height;
       beginHomeAgendaUpdate();
-      return {session:Boolean($('list').querySelector('.session-progress')),
+      const compact = [...list.querySelectorAll('.travel-card,.blocked-card')].map(row=>{
+        const lines = [...row.querySelectorAll('.agenda-skeleton-part[data-part="text"]')];
+        return [...row.querySelectorAll('.timeline-card-copy b,.timeline-card-copy small')].every(el=>{
+          const box = el.getBoundingClientRect();
+          return lines.some(line=>{
+            const slot = line.getBoundingClientRect();
+            return Math.abs(slot.y+slot.height/2-box.y-box.height/2)<2
+              && slot.left >= box.left-1 && slot.right <= box.right+1;
+          });
+        });
+      });
+      return {compact,session:Boolean($('list').querySelector('.session-progress')),
         crown:Boolean($('list').querySelector('.breakable-crown')),
         tracks:$('list').querySelectorAll('.agenda-skeleton-part[data-part="progress"]').length,
         delta:$('list').getBoundingClientRect().height-before};
@@ -397,6 +478,7 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       baseHabit({hid:'report',name:'Work on the report',target:1,emoji:'📝',
         durationMinutes:90,breakable:true,minChunkMinutes:15,createdAt:now-86400000})
     ]});
+    assert.deepEqual(rich.compact,[true,true],'travel and busy rows retain both text positions and clip long labels');
     assert(rich.session && rich.crown && rich.tracks >= 3 && Math.abs(rich.delta)<1,
       'timer labels, progress tracks, crown controls and wrapped titles retain their card geometry');
     await page.waitForTimeout(220);
@@ -436,7 +518,16 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
     const lastButton = page.locator('#list [data-pulse="0"]').first();
     if(layout === 'mobile')await lastButton.tap();
     else await lastButton.click();
-    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:1500});
+    await page.waitForFunction(()=>$('home-agenda-progress').dataset.state === 'solving',null,{timeout:1500});
+    await page.evaluate(()=>{
+      // Simulate crossing a planner minute during the solve.
+      _optimizerHomeRequestKey += '-stale';
+      window.staleSolve = window.finishBufferSolve;
+      window.staleSolve();
+    });
+    await page.waitForFunction(()=>window.finishBufferSolve !== window.staleSolve);
+    assert(await page.evaluate(()=>!$('list').inert && !$('list').querySelector('.agenda-skeleton-face')),
+      'a stale result retries without covering the last card');
     await page.evaluate(()=>window.finishBufferSolve());
     await page.waitForFunction(()=>$('list').classList.contains('is-agenda-revealing'));
     assert(await page.evaluate(()=>$('empty').textContent.includes('all clear') && $('empty').inert
@@ -483,14 +574,89 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
     else await undoChoreBtn.click();
     assert.equal(await page.evaluate(()=>actualLogs(load()[1].logs).length),1,'chore logged during active batch');
     await page.locator('#action-undo').click();
-    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:2000});
+    await page.waitForFunction(()=>$('home-agenda-progress').dataset.state === 'solving',null,{timeout:2000});
     assert.equal(await page.evaluate(()=>actualLogs(load()[1].logs).length),0,'undo during batch immediately reverts the log');
-    assert.equal(await page.evaluate(()=>homeQuickLogBatchActive()),false,'undo cancels the stationary batch timer');
+    assert(await page.evaluate(()=>!$('list').inert && !$('list').querySelector('.is-batch-logged')
+      && !$('list').querySelector('.agenda-skeleton-face')),'undo clears the checkmark before the replacement plan arrives');
     await page.evaluate(()=>window.finishBufferSolve());
     await settle();
     assert.equal(await page.locator('#list .swipe-row[data-hid="undo-batch"]').count(),1,'undone task stays on the agenda');
     assert.deepEqual(errors,[]);
     console.log('ok: breakable rapid chunk taps and undo during active batch window');
+
+    // Delete while a log is solving, then restore before either result lands.
+    await page.evaluate(()=>{
+      const row = $('list').querySelector('[data-hid="undo-batch"]');
+      quickLog(1,row.querySelector('.ting-card'));
+    });
+    await page.waitForFunction(()=>_optimizerHomeWorkerInFlight);
+    await page.evaluate(()=>{
+      window.oldLog = window.finishBufferSolve;
+      doNuke(0);
+      window.oldDelete = window.finishBufferSolve;
+      window.oldLog();
+    });
+    await page.waitForFunction(()=>$('home-agenda-progress').dataset.state === 'solving');
+    assert(await page.evaluate(()=>!$('list').inert && $('list').querySelector('[data-hid="brk-batch"]').inert
+      && $('list').querySelector('[data-hid="undo-batch"]').inert && pendingAction.type === 'delete'),
+      'deleted rows and index-shifted gesture handlers are disabled while Restore remains available');
+    await page.locator('#action-undo').click();
+    await page.evaluate(()=>window.oldDelete());
+    assert(await page.evaluate(()=>load().map(h=>h.hid).join() === 'brk-batch,undo-batch'
+      && actualLogs(load()[1].logs).length === 1 && !$('list').querySelector('.is-pending-removal')
+      && !$('list').querySelector('.swipe-row[inert]')),'restore preserves the other log and releases matching rows');
+    await page.evaluate(()=>window.finishBufferSolve());
+    await settle();
+    assert(await page.evaluate(()=>load().filter(h=>h.hid === 'brk-batch').length === 1
+      && $('list').querySelector('.swipe-row[data-hid="brk-batch"]')),'one restored habit can have multiple agenda chunks');
+    assert.equal(await page.locator('#list [data-hid="undo-batch"]').count(),0);
+    await page.evaluate(()=>doNuke(0));
+    await page.evaluate(()=>window.finishBufferSolve());
+    await settle();
+    assert(await page.evaluate(()=>!$('list').querySelector('.ting-card') && !$('empty').inert),
+      'deleting the final active card reaches an interactive empty state');
+    await page.locator('#action-undo').click();
+    await page.evaluate(()=>window.finishBufferSolve());
+    await settle();
+    assert(await page.evaluate(()=>$('list').querySelector('[data-hid="brk-batch"]') && !$('list').inert
+      && !$('list').querySelector('.agenda-skeleton-face')),'restoring from empty returns to a usable list');
+    console.log('ok: delete, stale worker results, restore, and empty-state recovery');
+
+    // A log can still be undone from the toast while the cards are covered.
+    await page.evaluate(()=>{
+      const item = load()[0];
+      window.minutesBeforeUndo = breakableProgressMinutes(item);
+      quickLog(0,$('list').querySelector('.ting-card'));
+    });
+    await page.waitForFunction(()=>_optimizerHomeWorkerInFlight);
+    await page.evaluate(()=>window.finishBufferSolve());
+    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'));
+    await page.evaluate(()=>{
+      $('action-undo').click();
+      window.finishBufferSolve();
+    });
+    await settle();
+    assert(await page.evaluate(()=>breakableProgressMinutes(load()[0]) === window.minutesBeforeUndo
+      && !$('list').inert && !$('home-agenda-progress').dataset.state),
+      'undo during the skeleton supersedes the completed solve and releases controls');
+
+    // Reorder after logging. An old index must never undo a different item.
+    await page.evaluate(()=>{
+      quickLog(0,$('list').querySelector('.ting-card'));
+      const data = load();
+      data.reverse();
+      save(data);
+      executeUndo();
+      window.failBufferSolve();
+    });
+    await assert.rejects(settle(),/test solve failure/);
+    assert(await page.evaluate(()=>load()[1].hid === 'brk-batch'
+      && breakableProgressMinutes(load()[1]) === window.minutesBeforeUndo
+      && actualLogs(load()[0].logs).length === 1 && !$('list').inert
+      && !$('list').querySelector('.swipe-row[inert]') && !$('home-agenda-progress').dataset.state),
+      'undo follows the item ID across reorder and a rejected solve rebuilds usable controls');
+    await page.evaluate(()=>{_optimizerHomeRenderError = null;});
+    console.log('ok: undo during transition, reorder and failed solve recovery');
 
     // Logging a secondary breakable chunk updates the primary card's visible
     // progress dial in place during the stationary window.
@@ -559,6 +725,27 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       baseHabit({hid:'warm-b',name:'Warm B',type:'task',dueDate:now,createdAt:now-86400000}),
       baseHabit({hid:'warm-c',name:'Warm C',type:'task',dueDate:now,createdAt:now-86400000})
     ]});
+    await page.evaluate(()=>{
+      startHabitTimer(1,{toast:false});
+      window.finishBufferSolve();
+    });
+    await settle();
+    assert(await page.evaluate(()=>{
+      doNuke(0);
+      const shifted = load()[habitTimer.idx]?.hid === 'warm-b';
+      executeUndo();
+      const restored = load()[habitTimer.idx]?.hid === 'warm-b';
+      window.finishBufferSolve();
+      return shifted && restored;
+    }),'delete and restore before a running timer preserve its item');
+    await settle();
+    await page.evaluate(()=>{
+      clearHabitTimerSilent();
+      const data = load();
+      render({__optimizedWeek:buildWeekAgenda(data,sortSettings,7)});
+      adoptHomeAgendaReadyState(_homeRenderedWeek,data,true);
+      window._workerCancelCalls = 0;
+    });
     const warmA = page.locator('#list .swipe-row[data-hid="warm-a"] [data-pulse]').first();
     const warmB = page.locator('#list .swipe-row[data-hid="warm-b"] [data-pulse]').first();
     const warmC = page.locator('#list .swipe-row[data-hid="warm-c"] [data-pulse]').first();
@@ -579,11 +766,12 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       'a follow-up tap after presolve already returned keeps the warm planner worker alive');
     // Now wait for presolve #2 to start and tap item C WHILE it is still in flight.
     await page.waitForFunction(()=>Boolean(_optimizerHomeRequestKey) && _optimizerHomeWorkerInFlight,null,{timeout:1500});
+    await page.waitForFunction(()=>$('home-agenda-progress').dataset.state === 'solving');
     if(layout === 'mobile')await warmC.tap();
     else await warmC.click();
     assert.equal(await page.evaluate(()=>window._workerCancelCalls),1,
       'a follow-up tap while a solve is genuinely in flight cancels the obsolete worker run');
-    await page.waitForFunction(()=>$('list').classList.contains('is-agenda-updating'),null,{timeout:2000});
+    await page.waitForFunction(()=>$('home-agenda-progress').dataset.state === 'solving',null,{timeout:2000});
     await page.evaluate(()=>{
       cancelAgendaPlannerWorkerRequests = window._origCancelWorker;
       window.finishBufferSolve();

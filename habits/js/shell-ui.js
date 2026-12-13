@@ -660,8 +660,8 @@ function doNuke(i, opts){
   }
   if(save(data)){
     if(!(opts && opts.silent)){
-      showActionToast(`Removed ${toastItemName(removed)}`,{type:'delete',idx:i,habit:removed,openAction:false,undoLabel:'restore'});
-      render();
+      showActionToast(`Removed ${toastItemName(removed)}`,{type:'delete',idx:i,hid:removed.hid,habit:removed,openAction:false,undoLabel:'restore'});
+      if(!queueHomeActionSettle(pendingAction))render();
     }
     return removed;
   }
