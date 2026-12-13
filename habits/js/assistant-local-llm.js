@@ -247,6 +247,7 @@ function assistantLocalLlmSystemPrompt(mode){
     return [
       'You stage changes on the open Tings item when the first parser could not handle or parse the wording. Call a tool immediately; do not just explain in prose.',
       'patch_open_item: setting edits. Cite spanIndex from User spans. Add optional value with concise canonical wording (e.g. "8pm to 12am", "1 day", "Mon, Wed, Fri", "every 2 days") ONLY when the raw span wording needs rephrasing to parse.',
+      'For a plain alarm or notification use reminderStart. Use reminderEnd for the finish. Never move the item to set an alarm. For relative dates quote the full offset and unit instead of guessing a date.',
       'Reminders: reminderMissed = drop warning ("about to drop", "before it drops", "missed") with value off/notification/alarm; reminderMissedLead = 5 min or 15 min. Never invent numbers or lengths not in the span.',
       'complete_open_item: user already did/finished/logged it (action="log") or wants to undo a log (action="undo").',
       'plan_open_item: add/put on a day plan (action="add") or take/remove off a day plan (action="remove").',
@@ -336,6 +337,7 @@ function assistantLocalLlmSnapshot(session, request, mode, state){
     const spans = (state && state.spans && state.spans.length) ? state.spans
       : (typeof assistantFieldSpans === 'function' ? assistantFieldSpans(request) : []);
     lines.push(`User spans: ${spans.map((span, index) => `[${index}] "${span.text}"`).join(' | ')}`);
+    if(state?.hints?.length)lines.push('Matching settings (verify each against the user spans): '+state.hints.map(h=>`[${h.index}] ${h.id} = "${h.text}"`).join('; '));
     const unresolved = (session.unresolved || []).filter(row => row && (row.parseFailure || row.genericFallback || row.field === 'request'));
     if(unresolved.length){
       lines.push(`Needs rescue: ${unresolved.map(row => `${row.field || 'request'}: ${row.question || ''}`).slice(0, 3).join('; ')}`);
@@ -398,7 +400,7 @@ function assistantLocalLlmReadTools(){
 }
 
 function assistantLocalLlmWriteTools(session){
-  const allFieldIds = ['frequency','durationMinutes','dueDate','dueTime','hardDue','planByDate','earlyWindowDays','delayAllowanceDays',
+  const allFieldIds = ['name','frequency','durationMinutes','dueDate','dueTime','hardDue','planByDate','earlyWindowDays','delayAllowanceDays',
     'allowedWeekdays','allowedWindow','allowedTimeFixedStart','preferredWeekdays','preferredWindow','allowedMonthDays','allowedOrdinalWeekdays',
     'scheduleOptions','priority','pinned','breakable','minChunkMinutes','minGapMinutes','timerAutoStopMinutes','autoMarkMinutes',
     'tapStartsSession','trackValue','habitKind','places','anywhereAllowed','locationPrefs','topics','snoozedUntil','scheduleLinks',
@@ -568,6 +570,7 @@ const ASSISTANT_LOCAL_LLM_UNPLAN_CUE = /\b(?:remove|unplan|unschedule|take .* of
 
 function assistantLocalLlmSpanAt(state, spanIndex){
   const spans = state.spans || [];
+  if(typeof spanIndex!=='number'&&!(typeof spanIndex==='string'&&/^\d+$/.test(spanIndex)))return null;
   const index = Number(spanIndex);
   if(!Number.isInteger(index) || index < 0 || index >= spans.length)return null;
   const span = spans[index];
@@ -595,10 +598,68 @@ function assistantLocalLlmStageChanges(session, request, def, changes, spanText,
   return {ok:true, staged};
 }
 
+// Reuse the same field-specific excerpts as Needle. One user span may
+// contain several independent values, such as weekdays and a time window.
+// These are suggestions only. Every edit still needs a cited model call.
+function assistantLocalLlmFieldHints(state,session){
+  const hints=[];
+  const catalog=assistantFieldCatalog().filter(def=>assistantFieldApplicable(def,session));
+  for(const [index,span] of state.spans.entries()){
+    if(ASSISTANT_LOCAL_LLM_NEGATION.test(span.text)||ASSISTANT_LOCAL_LLM_PRESERVE.test(span.text)
+      ||assistantActionCue(span.text))continue;
+    for(const def of catalog){
+      if(state.accepted.has(def.id)||!assistantFieldMentioned(def,span.text))continue;
+      const sources=assistantFieldSource(def,state.request,[span]);
+      if(sources.length!==1)continue;
+      const text=sources[0].text;
+      if(!text||text.length>100||state.request.slice(sources[0].start,sources[0].end)!==text)continue;
+      const parsed=assistantFieldNormalize(def,text,{...session,_fieldBaseline:state.editBaseline,_fieldSource:span.text});
+      if(parsed.ok)hints.push({index,id:def.id,text});
+      else if(def.id!=='name'&&assistantFieldIsParseFailure(parsed)&&state.unparsed.length<6){
+        state.unparsed.push({index,id:def.id,text,error:parsed.error||'Unrecognized wording'});
+      }
+      if(hints.length===6)return hints;
+    }
+  }
+  return hints;
+}
+
+// A clear one-day plan or completion has its own confirmation path. Keep
+// the settings tool available for mixed requests, then check each span again.
+function assistantLocalLlmActionTool(text){
+  const kind=assistantActionCue(text);
+  if(kind==='plan'||kind==='unplan')return 'plan_open_item';
+  if(kind==='log'||kind==='undo')return 'complete_open_item';
+  return null;
+}
+
+// Model rewrites supply syntax, never unrelated settings from the snapshot.
+// Especially on retries, "by Friday" must not acquire the existing clock,
+// length, recurrence, or a hard deadline just because those fields are valid.
+function assistantLocalLlmHasEvidence(def,text,session){
+  if(assistantFieldMentioned(def,text))return true;
+  switch(def.id){
+    case 'durationMinutes':return assistantDurationHits(text).length>0;
+    case 'dueTime':case 'appointmentStartMinute':case 'exceptionTime':
+      return /\b(?:\d{1,2}(?::\d\d)?\s*[ap]m|\d{1,2}:\d\d|noon|midnight|time|clock)\b/i.test(text);
+    case 'dueDate':case 'appointmentStartDate':case 'appointmentUntil':case 'planByDate':
+      return assistantParseDue(text,session.now)!=null||/\b(?:by|until|on|date|due|deadline|tomorrow|today)\b/i.test(text);
+    case 'hardDue':case 'emoji':case 'emojiBgColor':case 'pinned':
+    case 'earlyWindowDays':case 'delayAllowanceDays':case 'allowedWeekdays':
+    case 'preferredWeekdays':case 'appointmentWeekdays':
+      return false;
+    default:return true;
+  }
+}
+
 function assistantLocalLlmVerifyPatch(call, state, session){
   const result = {staged:false, clarified:false, errors:[], fields:[]};
   const args = assistantLocalLlmParseArgs(call);
-  const edits = Array.isArray(args.edits) ? args.edits.slice(0, 6) : [];
+  const edits = Array.isArray(args.edits) ? args.edits : [];
+  if(edits.length>6){
+    result.errors.push('Please split that request into groups of six changes or fewer.');
+    return result;
+  }
   if(!edits.length){
     result.errors.push('patch_open_item needs at least one edit with a field and spanIndex.');
     return result;
@@ -617,8 +678,25 @@ function assistantLocalLlmVerifyPatch(call, state, session){
       continue;
     }
     const spanText = span.text;
+    if(state.retryHints&&!state.retryHints.some(h=>h.id===fieldId&&h.index===Number(edit.spanIndex))){
+      result.errors.push('Please clarify the remaining change.');
+      continue;
+    }
+    if(fieldId==='name'&&!assistantFieldExplicitRename(spanText)){
+      result.errors.push('Please quote an explicit rename instruction.');
+      continue;
+    }
+    const actionTool=assistantLocalLlmActionTool(spanText);
+    if(actionTool){
+      result.errors.push(`Use ${actionTool} for this action. It does not change saved settings.`);
+      continue;
+    }
     const target = typeof assistantFocusPreferField === 'function' ? (assistantFocusPreferField(def.id, spanText) || def.id) : def.id;
     const effective = target !== def.id ? catalog.find(row => row.id === target) || def : def;
+    if(!assistantFieldApplicable(effective,session)){
+      result.errors.push(`${effective.label} is unavailable for this item.`);
+      continue;
+    }
     const allowNegativePolarity = (effective.id === 'breakable'
       && ASSISTANT_LOCAL_LLM_DONT_SPLIT.test(spanText)
       && !/\b(?:change|edit|touch|modify|keep|preserve)\b/i.test(spanText))
@@ -628,27 +706,47 @@ function assistantLocalLlmVerifyPatch(call, state, session){
       result.errors.push(`“${spanText}” keeps the current setting, so no change was staged. Do not call a write tool for it.`);
       continue;
     }
+    if(!assistantLocalLlmHasEvidence(effective,spanText,session)){
+      result.errors.push('I couldn’t confirm that setting. What would you like to change?');
+      continue;
+    }
     const relevantRaw = typeof assistantFieldRelevant !== 'function' || assistantFieldRelevant(effective, spanText);
+    // A guessed canonical value must never replace a user-supplied offset,
+    // or reinterpret a reminder as a change to the item's scheduled time.
+    const calendarField=['dueDate','planByDate','appointmentStartDate','appointmentUntil'].includes(effective.id);
+    const missingValue=assistantLocalLlmMissingSetting(spanText);
+    const offset=calendarField && /\b(?:days?|weeks?|months?|years?)\b/i.test(spanText);
+    const startMode=assistantFieldStartMode(spanText);
+    if(startMode&&effective.id!=='reminderStart'){
+      result.errors.push('A reminder cannot change the scheduled time or another setting.');
+      continue;
+    }
+    const context={...session, currentRequest:state.request, _fieldSource:spanText, _fieldBaseline:state.editBaseline};
+    const hint=state.hints?.find(row=>row.index===Number(edit.spanIndex)&&row.id===effective.id);
     const normalizedRaw = relevantRaw
-      ? assistantFieldNormalize(effective, spanText, {...session, currentRequest:state.request, _fieldSource:spanText})
+      ? assistantFieldNormalize(effective, hint?.text||spanText, context)
       : null;
     let normalized = normalizedRaw && normalizedRaw.ok ? normalizedRaw : null;
     let usedCanonical = false;
     const hardNormalizedError = normalizedRaw && !normalizedRaw.ok
       && typeof assistantFieldIsParseFailure === 'function' && !assistantFieldIsParseFailure(normalizedRaw);
-    if(!normalized && !hardNormalizedError && typeof edit.value === 'string' && edit.value.trim()){
+    const canRewrite=!normalized && effective.id!=='name' && relevantRaw && !missingValue && !offset && !hardNormalizedError;
+    if(canRewrite && assistantFieldMentioned(effective,spanText)){
+      // Keep a failed parse available for a constrained translation, even
+      // though it could not supply a validated value for the initial hints.
+      state.rewrites??=[];
+      state.rewrites.push({id:effective.id,index:Number(edit.spanIndex),text:spanText,
+        error:normalizedRaw?.error||'Unrecognized wording'});
+    }
+    if(canRewrite && typeof edit.value === 'string' && edit.value.trim()){
       const candidate = edit.value.trim();
-      if(effective.id === 'name' && (typeof assistantFieldExplicitRename !== 'function' || !assistantFieldExplicitRename(spanText))){
-        result.errors.push('Name cannot be changed unless the user explicitly asked to rename the item.');
-        continue;
-      }
       const isLengthField = typeof ASSISTANT_FIELD_LENGTHS !== 'undefined' && ASSISTANT_FIELD_LENGTHS.has(effective.id);
       const isQuantityField = (typeof ASSISTANT_FIELD_QUANTITIES !== 'undefined' && Boolean(ASSISTANT_FIELD_QUANTITIES[effective.id]))
         || effective.id === 'reminderDueDays';
       const rawDur = (isLengthField
         && typeof assistantDurationHits === 'function' && assistantDurationHits(spanText).length)
         ? assistantParseDuration(spanText) : null;
-      const candParsed = assistantFieldNormalize(effective, candidate, {...session, currentRequest:state.request, _fieldSource:spanText});
+      const candParsed = assistantFieldNormalize(effective, candidate, context);
       if(candParsed && candParsed.ok){
         const firstChange = candParsed.changes && candParsed.changes[0];
         if((isLengthField || isQuantityField) && firstChange && firstChange.op === 'set'){
@@ -674,9 +772,22 @@ function assistantLocalLlmVerifyPatch(call, state, session){
       result.errors.push(`${effective.label}: ${normalizedRaw && normalizedRaw.error || (relevantRaw ? `“${spanText}” could not be read as ${effective.label.toLowerCase()}. Pass a concise canonical value if rephrasing is needed.` : `“${spanText}” does not read as a ${effective.label.toLowerCase()} change.`)}`);
       continue;
     }
+    // A rescue may fill gaps, but cannot overwrite an accepted sibling or
+    // silently choose the last of two conflicting answers in this turn.
+    const conflict=normalized.changes.find(change=>{
+      const previous=state.accepted?.get(change.field);
+      return previous&&(previous.op!==change.op||JSON.stringify(previous.value)!==JSON.stringify(change.value));
+    });
+    if(conflict){
+      result.errors.push(`I found conflicting values for ${effective.label.toLowerCase()}. Which should I use?`);
+      continue;
+    }
     const staged = assistantLocalLlmStageChanges(session, state.request, effective, normalized.changes, spanText, usedCanonical);
     if(!staged.ok){ result.errors.push(staged.error); continue; }
     result.staged = true;
+    state.accepted??=new Map();
+    for(const change of normalized.changes)state.accepted.set(change.field,change);
+    state.covered?.add(span);
     result.fields.push(...staged.staged);
   }
   if(!result.staged && state.spans && state.spans.length){
@@ -733,6 +844,11 @@ function assistantLocalLlmVerifyAction(call, state, session, kind){
       ? (ASSISTANT_LOCAL_LLM_UNPLAN_CUE.test(spanText) || (typeof assistantActionCue === 'function' && assistantActionCue(spanText) === 'unplan'))
       : (ASSISTANT_LOCAL_LLM_PLAN_CUE.test(spanText) || (typeof assistantActionCue === 'function' && assistantActionCue(spanText) === 'plan'));
   }
+  const expected=assistantActionCue(spanText);
+  if(expected && expected!==({log:'log',undo:'undo',add:'plan',remove:'unplan'})[action]){
+    result.errors.push(`The cited span requests ${expected}. Check the action direction.`);
+    return result;
+  }
   if(!cued){
     result.errors.push(`“${spanText}” does not affirmatively request that action, so nothing was staged.`);
     return result;
@@ -773,11 +889,49 @@ function assistantLocalLlmVerifyAction(call, state, session, kind){
   }
   session.itemActions = session.itemActions || [];
   session.itemActions.push(built);
+  for(const source of picked.values())state.covered?.add(source);
   result.staged = true;
   return result;
 }
 
 // ---------------------------------------------------------------------------
+// Keep diagnostic details in the repair turn, out of the user-facing review.
+function assistantLocalLlmClarification(error){
+  if(!error||/spanIndex|open_item|canonical|write tool|cite.*span|cited span/i.test(error)){
+    return 'I couldn’t match that change to your words. Which setting and value should I use?';
+  }
+  return error;
+}
+
+function assistantLocalLlmReviewRescue(session,state,jobs,errors){
+  session.continuationError = '';
+  const covered=phrase=>phrase&&[...state.covered].some(span=>assistantFocusPhraseIn(span.text,phrase));
+  for(const job of jobs){
+    if(job.status!=='retryable_failed'&&!(job.status==='needs_input'&&(job.parseFailure||job.unextracted)))continue;
+    if(state.accepted.has(job.id)||job.spans?.every(span=>covered(span.text)))job.status='superseded';
+  }
+  session.pendingFamilies = [...new Set(jobs.filter(job=>job.status==='retryable_failed').map(job=>job.family))];
+  session.unresolved = (session.unresolved || []).filter(row=>{
+    if(!row.genericFallback&&!row.parseFailure&&row.field!=='request')return true;
+    if(state.accepted.has(row.field)||covered(row.phrase))return false;
+    return state.spans.length>1 && (row.phrase||jobs.some(job=>job.id===row.field&&job.status==='needs_input'));
+  });
+  const missed=state.spans.find((span,index)=>!state.covered.has(span)
+    && !jobs.some(job=>(job.preserved||job.status==='staged'&&job.proposal)
+      && job.spans?.some(source=>source.start>=span.start&&source.end<=span.end))
+    && !ASSISTANT_LOCAL_LLM_PRESERVE.test(span.text)&&!ASSISTANT_LOCAL_LLM_NEGATION.test(span.text)
+    && (state.hints?.some(h=>h.index===index)||state.rewrites?.some(h=>h.index===index)||assistantFocusEditSignal(span.text)||assistantActionCue(span.text)));
+  state.missed=missed;
+  if(errors.length||missed){
+    assistantFocusUnresolve(session,{field:'request',family:'request',blocking:true,
+      question:missed?`I couldn’t confirm “${missed.text}”. What should I change for that part?`:assistantLocalLlmClarification(errors[0])});
+  }
+  for(const issue of assistantFocusDraftIssues(session)){
+    if(!session.unresolved.some(row=>row.field===issue.field))assistantFocusUnresolve(session,issue);
+  }
+  return session.unresolved.some(row=>row.blocking!==false)?'partial':'staged';
+}
+
 // The bounded turn. Read-only turns can only move session.answer and trace;
 // rescue turns stage through the verified host paths above. A stale turn
 // (Stop, item switch, revision change) discards every late event.
@@ -825,8 +979,52 @@ function assistantLocalLlmToolDetail(call){
   if(name === 'answer_weather')return [args.date, args.query].filter(Boolean).join(' · ');
   if(name === 'answer_settings')return String(args.kind || '');
   if(name === 'patch_open_item'){
-    const edits = Array.isArray(args.edits) ? args.edits : [];
+    const edits = Array.isArray(args.edits) ? args.edits.slice(0,6) : [];
     return edits.map(e => (typeof assistantFocusField === 'function' && assistantFocusField(e && e.field)?.label) || (e && e.field) || '').filter(Boolean).slice(0, 2).join(', ');
+  }
+  return '';
+}
+
+// Use the existing query engine when the entire question specifies the
+// filters. A general progress summary can include other kinds or priorities.
+function assistantLocalLlmVerifiedRead(request,session){
+  const text=assistantNormText(request).replace(/[?.!]+$/,'');
+  const count=text.match(/^(?:how many|count(?: my)?) (?:(open|done|overdue) )?(?:p([0-5]) )?(tasks|habits|events|items)(?: do i have| are there| are (open|done|overdue))?$/);
+  if(count&&!(count[1]&&count[4])){
+    const args={query:'list',aggregate:'count',kind:count[3]==='items'?'all':count[3].slice(0,-1),status:count[1]||count[4]||'all'};
+    if(count[2])args.conditions=[{field:'priority',op:'eq',value:Number(count[2])}];
+    return assistantAnswerItems(args,assistantLocalLlmLocalContext(Date.now())).text;
+  }
+  const duration=text.match(/^(?:how long (?:is|does)|what(?:'s| is) the duration of) (.+?)(?: take| last)?$/);
+  if(duration){
+    const name=duration[1];
+    if(ASSISTANT_LOCAL_LLM_OPEN_PRONOUNS.has(name))return assistantFocusSavedValueAnswer('durationMinutes',session);
+    const matches=load().filter(item=>assistantNormText(item.name)===name);
+    if(matches.length===1&&matches[0].durationMinutes)return `${matches[0].name} takes ${assistantQueryDurationText(matches[0].durationMinutes)}.`;
+  }
+  if(/^where (?:should|can|must|do) i (?:be (?:when i do|for)|do) (?:it|this|this habit|this task)$/.test(text)){
+    return assistantFocusSavedValueAnswer('places',session);
+  }
+  return '';
+}
+
+// Neither the recent-log summary nor the display preference identifies a
+// viewer or reconstructs an old score. Answer these limits from the host;
+// putting them in every prompt made small models decline unrelated reads.
+function assistantLocalLlmReadLimit(request,session){
+  const text=assistantNormText(request);
+  if(/\bwho\b.*\b(?:shares?|sharing|view|see|access|viewed)\b/.test(text)&&/\b(?:this|it|my)\b/.test(text)){
+    const visibility=assistantFocusFormatValue('sharedDisplay',session.source,session);
+    return `I cannot identify individual viewers. The saved shared display setting for ${session.source.name} is “${visibility}”.`;
+  }
+  if(/\bscore\b/.test(text)&&/\b(?:last (?:year|month|week)|yesterday|in 20\d\d|score history|historical score)\b/.test(text)){
+    return 'I cannot look up a score from that period. I can check your saved completions or explain the current score.';
+  }
+  const place=text.match(/\b(?:weather|forecast|temperature|rain|wind) (?:like )?in ([a-z][a-z .'’-]*?)(?: today| tomorrow| tonight)?[?.!]*$/i);
+  if(place&&!/^(?:the |this |next |a |my |today|tomorrow|tonight|now|here|monday|tuesday|wednesday|thursday|friday|saturday|sunday)/.test(place[1])
+    &&!assistantActionDatePhrases(place[1]).length
+    &&!(assistantFocusSettings().locations||[]).some(row=>assistantNormText(row.name)===place[1])){
+    return 'I can only check the configured forecast. I cannot look up a different city by name.';
   }
   return '';
 }
@@ -834,11 +1032,47 @@ function assistantLocalLlmToolDetail(call){
 async function assistantLocalLlmRunFocusedTurn(session, request, opts){
   opts = opts || {};
   const mode = opts.mode === 'rescue' ? 'rescue' : 'read_only';
+  const verified=mode==='read_only'&&session.source&&(assistantLocalLlmVerifiedRead(request,session)||assistantLocalLlmReadLimit(request,session));
+  if(!opts.needleState){
+    if(mode==='rescue')request=assistantFocusResolveReply(session,request);
+    const handled=assistantFocusLocalReply(session,request);
+    if(handled)return handled;
+    if(mode==='read_only'&&!session.bulk&&!verified&&!assistantFocusOtherTarget(session,request)){
+      const intent=assistantFocusQuestionIntent(request,session);
+      if(intent&&['field','history','state','howChange'].includes(intent.kind)){
+        session.answer={...assistantFocusQuestionAnswer(intent,session,request),kind:intent.kind,field:intent.field};
+        return {type:'focus',session,html:assistantFocusReviewHtml(session)};
+      }
+    }
+    if(mode==='rescue'){
+      session.currentRequest=request;
+      session.answer=null;
+      session.itemActions=[];
+      const missing=assistantLocalLlmMissingSetting(request);
+      if(missing){
+        assistantFocusUnresolve(session,{field:'request',family:'request',question:'What value should I use for '+missing+'?'});
+        return {type:'focus',session,html:assistantFocusReviewHtml(session)};
+      }
+    }
+  }
+  const availability=mode==='read_only'&&assistantFocusAvailability(request,session);
+  if(availability)return assistantFocusAnswerAvailability(session,availability);
+  if(verified){
+    session.answer={kind:'help',text:verified};
+    assistantFocusThinkFinish(session,'done');
+    return {type:'focus',session,html:assistantFocusReviewHtml(session)};
+  }
   const bridge = assistantLocalLlmBridge();
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
   if(!session._turnStartedAt && typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
   if(request && !session.currentRequest)session.currentRequest = request;
-  const state = {request, spans:typeof assistantFieldSpans === 'function' ? assistantFieldSpans(request) : []};
+  const state = {request, spans:assistantFieldSpans(request), accepted:new Map(), covered:new Set(), unparsed:[],
+    editBaseline:opts.needleState?.editBaseline||assistantFocusMaterialize(session)};
+  const jobs=(opts.needleState?.jobs||[]).filter(job=>job.request===request);
+  for(const job of jobs){
+    if(job.status!=='staged'||!job.proposal)continue;
+    for(const change of job.proposal.changes)state.accepted.set(change.field,change);
+  }
   const finish = extra => {
     const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - started);
     if(typeof assistantFocusThinkFinish === 'function')assistantFocusThinkFinish(session, 'done');
@@ -868,9 +1102,18 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
   }};
   assistantLocalLlmEnsureTokenListener();
   const modelId = assistantLocalLlmChosenModelId();
-  const tools = mode === 'rescue'
+  let tools = mode === 'rescue'
     ? assistantLocalLlmWriteTools(session)
     : assistantLocalLlmReadTools();
+  if(mode==='rescue'&&state.spans.length===1&&assistantActionClauses(request).length===1){
+    const only=assistantLocalLlmActionTool(request);
+    if(only&&tools.some(tool=>tool.name===only)){
+      tools=tools.filter(tool=>tool.name===only);
+      const direction={plan:'add',unplan:'remove',log:'log',undo:'undo'}[assistantActionCue(request)];
+      tools[0].parameters.properties.action.enum=[direction];
+    }
+  }
+  if(mode==='rescue')state.hints=assistantLocalLlmFieldHints(state,session);
   const messages = [
     {role:'system', content:assistantLocalLlmSystemPrompt(mode)},
     {role:'user', content:assistantLocalLlmSnapshot(session, request, mode, state)}
@@ -879,6 +1122,48 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
   let finalText = '';
   let repairUsed = false;
   let stagedWrites = false;
+  // Re-translate only unfinished instructions. Keep original span indexes
+  // and re-run the same host verifier, even if the model ignores the schema.
+  const retrySettings = (span=null) => {
+    if(repairUsed)return false;
+    const patch=tools.find(tool=>tool.name==='patch_open_item');
+    if(!patch)return false;
+    const props=patch.parameters.properties.edits.items.properties;
+    const hints=[];
+    const candidates=[...state.hints,...(state.rewrites||[])];
+    // A prose-only turn may have no model-selected field at all. Fall back
+    // to the parser's failed candidates only for otherwise unmatched spans.
+    for(const hint of [...candidates,...state.unparsed.filter(row=>!candidates.some(h=>h.index===row.index))]){
+      if(span&&state.spans[hint.index]!==span||state.accepted.has(hint.id)||!props.field.enum.includes(hint.id))continue;
+      if(!hints.some(h=>h.index===hint.index&&h.id===hint.id))hints.push(hint);
+    }
+    if(!hints.length||hints.length>6)return false;
+    const indexes=[...new Set(hints.map(h=>h.index))];
+    if(!span&&indexes.length!==state.spans.length)return false;
+    repairUsed=true;
+    state.retryHints=hints;
+    tools=[patch];
+    props.field.enum=[...new Set(hints.map(h=>h.id))];
+    props.spanIndex.enum=indexes;
+    const sources=indexes.map(i=>'['+i+'] '+JSON.stringify(state.spans[i].text));
+    const matches=hints.map(h=>'['+h.index+'] '+h.id+' = '+JSON.stringify(h.text));
+    const failed=hints.filter(h=>h.error);
+    if(failed.length){
+      const item=patch.parameters.properties.edits.items;
+      if(failed.length===hints.length)item.required=[...item.required,'value'];
+      for(const hint of failed){
+        const help=assistantGuideHelp(hint.id);
+        matches.push(hint.id+' means '+help.description+' Parser feedback: '+hint.error);
+      }
+      matches.push('Supply value in simple wording the parser understands. Preserve units, direction and qualifiers. Do not guess missing details.');
+    }
+    messages.splice(1,messages.length-1,{role:'user',content:[
+      'Translate the unfinished request into patch_open_item edits. Use the original values and units. No prose.',
+      'User spans: '+sources.join(' | '),'Matching settings: '+matches.join('; ')
+    ].join('\n')});
+    finalText='';
+    return true;
+  };
   const thinkStep = (id, label, extra) => {
     if(typeof assistantFocusThinkStep === 'function'){
       assistantFocusThinkStep(session, id, label, {engine:'local-llm', ...(extra || {})});
@@ -928,6 +1213,11 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
       finalText = rawText.replace(/<think>[\s\S]*?<\/think>\s*/gi, '').trim();
       thinkStep(`llm-round-${round}`, roundLabel.replace(/…$/, ''), {status:'done'});
       const calls = Array.isArray(res && res.toolCalls) ? res.toolCalls : [];
+      if(state.retryHints&&(!calls.length||calls.some(call=>call.name!=='patch_open_item'))){
+        if(!stagedWrites)assistantFocusUnresolve(session,{field:'request',family:'request',question:'No change was confirmed. Which setting and value should I use?'});
+        finalText='';
+        break;
+      }
       const callIdFor = (call, idx) => String(call && call.id || `call-${round}-${idx}`);
       const reads = calls.filter(call => ASSISTANT_LOCAL_LLM_READ_TOOL_NAMES.has(call && call.name)).slice(0, 3);
       let writes = calls.filter(call => ASSISTANT_LOCAL_LLM_WRITE_TOOLS.has(call && call.name)).slice(0, 3);
@@ -964,6 +1254,8 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
         }
         writes = [];
       }
+      if(mode==='rescue'&&!writes.length&&round+1<ASSISTANT_LOCAL_LLM_MAX_ROUNDS
+        && !/\?\s*$/.test(finalText)&&retrySettings())continue;
       if(writes.length){
         let clarified = false;
         const errors = [];
@@ -988,17 +1280,10 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
           perCallError.push(verdict.errors.join(' ') || 'That call was rejected.');
         }
         if(stagedWrites){
-          ctx.outcome = 'staged';
-          session.continuationError = '';
-          if(opts.needleState && Array.isArray(opts.needleState.jobs)){
-            for(const job of opts.needleState.jobs){
-              if(job && (job.status === 'retryable_failed' || (job.status === 'needs_input' && (job.parseFailure || job.unextracted)))){
-                job.status = 'superseded';
-              }
-            }
-          }
-          session.pendingFamilies = [];
-          session.unresolved = (session.unresolved || []).filter(row => row.field !== 'request' && !row.genericFallback && !row.parseFailure);
+          ctx.outcome=assistantLocalLlmReviewRescue(session,state,jobs,errors);
+          // Only the host review can report which writes actually happened.
+          finalText='';
+          if(state.missed&&!clarified&&round+1<ASSISTANT_LOCAL_LLM_MAX_ROUNDS&&retrySettings(state.missed))continue;
           break;
         }
         // A host clarification (invalid action wording) is specific and must
@@ -1006,6 +1291,7 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
         // validation message back for one repair retry; still-invalid spans
         // surface through the normal clarification UI instead of a guess.
         if(!clarified && !repairUsed && round + 1 < ASSISTANT_LOCAL_LLM_MAX_ROUNDS){
+          if(retrySettings())continue;
           repairUsed = true;
           messages.push({role:'assistant', content:finalText || '',
             tool_calls:writes.map((call, idx) => ({id:callIdFor(call, idx), type:'function',
@@ -1013,18 +1299,34 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
           for(let idx = 0; idx < writes.length; idx += 1){
             const call = writes[idx];
             messages.push({role:'tool', tool_call_id:callIdFor(call, idx), name:String(call.name),
-              content:JSON.stringify({ok:false, error:perCallError[idx]})});
+              content:JSON.stringify({ok:false, error:perCallError[idx], retry:'Rephrase as a simple setting and value. Keep the original spanIndex and meaning. Omit unrelated settings. Ask if unclear.'})});
           }
           finalText = '';
           continue;
         }
+        finalText='';
         ctx.outcome = 'write-rejected';
         if(!clarified){
           session.unresolved = (session.unresolved || []).filter(row => row.field !== 'request' && !row.genericFallback && !row.parseFailure);
           assistantFocusUnresolve(session, {field:'request', family:'request',
-            question:errors[0] || 'I could not safely read that change. Please rephrase it.'});
+            question:assistantLocalLlmClarification(errors[0])});
         }
         break;
+      }
+      // The schedule tool already returns a complete answer. Recover a
+      // dropped duration and avoid letting another pass reverse yes and no.
+      if(reads.length===1&&reads[0].name==='answer_schedule'&&assistantLocalLlmParseArgs(reads[0]).query==='free'
+        && !/\b(?:and|also|or)\b|[?;].+\S/i.test(request)&&assistantDurationHits(request).length===1){
+        const minutes=assistantParseDuration(request);
+        const call={...reads[0],arguments:{...assistantLocalLlmParseArgs(reads[0]),minutes}};
+        const result=await assistantLocalLlmReadAdapter(call,session,assistantLocalLlmLocalContext(Date.now()));
+        if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus',cancelled:true,session};
+        if(result.ok&&result.text){
+          ctx.tools.push('used:answer_schedule');
+          finalText=result.text;
+          ctx.outcome='answered';
+          break;
+        }
       }
       if(reads.length && round + 1 < ASSISTANT_LOCAL_LLM_MAX_ROUNDS){
         const now = Date.now();
@@ -1064,7 +1366,7 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
     if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
     ctx.outcome = 'error';
     if(typeof assistantFocusThinkFinish === 'function')assistantFocusThinkFinish(session, 'error');
-    assistantFocusUnresolve(session, {field:'request', family:'request', notice:'question', blocking:false,
+    if(!state.retryHints)assistantFocusUnresolve(session, {field:'request', family:'request', notice:'question', blocking:false,
       question:'The on-device model could not answer that. Rephrase, or try again in a moment.'});
     session.trace = session.trace || [];
     session.trace.push({family:'local-llm', error:String(error && error.message || error)});
@@ -1074,12 +1376,24 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
     if(_assistantLocalLlmActive && _assistantLocalLlmActive.requestId === requestId)_assistantLocalLlmActive = null;
   }
   assistantLocalLlmScheduleUnload();
+  // A failed tool call followed by a narrative about the item does not
+  // resolve the original edit. Keep explicit questions and refusals.
+  if(mode==='rescue'&&repairUsed&&!stagedWrites&&finalText&&!/\?|\b(?:cannot|can.t|unable|unavailable|unsupported)\b/i.test(finalText)){
+    finalText='';
+    assistantFocusUnresolve(session,{field:'request',family:'request',question:'I couldn’t confirm the change. Which setting and value should I use?'});
+  }
+  // Generated prose alone is never evidence that an edit was made.
+  if(mode==='rescue'&&!stagedWrites&&finalText&&/\b(?:done|saved|changed|updated|scheduled|set|logged|marked|removed|added|staged|applied)\b/i.test(finalText)
+    && !/\b(?:cannot|couldn.t|can.t|not|didn.t|unable|never)\b/i.test(finalText)){
+    finalText='';
+    assistantFocusUnresolve(session,{field:'request',family:'request',question:'No change was confirmed. What would you like to change?'});
+  }
   if(finalText){
     session.answer = {text:finalText, kind:'local-llm'};
     // Clear stale generic fallback notices and transient Needle errors once
     // Tier 2 produces a grounded answer; leave non-fallback clarifications untouched.
     session.continuationError = '';
-    session.unresolved = (session.unresolved || []).filter(row => !row.genericFallback && !row.parseFailure);
+    if(mode==='read_only')session.unresolved = (session.unresolved || []).filter(row => !row.genericFallback && !row.parseFailure);
   }else if(!stagedWrites && ctx.outcome !== 'write-rejected' && !(session.unresolved || []).length){
     session.answer = {text:'I could not read that reliably on device. Please rephrase it.', kind:'help'};
   }
@@ -1131,6 +1445,10 @@ function assistantLocalLlmCanHandleQuestion(request, session, opts){
   return true;
 }
 
+function assistantLocalLlmMissingSetting(request){
+  return String(request||'').match(/^(?:please )?(?:change|move|set) (?:the |its |a )?(duration|priority|due date|deadline)[.!?]*$/i)?.[1];
+}
+
 // Post-Needle escalation gate. Escalate to Tier 2 when Needle could not handle
 // the turn, failed to parse part or all of it (parseFailure / unextracted /
 // genericFallback), or hit a runtime failure (retryPending / continuationError).
@@ -1142,6 +1460,8 @@ function assistantLocalLlmCanRescueTurn(session, state, opts){
   if(state && state.revision != null && session.requestRevision !== state.revision)return false;
   const o = opts || {};
   if(session.answer)return false;
+  // A missing scalar needs the user's input. A second parser cannot infer it.
+  if(assistantLocalLlmMissingSetting(state?.request))return false;
   const unresolved = session.unresolved || [];
   // Never override wrong-item boundaries, multi-choice ambiguity pickers, or
   // explicit non-fallback guidance pickers.

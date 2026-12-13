@@ -24,6 +24,46 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         options(extra={}){return {extract:async spec=>fieldTest.reply(spec),rank:async()=>({rankings:[]}),...extra};}
       };
     });
+    const everyday=await page.evaluate(async()=>{
+      const t=fieldTest,old=window.TingsNative;
+      try{
+        const date=(year,month,day)=>new Date(year,month-1,day).getTime();
+        const run=async(text,base=date(2026,12,12))=>{
+          save([{hid:'gym',name:'Gym',type:'task',durationMinutes:30,dueDate:base,logs:[]}]);
+          const s=t.open('edit','task');
+          const before=JSON.stringify(load());
+          for(const query of [].concat(text))await assistantFocusTurn(s,query,t.options());
+          if(before!==JSON.stringify(load()))throw Error('Saved without confirmation');
+          return {patch:Object.fromEntries(s.changes.map(c=>[c.field,c.field==='dueDate'?dateKey(c.value):c.value])),
+            questions:s.unresolved.length,answer:s.answer?.text};
+        };
+        const browser=await run('Set alarm');
+        window.TingsNative={isNative:true};
+        const checks=[];
+        for(const [request,expected,base] of [
+          ['Set alarm',{reminderStart:'alarm'}],
+          ['Please turn off the alarm',{reminderStart:'off'}],
+          ['Enable notifications',{reminderStart:'notification'}],
+          ['Set alarm and change the due date to 1 month later',{reminderStart:'alarm',dueDate:'2027-01-12'}],
+          ['Move the deadline two weeks earlier',{dueDate:'2026-11-28'}],
+          ['Push the due date back by a month',{dueDate:'2028-02-29'},date(2028,1,31)],
+          ['Set the due date in a month',{dueDate:'2026-12-01'}],
+          [['Change the due date to 1 month later','Move the deadline one day later'],{dueDate:'2027-01-13'}],
+          ['Shorten it by 10 minutes',{durationMinutes:20}],
+          ['Cut the duration in half',{durationMinutes:15}],
+          [['Add 15 minutes','Make it 5 minutes shorter'],{durationMinutes:40}]
+        ]){
+          const result=await run(request,base);
+          if(result.questions||Object.keys(result.patch).length!==Object.keys(expected).length
+            ||Object.keys(expected).some(key=>result.patch[key]!==expected[key]))checks.push({request,result});
+        }
+        return {browser,checks,clock:await run('Set an alarm at 7am'),invalid:await run('Shorten it by 40 minutes')};
+      }finally{window.TingsNative=old;}
+    });
+    assert(!everyday.checks.length,'relative edits, reminders, compound requests and follow-ups match the preview '+JSON.stringify(everyday.checks));
+    assert(/mobile app/.test(everyday.browser.answer)&&!Object.keys(everyday.browser.patch).length,'browser explains native alarm support');
+    assert(everyday.clock.answer&&!Object.keys(everyday.clock.patch).length,'a clock alarm never moves the task');
+    assert(everyday.invalid.questions&&!Object.keys(everyday.invalid.patch).length,'negative resulting duration asks for clarification');
     const compound=await page.evaluate(async()=>{
       const t=fieldTest;t.seed();const s=t.open('create');let active=0,max=0;const completed=[];
       const extract=async spec=>{active++;max=Math.max(max,active);await new Promise(r=>setTimeout(r,spec.jobId==='name'?20:2));active--;completed.push(spec.jobId||spec.family);return t.reply(spec);};
@@ -964,6 +1004,8 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     });
     const latencyCases=[
       ['Make each session 20 minutes',{durationMinutes:20}],
+      ['Shorten it by ten minutes',{durationMinutes:35}],
+      ['Add a quarter of an hour',{durationMinutes:60}],
       ['Please make it half an hour',{durationMinutes:30}],
       ['Duration: one and a half hours',{durationMinutes:90}],
       ['Monday to Friday and make it 20 minutes',{allowedWeekdays:[1,2,3,4,5],durationMinutes:20}],

@@ -272,11 +272,44 @@ an owner before inference. Those fields still receive the same independent
 Needle evidence reads and validators. When every field stages successfully,
 discovery, embedding retrieval, completeness and fallback routing are omitted.
 Low confidence remains marked for interpretation review. Extra wording,
-conflicting instructions, history, pending questions, creation and event edits
-keep the full pipeline; a declined, suppressed, failed or invalid field read
-restores it. This is a narrow coverage shortcut, not a parser fallback for
+conflicting instructions, pending questions, creation and event edits keep
+the full pipeline. A complete duration or priority follow-up can also skip
+discovery when the previous turn staged a setting and no question remains.
+Declined, suppressed, failed or invalid field reads restore the full pipeline. This is a narrow coverage shortcut, not a parser fallback for
 model-selected values. `tests/assistant-field-jobs-test.js` covers the boundary
 and optionally replays the requests with the pinned model assets.
+
+Short replies can use a single previous setting or a just-answered field
+question. A follow-up about another day keeps the previous availability
+bounds. Cancelling a pending action leaves saved history alone. Tasks and
+habits explain the event-only limit on advance start reminders.
+`tests/assistant-everyday-test.js` checks 50 two-turn conversations with
+scripted extraction, including full draft values and unexpected extra edits.
+
+Needle and the Android fallback share the field readers and a snapshot of the
+draft at the start of each turn. “One month later” moves the existing date,
+clamping to the last day of the destination month. “In one month” counts
+from today. “Ten minutes shorter” subtracts from the current session length.
+A retry uses the same snapshot. A follow-up starts from the updated preview.
+An unqualified alarm means the item's start reminder. A clock-specific alarm
+request must not move the item's scheduled time.
+
+The fallback can cite several fields in one source span. Each candidate
+still goes through the field's ownership and validation checks. A successful
+edit keeps the other pending questions open until the rest of the request
+is accounted for. Verify both the staged values and the absence of extra
+changes in tests. For questions, check the answer against the fixture and
+inspect which reads ran. A nonempty response alone can hide a refusal to
+look up available data.
+
+One repair attempt is shared across a fallback turn. A prose-only response,
+a rejected edit, or a missed clause can trigger a narrower request using
+the original span indexes. For wording the field reader could not parse,
+the model gets the setting description and validation error and can supply
+a simpler value. The host rechecks each proposed edit against the original
+text and the turn's starting draft. Model-supplied interpretations stay
+marked for review. A retry cannot reapply an accepted duration adjustment
+or promote a one-time deadline into recurring weekdays.
 
 Kind, habit mode and recurrence prerequisites merge in a fixed order; chunk size
 waits for splitting. The original text stays with each job. Follow-ups replace

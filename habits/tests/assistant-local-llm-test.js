@@ -167,29 +167,22 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       llmTest.reset();
       const request='Do I have 45 minutes free after 5pm?';
       const intent=assistantFocusQuestionIntent(request,llmTest.open('walk'));
-      llmTest.script([
-        {text:'',toolCalls:[{id:'t1',name:'answer_schedule',arguments:{query:'free',date:'today',after:'5pm',minutes:45}}]},
-        {text:'Yes — tonight is open after 5pm.'}
-      ]);
       const session=llmTest.open('walk');
       await assistantFocusTurn(session,request,llmTest.decliningOptions());
-      const context=assistantBuildContext(llmTest.now);
-      const exact=await assistantAnswerSchedule({query:'free',date:'today',start:'5pm',minutes:45},context);
+      const exactSession=llmTest.open('walk');
+      await assistantFocusTurn(exactSession,'Am I free at 5pm for 45 minutes?',llmTest.decliningOptions());
+      const exact=exactSession.answer;
       return {
         intent,
         calls:window.__llmCalls.length,
-        round1Tools:window.__llmCalls[0]&&window.__llmCalls[0].tools,
-        rescue:window.__llmCalls[0]&&window.__llmCalls[0].rescue,
-        round2ToolText:window.__llmCalls[1]&&((window.__llmCalls[1].messages||[]).filter(m=>m.role==='tool').pop()||{}).content||'',
         answer:session.answer&&session.answer.text,
         exact:exact.text
       };
     });
     assert(freeTurn.intent===null,'the quantity-bearing free-time question has a null deterministic intent');
-    assert(freeTurn.calls===2&&freeTurn.round1Tools&&freeTurn.round1Tools.includes('answer_schedule')&&!freeTurn.rescue,
-      'the null-intent question bypassed Needle and ran one bounded read-tool round');
-    assert(/contiguous 45m opening from 6pm to 7pm/i.test(freeTurn.round2ToolText),
-      `answer_schedule found the 6pm–7pm opening, not the 5pm conflict: ${freeTurn.round2ToolText}`);
+    assert(freeTurn.calls===0,'a fully specified availability question uses the schedule directly');
+    assert(/contiguous 45m opening from 6pm to 7pm/i.test(freeTurn.answer),
+      `answer_schedule found the 6pm–7pm opening, not the 5pm conflict: ${freeTurn.answer}`);
     assert(/Only 0m of 45m/.test(freeTurn.exact)&&/mostly taken/.test(freeTurn.exact),
       `the exact 5:00–5:45 interval reports the conflict: ${freeTurn.exact}`);
 
@@ -375,7 +368,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     });
     assert(repairTurn.calls===2,'the repair retry ran exactly once more');
     assert(!repairTurn.changes,'the still-invalid span staged nothing');
-    assert(/spanIndex/.test(repairTurn.question),`the validation question surfaced: ${repairTurn.question}`);
+    assert(/setting and value/.test(repairTurn.question)&&!/spanIndex/.test(repairTurn.question),`the validation question surfaced: ${repairTurn.question}`);
 
     console.log('\n[rescue] plan staging cites an affirmative plan span');
     const planStage=await page.evaluate(async()=>{
@@ -712,6 +705,138 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       `canonical value recovery keeps negation, raw-value priority, duration-mismatch, hard-policy, and saved-catalog safety guards intact: ${JSON.stringify(parseRecovery)}`);
     assert(parseRecovery.hasDropTools&&parseRecovery.fakeTimerBlocked&&parseRecovery.dropRescued&&parseRecovery.dropLeadRescued,
       `local-llm exposes drop-warning reminder tools, blocks invented lengths/leads, repairs hallucinated timer target into reminderMissed=alarm, and stages reminderMissed+lead: ${JSON.stringify(parseRecovery)}`);
+
+    const facts=await page.evaluate(async()=>{
+      const t=llmTest;
+      t.seed([
+        {hid:'walk',name:'Walk',type:'keepup',target:7,priority:1,durationMinutes:30,logs:[{ts:t.now-86400000,note:'Evening loop'}]},
+        {hid:'gym',name:'Gym',type:'keepup',target:3,priority:1,durationMinutes:60,logs:[]},
+        {hid:'due',name:'Submit',type:'task',priority:1,durationMinutes:20,dueDate:t.now-86400000,logs:[]},
+        {hid:'later',name:'Return',type:'task',priority:3,durationMinutes:10,logs:[]}
+      ]);
+      t.reset();
+      const answers=[];
+      for(const request of ['How long is Gym?','Where should I be when I do this?','How many P1 tasks do I have?','How many tasks are overdue?']){
+        const s=t.open('walk');
+        await assistantLocalLlmRunFocusedTurn(s,request,{mode:'read_only'});
+        answers.push(s.answer?.text);
+      }
+      return {answers,calls:window.__llmCalls.length};
+    });
+    assert(!facts.calls&&/1h/.test(facts.answers[0])&&/anywhere/.test(facts.answers[1]),'item facts come from settings, never a completion note');
+    assert(facts.answers.slice(2).every(answer=>/^1 task matches/.test(answer)),'counts keep the requested item kind, priority and overdue filters');
+    const grounding=await page.evaluate(async()=>{
+      const t=llmTest;
+      t.seed([{hid:'gym',name:'Gym',type:'keepup',target:7,durationMinutes:30,logs:[]}]);
+      t.reset();
+      const s=t.open('gym');
+      await assistantLocalLlmRunFocusedTurn(s,'Who can see this habit?',{mode:'read_only'});
+      const visibility=s.answer?.text;
+      const query='Make it Monday through Thursday after sunset';
+      t.script([{toolCalls:[{name:'patch_open_item',arguments:{edits:[
+        {field:'allowedWeekdays',spanIndex:0,value:'Sunday'},
+        {field:'allowedWindow',spanIndex:0,value:'before noon'}
+      ]}}]}]);
+      await assistantLocalLlmRunFocusedTurn(s,query,{mode:'rescue'});
+      const draft=assistantFocusMaterialize(s);
+      const prompt=window.__llmCalls[0]?.messages[1]?.content||'';
+      const request='Put this on my plan for Friday at 4pm';
+      const mistaken=assistantLocalLlmVerifyPatch({arguments:{edits:[{field:'planByDate',spanIndex:0,value:'Friday'}]}},
+        {request,spans:assistantFieldSpans(request)},s);
+      return {visibility,count:window.__llmCalls.length,days:draft.allowedWeekdays,start:draft.allowedTimeStartAnchor,
+        hints:prompt.includes('allowedWeekdays')&&prompt.includes('allowedWindow'),planChanged:mistaken.staged};
+    });
+    assert(grounding.count===1&&/individual viewers/.test(grounding.visibility),'shared display permissions cannot identify individual viewers');
+    assert(grounding.hints&&grounding.days.join()==='1,2,3,4'&&grounding.start==='maghrib','the same span can supply independent verified weekday and time settings '+JSON.stringify(grounding));
+    assert(!grounding.planChanged,'one-day plan requests cannot become permanent deadline changes');
+
+    const translation=await page.evaluate(async()=>{
+      const t=llmTest;
+      t.seed([{hid:'task',name:'Report',type:'task',durationMinutes:90,dueDate:new Date(2026,11,12).getTime(),logs:[]}]);
+      const patch=(...edits)=>({toolCalls:[{name:'patch_open_item',arguments:{edits}}]});
+      const run=async(request,...script)=>{
+        t.reset();
+        t.script(script);
+        const s=t.open('task','task');
+        await assistantLocalLlmRunFocusedTurn(s,request,{mode:'rescue'});
+        return {changes:Object.fromEntries(s.changes.map(c=>[c.field,c.field==='dueDate'?dateKey(c.value):c.value])),
+          uncertain:s.changes.some(c=>c.uncertain),blocked:s.unresolved.some(r=>r.blocking),
+          calls:window.__llmCalls.length,repair:window.__llmCalls[1]?.messages.at(-1).content};
+      };
+      const length={field:'durationMinutes',spanIndex:0,value:'10 minutes'};
+      const windowEdit={field:'allowedWindow',spanIndex:0};
+      const date={field:'dueDate',spanIndex:0,value:'2026-12-12'};
+      return {
+        prose:await run('I need an extra ten minutes on this',{text:'Saved!'},patch(length)),
+        partial:await run('Take five minutes off it and set priority to 2',
+          patch(length,{field:'priority',spanIndex:99}),patch({field:'priority',spanIndex:1})),
+        rewrite:await run('Allowed hours: after dinner until bedtime',patch(windowEdit),patch({...windowEdit,value:'7pm to 10pm'})),
+        wrong:await run('Take five minutes off it',{text:'Saved!'},patch(date)),
+        friday:await run('I need this in by Friday',patch(date)),
+        unrelated:await run('I need this in by Friday',patch(length,{field:'dueTime',spanIndex:0,value:'3pm'},
+          {field:'hardDue',spanIndex:0,value:'true'},{field:'allowedWeekdays',spanIndex:0,value:'Friday'}),patch(date)),
+        offset:await run('Move the deadline back a couple of days',patch(date)),
+        reminder:await run('Buzz me when it starts',patch({field:'reminderStart',spanIndex:0})),
+        vague:await run('This can wait another week',patch(length),patch(length))
+      };
+    });
+    assert(translation.prose.calls===2&&translation.prose.changes.durationMinutes===100&&!translation.prose.blocked,'a prose-only response gets one verified retry with the original duration operator');
+    assert(translation.partial.calls===2&&translation.partial.changes.durationMinutes===85&&translation.partial.changes.priority===2&&!translation.partial.blocked,'a bad span in a partial call is repaired without replaying the accepted subtraction');
+    assert(translation.rewrite.uncertain&&!translation.rewrite.blocked&&translation.rewrite.repair.includes('Parser feedback'),'unfamiliar wording gets field-specific translation feedback and stays marked for review');
+    assert(translation.wrong.blocked&&!Object.keys(translation.wrong.changes).length&&translation.wrong.calls===2,'a retry cannot change the subject or loop');
+    assert([translation.friday,translation.unrelated].every(r=>Object.keys(r.changes).join()==='dueDate'&&r.changes.dueDate==='2026-11-13'&&!r.blocked),'a deadline cannot acquire an invented clock, length, recurrence or hard deadline');
+    assert(translation.offset.changes.dueDate==='2026-12-14'&&translation.reminder.changes.reminderStart==='notification','conversational offsets and start notifications retain their meaning');
+    assert(translation.vague.blocked&&!Object.keys(translation.vague.changes).length,'a vague delay cannot copy an unrelated session duration from the snapshot');
+
+    const reliability=await page.evaluate(async()=>{
+      const t=llmTest;
+      t.seed([{hid:'task',name:'Gym',type:'task',durationMinutes:30,dueDate:new Date(2026,11,12).getTime(),logs:[]}]);
+      const run=async(request,edits)=>{
+        t.reset();
+        t.script([{text:'Saved!',toolCalls:[{id:'edits',name:'patch_open_item',arguments:{edits}}]}]);
+        const session=t.open('task','task');
+        await assistantLocalLlmRunFocusedTurn(session,request,{mode:'rescue'});
+        return {patch:Object.fromEntries(session.changes.map(c=>[c.field,c.field==='dueDate'?dateKey(c.value):c.value])),
+          blocked:session.unresolved.some(row=>row.blocking),answer:session.answer?.text};
+      };
+      t.reset();
+      t.script([{text:'Done! I saved the change.'}]);
+      const prose=t.open('task','task');
+      await assistantLocalLlmRunFocusedTurn(prose,'Change priority to 3',{mode:'rescue'});
+      const date={field:'dueDate',spanIndex:0,value:'tomorrow'};
+      const priority={field:'priority',spanIndex:0,value:'2'};
+      t.reset();
+      t.script([
+        {toolCalls:[{name:'patch_open_item',arguments:{edits:[priority]}}]},
+        {toolCalls:[{name:'patch_open_item',arguments:{edits:[{field:'durationMinutes',spanIndex:1}]}}]}
+      ]);
+      const repaired=t.open('task','task');
+      await assistantLocalLlmRunFocusedTurn(repaired,'Set priority to 2 and change the duration to 40 minutes',{mode:'rescue'});
+      const recovered=window.__llmCalls.length===2&&!repaired.unresolved.length&&repaired.changes.length===2
+        &&assistantFocusMaterialize(repaired).durationMinutes===40&&assistantFocusMaterialize(repaired).priority===2;
+      const bad=t.open('task','task'),request='Move the due date three business days later';
+      const invented=assistantLocalLlmVerifyPatch({arguments:{edits:[date]}},{request,spans:assistantFieldSpans(request)},bad);
+      return {
+        rename:await run('Change the name to Buy milk',[{field:'name',spanIndex:0,value:'Invented title'}]),
+        missing:await run('Change the due date',[date]),
+        date:await run('Change the due date to 1 month later',[date,date]),
+        alarm:await run('Set alarm',[{field:'reminderStart',spanIndex:0,value:'off'}]),
+        duration:await run('Shorten it by 10 minutes',[{field:'durationMinutes',spanIndex:0,value:'10 min'}]),
+        conflict:await run('Set priority to 2 and set priority to 4',[priority,{...priority,spanIndex:1,value:'4'}]),
+        partial:await run('Set priority to 2 and change the duration to 40 minutes',[priority]),
+        rejected:await run('Set priority to 2 and change the duration to 40 minutes',[priority,{field:'durationMinutes',spanIndex:99}]),
+        recovered,falseSave:!prose.answer&&prose.unresolved.length>0&&!prose.changes.length,
+        invented:invented.staged
+      };
+    });
+    assert(reliability.rename.patch.name==='Buy milk','the fallback uses the requested title even when the model invents another');
+    assert(reliability.missing.blocked&&!Object.keys(reliability.missing.patch).length,'a missing deadline asks for a value without staging a guessed date');
+    assert(reliability.recovered,'one bounded retry recovers the omitted clause without changing the first edit');
+    assert(reliability.falseSave,'a model claim alone cannot report a successful save');
+    assert(reliability.date.patch.dueDate==='2027-01-12'&&!reliability.invented,'fallback cannot replace or double-apply a relative date');
+    assert(reliability.alarm.patch.reminderStart==='alarm'&&reliability.duration.patch.durationMinutes===20,'spoken edits override conflicting model suggestions');
+    assert(reliability.conflict.blocked&&reliability.conflict.patch.priority===2,'conflicting edits wait for an answer');
+    assert(reliability.partial.blocked&&reliability.rejected.blocked&&!reliability.partial.answer,'omitted or invalid edits stay visible and model prose cannot claim a save');
 
     console.log('\n[native-needle] JS delegates status, download, focus, and rankFields to window.TingsNative.needle');
     const nativeNeedleCheck=await page.evaluate(async()=>{

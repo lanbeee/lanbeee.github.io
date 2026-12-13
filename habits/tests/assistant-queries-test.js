@@ -696,7 +696,7 @@ async function launchBrowser(){
     `topic/place/weather/pinned/breakable/duration conditions compose: ${broadHandlers.richFilter}`);
   assert(/total duration.*1h 15m/i.test(broadHandlers.taskMinutes),
     `duration aggregation is computed across filtered tasks: ${broadHandlers.taskMinutes}`);
-  assert(/^1 item match\.$/i.test(broadHandlers.doneCount),
+  assert(/^1 item matches\.$/i.test(broadHandlers.doneCount),
     `boolean condition + count aggregation are computed: ${broadHandlers.doneCount}`);
 
   console.log('\n[handlers] freest / free / missed / day / week compute from the plan');

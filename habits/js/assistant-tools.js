@@ -2593,7 +2593,7 @@ function assistantApplyItemQuery(items, args, scope, opts){
   }
   const clean = item => { const copy = Object.assign({}, item); delete copy._queryIndex; return copy; };
   const aggregate = assistantNormText(args && args.aggregate);
-  if(aggregate === 'count')return {ok:true, items:[], text:`${rows.length} ${scope}${rows.length === 1 ? '' : 's'} match.`};
+  if(aggregate === 'count')return {ok:true, items:[], text:`${rows.length} ${scope}${rows.length === 1 ? ' matches' : 's match'}.`};
   if(aggregate === 'sum_duration' || aggregate === 'average_duration'){
     const durations = rows.map(item => Number(item.durationMinutes)).filter(value => Number.isFinite(value) && value >= 0);
     if(!durations.length)return {ok:true, items:[], text:`None of the matching ${scope}${rows.length === 1 ? '' : 's'} has a duration.`};

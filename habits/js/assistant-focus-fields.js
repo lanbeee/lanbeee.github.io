@@ -55,7 +55,7 @@ const ASSISTANT_FIELD_SIGNALS = {
   habitKind:/\b(?:build(?:ing)?|limit(?:ing)?|reduce|stop|cut down on|do less of)\b/i,
   emoji:/\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\ufe0f?\u20e3|\b(?:emoji|icon)\b/iu,
   emojiBgColor:/\b(?:colou?r|red|blue|green|purple|orange|yellow|pink)\b|\b(?:set|change|use) (?:the |a )?background\b/i,
-  priority:/\b(?:(?:high|low|normal|medium|important)\s+priority|prior(?:it|t)y|importance(?: level)?|p[0-5]|urgent|critical|someday)\b/i,
+  priority:/\b(?:(?:high|low|normal|medium|important)\s+priority|prior(?:it|t)y|importance(?: level)?|p[0-5]|urgent|critical|someday|important)\b/i,
   frequency:new RegExp(`\\b(?:frequency|rhythm|how often|every|each(?=\\s+(?:(?:${assistantIntegerSource()}|${assistantOrdinalSource()}|other)\\s+)?(?:days?|weeks?)\\b)|daily|weekly|once|twice|thrice|(?:${assistantIntegerSource()})\\s*(?:x|times?|sessions?|occurrences?|repetitions?)|(?:${assistantIntegerSource()})\\s*\\/\\s*(?:days?|weeks?|wk)|(?:${assistantIntegerSource()})\\s*(?:x|times?|sessions?)?\\s+(?:a|per|in|every|each)\\s+(?:days?|weeks?)\\b)\\b`,'i'),
   repeatMode:/\b(?:opportun(?:it\w*|istic)|routine|when (?:it fits|conditions|the chance)|regular rhythm)\b/i,
   conditionTrigger:/\b(?:trigger|nearby|proximity|only when (?:the weather matches|[^,;]*\bnear a place)|only when[^,;]*\bat a location)\b/i,
@@ -66,7 +66,7 @@ const ASSISTANT_FIELD_SIGNALS = {
   planByDate:/\b(?:(?:do|finish|plan(?:ned)?)(?: (?:this|it)(?: habit)?)? by|plan-by|planning target date)\b/i,
   earlyWindowDays:new RegExp(`\\b(?:early|in advance|ahead of time)\\b|\\b(?<!(?:every|each)\\s+(?:other\\s+)?)(?:days?|weeks?)\\s+(?:earlier|before(?!\\s+(?:\\d|${ASSISTANT_FIELD_ANCHOR_QUAL}(?:${ASSISTANT_ANCHOR_WORD}|noon|midnight))))\\b`,'i'),
   delayAllowanceDays:/\b(?:late|lateness|delay|postpone|slip|grace period)\b|\bdays? after (?:its|the) target\b/i,
-  allowedWeekdays:new RegExp(`\\b(?:all (?:the |seven |7 )?days(?: of the week)?|all week(?: long)?|(?:every|each) (?:single )?day of the week|weekdays?|weekends?|(?:${ASSISTANT_WEEKDAY_TOKEN})s?|any day(?: of the week)?)\\b`,'i'),
+  allowedWeekdays:new RegExp(`\\b(?:all (?:the |seven |7 )?days(?: of the week)?|all week(?: long)?|(?:every|each) (?:single )?day of the week|workdays?|weekdays?|weekends?|(?:${ASSISTANT_WEEKDAY_TOKEN})s?|any day(?: of the week)?)\\b`,'i'),
   preferredWeekdays:new RegExp(`\\bprefer\\w*\\b.{0,35}\\b(?:weekdays?|weekends?|(?:${ASSISTANT_WEEKDAY_TOKEN})s?)\\b`,'i'),
   allowedMonthDays:new RegExp(`\\b(?:monthly dates?|monthly day list|permitted dates|month(?:ly)?\\s*days?|days? of (?:the )?month|(?:${assistantOrdinalSource()}|${assistantIntegerSource()})(?:\\s+(?:and|or)\\s+(?:the\\s+)?(?:${assistantOrdinalSource()}|${assistantIntegerSource()}))*\\s+(?:day\\s+)?of\\s+(?:(?:the|each|every)\\s+)?month|(?:on|prefer(?:red)?(?: doing it on)?)\\s+(?:the\\s+)?(?:${assistantOrdinalSource()})(?!\\s+(?:(?:${ASSISTANT_WEEKDAY_TOKEN})s?|weekdays?|weeks?)\\b)|${assistantMonthDayCueSource()})\\b`,'i'),
   preferredMonthDays:new RegExp(`\\bprefer\\w*\\b[^,;]*\\b(?:month(?:ly)?|${assistantOrdinalSource()}|week|half|fortnight)\\b`,'i'),
@@ -97,8 +97,8 @@ const ASSISTANT_FIELD_SIGNALS = {
   scheduleOptions:/\b(?:alternat(?:ive(?:s|ly)?|e)|options?|either|another possible slot)\b|\bor\b.{0,40}\b(?:at|before|after|from)\b/i,
   scheduleLinks:/\b(?:right|directly|immediately|straight) (?:before|after|follow)\b|\b(?:order|adjacen|partner|same day|preceding item)\w*\b/i,
   topics:ASSISTANT_FIELD_TEXT_INSTRUCTIONS.topics.signal,
-  pinned:/\b(?:pin|pinning|pinned|unpin|unpinned)\b/i,
-  snoozedUntil:/\b(?:snooze|unsnooze|unhide|hide(?: (?:it|this|that))? until|push (?:it|this|that) back|(?:put (?:it|this|that)(?: task)? on hold|do not show (?:it|this|that)(?: again)?|pause showing (?:it|this|that)) until|bring (?:it|this|that) back|pause (?:it|this|that) (?:for|until)|take a break from (?:it|this|that))\b/i,
+  pinned:/\b(?:pin|pinning|pinned|unpin|unpinned|(?:keep|put|move) (?:it|this|that) (?:at|to) the top of (?:my|the) list)\b/i,
+  snoozedUntil:/\b(?:snooze|unsnooze|unhide|hide(?: (?:it|this|that))? until|push (?:it|this|that) (?:back|out until)|(?:put (?:it|this|that)(?: task)? on hold|do not show (?:it|this|that)(?: again)?|pause showing (?:it|this|that)) until|bring (?:it|this|that) back|pause (?:it|this|that) (?:for|until)|take a break from (?:it|this|that))\b/i,
   sharedDisplay:/\b(?:(?:shared[ -]|communal )(?:display|screen)|view only)\b/i,
   links:/https?:\/\/|www\.|\b(?:link|url|shortcut|whatsapp|facetime)\b/i,
   appointmentRepeat:/\b(?:repeat|weekly|monthly|once|every (?:week|month)|single (?:event|occurrence)|one[ -](?:time|off))\b/i,
@@ -256,7 +256,7 @@ function assistantFieldSpans(request){
     }else if(!spans.some(s=>s.start===start&&s.end===end))spans.push({start,end,text:request.slice(start,end)});};
   let start=0;
   // Keep URLs, decimals and clocks intact. Every piece retains source offsets.
-  for(const match of request.matchAll(/[,;\n]+|[.!?](?=\s|$)|\s+and\s+(?=(?:tag|use|pin|set|show|hide|add|include|remove|drop|make|rename|remind|alert|notify|warn|ring|prefer\w*)\b)/gi)){
+  for(const match of request.matchAll(/[,;\n]+|[.!?](?=\s|$)|\s+(?:and|but)\s+(?=(?:priority\s+(?:to\s+)?[0-5]|turn (?:on|off)|give me|take off|tag|use|pin|set|change|move|enable|disable|bump|snooze|shorten|extend|show|hide|add|include|remove|drop|make|rename|remind|alert|notify|warn|ring|prefer\w*)\b)/gi)){
     if(/\band\b/i.test(match[0])&&ASSISTANT_FIELD_SIGNALS.reminderReset.test(request.slice(start,match.index))&&/^use defaults\b/i.test(request.slice(match.index+match[0].length)))continue;
     if(match[0]==='.'&&/\b(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|[ap]\.m)$/i.test(request.slice(start,match.index)))continue;
     // A comma before an explicit year belongs to its date, not a new setting.
@@ -532,10 +532,26 @@ function assistantFieldCalendarComma(request,start,index){
   return new RegExp(`\\b(?:months?|weeks?|dates?|days?|${ASSISTANT_WEEKDAY_TOKEN})\\b|\\d+(?:st|nd|rd|th)\\b`,'i').test(around);
 }
 
+// A destination after "by" is a deadline, even when the verb is unfamiliar.
+// Only take a complete calendar operand. Exclude ranges and recurring requests.
+function assistantFieldDeadlineOperand(text){
+  const match=text.match(/\b(by|till|until)\s+(.+?)(?:\s+to (?:finish|complete|do) (?:this|it))?[.!?]*$/i);
+  if(!match||/\b(?:every|each|repeat|snooze|pause|hide|from|allowed|prefer|remind|alarm|plan by|start|series|through|before|after)\b/i.test(text))return null;
+  if(!/^by$/i.test(match[1])&&!/\b(?:give me|have|need|deadline|due)\b/i.test(text))return null;
+  if(!new RegExp('^(?:today|tomorrow|(?:this |next )?(?:'+ASSISTANT_WEEKDAY_TOKEN+'))$','i').test(match[2]))return null;
+  return match[2];
+}
+
 function assistantFieldRelevant(def, text){
   const target=assistantEditTarget(text);
   if(target!==text&&!def.signal?.test(target)&&!assistantFieldClear(def,target))return false;
   text=target;
+  if(assistantFieldStartMode(text))return def.id==='reminderStart';
+  if(['allowedWeekdays','preferredWeekdays','appointmentWeekdays'].includes(def.id)&&assistantFieldDeadlineOperand(text))return false;
+  if(['earlyWindowDays','delayAllowanceDays'].includes(def.id)
+    && /\b(?:due(?: date)?|deadline|plan[- ]by)\b.*\b(?:days?|weeks?|months?|years?) (?:later|earlier)\b/i.test(text))return false;
+  if(['dueTime','appointmentStartMinute','exceptionTime'].includes(def.id)
+    && /\b(?:alarm|remind\w*|alert|notif\w*)\b/i.test(text))return false;
   const collectionOwner=['places','topics'].find(id=>assistantFieldCollectionOperand(id,text));
   if(collectionOwner)return collectionOwner===def.id;
   const removalOwner=['places','locationPrefs','preferredMonthDays','allowedOrdinalWeekdays','preferredOrdinalWeekdays','scheduleLinks','weatherProfile'].find(id=>assistantFieldRemovalOperand(id,text));
@@ -667,12 +683,51 @@ function assistantFieldAssignmentComplete(id,text){
   return false;
 }
 
+// Keep the operator with the quantity. Reading only "10 minutes" from
+// "shorten by 10 minutes" would replace the length instead of changing it.
+const ASSISTANT_DURATION_DELTA = new RegExp(`^(add|extend|increase|lengthen|reduce|decrease|shorten|subtract|cut|take off) (?:(?:it|this|that|(?:the |its )?(?:duration|session length|session)) )?(?:by |another )?(${assistantSpokenQuantitySource()})(?: (?:to|from) (?:it|this|the duration|the session))?$`,'i');
+const ASSISTANT_DURATION_COMPARATIVE = new RegExp(`^(${assistantSpokenQuantitySource()}) (longer|shorter|more|less)$`,'i');
+function assistantFieldDurationOperation(text){
+  const value=assistantFieldDialogue(text).text.replace(/[.!?]+$/,'');
+  if(/^(?:twice as long|double (?:it|the duration|the session length))$/i.test(value))return {factor:2};
+  if(/^(?:half as long|halve (?:it|the duration)|cut (?:it|that|this|the duration|the session length) in half)$/i.test(value))return {factor:0.5};
+  const extra=value.match(new RegExp('^(?:(?:i need|give me|allow|add) )?(?:(?:an? )?extra|another|an? additional) ('+assistantSpokenQuantitySource()+')(?: (?:on|for|to) (?:it|this|that|the session))?$','i'));
+  const less=value.match(new RegExp('^(?:take|shave|cut) ('+assistantSpokenQuantitySource()+') off(?: (?:it|this|that|the duration|the session))?$','i'));
+  if(extra||less){
+    const minutes=assistantParseDuration((extra||less)[1]);
+    return minutes==null?null:{minutes:less?-minutes:minutes};
+  }
+  const delta=value.match(ASSISTANT_DURATION_DELTA);
+  const comparative=value.match(ASSISTANT_DURATION_COMPARATIVE);
+  if(!delta&&!comparative)return null;
+  const minutes=assistantParseDuration(delta?delta[2]:comparative[1]);
+  const subtract=/^(?:reduce|decrease|shorten|subtract|cut|take off|shorter|less)$/i.test(delta?delta[1]:comparative[2]);
+  return minutes==null?null:{minutes:subtract?-minutes:minutes};
+}
+
+// A mode without an edge refers to the open item's start. Match the
+// whole command so a clock time, deadline, travel or end cue cannot be lost.
+function assistantFieldStartMode(text){
+  const command=assistantFieldDialogue(text.trim()).text.replace(/[.!?]+$/,'');
+  if(/^(?:buzz me|ping me|give me a heads[ -]up|notify me|remind me) (?:when (?:it|this) (?:starts|begins)|when it['’]s time|at (?:the )?start)$/i.test(command))return 'notification';
+  const match=command.match(/^(?:(set up|set|add|enable|use|give (?:it|this) (?:an?|the)|turn on|disable|turn off) )?(?:(?:an?|the|my|its) )?(?:start )?(ringing alarm|alarm|notifications?|alerts?|reminders?)(?: (on|off|for (?:this|it|this item)|at (?:the )?start|when it starts))?$/i);
+  if(!match)return null;
+  const [,verb,mode,tail]=match;
+  if(/^(disable|turn off)$/i.test(verb))return /^on$/i.test(tail)?null:'off';
+  if(/^off$/i.test(tail))return /^(enable|turn on)$/i.test(verb)?null:'off';
+  if(!verb&&!tail&&/^reminder$/i.test(mode))return null;
+  return /alarm/i.test(mode)?'alarm':'notification';
+}
+
 function assistantFieldMentioned(def,text){
   return Boolean(assistantFieldCue(def,text));
 }
 
 function assistantFieldCue(def,text,from=0){
   if(from===0){
+    if(def.id==='dueDate'&&assistantFieldDeadlineOperand(text))return /^.*$/s.exec(text);
+    if(def.id==='durationMinutes'&&assistantFieldDurationOperation(text))return /^.*$/s.exec(text);
+    if(def.id==='reminderStart'&&assistantFieldStartMode(text))return /^.*$/s.exec(text);
     if(assistantFieldCollectionOperand(def.id,text))return /^.*$/s.exec(text);
     if(def.id==='scheduleOptions' && typeof assistantParseConditionalSchedule === 'function' && assistantParseConditionalSchedule(text))return /^.*$/s.exec(text);
     if(def.id==='locationPrefs'&&assistantFieldPlacePreference(text))return /^.*$/s.exec(text);
@@ -1042,7 +1097,7 @@ function assistantFieldEnqueue(state, id, reason, source){
   if(id==='appointmentRepeat'&&state.session.operation==='edit'&&baseline.appointment?.repeat==='weekly'
     &&new RegExp(`\\bweekly (?:on (?:${ASSISTANT_WEEKDAY_TOKEN})s?\\b|event days\\b)`,'i').test(state.request))return;
   const row={id,family:def.family,def,request:state.request,spans,revision:state.revision,status:'queued',attempts:0,
-    required:['explicit','coverage','reference'].includes(reason),reason,baseline:{durationMinutes:baseline.durationMinutes,anywhereAllowed:baseline.anywhereAllowed,locationPrefs:{...baseline.locationPrefs},locationIds:[...(baseline.locationIds||[])],topics:[...(baseline.topics||[])]}};
+    required:['explicit','coverage','reference'].includes(reason),reason,baseline:{...state.editBaseline,anywhereAllowed:baseline.anywhereAllowed,locationPrefs:{...baseline.locationPrefs},locationIds:[...(baseline.locationIds||[])],topics:[...(baseline.topics||[])]}};
   row.contextValues=def.fields.map(id=>`${assistantFocusField(id)?.label||id}: ${assistantFocusFormatValue(id,baseline,state.session)}`).join('; ');
   // Replace only work for this setting; unrelated interrupted fields keep their
   // frozen text. Completed draft values remain until a valid replacement lands.
@@ -2353,7 +2408,7 @@ function assistantFieldClosedBoundedId(state,session,text){
     {id:'breakable',when:cue(/\bsplit/i)},
     {id:'snoozedUntil',when:cue(/\bsnooze\b/i)},
     {id:'reminderMissed',native:true,when:cue(ASSISTANT_FIELD_SIGNALS.reminderMissed)&&cue(/\b(?:off|notifications?|notify|alarm|alert|remind|reminders|warn)\b/i)},
-    {id:'reminderStart',native:true,when:cue(/\bremind/i)&&cue(/\b(?:start|begin)\b/i)},
+    {id:'reminderStart',native:true,when:assistantFieldStartMode(text)||cue(/\bremind/i)&&cue(/\b(?:start|begin)\b/i)},
     {id:'reminderStartLead',native:true,when:cue(/\b(?:remind|notify|alert|warn)\b/i)&&cue(/\b(?:before|ahead|after)\b/i)}
   ];
   for(const candidate of candidates){
@@ -2378,10 +2433,10 @@ function assistantFieldClosedBoundedId(state,session,text){
 function assistantFieldClosedInstructions(state){
   const session=state.session;
   if(session.operation!=='edit'||!['habit','task'].includes(session.kind)
-    ||session.requests.length!==1||state.priorFields.length||session.unresolved.length||session.changes.length
+    ||session.unresolved.length||state.referenceUnresolved?.length||state.followup
     ||state.actionRegions?.length||state.unavailableSpans?.length||!state.spans.length)return null;
   const quantity=assistantSpokenQuantitySource();
-  const duration=new RegExp(`^(?:(?:(?:make|set|change|use)\\s+)?(?:(?:each|every|the|its)\\s+)?(?:session(?:\\s+length)?|duration|length)(?:\\s+(?:to|of|is|should be))?\\s*:?\\s*)?${quantity}(?:\\s+(?:each|per session|long))?$`,'i');
+  const duration=new RegExp(`^(?:(?:(?:make|set|change|use)\\s+)?(?:(?:each|every|the|its)\\s+)?(?:session(?:\\s+length)?|duration|length)(?:\\s+(?:to|of|is|should be))?\\s*:?\\s*)?${quantity}(?:\\s+(?:each|per session|long|too))?$`,'i');
   const day=`(?:${ASSISTANT_WEEKDAY_TOKEN})s?`;
   const weekdays=new RegExp(`^(?:(?:only|allowed|allow|on|use)\\s+)*(?:weekdays?|weekends?|${day}(?:\\s*(?:to|through|thru|and|plus|[-–—/&])\\s*${day})*)(?:\\s+only)?$`,'i');
   const settings=assistantFocusSettings(),fields=[],collections=new Set();let end=0;
@@ -2404,7 +2459,7 @@ function assistantFieldClosedInstructions(state){
       return def&&operand&&!text.includes('?')&&assistantFocusMatchCatalog(catalog||[],operand).ok
         &&assistantFieldNormalize(def,text,session).ok;
     });
-    const id=duration.test(text)?'durationMinutes'
+    const id=duration.test(text)||assistantFieldDurationOperation(text)?'durationMinutes'
       :/^(?:(?:set|change|use)\s+)?(?:(?:the|its)\s+)?(?:priority(?:\s+(?:to|is))?\s*:?\s*p?[0-5]|p[0-5])$/i.test(text)?'priority'
       :/^(?:pin|unpin)\s+(?:it|this|that)$/i.test(text)?'pinned'
       :session.kind==='habit'&&weekdays.test(text)?'allowedWeekdays'
@@ -2417,6 +2472,10 @@ function assistantFieldClosedInstructions(state){
   // Existing nominations must agree exactly. Prerequisites, unfinished work,
   // and competing interpretations all retain discovery and completeness.
   if(state.jobs.length!==fields.length||state.jobs.some(job=>!fields.includes(job.id)||!job.required||job.request!==state.request))return null;
+  // A complete duration or priority edit remains self-contained on later
+  // turns. Keep the full search for references and dependent settings.
+  if((session.requests.length!==1||state.priorFields.length||session.changes.length)
+    && (!state.priorFields.length||!session.changes.length||fields.some(id=>!['durationMinutes','priority'].includes(id))))return null;
   return fields;
 }
 
@@ -2567,6 +2626,7 @@ function assistantFieldPlacePreferenceOperand(text){
 function assistantFieldNormalize(def,text,session){
   if(!ASSISTANT_FIELD_LITERAL_VALUES.has(def.id))text=assistantFieldDialogue(assistantEditTarget(text)).text;
   if(def.id==='scheduleOptions')text=assistantFieldDialogue(text).text;
+  if(def.id==='reminderStart')text=assistantFieldStartMode(text)||text;
   if(['reminderDueDays','reminderDueTime'].includes(def.id) && /\b(?:not|never|don.t|without|or)\b/i.test(text))return {ok:false,error:'Choose one reminder day and clock time, or turn the due-date reminder off.'};
   if(['kind','habitKind'].includes(def.id)&&/\b(?:not|never|don.t|without|or)\b/i.test(text))return {ok:false,error:'Which item type should I use? Please state the type to change to.'};
   if(def.id==='reminderDueTime'){
@@ -2725,22 +2785,25 @@ function assistantFieldNormalize(def,text,session){
   if(def.id==='name' && (!value || !ASSISTANT_FIELD_TEXT_INSTRUCTIONS.name.signal.test(instructionSource)
     && /^(?:create|add|(?:new\s+)?(?:habit|task|event|reminder)|rename|name|it)$/i.test(value)))return {ok:false,error:'Name the item.'};
   if(def.id==='priority'){
-    value=value.replace(/\bpriorty\b/gi,'priority');
+    value=value.replace(/^(set|change) just /i,'$1 ').replace(/\bpriorty\b/gi,'priority');
     if(/\b(?:not|never|don.t|without|or)\b/i.test(value))return {ok:false,error:'Which priority should I use?'};
     value=value.replace(/^bump it to\s+/i,'').replace(/^(?:(?:set|change|use)\s+)?(?:(?:the|its)\s+)?(?:priority|importance)(?:\s+level)?(?:\s+(?:to|is))?\s*:?\s*/i,'')
       .replace(/^this should have priority\s+/i,'');
+    if(/^(?:top|highest|maximum) priority$/i.test(value))value='0';
     const number=assistantParseNumberPhrase(value);
     if(number!=null)value=String(number);
     if(/^[+-]?\d/.test(value)&&!/^\d$/.test(value)||/^\d$/.test(value)&&Number(value)>5)return {ok:false,error:'Priority must be 0–5.'};
   }
   if(def.id==='conditionRadiusM')value=assistantFieldStripPrefix(text,/^(?:(?:set|change)\s+)?(?:radius(?: of)?|within)(?:\s+to)?\s+/i);
   if(['dueDate','planByDate','appointmentStartDate','appointmentUntil'].includes(def.id)){
-    text=text.replace(/^(?:give\s+(?:it|this)\s+(?:a\s+)?plan-by date of|(?:the\s+)?planning target date should be|plan this habit by)\s+/i,'')
+    text=text.replace(/^(?:push|delay|postpone|extend) (?:the |its )?(due date|deadline) (?:back )?by /i,'$1 by ')
+      .replace(/^(?:give\s+(?:it|this)\s+(?:a\s+)?plan-by date of|(?:the\s+)?planning target date should be|plan this habit by)\s+/i,'')
       .replace(/^(?:run it|let the recurring event run)\s+(?:until|through)\s+/i,'')
       .replace(/^(?:move|set|change)\s+(?:the\s+)?series starting date to\s+/i,'');
     value=assistantFieldStripPrefix(text,/^(?:(?:change|set|move)\s+(?:(?:the|its)\s+)?)?(?:(?:plan(?:ned)?|do|finish(?:ed)?)(?: (?:this|it))? by|(?:plan|do)-by(?: date)?|plan (?:this |it )?for|due(?: date| day)?(?: on)?|deadline(?: date)?|on|by|until|through|start(?:s|ing)?(?: date| it)?(?: on| from)?|end (?:the )?series on|date)(?:\s+(?:to|on|of|is|should be))?\s*:?\s*/i);
     value=assistantFieldStripPrefix(value,/^(?:(?:set|use)\s+)?(?:(?:a|the)\s+)?(?:hard|strict|firm|soft|flexible)\s+(?:due date|deadline)(?:\s+(?:to|for|on))?\s+/i);
     value=assistantFieldStripPrefix(value,/^for\s+/i);
+    if(def.id==='dueDate')value=assistantFieldDeadlineOperand(instructionSource)||value;
     if(['appointmentStartDate','appointmentUntil'].includes(def.id)){
       const conventional=value;
       value=assistantFieldDialogue(text).text;
@@ -2750,7 +2813,7 @@ function assistantFieldNormalize(def,text,session){
       value=value.replace(/^use\s+(.+?)\s+as\s+(?:the\s+)?series\s+(?:start|end)\s+date$/i,'$1');
       if(value===assistantFieldDialogue(text).text)value=conventional;
     }
-    if(/\bweek\b/i.test(value)&&!/^next week$/i.test(value))return {ok:false,error:'Which exact date should I use? Please give a date such as 2027-01-07.'};
+    if(/\bweek\b/i.test(value)&&!/^next week$/i.test(value)&&assistantCalendarOffset(value,session.now)==null)return {ok:false,error:'Which exact date should I use? Please give a date such as 2027-01-07.'};
   }
   if(['dueTime','appointmentStartMinute','exceptionTime'].includes(def.id)){
     text=text.replace(/^(?:give this occurrence a start time of|change the time on this date only to|start the whole series at|move this date to)\s+/i,'')
@@ -2794,9 +2857,15 @@ function assistantFieldNormalize(def,text,session){
     if(def.id==='breakable'&&/\b(?:does not|doesn['’]t|doesnt) need (?:one |an? )?(?:uninterrupted|continuous) session\b/i.test(text))value='true';
     if(def.id==='anywhereAllowed'&&/\bno (?:place|location) restrictions?\b/i.test(text))value='true';
   }
-  // Convert only the model's quoted relative expression, using the baseline
-  // duration supplied to this job; a relative edit never changes that baseline.
-  if(def.id==='durationMinutes' && /^(?:twice as long|double (?:it|the duration))$/i.test(value))value=String((session._fieldBaseline||assistantFocusMaterialize(session)).durationMinutes*2);
+  if(def.id==='durationMinutes' && session.operation==='edit'){
+    const operation=assistantFieldDurationOperation(instructionSource);
+    if(operation){
+      const base=(session._fieldBaseline||assistantFocusMaterialize(session)).durationMinutes;
+      const minutes=operation.factor ? base*operation.factor : base+operation.minutes;
+      if(session.bulk||!Number.isInteger(minutes)||minutes<1)return {ok:false,invalidRange:true,error:'Please give the final duration in whole minutes, at least one minute.'};
+      value=String(minutes);
+    }
+  }
   if(['places','weatherLocationId'].includes(def.id)){
     if(!assistantFocusMatchCatalog(assistantFocusSettings().locations||[],value).ok)value=assistantFieldNamedOperand(def.id,value)??value;
     value=value.replace(/^(?:(?:this|it)\s+(?:(?:will|should|must|can)\s+(?:only\s+)?be|is)\s+(?:only\s+)?(?:done|held)|(?:i\s+(?:(?:will|can|must|have to)\s+)?(?:only\s+)?)?do\s+(?:it|this)|(?:this|it)\s+(?:will|should|must|can)\s+(?:happen|take place))\s+(?:only\s+)?(?:at|in)\s+/i,'');
@@ -2833,7 +2902,7 @@ function assistantFieldNormalize(def,text,session){
       .replace(/\s+works? best(?: for me)?$/i,'').replace(/^the\s+/i,'');
   }
   if(def.id==='snoozedUntil'){
-    value=assistantFieldStripPrefix(value,/^(?:snooze|hide|push|pause)(?:\s+(?:it|this|that))?(?:\s+(?:task|habit|item))?(?:\s+back)?\s+(?:until|to|for)\s+/i);
+    value=assistantFieldStripPrefix(value,/^(?:snooze|hide|push|pause)(?:\s+(?:it|this|that))?(?:\s+(?:task|habit|item))?(?:\s+(?:back|out))?\s+(?:until|to|for)\s+/i);
     value=assistantFieldStripPrefix(value,/^(?:bring\s+(?:it|this|that)\s+back|put\s+(?:it|this|that)(?:\s+(?:task|habit|item))?\s+on\s+hold\s+until|(?:do not|don['’]t)\s+show\s+(?:it|this|that)(?:\s+again)?\s+until|pause\s+showing\s+(?:it|this|that)\s+until)\s+/i);
   }
   if(def.id==='appointmentStartDate')value=value.replace(/^(?:the\s+)?series\s+starts?\s+(?:on|from)\s+/i,'').replace(/\s+now$/i,'');
@@ -2873,7 +2942,7 @@ function assistantFieldNormalize(def,text,session){
 }
 
 function assistantFieldIsParseFailure(result){
-  if(!result || result.ok)return false;
+  if(!result || result.ok||result.invalidRange)return false;
   if(result.choices && result.choices.length)return false;
   const msg = String(result.error || '');
   if(/\b(?:outside the supported range|must be \d|from \d+ to \d+|conflicting|more than one|positive restriction|non-negative|unchanged|available for habits|doesn’t apply|not editable|cannot slip)\b/i.test(msg))return false;
@@ -3117,7 +3186,7 @@ function assistantFieldCovered(state,row){
   const jobs=state.jobs.filter(job=>job.request===state.request&&(job.proposal&&job.status==='staged'||job.preserved));
   const equivalent=job=>!job.def||!job.proposal?[]:job.spans.filter(span=>{
     if(!assistantFieldMentioned(job.def,span.context||span.text))return false;
-    const parsed=assistantFieldNormalize(job.def,span.text,state.session);
+    const parsed=assistantFieldNormalize(job.def,span.text,{...state.session,_fieldBaseline:job.baseline,_fieldSource:span.context||span.text});
     return parsed.ok&&JSON.stringify(parsed.changes)===JSON.stringify(job.proposal.changes);
   }).map(span=>span.context||span.text);
   const contains=(left,right)=>{
@@ -3255,13 +3324,125 @@ async function assistantFieldSchedule(state,extract,opts){
   }
 }
 
+// Resolve short replies only against one unambiguous setting. Keep explicit
+// instructions and mixed requests in the ordinary evidence pipeline.
+function assistantFocusResolveReply(session,request){
+  if(session.operation!=='edit'||session.bulk)return request;
+  const text=request.replace(/[.!?]+$/,'').trim();
+  const pending=session.unresolved.filter(row=>!row.notice);
+  const last=session._fieldState;
+  const fields=last?[...new Set(last.jobs.filter(j=>j.request===last.request&&j.proposal).map(j=>j.id))]
+    :session.changes.map(c=>c.field);
+  const prior=session.answer?session.answer.field:pending.length?pending.length===1&&pending[0].field
+    :fields.length===1&&!session.itemActions?.length&&fields[0];
+  if(session.kind==='habit'&&/^only (?:weekends|weekdays) instead$/i.test(text)
+    && (last?/^(?:every|each) (?:weekday|weekend)s?$/i.test(last.request):
+      fields.includes('allowedWeekdays')&&fields.includes('timesPerPeriod')&&fields.includes('periodDays')))
+    return /weekends/i.test(text)?'Every Saturday and Sunday':'Every weekday';
+  if(prior==='priority'){
+    const number=text.match(/^(?:(?:actually|no|instead)[, ]+|(?:set|make|change) (?:it|that|this) (?:to )?)?([0-5])(?: instead)?$/i);
+    if(number)return 'Set priority to '+number[1];
+  }
+  if(prior==='durationMinutes'&&new RegExp(`^no, +${assistantSpokenQuantitySource()}$`,'i').test(text))
+    return text.slice(3).trim();
+  if(prior==='dueDate'&&session.kind==='task'){
+    if(session.answer?.offset&&/^(?:earlier|later)$/i.test(text))return 'Move the due date '+session.answer.offset+' '+text;
+    const shift=text.match(/^(?:move|push|shift) (?:it|that|this) (back(?: by)? .+)$/i);
+    if(shift&&assistantCalendarOffset(shift[1],session.now)!=null)return 'Move the due date '+shift[1];
+    const date=text.replace(/^(?:actually|how about|what about|instead)[, ]+/i,'').replace(/ instead$/i,'');
+    if((!last||!assistantFieldReference(text))&&assistantParseDue(date,session.now)!=null)return 'Due '+date;
+  }
+  if(prior==='reminderStart'&&/^turn (?:it|them|that) off$/i.test(text))return 'Turn off the start reminder';
+  if(/^remove (?:that|the|this) (?:alarm|start reminder)$/i.test(text))return 'Turn off the start reminder';
+  if(/^(?:rename|call) (?:it|this|that) .+ instead$/i.test(text)&&fields.includes('name'))return text.slice(0,-8);
+  return request;
+}
+
+function assistantFocusLocalReply(session,request){
+  if(session.operation!=='edit'||session.bulk)return null;
+  const text=assistantNormText(request).replace(/[?.!]+$/,'');
+  const answer=(message,extra={})=>{
+    session.answer={kind:'help',text:message,...extra};
+    session.thinkingSteps=[];
+    return {type:'focus',session,html:assistantFocusReviewHtml(session)};
+  };
+  const direction=session.kind==='task'&&text.match(/^move (?:the |its )?(?:due date|deadline) forward (?:by )?(\w+ (?:days?|weeks?|months?))$/);
+  if(direction&&assistantCalendarOffset(direction[1]+' later',session.now)!=null)
+    return answer(`Do you mean ${direction[1]} earlier or later?`,{field:'dueDate',offset:direction[1]});
+  const pending=session.itemActions||[];
+  const decline=/^(?:please )?(?:don['’]?t|do not|never) (?:log|mark|plan|schedule|complete|undo|remove|delete|check off)\b/.test(text)&&!assistantActionSettingClause(text);
+  if(decline||pending.length===1&&/^(?:undo|cancel|forget) (?:it|that|this)$/.test(text)){
+    const kind=decline&&assistantActionCue(text);
+    session.itemActions=decline?pending.filter(a=>a.kind!==kind):[];
+    return answer(session.itemActions.length<pending.length?'Cancelled the pending action. Your saved data is unchanged.':'No action taken.');
+  }
+  if(/^(?:show me |what was |when was )?(?:my |the )?last (?:log|completion)$/.test(text))
+    return answer(assistantFocusHistoryAnswer({which:'last'},session));
+  if(/^(?:what day|when) is (?:it|this) planned(?: for)?$/.test(text)){
+    const plan=pending.find(a=>a.kind==='plan');
+    return answer((plan?'Pending confirmation — '+plan.summary+' ':'')+assistantFocusPlanAnswer({which:'next'},session,request));
+  }
+  if(/^(?:can|could) i split (?:it|this)(?: up)?$/.test(text))
+    return answer(assistantFocusSavedValueAnswer('breakable',session)+' To allow shorter sessions, say “turn on splitting”.',{field:'breakable'});
+  if(/^what can i (?:edit|change)(?: here)?$/.test(text))return answer(ASSISTANT_FOCUS_CAPABILITY_INTRO+' '+ASSISTANT_FOCUS_EXAMPLES);
+  if(/^(?:what|which) (?:saved )?places do i have$/.test(text)){
+    const places=(assistantFocusSettings().locations||[]).map(p=>p.name);
+    return answer(places.length?'Saved places include '+places.join(', ')+'.':'You have no saved places.');
+  }
+  if(/^(?:do i have any|how many)(?: overdue)? (?:tasks|habits|events|items)(?: do i have)?$/.test(text)){
+    const result=assistantLocalLlmVerifiedRead(text.replace(/^do i have any /,'how many '),session);
+    if(result)return answer(result);
+  }
+  if(session.kind!=='event'&&/\b(?:minutes?|mins?|hours?|hrs?) (?:before|early|ahead)\b/.test(text)&&!assistantFieldLiteralOwner(request)
+    && (assistantFieldReminderLead(text)==='reminderStartLead'||session.answer?.leadLimit&&/^(?:make|change) (?:that|it) /.test(text)))
+    return answer(window.TingsNative?.isNative
+      ?'Only events support advance start reminders. For this item, you can ask for a reminder at the start.'
+      :'Phone reminders are available in the Tings mobile app. Only events support advance start reminders.',{leadLimit:true});
+  return null;
+}
+
+// A fully specified availability question is a read against the actual
+// agenda. Keep exact intervals distinct from searches before/after a bound.
+function assistantFocusAvailability(request,session){
+  const text=assistantNormText(request).replace(/[?.!]+$/,'');
+  const quantity=assistantSpokenQuantitySource();
+  const day=`(?:today|tomorrow|(?:next )?(?:${ASSISTANT_WEEKDAY_TOKEN})|\\d{4}-\\d{2}-\\d{2})`;
+  const daily=text.match(new RegExp(`^(?:how much (?:free|open) time do i have|when am i (?:free|available))(?: (?:on )?(${day}))?$`,'i'));
+  if(daily)return {query:'free',date:daily[1]||'today'};
+  const next=session?.answer?.availability&&text.match(new RegExp(`^(?:what|how) about (?:on )?(${day})$`,'i'));
+  if(next)return {...session.answer.availability,date:next[1]};
+  const bound='(at|after|before) (noon|midnight|\\d{1,2}(?::\\d{2})?(?:am|pm)?)';
+  const question=text.match(new RegExp(`^(?:do i have|is there) (${quantity}) (?:free|available|open)(?: (?:on )?(${day}))? ${bound}(?: (?:on )?(${day}))?$`,'i'));
+  const reverse=text.match(new RegExp(`^am i (?:free|available)(?: (?:on )?(${day}))? ${bound} for (${quantity})(?: (?:on )?(${day}))?$`,'i'));
+  if(!question&&!reverse)return null;
+  const [length,date,relation,time,otherDate]=question?question.slice(1)
+    :[reverse[4],reverse[1],reverse[2],reverse[3],reverse[5]];
+  const minutes=assistantParseDuration(length);
+  if(!minutes||date&&otherDate||assistantParseClock(time)==null)return null;
+  return {query:'free',date:date||otherDate||'today',minutes,[relation==='at'?'start':relation]:time};
+}
+
+async function assistantFocusAnswerAvailability(session,args){
+  const revision=session.requestRevision;
+  const result=await assistantAnswerSchedule(args,assistantBuildContext(Date.now()));
+  if(!assistantFocusAlive(session)||revision!==session.requestRevision)return {type:'focus',cancelled:true,session};
+  session.answer={text:result.text||'I couldn’t check that time. Try opening today’s agenda first.',kind:'schedule',availability:args};
+  session.thinkingSteps=[];
+  return {type:'focus',session,html:assistantFocusReviewHtml(session)};
+}
+
 async function assistantFocusRunFieldTurn(session,text,opts){
   opts=opts||{};
   const extract=opts.extract||assistantFocusLiveExtract;
   let state=session._fieldState;
   if(!opts.resume){
-    const request=String(text||'').trim();if(!request)return {type:'focus',empty:true};
+    const raw=String(text||'').trim();if(!raw)return {type:'focus',empty:true};
+    const request=assistantFocusResolveReply(session,raw);
+    const handled=assistantFocusLocalReply(session,request);
+    if(handled)return handled;
     const guide=assistantGuideParse(request,session);
+    const availability=session.operation==='edit'&&assistantFocusAvailability(request,session);
+    if(availability)return assistantFocusAnswerAvailability(session,availability);
     const other=assistantFocusOtherTarget(session,request);
     // Answer before starting an edit revision. A read must leave pending
     // confirmations, clarifications, and the last editable request intact.
@@ -3302,7 +3483,7 @@ async function assistantFocusRunFieldTurn(session,text,opts){
         session.stopped = null;
         session.thinkingSteps = [];
         const answer=assistantFocusQuestionAnswer(intent,session,request);
-        session.answer={text:answer.text,kind:intent.kind};
+        session.answer={text:answer.text,kind:intent.kind,field:intent.field};
         return {type:'focus',session,html:assistantFocusReviewHtml(session)};
       }
       // Catch pure questions whose classification returned null —
@@ -3337,6 +3518,10 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     state={request,revision:session.requestRevision,catalog:assistantFieldCatalog(),spans:assistantFieldSpans(request),jobs:unfinished,priorFields,needsCandidates:true};
     Object.defineProperty(state,'session',{value:session});
     state.guide=guide;
+    // Both inference paths must use the same pre-turn values, including on retry.
+    const {durationMinutes,dueDate,planByDate,appointment}=assistantFocusMaterialize(session);
+    state.editBaseline={durationMinutes,dueDate,planByDate,
+      appointment:appointment&&{startDate:appointment.startDate,until:appointment.until}};
     // "Label: value" after a clarification answers the oldest open phrase.
     state.answers=clarification;
     unfinished.forEach(j=>{j.revision=state.revision;});
@@ -3356,6 +3541,26 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     state.jobs.length=0;session.pendingFamilies=[];session.itemActions=[];
     assistantFocusUnresolve(session,{field:'request',family:'request',notice:'other',openItem:{hid:other.hid,name:other.name},question:`This chat only changes ${session.source.name}. Open ${other.name} to edit or log that item.`});
     return {type:'focus',session,html:assistantFocusReviewHtml(session)};
+  }
+  if(state.needsCandidates){
+    const native=window.TingsNative?.isNative;
+    const unavailable=state.spans.filter(span=>
+      !native&&assistantFieldStartMode(span.text)
+      || /^(?:set|add|enable|use) (?:an? )?(?:alarm|notification|reminder|alert) (?:at|for) (?:\d|noon|midnight)/i.test(assistantFieldDialogue(span.text).text));
+    if(unavailable.length){
+      const message=native
+        ? 'An item alarm follows its scheduled time. Ask for a start alarm, or change the item’s time first.'
+        : 'Phone reminders and alarms are available in the Tings mobile app. Open this item there to set one.';
+      if(unavailable.length===state.spans.length&&!state.jobs.length){
+        session.answer={kind:'help',text:message};
+        state.needsCandidates=false;
+        session.continuationError='';
+        assistantFocusThinkFinish(session,'done');
+        return {type:'focus',session,html:assistantFocusReviewHtml(session)};
+      }
+      state.unavailableSpans=unavailable;
+      assistantFocusUnresolve(session,{field:'reminderStart',family:'reminders',question:message});
+    }
   }
   const started=performance.now();
   session.continuationError='';

@@ -603,7 +603,12 @@ function assistantFocusSavedValueAnswer(fieldId, session){
     return rhythm ? `${draftPrefix}It repeats ${rhythm}.` : `${draftPrefix}No repeat rhythm is set yet.`;
   }
   if(fieldId === 'allowedWeekdays')return saved === 'not set' ? 'No specific days — any day works.' : `${draftPrefix}It's set for ${saved}.`;
-  if(fieldId === 'places')return saved === 'not set' ? 'No saved places — it can happen anywhere.' : `${draftPrefix}It's set for ${saved}.`;
+  if(fieldId === 'places'){
+    if(saved==='not set'||saved==='no place')return base.anywhereAllowed===false
+      ? 'No place is selected. Choose a place or allow this anywhere.'
+      : 'No saved places — it can happen anywhere.';
+    return `${draftPrefix}It's set for ${saved}.`;
+  }
   if(fieldId === 'anywhereAllowed')return `${draftPrefix}${saved}.`;
   if(fieldId === 'dueDate' || fieldId === 'planByDate'){
     const friendly = typeof assistantFocusSummaryText === 'function' && record

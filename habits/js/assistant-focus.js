@@ -661,7 +661,11 @@ function assistantFocusNormalize(fieldId, raw, session){
     return {ok:true, op:'set', value:radius};
   }
   if(fieldId === 'dueDate' || fieldId === 'planByDate' || fieldId === 'appointmentStartDate' || fieldId === 'appointmentUntil'){
-    const due = typeof assistantParseDue === 'function' ? assistantParseDue(text, session && session.now) : null;
+    const baseline=session?._fieldBaseline || (session?.source && assistantFocusMaterialize(session));
+    const seriesDate=fieldId==='appointmentStartDate'?baseline?.appointment?.startDate
+      :fieldId==='appointmentUntil'?baseline?.appointment?.until:null;
+    const current=seriesDate?assistantParseDue(seriesDate,session?.now):baseline?.[fieldId];
+    const due = typeof assistantParseDue === 'function' ? assistantParseDue(text, session?.now, current) : null;
     if(due == null)return fail('Use today, tomorrow, a weekday, or YYYY-MM-DD.');
     const key = typeof dateKey === 'function' ? dateKey(due) : '';
     return {ok:true, op:'set', value:fieldId === 'dueDate' || fieldId === 'planByDate' ? due : key};
