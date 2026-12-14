@@ -582,6 +582,7 @@ $('do-save').addEventListener('click',()=>{
   }
   data.push(record);
   if(save(data)){
+    if(window.TingsNative?.isNative)void nativeApplyNewItemReminders(load().slice(data.length-1));
     if(typeof addSessionTempLocationIds !== 'undefined')addSessionTempLocationIds = [];
     cancelAdd();
     render();

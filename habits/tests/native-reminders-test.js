@@ -8,6 +8,89 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
 (async()=>{
   const browser = await chromium.launch({headless:true});
   try{
+    // New-item defaults are device-local. Exercise the real Add path so the
+    // choices must follow the ID assigned during normalization.
+    {
+      const page = await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
+      await page.addInitScript(()=>{
+        localStorage.setItem('tings_coach_install_v2','done');
+        localStorage.setItem('tings_coach_essentials_v2','done');
+      });
+      await page.goto(BASE,{waitUntil:'load'});
+      assert.equal(await page.locator('#native-reminder-defaults').count(),0);
+      await page.evaluate(()=>{
+        window.prompts = 0;
+        window.TingsNative = {isNative:true,notifications:{
+          permissions:async()=>({display:'prompt'}),
+          requestPermissions:async()=>{window.prompts++;return {display:'granted'};}
+        }};
+        queueNativeReminders = ()=>{};
+        initNativeReminderDefaults();
+      });
+      assert.deepEqual(await page.locator('#native-reminder-defaults select').evaluateAll(nodes=>nodes.map(n=>n.value)),['15','0','0']);
+      await page.locator('#open-add').click();
+      await page.locator('#type-seg [data-v="event"]').click();
+      await page.locator('#ting-message').fill('Book club');
+      assert.equal(await page.evaluate(()=>window.prompts),0);
+      await page.locator('#do-save').click();
+      const event = await page.evaluate(()=>{
+        const h = load().find(h=>h.name==='Book club'),prefs = nativeReminderPreferences();
+        return [window.prompts,prefs.enabled,prefs.items['item:'+h.hid]];
+      });
+      assert.deepEqual(event,[1,true,{start:'notification',startLeadMinutes:15}]);
+      assert.equal(await page.locator('#detail-native-reminders [data-reminder-edge="start"]').inputValue({timeout:3000}),'notification');
+      assert.equal(await page.locator('#detail-native-reminders [aria-label="event reminder timing"]').inputValue({timeout:3000}),'15');
+      const batch = await page.evaluate(async()=>{
+        const items = [
+          {hid:'deadline',type:'task',priority:1,dueDate:Date.now()+86400000},
+          {hid:'late',type:'task',priority:1,dueDate:Date.now()-86400000},
+          {hid:'timed',type:'task',priority:0,dueDate:Date.now(),eventTime:Date.now()},
+          {hid:'undated',type:'task',priority:1},
+          {hid:'routine',type:'keepup',priority:0},
+          {hid:'limit',type:'reduce',priority:1},
+          {hid:'stop',type:'zero',priority:0},
+          {hid:'ordinary',type:'keepup',priority:2}
+        ];
+        await nativeApplyNewItemReminders(items);
+        const setTiming = (key,value)=>{
+          const select = document.getElementById('default-reminder-'+key);
+          select.value = value;
+          select.dispatchEvent(new Event('change'));
+        };
+        setTiming('events','off');
+        setTiming('habits','10');
+        setTiming('tasks','30');
+        await nativeApplyNewItemReminders([{hid:'early',type:'keepup',priority:1},{hid:'work',type:'task',priority:0}]);
+        await nativeApplyNewItemReminders([{hid:'event',appointment:{},priority:0,type:'task'}]);
+        const prefs = nativeReminderPreferences();
+        delete prefs.items['item:'+load().find(h=>h.name==='Book club').hid];
+        return [window.prompts,prefs.enabled,prefs.items];
+      });
+      const start = {start:'notification'};
+      assert.deepEqual(batch,[1,true,{
+        'item:deadline':{due:'notification',dueDaysBefore:0,dueMinute:540},
+        'item:early':{start:'notification',startLeadMinutes:10},
+        'item:work':{start:'notification',startLeadMinutes:30},
+        'item:late':start,'item:timed':start,'item:undated':start,'item:routine':start,'item:limit':start
+      }]);
+      const denied = await page.evaluate(async()=>{
+        localStorage.removeItem(NATIVE_REMINDERS_KEY);
+        window.TingsNative.notifications.requestPermissions = async()=>{window.prompts++;return {display:'denied'};};
+        for(const hid of ['first','second'])await nativeApplyNewItemReminders([{hid,type:'keepup',priority:1}]);
+        const prefs = nativeReminderPreferences();
+        return [window.prompts,prefs.enabled,prefs.items];
+      });
+      assert.deepEqual(denied,[2,false,{}]);
+      const disabled = await page.evaluate(async()=>{
+        localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify({version:4,enabled:false,items:{'item:kept':{start:'off'}}}));
+        await nativeApplyNewItemReminders(['kept','new'].map(hid=>({hid,type:'task',priority:1})));
+        const prefs = nativeReminderPreferences();
+        return [window.prompts,prefs.enabled,prefs.items];
+      });
+      assert.deepEqual(disabled,[2,false,{'item:kept':{start:'off'}}]);
+      await page.close();
+    }
+
     // ════════════════════════════════════════════════════════════════════════
     // PART 1: Core reminder projection, permissions, drop warnings, completions,
     //         lock-screen toggle, and background-location disclosure
@@ -99,6 +182,10 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
           const initial = nativeReminderEvents(week,data,settings,prefs,now);
           const moved = structuredClone(week);moved.days[0].timeline[1].start += 600000;moved.days[0].timeline[1].end += 600000;
           const rescheduled = nativeReminderEvents(moved,data,settings,prefs,now);
+          const earlyPrefs = structuredClone(prefs);
+          earlyPrefs.items['item:notification-task'].startLeadMinutes = 30;
+          earlyPrefs.items['item:notification-habit'].dates = {[dateKey(base)]:{startLeadMinutes:10}};
+          const early = nativeReminderEvents(moved,data,settings,earlyPrefs,now);
           const removed = nativeReminderEvents(week,data.slice(0,1),settings,prefs,now);
           const defaults = nativeReminderEvents(week,data,settings,{...NATIVE_REMINDER_DEFAULTS,enabled:true},now);
           const completed = structuredClone(data);completed[0].logs = [{ts:now}];completed[0].lastLog = now;
@@ -116,9 +203,12 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
           const lateLead = nativeReminderEvents(week,data,settings,prefs,baselineTravel.at-60000).find(e=>e.owner==='item:notification-task' && e.reminderEdge==='travelStart');
           const renamed = {...settings,blockedTimes:settings.blockedTimes.map(b=>({...b,label:b.label+' renamed'}))};
           const afterRename = nativeReminderEvents(week,data,renamed,prefs,now);
-          return {initial,rescheduled,removed,defaults,done,withTravel,afterRename,baselineTravel,leadTravel,lateLead};
+          return {initial,rescheduled,early,removed,defaults,done,withTravel,afterRename,baselineTravel,leadTravel,lateLead};
         });
         assert.equal(result.initial.length,3);
+        assert.deepEqual(result.early.map(e=>e.key),result.rescheduled.map(e=>e.key));
+        assert.deepEqual(result.early.map(e=>e.agendaAt-e.at),[30*60000,10*60000,0]);
+        assert.deepEqual(result.early.map(e=>e.agendaAt),result.rescheduled.map(e=>e.agendaAt));
         assert.equal(result.initial.find(e=>e.title==='Task').upNext,false);
         assert.equal(result.initial.find(e=>e.title==='Habit' && e.reminderEdge==='start').upNext,true);
         assert.equal(result.initial.find(e=>e.reminderEdge==='end').upNext,false);
@@ -298,6 +388,10 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         assert.equal(await page.evaluate(()=>document.getElementById('settings-reminders')?.hasAttribute('hidden')),false,'the native wrapper reveals the reminders settings section');
         assert.equal(await page.locator('#native-reminder-controls select').count(),0);
         assert.equal(await page.locator('#detail-native-reminders select[data-reminder-edge]').count(),5);
+        const startTiming = page.locator('#detail-native-reminders [aria-label="start reminder timing"]');
+        assert.equal(await startTiming.inputValue(),'0');
+        await startTiming.selectOption('10',{force:true});
+        assert.equal(await page.evaluate(()=>nativeReminderPreferences().items['item:ui-one'].startLeadMinutes),10);
         assert.equal(await page.evaluate(()=>nativeReminderPreferences().items['item:ui-one'].missed || 'off'),'off');
         await page.locator('#detail-native-reminders select[data-reminder-edge="missed"]').selectOption('alarm',{force:true});
         assert.equal(await page.locator('#detail-native-reminders select[data-reminder-missed-lead]').count(),1);
@@ -310,6 +404,7 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         assert.equal(await page.evaluate(()=>nativeReminderPreferences().items['item:ui-one'].travelStart),'alarm');
         await page.locator('#detail-native-reminders select[data-reminder-edge="start"]').selectOption('off',{force:true});
         await page.waitForFunction(()=>nativeReminderPreferences().items['item:ui-one'].start==='off');
+        assert.equal(await startTiming.evaluate(el=>el.closest('.native-reminder-timing').hidden),true);
         assert.equal(await page.evaluate(()=>nativeReminderPreferences().items['item:ui-two'].start),'notification');
 
         const ids = await page.evaluate(()=>{

@@ -3,14 +3,15 @@
 const NATIVE_REMINDERS_KEY = 'tings_native_reminders_v1';
 const NATIVE_REMINDER_DEFAULTS = {version:4,enabled:false,items:{}};
 const NATIVE_REMINDER_EDGES = [['start','start'],['startSecond','second reminder'],['end','end'],['due','due date'],['travelStart','travel: departure'],['travelEnd','travel: arrival'],['missed','drop warning']];
-const NATIVE_EVENT_REMINDER_LEADS = [[0,'at the start'],[5,'5 min before'],[10,'10 min before'],[15,'15 min before'],[30,'30 min before'],[60,'1 hour before'],[120,'2 hours before'],[1440,'1 day before'],[2880,'2 days before']];
+const NATIVE_START_REMINDER_LEADS = [[0,'at the start'],[5,'5 min before'],[10,'10 min before'],[15,'15 min before'],[30,'30 min before'],[60,'1 hour before']];
+const NATIVE_EVENT_REMINDER_LEADS = [...NATIVE_START_REMINDER_LEADS,[120,'2 hours before'],[1440,'1 day before'],[2880,'2 days before']];
 function nativeBusyReminderKey(block,index){
   return block ? `busy:${block.reminderId || JSON.stringify([index,block.label,block.start,block.end,block.days])}` : '';
 }
 function nativeReminderPreferences(){
   try{
     const saved = JSON.parse(localStorage.getItem(NATIVE_REMINDERS_KEY) || 'null');
-    if(!saved)return {...NATIVE_REMINDER_DEFAULTS,items:{}};
+    if(!saved)return {...NATIVE_REMINDER_DEFAULTS,items:{},firstReminderPrompt:'available'};
     if(saved.version === 4)return {...NATIVE_REMINDER_DEFAULTS,...saved,
       daily:nativeCatchupRule(saved.daily),weekly:nativeCatchupRule(saved.weekly,true),
       items:saved.items && typeof saved.items==='object' && !Array.isArray(saved.items) ? saved.items : {}};
@@ -421,11 +422,12 @@ function nativeItemReminderControls(owner,name,opts = {}){
       finally{select.disabled = false;nativeSyncReminderControl(select);}
     });
     row.append(title,seg,select);rows.set(edge,row);
-    if(meeting && ['start','startSecond'].includes(edge)){
-      const timing=document.createElement('select');timing.setAttribute('aria-label',edge==='start'?'event reminder timing':'second event reminder timing');
+    if((edge==='start' && (meeting || item)) || edge==='startSecond'){
+      const timing=document.createElement('select');
+      timing.setAttribute('aria-label',!meeting ? 'start reminder timing' : edge==='start' ? 'event reminder timing' : 'second event reminder timing');
       const field=edge==='start'?'startLeadMinutes':'secondStartLeadMinutes';
-      for(const [minutes,text] of NATIVE_EVENT_REMINDER_LEADS){const option=document.createElement('option');option.value=String(minutes);option.textContent=text;timing.append(option);}
-      timing.value=String(nativeMeetingLeadMinutes(choices(),edge==='startSecond'));
+      for(const [minutes,text] of meeting ? NATIVE_EVENT_REMINDER_LEADS : NATIVE_START_REMINDER_LEADS){const option=document.createElement('option');option.value=String(minutes);option.textContent=text;timing.append(option);}
+      timing.value=String(nativeStartLeadMinutes(choices(),meeting,edge==='startSecond'));
       timing.addEventListener('change',async()=>{
         timing.disabled=true;
         try{
@@ -516,6 +518,10 @@ function nativeItemReminderControls(owner,name,opts = {}){
   box.append(list);
   if(sound)box.append(sound);
   box.append(hint);
+  // The first permission dialog may finish after the editor has opened.
+  box.addEventListener('reminder-defaults-applied',()=>{
+    box.replaceWith(nativeItemReminderControls(owner,name,opts));
+  });
   box.querySelectorAll('select[data-reminder-edge]').forEach(nativeSyncReminderControl);
   return box;
 }
@@ -607,9 +613,10 @@ function openQuickReminders(i){
     if(idx >= 0)openQuickReminders(idx);
   }});
 }
-function nativeMeetingLeadMinutes(choices,second=false){
+function nativeStartLeadMinutes(choices,meeting,second=false){
   const n=Number(choices?.[second?'secondStartLeadMinutes':'startLeadMinutes']);
-  return NATIVE_EVENT_REMINDER_LEADS.some(([minutes])=>minutes===n)?n:second?1440:0;
+  const options=meeting ? NATIVE_EVENT_REMINDER_LEADS : NATIVE_START_REMINDER_LEADS;
+  return options.some(([minutes])=>minutes===n)?n:second?1440:0;
 }
 function nativeDueReminderDays(choices){const n=Number(choices?.dueDaysBefore);return [0,1,2,7].includes(n)?n:0;}
 function nativeDueReminderMinute(choices){const n=choices?.dueMinute;return Number.isInteger(n) && n>=0 && n<1440?n:540;}
@@ -836,10 +843,10 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
       for(const edge of isEventItem(h) ? ['Start','StartSecond','End'] : ['Start','End']){
         const isStart=edge!=='End',reminderEdge=edge==='StartSecond'?'startSecond':kind==='travel'?'travel'+edge:edge.toLowerCase();
         const agendaAt=Number(row[isStart?'start':'end']);
-        const lead=isStart ? (kind==='travel' ? nativeReminderLeadMinutes(choices) : isEventItem(h) ? nativeMeetingLeadMinutes(choices,edge==='StartSecond') : 0) : 0;
+        const lead = !isStart ? 0 : kind==='travel' ? nativeReminderLeadMinutes(choices)
+          : h ? nativeStartLeadMinutes(choices,isEventItem(h),edge==='StartSecond') : 0;
         const desiredAt=nativeReminderBefore(agendaAt,lead);
-        // Enabling a warning after its lead window starts still warns before
-        // departure; native delivery remembers that occurrence after a replan.
+        // Inside the lead window, warn once while the start is still ahead.
         const at=lead>0 && isStart && agendaAt>now ? Math.max(desiredAt,now+2000) : desiredAt;
         const mode = choices[reminderEdge] || 'off';
         if(!['notification','alarm'].includes(mode) || !Number.isFinite(at) || at <= now || at > now + 7*86400000)continue;
@@ -852,7 +859,7 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
           upNext:Boolean(movableStart),upNextBody:`Up next · ${clock}`,notificationGroup:`${owner}:${reminderDayKey}:${kind === 'travel' ? 'travel'+edge : edge.toLowerCase()}`,
           expiresAt:isStart && kind!=='travel' ? Math.max(at,Number(row.end))+15*60000 : agendaAt+15*60000,
           dayKey:reminderDayKey,...(completion ? {completion} : {}),reminderEdge,delivery:mode,
-          body:isEventItem(h) && isStart && lead>0 ? `Starts · ${new Date(agendaAt).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${clock}` : `${kind === 'travel' ? isStart ? 'Leave' : 'Arrive' : isStart ? 'Start' : 'End'} · ${clock}`},choices));
+          body:h && isStart && lead>0 ? `Starts · ${new Date(agendaAt).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${clock}` : `${kind === 'travel' ? isStart ? 'Leave' : 'Arrive' : isStart ? 'Start' : 'End'} · ${clock}`},choices));
       }
     }
   }
@@ -1353,6 +1360,119 @@ function nativeNotificationSoundControls(){
   queueMicrotask(()=>void refresh());
   return host;
 }
+// Seed ordinary, editable choices once, after save has assigned stable IDs.
+// Imported calendars, duplicates, edits and restores keep their own choices.
+// Earlier versions stored boolean switches. A numeric zero means at start.
+function nativeDefaultLead(defaults,key){
+  const value = defaults?.[key];
+  if(value === false)return 'off';
+  const options = key === 'events' ? NATIVE_EVENT_REMINDER_LEADS : NATIVE_START_REMINDER_LEADS;
+  if(options.some(([minutes])=>minutes===value))return value;
+  return key === 'events' ? 15 : 0;
+}
+
+function nativeNewItemReminder(h,defaults){
+  const event = isLocalAppointment(h);
+  if(!event && (h.type === 'zero' || (h.priority !== 0 && h.priority !== 1)))return null;
+  const key = event ? 'events' : h.type === 'task' ? 'tasks' : 'habits';
+  const lead = nativeDefaultLead(defaults,key);
+  if(lead === 'off')return null;
+  if(key === 'tasks' && Number.isFinite(h.dueDate) && !Number.isFinite(h.eventTime)){
+    // Avoid an immediate burst for a batch saved after 9 AM.
+    const morning = new Date(h.dueDate).setHours(9,0,0,0);
+    if(morning > Date.now())return {due:'notification',dueDaysBefore:0,dueMinute:540};
+  }
+  return lead ? {start:'notification',startLeadMinutes:lead} : {start:'notification'};
+}
+
+async function nativeApplyNewItemReminders(items){
+  const api = window.TingsNative?.notifications;
+  if(!window.TingsNative?.isNative || !api)return;
+  try{
+    let prefs = nativeReminderPreferences();
+    if(!prefs.enabled && prefs.firstReminderPrompt !== 'available')return;
+    const additions = new Map();
+    for(const h of items){
+      const owner = `item:${h.hid}`;
+      if(!h.hid || prefs.items[owner])continue;
+      const choice = nativeNewItemReminder(h,prefs.newItemDefaults);
+      if(choice)additions.set(owner,choice);
+    }
+    if(!additions.size)return;
+    const ask = !prefs.enabled;
+    if(ask){
+      // Consume the first prompt before leaving the app. Neither a denial
+      // nor an interrupted request should prompt on every subsequent save.
+      prefs.firstReminderPrompt = 'requested';
+      localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(prefs));
+      let permission = await api.permissions();
+      if(permission.display === 'prompt' || permission.display === 'prompt-with-rationale'){
+        permission = await api.requestPermissions();
+      }
+      if(permission.display !== 'granted'){
+        showToast('Phone reminders are off. You can enable them in Settings → Reminders.',5000);
+        return;
+      }
+      // Merge with any edits made while Android had control, including a
+      // manual change to the master switch.
+      prefs = nativeReminderPreferences();
+      if(prefs.firstReminderPrompt !== 'requested' && !prefs.enabled)return;
+      prefs.enabled = true;
+    }
+    for(const [owner,choice] of additions){
+      if(!prefs.items[owner])prefs.items[owner] = choice;
+    }
+    delete prefs.firstReminderPrompt;
+    localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(prefs));
+    if(ask){
+      document.querySelector('#native-reminder-controls [aria-label="enable phone reminders"]')?.setAttribute('aria-pressed','true');
+      const select = document.querySelector('#detail-native-reminders [data-reminder-owner]');
+      if(select && additions.has(select.dataset.reminderOwner)){
+        select.closest('.habit-options-block')?.dispatchEvent(new Event('reminder-defaults-applied'));
+      }
+      renderHomePresentationOnly();
+    }
+    queueNativeReminders();
+  }catch(_){
+    showToast('Item saved. Check phone reminders in Settings.',5000);
+  }
+}
+
+function initNativeReminderDefaults(){
+  const host = document.getElementById('settings-defaults-body');
+  if(!host || document.getElementById('native-reminder-defaults'))return;
+  document.querySelector('#settings-defaults-head .settings-label').textContent = 'new item defaults';
+  const group = document.createElement('div');
+  group.id = 'native-reminder-defaults';
+  group.className = 'settings-grid';
+  group.innerHTML = '<span class="settings-sublabel">notifications on this phone</span>';
+  const defaults = nativeReminderPreferences().newItemDefaults;
+  for(const [key,label] of [['events','events'],['tasks','P0 and P1 tasks'],['habits','P0 and P1 habits']]){
+    const row = document.createElement('div');
+    row.className = 'native-default-timing';
+    const title = document.createElement('label');
+    title.className = 'settings-sublabel';
+    title.textContent = label;
+    const select = document.createElement('select');
+    select.id = title.htmlFor = 'default-reminder-'+key;
+    select.className = 'settings-select';
+    select.add(new Option('off','off'));
+    const options = key === 'events' ? NATIVE_EVENT_REMINDER_LEADS : NATIVE_START_REMINDER_LEADS;
+    for(const [minutes,text] of options)select.add(new Option(text,String(minutes)));
+    select.value = String(nativeDefaultLead(defaults,key));
+    select.addEventListener('change',()=>{
+      const prefs = nativeReminderPreferences();
+      const value = select.value === 'off' ? false : Number(select.value);
+      prefs.newItemDefaults = {...prefs.newItemDefaults,[key]:value};
+      localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(prefs));
+    });
+    row.append(title,select);
+    group.append(row);
+  }
+  group.insertAdjacentHTML('beforeend','<p class="field-hint">Tasks with only a due date use 9 AM that day if it’s still ahead. You can change reminders on each item.</p>');
+  host.querySelector('.field-hint').after(group);
+}
+
 function initNativeReminders(){
   if(!window.TingsNative?.isNative)return;
   // The reminders section ships hidden so the PWA (no phone reminders) never
@@ -1360,6 +1480,7 @@ function initNativeReminders(){
   document.getElementById('settings-reminders')?.removeAttribute('hidden');
   const host = document.getElementById('settings-reminders-body');
   if(!host)return;
+  initNativeReminderDefaults();
   const panel = document.createElement('div');
   panel.id = 'native-reminder-controls';
   const prefs = nativeReminderPreferences();
@@ -1379,12 +1500,12 @@ function initNativeReminders(){
           return;
         }
       }
-      localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify({...current,enabled}));
+      localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify({...current,enabled,firstReminderPrompt:undefined}));
       input.setAttribute('aria-pressed',String(enabled));nativeReminderLastSignature = '';await reconcileNativeReminders();
       showToast(enabled ? 'phone reminders on' : 'phone reminders off');
     }catch(error){showToast(error.message,5000);}finally{input.disabled = false;}
   });toggle.append(input);
-  toggle.insertAdjacentHTML('beforeend',uiSettingsHelpButtonHtml('native-reminders-help','phone reminders')+'<div class="settings-help-body" id="native-reminders-help" hidden><p>Choose reminders in each habit or task’s schedule settings — events: date & time, phone-calendar items: name & type — or under each busy time. New items start with reminders off. These choices stay on this phone.</p><p id="native-reminder-detail"></p></div>');
+  toggle.insertAdjacentHTML('beforeend',uiSettingsHelpButtonHtml('native-reminders-help','phone reminders')+'<div class="settings-help-body" id="native-reminders-help" hidden><p>Choose reminders in each habit or task’s schedule settings — events: date & time, phone-calendar items: name & type — or under each busy time. Choose which new items get notifications under new item defaults. These choices stay on this phone.</p><p id="native-reminder-detail"></p></div>');
   panel.append(toggle);
   const sounds=nativeNotificationSoundControls();if(sounds)panel.append(sounds);
   const help=toggle.querySelector('#native-reminders-help');
