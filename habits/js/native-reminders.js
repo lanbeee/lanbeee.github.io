@@ -706,7 +706,8 @@ function nativeReminderOccurrence(row,data,day,dataById = null){
   const h=dataById ? dataById.get(hid) : data.find(item=>item.hid===hid);
   if(!h)return '';
   // A dismissal is for this occurrence, even if the next rebuild moves it.
-  // Split chunks remain separate appointments; their clocks distinguish them.
+  // Split end and travel edges use the concrete slot. Movable start
+  // notifications use the session order below so a clock change isn't a retry.
   const occurrenceDay=isLocalAppointment(h) ? dateKey(row.start) : dayKey;
   return `${h.hid}:${occurrenceDay}:${row.occurrenceKey || row.scheduleOptionId || 'main'}${h.breakable ? ':'+row.start : ''}`;
 }
@@ -748,10 +749,21 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
       if(!groups.has(hid))groups.set(hid,[]);
       groups.get(hid).push(row);
     }
-    const active = [];
+    const active = [], splitStarts = new Map();
     for(const [hid,items] of groups){
       const h = dataById.get(hid);
-      if(h && !(h.type === 'task' && isTaskDone(h)))active.push(...agendaRowsAfterCompletions(h,items,day.dayBase));
+      if(!h || (h.type === 'task' && isTaskDone(h)))continue;
+      const remaining = agendaRowsAfterCompletions(h,items,day.dayBase);
+      active.push(...remaining);
+      if(h.breakable && remaining.length){
+        // Both engines can resize, reorder or renumber chunks. Count the
+        // sessions already logged so the next one keeps its receipt slot.
+        const key = day.dayKey || dateKey(day.dayBase);
+        let index = normalizeLogs(h.logs).filter(log=>!isPlanLog(log) && log.minutes>0 && dateKey(logTime(log))===key).length;
+        for(const row of [...remaining].sort((a,b)=>a.start-b.start)){
+          splitStarts.set(row,`${hid}:${key}:session:${++index}`);
+        }
+      }
     }
     // Resolve busy-time overrides/relative clocks without Home's 'clip to now'.
     const sequence = homeDaySequence({...day,timeline:active},settings);
@@ -846,16 +858,21 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
         const lead = !isStart ? 0 : kind==='travel' ? nativeReminderLeadMinutes(choices)
           : h ? nativeStartLeadMinutes(choices,isEventItem(h),edge==='StartSecond') : 0;
         const desiredAt=nativeReminderBefore(agendaAt,lead);
-        // Inside the lead window, warn once while the start is still ahead.
-        const at=lead>0 && isStart && agendaAt>now ? Math.max(desiredAt,now+2000) : desiredAt;
+        const movableStart=edge==='Start' && (kind==='travel' ? !row.reminderFixedStart && destinationHabit && !(destinationHabit.type==='task' && !destinationHabit.breakable && Number.isFinite(destinationHabit.eventTime)) : h && !(h.type==='task' && !h.breakable && Number.isFinite(h.eventTime)) && row.hard!==true && row.kind!=='scheduled');
         const mode = choices[reminderEdge] || 'off';
+        const fluid = movableStart && kind!=='travel' && mode==='notification';
+        // A solve can finish seconds after the first row starts. Cover that
+        // boundary without replaying old sessions when the app reopens.
+        const justStarted = fluid && agendaAt<=now && now-agendaAt<120000 && row.end>now+2000;
+        const at = justStarted || (lead>0 && isStart && agendaAt>now) ? Math.max(desiredAt,now+2000) : desiredAt;
         if(!['notification','alarm'].includes(mode) || !Number.isFinite(at) || at <= now || at > now + 7*86400000)continue;
         if(isStart && edgeTimes.has(at))continue;
         if(isStart)edgeTimes.add(at);
-        const key = `${owner}:${kind}:${identity}:${edge}`;
-        const movableStart=edge==='Start' && (kind==='travel' ? !row.reminderFixedStart && destinationHabit && !(destinationHabit.type==='task' && !destinationHabit.breakable && Number.isFinite(destinationHabit.eventTime)) : h && !(h.type==='task' && !h.breakable && Number.isFinite(h.eventTime)) && row.hard!==true && row.kind!=='scheduled');
+        const occurrence = fluid && splitStarts.has(row) ? splitStarts.get(row) : identity;
+        const key = `${owner}:${kind}:${occurrence}:${edge}`;
         const clock=new Date(agendaAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
         events.set(key,nativeReminderWithSound({key,at,agendaAt,title,owner,
+          ...(fluid ? {leadMinutes:lead} : {}),
           upNext:Boolean(movableStart),upNextBody:`Up next · ${clock}`,notificationGroup:`${owner}:${reminderDayKey}:${kind === 'travel' ? 'travel'+edge : edge.toLowerCase()}`,
           expiresAt:isStart && kind!=='travel' ? Math.max(at,Number(row.end))+15*60000 : agendaAt+15*60000,
           dayKey:reminderDayKey,...(completion ? {completion} : {}),reminderEdge,delivery:mode,
@@ -895,9 +912,12 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
     const futurePrefs={...prefs,items:Object.fromEntries(Object.entries(prefs.items || {})
       .map(([owner,choice])=>[owner,{...choice,missed:'off',dates:Object.fromEntries(Object.entries(choice.dates || {}).map(([day,patch])=>[day,{...patch,missed:'off'}]))}]))};
     const futureEvents=nativeReminderEvents({...forecast.futureWeek,dropForecast:null},data,settings,futurePrefs,now,null,warningNow);
-    for(const [key,event] of events)if(event.reminderEdge!=='missed' && event.at>=forecast.targetAt)events.delete(key);
+    // A speculative pack can move a start across the lead boundary, or
+    // remove it entirely. Only adoption should change a live movable alert.
+    const liveStart = e=>e.upNext && e.reminderEdge==='start' && e.delivery==='notification';
+    for(const [key,event] of events)if(!liveStart(event) && event.reminderEdge!=='missed' && event.at>=forecast.targetAt)events.delete(key);
     for(const event of futureEvents){
-      if(event.at<forecast.targetAt || events.has(event.key))continue;
+      if(liveStart(event) || event.at<forecast.targetAt || events.has(event.key))continue;
       events.set(event.key,event);
     }
   }

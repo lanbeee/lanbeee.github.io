@@ -173,6 +173,42 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         assert.equal(permissionFlows[8].prefs.items['item:permission'].missed,'notification');
         assert.equal(permissionFlows[9].prefs.items['item:permission'].missed || 'off','off');
 
+        const fluid = await page.evaluate(()=>{
+          const now = Date.now(), minute = 60000, dayBase = dayStart(now), dayKey = dateKey(now);
+          const data = normalize([{hid:'flex',name:'Study',type:'task',breakable:true,durationMinutes:90,minChunkMinutes:15,logs:[]}]);
+          const settings = {...loadSortSettings(),blockedTimes:[],blockedTimeOverrides:{},blockedTimeExceptions:{}};
+          const prefs = {enabled:true,items:{'item:flex':{start:'notification',startLeadMinutes:15}}};
+          const pack = (...times)=>({days:[{dayBase,dayKey,timeline:times.map((t,i)=>({
+            kind:'fill',i:0,h:data[0],chunkIndex:i,start:now+t*minute,end:now+(t+30)*minute
+          }))}]});
+          const project = week=>nativeReminderEvents(week,data,settings,prefs,now);
+          const week = pack(40,120), first = project(week);
+          week.forecastRevision = 'same';
+          week.dropForecast = {futureWeek:pack(18,160),targetAt:now+10*minute,checkedAt:now,
+            revision:'same',planKey:agendaForecastPlanKey(week,data)};
+          const speculative = project(week);
+          const moved = project(pack(165,70));
+          const close = project(pack(3)), justStarted = project(pack(-0.5)), old = project(pack(-10));
+          const removed = project(pack());
+          data[0].logs = [{ts:now-1,minutes:30}];
+          data[0].lastLog = now-1;
+          const next = project(pack(155));
+          data[0].logs = [{ts:now-1,minutes:90}];
+          return {now,first,speculative,moved,close,justStarted,old,removed,next,done:project(pack(155))};
+        });
+        assert.equal(fluid.first.length,2);
+        assert.notEqual(fluid.first[0].key,fluid.first[1].key);
+        assert.deepEqual(fluid.speculative,fluid.first,'an unadopted forecast cannot lose or move a live start');
+        assert.deepEqual(fluid.moved.map(e=>e.key),fluid.first.map(e=>e.key),'clock and row ordering do not change receipts');
+        assert.deepEqual(fluid.moved.map(e=>e.at-fluid.now),[55*60000,150*60000]);
+        assert.equal(fluid.next[0].key,fluid.first[1].key,'logging the first session keeps the next one distinct');
+        for(const events of [fluid.close,fluid.justStarted]){
+          assert.equal(events[0].at,fluid.now+2000);
+          assert.equal(events[0].leadMinutes,15);
+          assert.equal(events[0].key,fluid.first[0].key);
+        }
+        for(const events of [fluid.old,fluid.removed,fluid.done])assert.deepEqual(events,[]);
+
         const result = await page.evaluate(()=>{
           const now = Date.now(), base = dayStart(now)+86400000, start = base+10*3600000;
           const data = normalize([{hid:'notification-task',name:'Task',type:'task',eventTime:start,durationMinutes:30,logs:[]},{hid:'notification-habit',name:'Habit',type:'keepup',target:1,durationMinutes:30,logs:[]}]);
