@@ -1614,10 +1614,14 @@
                 <button class="setting-toggle setting-switch" type="button" id="setting-local-llm-fallback" aria-pressed="false">
                   <span>
                     <b>on-device Q&amp;A &amp; fallback model</b>
-                    <small>Answers questions this chat cannot yet, and rescues edits it misreads, with a tiny model on this phone. Writes still preview before anything is saved.</small>
+                    <small>Answers questions this chat cannot yet, and rescues edits it misreads, using Android system AI when available or a local model on this phone. Writes still preview before anything is saved.</small>
                   </span>
                   <span class="switch-ui" aria-hidden="true"></span>
                 </button>
+                <div data-local-llm-model-row hidden>
+                  <label class="settings-sublabel" for="setting-local-llm-model">on-device engine</label>
+                  <select class="mini-select" id="setting-local-llm-model"></select>
+                </div>
                 <p class="field-hint" data-local-llm-status role="status" aria-live="polite"></p>
                 <progress max="100" value="0" aria-label="fallback model download" hidden></progress>
                 <div class="btn-row" style="flex-wrap:wrap">

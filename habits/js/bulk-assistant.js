@@ -477,7 +477,7 @@ function bulkAssistantRetireProposal(label){
   card.classList.add('is-retired');
   const heading = card.querySelector('.focus-kicker');
   if(heading && label)heading.textContent = label;
-  card.querySelectorAll('.btn-row,[data-focus-drop],[data-focus-stop],[data-focus-stopped],[data-focus-dismiss-issue],.focus-head-badge,.focus-uncertain-note').forEach(row => row.remove());
+  card.querySelectorAll('.btn-row,[data-focus-drop],[data-focus-stop],[data-focus-stopped],[data-focus-dismiss-issue],[data-focus-llm-offer],.focus-head-badge,.focus-uncertain-note').forEach(row => row.remove());
   card.querySelectorAll('button,input,select').forEach(control => { control.disabled = true; });
 }
 
@@ -859,6 +859,13 @@ async function bulkAssistantHandleClick(target){
   const session = bulkAi.session;
   const button = target.closest('button');
   if(!session || bulkAi.busy || !button || button.disabled)return;
+  if(target.closest('[data-focus-llm-offer]')){
+    await assistantLocalLlmHandleOffer(session,target,async offer=>{
+      if(bulkAi.session !== session || bulkAi.busy)return;
+      await bulkAssistantRead(session,offer.request,{localLlmOffer:offer});
+    });
+    return;
+  }
   const status = text => {
     const line = button.closest('[data-focus-review]')?.querySelector('[data-focus-status]');
     if(line)line.textContent = text;
@@ -989,11 +996,14 @@ async function bulkAssistantHandleClick(target){
 }
 
 // ── Wiring ──────────────────────────────────────────────────────────────────
+document.addEventListener('tings-local-llm-state',()=>{
+  if(!bulkAi.busy && bulkAi.session?.localLlmOffer)assistantLocalLlmUpdateOffer(bulkAi.session,bulkAssistantThread());
+});
 bulkAssistantThread()?.addEventListener('input', event => {
   if(typeof assistantFocusPickerFilter === 'function')assistantFocusPickerFilter(event.target);
 });
 bulkAssistantThread()?.addEventListener('click', event => {
-  if(!event.target.closest('[data-bulk-inline-undo],[data-focus-stop],[data-focus-save],[data-focus-edit],[data-focus-discard],[data-focus-dismiss-issue],[data-focus-retry],[data-focus-revise-stopped],[data-focus-choice],[data-focus-drop],[data-focus-pick],[data-focus-option],[data-bulk-general-choice],[data-bulk-general-confirm],[data-bulk-general-discard]'))return;
+  if(!event.target.closest('[data-bulk-inline-undo],[data-focus-llm-offer] button,[data-focus-stop],[data-focus-save],[data-focus-edit],[data-focus-discard],[data-focus-dismiss-issue],[data-focus-retry],[data-focus-revise-stopped],[data-focus-choice],[data-focus-drop],[data-focus-pick],[data-focus-option],[data-bulk-general-choice],[data-bulk-general-confirm],[data-bulk-general-discard]'))return;
   event.preventDefault();
   void bulkAssistantHandleClick(event.target);
 });

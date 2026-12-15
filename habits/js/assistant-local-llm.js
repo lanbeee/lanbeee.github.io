@@ -22,6 +22,9 @@ let _assistantLocalLlmState = {phase:'missing', progress:0, bytesDownloaded:0, t
 let _assistantLocalLlmCaps = null;
 let _assistantLocalLlmCapsAt = 0;
 let _assistantLocalLlmInitPromise = null;
+let _assistantLocalLlmDownloadTask = null;
+let _assistantLocalLlmStatusVersion = 0;
+let _assistantLocalLlmStatusTimer = null;
 let _assistantLocalLlmTokenListener = false;
 let _assistantLocalLlmDownloadProgress = false;
 let _assistantLocalLlmLoadedModelId = '';
@@ -47,6 +50,7 @@ function assistantLocalLlmReady(){
   if(s.provider !== 'needle' || s.fallback === 'off')return false;
   if(!assistantLocalLlmSupported())return false;
   if(_assistantLocalLlmCaps && _assistantLocalLlmCaps.available === false)return false;
+  if(_assistantLocalLlmState.modelId && _assistantLocalLlmState.modelId !== assistantLocalLlmChosenModelId())return false;
   const phase = _assistantLocalLlmState.phase;
   return phase === 'ready' || phase === 'loaded';
 }
@@ -72,8 +76,33 @@ function assistantLocalLlmChosenModelId(){
   const s = typeof assistantSettings === 'function' ? assistantSettings() : {};
   const models = assistantLocalLlmModels();
   if(s.fallbackModel && models.some(row => row && row.id === s.fallbackModel))return s.fallbackModel;
-  return (_assistantLocalLlmCaps && _assistantLocalLlmCaps.recommendedModelId)
+  // Prefer a ready engine over asking for another download.
+  const ready = models.find(row => row.downloaded && row.osManaged) || models.find(row => row.downloaded);
+  return ready?.id || (_assistantLocalLlmCaps && _assistantLocalLlmCaps.recommendedModelId)
     || (models[0] && models[0].id) || '';
+}
+
+function assistantLocalLlmModel(modelId){
+  const id = modelId || assistantLocalLlmChosenModelId();
+  const models = assistantLocalLlmModels();
+  return models.find(row => row && row.id === id) || models[0] || null;
+}
+
+function assistantLocalLlmIsOsModel(modelId){
+  const model = assistantLocalLlmModel(modelId);
+  return Boolean(model && (model.osManaged || model.backend === 'android_aicore'));
+}
+
+// True when the native fallback bridge can offer an inline download / OS AI
+// enablement right inside the chat after Needle cannot handle a request.
+// Always false in the PWA (no native bridge) and when fallback is turned off.
+function assistantLocalLlmCanOfferDownload(){
+  const s = typeof assistantSettings === 'function' ? assistantSettings() : {};
+  if(s.provider !== 'needle' || s.fallback === 'off')return false;
+  if(!assistantLocalLlmBridge()?.download)return false;
+  if(assistantLocalLlmReady())return false;
+  if(_assistantLocalLlmCaps && _assistantLocalLlmCaps.available === false)return false;
+  return Boolean(assistantLocalLlmChosenModelId());
 }
 
 async function assistantLocalLlmRefresh(){
@@ -87,57 +116,116 @@ async function assistantLocalLlmRefresh(){
 
 function assistantLocalLlmInitIfNeeded(){
   if(!assistantLocalLlmSupported())return Promise.resolve(_assistantLocalLlmState);
-  if(_assistantLocalLlmCapsAt)return Promise.resolve(_assistantLocalLlmState);
-  if(!_assistantLocalLlmInitPromise){
-    _assistantLocalLlmInitPromise = assistantLocalLlmRefresh()
-      .then(() => assistantLocalLlmCheckStatus())
-      .catch(() => _assistantLocalLlmState)
-      .finally(() => { _assistantLocalLlmInitPromise = null; });
-  }
+  if(_assistantLocalLlmInitPromise)return _assistantLocalLlmInitPromise;
+  if(_assistantLocalLlmDownloadTask || (_assistantLocalLlmCapsAt && Date.now()-_assistantLocalLlmCapsAt < 60000))return Promise.resolve(_assistantLocalLlmState);
+  _assistantLocalLlmInitPromise = assistantLocalLlmRefresh()
+    .then(() => assistantLocalLlmCheckStatus())
+    .catch(() => _assistantLocalLlmState)
+    .finally(() => { _assistantLocalLlmInitPromise = null; });
   return _assistantLocalLlmInitPromise;
 }
 
 async function assistantLocalLlmCheckStatus(){
   const bridge = assistantLocalLlmBridge();
   if(!bridge)return _assistantLocalLlmState;
-  if(!_assistantLocalLlmCaps)await assistantLocalLlmRefresh();
+  if(_assistantLocalLlmDownloadTask)return _assistantLocalLlmState;
+  const version = ++_assistantLocalLlmStatusVersion;
+  clearTimeout(_assistantLocalLlmStatusTimer);
   try{
-    const status = await bridge.status();
-    if(status)assistantLocalLlmState({
+    if(!_assistantLocalLlmCaps)await assistantLocalLlmRefresh();
+    const chosenId = assistantLocalLlmChosenModelId();
+    if(chosenId !== _assistantLocalLlmState.modelId)assistantLocalLlmState({modelId:chosenId,phase:'checking',error:''});
+    const status = await bridge.status(chosenId || undefined);
+    if(version !== _assistantLocalLlmStatusVersion || chosenId !== assistantLocalLlmChosenModelId())return _assistantLocalLlmState;
+    if(!status || (status.modelId && status.modelId !== chosenId))throw new Error('Model status unavailable. Try again.');
+    assistantLocalLlmState({
       phase:status.phase || 'missing',
       progress:Number.isFinite(status.progress) ? status.progress : 0,
       bytesDownloaded:Number.isFinite(status.bytesDownloaded) ? status.bytesDownloaded : 0,
       totalBytes:Number.isFinite(status.totalBytes) ? status.totalBytes : 0,
-      modelId:status.modelId || '',
+      modelId:status.modelId || chosenId || '',
       error:status.error || ''
     });
+    // Android can already be preparing the model outside this WebView.
+    if(status?.phase === 'downloading' || status?.phase === 'verifying'){
+      _assistantLocalLlmStatusTimer = setTimeout(assistantLocalLlmCheckStatus, 4000);
+    }
   }catch(error){
-    assistantLocalLlmState({phase:'error', error:String(error && error.message || error)});
+    if(version === _assistantLocalLlmStatusVersion)assistantLocalLlmState({phase:'error', error:String(error && error.message || error)});
   }
   return _assistantLocalLlmState;
 }
 
-function assistantLocalLlmDownload(modelId){
+async function assistantLocalLlmDownload(id = assistantLocalLlmChosenModelId()){
   const bridge = assistantLocalLlmBridge();
-  if(!bridge || typeof bridge.download !== 'function')return Promise.resolve(false);
-  const id = modelId || assistantLocalLlmChosenModelId();
-  if(!id)return Promise.reject(new Error('No fallback model is available for this device.'));
-  assistantLocalLlmEnsureDownloadProgress();
-  return bridge.download({modelId:id}).then(() => assistantLocalLlmCheckStatus(), error => {
-    assistantLocalLlmState({phase:'error', error:String(error && error.message || error)});
-    throw error;
-  });
+  if(!bridge?.download || !id || id !== assistantLocalLlmChosenModelId() || _assistantLocalLlmDownloadTask)return false;
+  const task = {id, cancelled:false};
+  _assistantLocalLlmDownloadTask = task;
+  ++_assistantLocalLlmStatusVersion;
+  clearTimeout(_assistantLocalLlmStatusTimer);
+  assistantLocalLlmState({modelId:id,phase:'downloading',progress:0,bytesDownloaded:0,totalBytes:0,error:''});
+  try{
+    assistantLocalLlmEnsureDownloadProgress();
+    const result = await bridge.download({modelId:id});
+    if(task.cancelled || id !== assistantLocalLlmChosenModelId())return false;
+    if(result?.phase === 'ready' && (!result.modelId || result.modelId === id)){
+      assistantLocalLlmState({...result,modelId:id,error:''});
+      return true;
+    }
+    _assistantLocalLlmDownloadTask = null;
+    await assistantLocalLlmCheckStatus();
+    return assistantLocalLlmReady();
+  }catch(error){
+    if(!task.cancelled)assistantLocalLlmState({phase:'error',error:String(error?.message || error)});
+    return false;
+  }finally{
+    if(_assistantLocalLlmDownloadTask === task)_assistantLocalLlmDownloadTask = null;
+    if(task.cancelled)assistantLocalLlmState({phase:'missing',progress:0,error:''});
+  }
 }
 
-function assistantLocalLlmCancelDownload(){
-  const bridge = assistantLocalLlmBridge();
-  if(bridge && typeof bridge.cancelDownload === 'function')bridge.cancelDownload();
+async function assistantLocalLlmCancelDownload(){
+  const task = _assistantLocalLlmDownloadTask;
+  if(task)task.cancelled = true;
+  try{ await assistantLocalLlmBridge()?.cancelDownload?.(); }
+  catch(error){
+    if(task)task.cancelled = false;
+    assistantLocalLlmState({phase:'error',error:String(error?.message || error)});
+  }
+}
+
+// Only the initiating card may retry. A status notification (including a
+// late ready event after cancel) is never authorization to replay an edit.
+async function assistantLocalLlmHandleOffer(session, target, retry){
+  const offer = session.localLlmOffer;
+  if(!offer || !assistantFocusAlive(session) || !target.closest('button'))return;
+  if(target.closest('[data-focus-llm-cancel]'))return assistantLocalLlmCancelDownload();
+  const id = target.closest('[data-focus-llm-offer]')?.dataset.modelId;
+  if(!id || id !== assistantLocalLlmChosenModelId())return;
+  const revision = session.requestRevision;
+  const draft = assistantFocusFingerprint(session);
+  const saved = session.savedResult;
+  if(target.closest('[data-focus-llm-download]')){
+    if(!assistantLocalLlmCanOfferDownload() || !await assistantLocalLlmDownload(id))return;
+  }
+  if(saved !== session.savedResult || session.saving || draft !== assistantFocusFingerprint(session)
+    || session.localLlmOffer !== offer || session.requestRevision !== revision || session._focusInFlight
+    || !assistantFocusAlive(session) || !assistantLocalLlmReady() || id !== assistantLocalLlmChosenModelId())return;
+  await retry(offer);
+}
+
+function assistantLocalLlmUpdateOffer(session, root){
+  const card = root?.querySelector('[data-focus-llm-offer]');
+  if(card && session?.localLlmOffer)card.outerHTML = assistantFocusLocalLlmOfferHtml(session);
 }
 
 async function assistantLocalLlmRemove(modelId){
   const bridge = assistantLocalLlmBridge();
   if(!bridge || typeof bridge.remove !== 'function')return;
-  await bridge.remove({modelId:modelId || assistantLocalLlmChosenModelId()});
+  const id = modelId || assistantLocalLlmChosenModelId();
+  if(assistantLocalLlmIsOsModel(id))return;
+  await bridge.remove({modelId:id});
+  await assistantLocalLlmRefresh();
   _assistantLocalLlmLoadedModelId = '';
   await assistantLocalLlmCheckStatus();
 }
@@ -174,13 +262,15 @@ function assistantLocalLlmEnsureDownloadProgress(){
   if(!bridge || _assistantLocalLlmDownloadProgress || typeof bridge.onDownloadProgress !== 'function')return;
   _assistantLocalLlmDownloadProgress = true;
   bridge.onDownloadProgress(event => {
-    if(!event)return;
+    const task = _assistantLocalLlmDownloadTask;
+    if(!event || !task || task.cancelled || (event.modelId && task.id !== event.modelId))return;
+    if(event.phase && !['downloading','verifying'].includes(event.phase))return;
     assistantLocalLlmState({
       phase:event.phase || 'downloading',
       progress:Number.isFinite(event.progress) ? event.progress : 0,
       bytesDownloaded:Number.isFinite(event.bytesDownloaded) ? event.bytesDownloaded : 0,
       totalBytes:Number.isFinite(event.totalBytes) ? event.totalBytes : 0,
-      modelId:event.modelId || '',
+      modelId:task.id,
       error:event.error || ''
     });
   });
@@ -188,8 +278,10 @@ function assistantLocalLlmEnsureDownloadProgress(){
 
 // llama.cpp maps the model file; Needle's WASM heap is the biggest competing
 // allocation. On low-RAM devices release it first (per the memory plan) so the
-// GGUF load cannot push the WebView into a kill.
-function assistantLocalLlmPrepareRam(){
+// GGUF load cannot push the WebView into a kill. OS-managed models (AICore)
+// run outside the app process and do not compete with the WebView heap.
+function assistantLocalLlmPrepareRam(modelId){
+  if(assistantLocalLlmIsOsModel(modelId))return;
   let totalRamMb = 0;
   try{
     totalRamMb = Number(_assistantLocalLlmCaps && _assistantLocalLlmCaps.totalRamMb) || 0;
@@ -202,6 +294,7 @@ function assistantLocalLlmPrepareRam(){
 async function assistantLocalLlmEnsureLoaded(modelId){
   const bridge = assistantLocalLlmBridge();
   if(!bridge || typeof bridge.load !== 'function')return;
+  clearTimeout(_assistantLocalLlmUnloadTimer);
   if(_assistantLocalLlmLoadedModelId === modelId && _assistantLocalLlmState.phase === 'loaded'){
     // Native onPause/onTrimMemory can unload the GGUF while JS still thinks it
     // is resident; verify live native status (<1 ms) before skipping load().
@@ -1176,17 +1269,19 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
     }
   };
   try{
-    assistantLocalLlmPrepareRam();
+    session.localLlmOffer = null;
+    assistantLocalLlmPrepareRam(modelId);
+    const isOsModel = assistantLocalLlmIsOsModel(modelId);
     const needsLoad = _assistantLocalLlmLoadedModelId !== modelId || _assistantLocalLlmState.phase !== 'loaded';
     if(needsLoad){
-      thinkStep('llm-load', 'Loading on-device model', {status:'active'});
-      notifyProgress('Loading on-device model…');
+      thinkStep('llm-load', isOsModel ? 'Connecting to Android AI' : 'Loading on-device model', {status:'active'});
+      notifyProgress(isOsModel ? 'Connecting to Android AI…' : 'Loading on-device model…');
     }else{
-      notifyProgress('Thinking on device…');
+      notifyProgress(isOsModel ? 'Thinking with Android AI…' : 'Thinking on device…');
     }
     await assistantLocalLlmEnsureLoaded(modelId);
     if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
-    if(needsLoad)thinkStep('llm-load', 'Loaded on-device model', {status:'done'});
+    if(needsLoad)thinkStep('llm-load', isOsModel ? 'Connected to Android AI' : 'Loaded on-device model', {status:'done'});
     for(let round = 0; round < ASSISTANT_LOCAL_LLM_MAX_ROUNDS; round += 1){
       ctx.rounds = round + 1;
       const roundLabel = round === 0
@@ -1202,7 +1297,7 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
       ctx.promptTokens += Number(res && res.promptTokens) || 0;
       ctx.completionTokens += Number(res && res.completionTokens) || 0;
       ctx.cacheHitTokens += Number(res && res.cacheHitTokens) || 0;
-      if(res && res.cancelled)return {type:'focus', cancelled:true, session};
+      if(res && res.cancelled)throw new Error('On-device inference was interrupted.');
       const rawText = String(res && res.text || '');
       const thinkBlocks = [...rawText.matchAll(/<think>([\s\S]*?)<\/think>/gi)].map(m => m[1].trim()).filter(Boolean);
       const reasoning = String(res && res.reasoning || '').trim();
@@ -1365,8 +1460,11 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
     if(error && error.name === 'AbortError')return {type:'focus', cancelled:true, session};
     if(!assistantLocalLlmIsCurrent(ctx))return {type:'focus', cancelled:true, session};
     ctx.outcome = 'error';
+    if(!stagedWrites && !state.retryHints){
+      session.localLlmOffer={request,mode,afterNeedle:Boolean(opts.needleState),retryPending:opts.retryPending};
+    }
     if(typeof assistantFocusThinkFinish === 'function')assistantFocusThinkFinish(session, 'error');
-    if(!state.retryHints)assistantFocusUnresolve(session, {field:'request', family:'request', notice:'question', blocking:false,
+    if(!state.retryHints && !session.unresolved.some(row=>row.field==='request' && !row.notice))assistantFocusUnresolve(session, {field:'request', family:'request', notice:'question', blocking:false,
       question:'The on-device model could not answer that. Rephrase, or try again in a moment.'});
     session.trace = session.trace || [];
     session.trace.push({family:'local-llm', error:String(error && error.message || error)});
@@ -1389,11 +1487,18 @@ async function assistantLocalLlmRunFocusedTurn(session, request, opts){
     assistantFocusUnresolve(session,{field:'request',family:'request',question:'No change was confirmed. What would you like to change?'});
   }
   if(finalText){
-    session.answer = {text:finalText, kind:'local-llm'};
-    // Clear stale generic fallback notices and transient Needle errors once
-    // Tier 2 produces a grounded answer; leave non-fallback clarifications untouched.
+    const chosenModel = assistantLocalLlmModel(modelId);
+    session.answer = {
+      text:finalText,
+      kind:'local-llm',
+      osManaged:assistantLocalLlmIsOsModel(modelId),
+      modelLabel:chosenModel && chosenModel.label || ''
+    };
+    // Clear stale generic fallback notices, prior question dead-end notices,
+    // and transient Needle errors once Tier 2 produces a grounded answer;
+    // leave non-fallback clarifications untouched.
     session.continuationError = '';
-    if(mode==='read_only')session.unresolved = (session.unresolved || []).filter(row => !row.genericFallback && !row.parseFailure);
+    if(mode==='read_only')session.unresolved = (session.unresolved || []).filter(row => !row.genericFallback && !row.parseFailure && row.notice !== 'question');
   }else if(!stagedWrites && ctx.outcome !== 'write-rejected' && !(session.unresolved || []).length){
     session.answer = {text:'I could not read that reliably on device. Please rephrase it.', kind:'help'};
   }
@@ -1429,33 +1534,35 @@ function assistantLocalLlmIsReadOnlyFallback(request){
   return true;
 }
 
-// Pre-Needle question gate. A pure question reaches Tier 2 only when every
-// guard holds: the model is ready, the text asks rather than edits, no action
-// cue waits, and no blocking clarification is open.
-function assistantLocalLlmCanHandleQuestion(request, session, opts){
-  if(!assistantLocalLlmReady())return false;
+// Pre-Needle question eligibility (independent of whether the model is already
+// downloaded). Shared by automatic Tier 2 routing and the inline download offer.
+function assistantLocalLlmWouldHandleQuestion(request, session, opts){
   void opts;
   const intent = typeof assistantFocusQuestionIntent === 'function' ? assistantFocusQuestionIntent(request, session) : null;
   const asks = (intent && intent.kind === 'unknown')
     || assistantLocalLlmLooksLikeQuestion(request);
   if(!asks)return false;
+  if(ASSISTANT_LOCAL_LLM_DIRECT_EDIT_LEAD.test(request))return false;
   if(typeof assistantFocusEditSignal === 'function' && assistantFocusEditSignal(request))return false;
   if(typeof assistantActionCue === 'function' && assistantActionCue(request))return false;
   if((session.unresolved || []).some(row => row.blocking !== false))return false;
   return true;
 }
 
+// Pre-Needle question gate. A pure question reaches Tier 2 only when every
+// guard holds: the model is ready, the text asks rather than edits, no action
+// cue waits, and no blocking clarification is open.
+function assistantLocalLlmCanHandleQuestion(request, session, opts){
+  return assistantLocalLlmReady() && assistantLocalLlmWouldHandleQuestion(request, session, opts);
+}
+
 function assistantLocalLlmMissingSetting(request){
   return String(request||'').match(/^(?:please )?(?:change|move|set) (?:the |its |a )?(duration|priority|due date|deadline)[.!?]*$/i)?.[1];
 }
 
-// Post-Needle escalation gate. Escalate to Tier 2 when Needle could not handle
-// the turn, failed to parse part or all of it (parseFailure / unextracted /
-// genericFallback), or hit a runtime failure (retryPending / continuationError).
-// Hard range bounds, explicit conflicts, wrong-item notices, and multi-choice
-// ambiguity pickers stay with their exact deterministic clarifications.
-function assistantLocalLlmCanRescueTurn(session, state, opts){
-  if(!assistantLocalLlmReady())return false;
+// Post-Needle escalation eligibility (independent of download state). Shared by
+// automatic rescue and the inline download offer when Needle cannot handle a turn.
+function assistantLocalLlmWouldRescueTurn(session, state, opts){
   if(!session || session.operation !== 'edit')return false;
   if(state && state.revision != null && session.requestRevision !== state.revision)return false;
   const o = opts || {};
@@ -1488,4 +1595,13 @@ function assistantLocalLlmCanRescueTurn(session, state, opts){
       && (job.unextracted || job.parseFailure)
       && (state.revision == null || job.revision === state.revision)));
   return hasRecoverableFailure;
+}
+
+// Post-Needle escalation gate. Escalate to Tier 2 when Needle could not handle
+// the turn, failed to parse part or all of it (parseFailure / unextracted /
+// genericFallback), or hit a runtime failure (retryPending / continuationError).
+// Hard range bounds, explicit conflicts, wrong-item notices, and multi-choice
+// ambiguity pickers stay with their exact deterministic clarifications.
+function assistantLocalLlmCanRescueTurn(session, state, opts){
+  return assistantLocalLlmReady() && assistantLocalLlmWouldRescueTurn(session, state, opts);
 }

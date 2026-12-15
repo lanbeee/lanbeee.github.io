@@ -213,29 +213,69 @@ function syncAssistantLocalLlmControls(){
     const caps = typeof assistantLocalLlmCapabilities === 'function' ? assistantLocalLlmCapabilities() : null;
     const engineMissing = Boolean(caps && caps.available === false);
     const state = assistantLocalLlmState();
-    const downloading = state.phase === 'downloading';
+    const downloading = state.phase === 'downloading' || state.phase === 'verifying';
     const downloaded = state.phase === 'ready' || state.phase === 'loaded';
     const models = assistantLocalLlmModels();
     const chosenId = typeof assistantLocalLlmChosenModelId === 'function' ? assistantLocalLlmChosenModelId() : '';
     const model = models.find(row => row && row.id === chosenId) || models[0] || null;
-    const gb = model && Number.isFinite(model.sizeBytes) ? (model.sizeBytes / 1e9).toFixed(1) : '';
+    const isOs = Boolean(model && (model.osManaged || model.backend === 'android_aicore'));
+    const gb = model && Number.isFinite(model.sizeBytes) && model.sizeBytes > 0 ? (model.sizeBytes / 1e9).toFixed(1) : '';
+    const modelRow = panel.querySelector('[data-local-llm-model-row]');
+    const modelSelect = panel.querySelector('#setting-local-llm-model');
+    if(modelRow && modelSelect){
+      modelRow.hidden = engineMissing || models.length <= 1;
+      if(models.length > 1){
+        const sig = models.map(row => `${row.id}:${row.label}:${row.osManaged ? 'os' : row.sizeBytes || 0}`).join('|');
+        if(modelSelect.dataset.optionsSig !== sig){
+          modelSelect.dataset.optionsSig = sig;
+          modelSelect.innerHTML = '';
+          for(const row of models){
+            const opt = document.createElement('option');
+            opt.value = row.id;
+            const sizeLabel = row.osManaged
+              ? 'built-in, no app download'
+              : (Number.isFinite(row.sizeBytes) && row.sizeBytes > 0 ? `${(row.sizeBytes / 1e9).toFixed(1)} GB download` : '');
+            opt.textContent = sizeLabel ? `${row.label || row.id} (${sizeLabel})` : (row.label || row.id);
+            modelSelect.append(opt);
+          }
+        }
+        if(chosenId && modelSelect.value !== chosenId)modelSelect.value = chosenId;
+        modelSelect.disabled = downloading;
+      }
+    }
     const status = panel.querySelector('[data-local-llm-status]');
     if(status){
-      status.textContent = engineMissing ? 'On-device engine is not included in this build.'
+      const label = model && model.label ? model.label : (isOs ? 'Android system AI' : 'Fallback model');
+      status.textContent = state.phase === 'checking' ? 'Checking model…'
+        : engineMissing ? 'On-device engine is not included in this build.'
         : state.error || (downloading
-        ? `Downloading fallback model… ${state.progress}%${state.bytesDownloaded && state.totalBytes ? ` (${(state.bytesDownloaded / 1e6).toFixed(0)} of ${(state.totalBytes / 1e6).toFixed(0)} MB)` : ''}`
+        ? (state.phase === 'verifying'
+          ? `Verifying ${label}…`
+          : isOs
+            ? `Preparing ${label}${state.progress > 0 ? `… ${state.progress}%` : '…'}`
+            : `Downloading fallback model… ${state.progress}%${state.bytesDownloaded && state.totalBytes ? ` (${(state.bytesDownloaded / 1e6).toFixed(0)} of ${(state.totalBytes / 1e6).toFixed(0)} MB)` : ''}`)
         : _assistantLocalLlmTestNote ? _assistantLocalLlmTestNote
-        : downloaded ? `${model && model.label ? `${model.label} ready` : 'Fallback model ready'} on this device.`
-        : `${gb ? `${gb} GB one-time download` : 'One-time download'} · stays on this device · Wi-Fi recommended${model && Number.isFinite(model.minRamMb) && model.minRamMb && _assistantLocalLlmRamMb() && _assistantLocalLlmRamMb() < model.minRamMb ? ' · this device has less memory than the model prefers' : ''}`);
+        : downloaded ? (isOs
+          ? `${label} ready on this device · managed by Android, no extra download needed.`
+          : `${label} ready on this device.`)
+        : isOs
+          ? `${label} is available on this device · Android may need to download model files.`
+          : `${gb ? `${gb} GB one-time download` : 'One-time download'} · stays on this device · Wi-Fi recommended${model && Number.isFinite(model.minRamMb) && model.minRamMb && _assistantLocalLlmRamMb() && _assistantLocalLlmRamMb() < model.minRamMb ? ' · this device has less memory than the model prefers' : ''}`);
     }
     const progress = panel.querySelector('progress');
     if(progress){ progress.hidden = !downloading; progress.value = state.progress; }
     const download = panel.querySelector('[data-local-llm-download]');
-    if(download){ download.hidden = engineMissing || downloaded || downloading; download.textContent = state.phase === 'error' ? 'retry download' : 'download fallback model'; }
+    if(download){
+      download.dataset.modelId = chosenId;
+      download.hidden = !chosenId || state.phase === 'checking' || engineMissing || downloaded || downloading;
+      download.textContent = state.phase === 'error'
+        ? (isOs ? 'retry system AI' : 'retry download')
+        : (isOs ? 'enable system AI' : 'download fallback model');
+    }
     const cancel = panel.querySelector('[data-local-llm-cancel]');
     if(cancel)cancel.hidden = !downloading;
     const remove = panel.querySelector('[data-local-llm-remove]');
-    if(remove)remove.hidden = !downloaded;
+    if(remove)remove.hidden = !downloaded || isOs;
     const test = panel.querySelector('[data-local-llm-test]');
     if(test)test.hidden = engineMissing || !downloaded;
     const fallback = panel.querySelector('#setting-local-llm-fallback');
@@ -2079,6 +2119,28 @@ async function assistantHandleFocusClick(target){
     if(status)status.textContent = result && result.error || 'The detail editor is unavailable.';
     return true;
   }
+  if(target.closest('[data-focus-llm-offer]')){
+    await assistantLocalLlmHandleOffer(session,target,async offer=>{
+      if(_assistantSession?.focus !== session || _assistantBusy || !$('assistant-sheet')?.classList.contains('open'))return;
+      const turn = ++_assistantTurn;
+      assistantRetireFocusControls();
+      assistantShowBusy(true);
+      try{
+        const out = await assistantFocusTurn(session,offer.request,{
+          localLlmOffer:offer,
+          onProgress:info => assistantNoteFocusProgress(session, info, turn),
+          onToken:assistantFocusLiveStream(() => turn === _assistantTurn)
+        });
+        if(turn === _assistantTurn && !out?.cancelled)assistantShowFocusReview(session);
+      }catch(error){
+        if(turn === _assistantTurn && error?.name !== 'AbortError'){
+          session.correctionError = error?.message || 'The on-device model could not answer.';
+          assistantShowFocusReview(session);
+        }
+      }finally{ if(turn === _assistantTurn)assistantShowBusy(false); }
+    });
+    return true;
+  }
   const choice = target.closest('[data-focus-choice]');
   if(choice){
     const which = choice.dataset.focusChoice;
@@ -2390,15 +2452,26 @@ function bindAssistantUi(){
 
 bindAssistantUi();
 document.addEventListener('tings-needle-state', syncAssistantNeedleControls);
-document.addEventListener('tings-local-llm-state', syncAssistantLocalLlmControls);
+document.addEventListener('tings-local-llm-state', ()=>{
+  syncAssistantLocalLlmControls();
+  if(!_assistantBusy)assistantLocalLlmUpdateOffer(_assistantSession?.focus,assistantThreadEl());
+});
+document.addEventListener('change', event=>{
+  const select = event.target.closest('#setting-local-llm-model');
+  if(!select)return;
+  _assistantLocalLlmTestNote = '';
+  patchLocalAssistant({localAssistantFallbackModel:select.value});
+  if(typeof assistantLocalLlmCheckStatus === 'function'){
+    void assistantLocalLlmCheckStatus().then(syncAssistantLocalLlmControls);
+  }
+});
 document.addEventListener('click', event=>{
   if(event.target.closest('[data-needle-download]'))void assistantNeedleDownload();
   if(event.target.closest('[data-needle-cancel]'))assistantNeedleCancelDownload();
   if(event.target.closest('[data-needle-remove]'))void assistantNeedleRemove().catch(err=>assistantNeedleState({phase:'error',error:err.message}));
   if(event.target.closest('[data-local-llm-download]')){
     _assistantLocalLlmTestNote = '';
-    void assistantLocalLlmRefresh().then(() => assistantLocalLlmDownload())
-      .catch(err=>assistantLocalLlmState({phase:'error',error:err.message}));
+    void assistantLocalLlmDownload(event.target.closest('[data-local-llm-download]').dataset.modelId);
   }
   if(event.target.closest('[data-local-llm-cancel]'))assistantLocalLlmCancelDownload();
   if(event.target.closest('[data-local-llm-remove]')){
@@ -2444,7 +2517,7 @@ $('assistant-stop')?.addEventListener('click', ()=>{
   if(wait)wait.textContent = 'stopping…';
 });
 if(assistantEnabled() && assistantSettings().provider === 'needle' && window.TingsNative?.localLlm){
-  void assistantLocalLlmRefresh().then(() => assistantLocalLlmCheckStatus()).then(syncAssistantLocalLlmControls);
+  void assistantLocalLlmInitIfNeeded().then(syncAssistantLocalLlmControls);
 }
 assistantBindScrollGuard();
 assistantResizeComposer();

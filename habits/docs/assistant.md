@@ -406,6 +406,27 @@ download. Only public model files are fetched; inference runs in a worker.
 
 For external Android agents (Gemini / Google Assistant), see [Android assistant integration](android-assistant.md). That native-only bridge reuses these tools without requiring the local model.
 
+## Android fallback in Summary
+
+Needle remains the primary editor. Summary answers known questions from app
+data first. With the fallback enabled, an unanswered question can use read-only
+tools. A failed edit can use the model to propose changes through the existing
+validators and confirmation flow. Missing values and ambiguous choices still
+need a reply from the user.
+
+The Android wrapper exposes `TingsNative.localLlm`. It checks AICore at runtime
+through ML Kit. An explicit model choice takes priority. Otherwise the app
+prefers ready Android system AI, then an installed local model, then the
+recommended model. Android may need to download its own files before first use.
+The browser has no native fallback controls.
+
+The inline card and Settings share download state. Only the card that started
+the download may retry the original request automatically, while its session,
+draft and model are still current. A retry reuses the Needle extraction results.
+Progress notifications alone must never start a turn. Run
+`tests/assistant-local-llm-test.js` for the browser bridge tests and
+`OsLlmBackendTest` in the Android wrapper for the simulated system provider.
+
 ## Which file
 
 | File | Owns |
@@ -416,6 +437,7 @@ For external Android agents (Gemini / Google Assistant), see [Android assistant 
 | `js/assistant-harness.js` | The model loop and system prompt |
 | `js/assistant-client.js` | Ollama / LM Studio transport |
 | `js/assistant-needle.js` | Needle download, integrity, storage, transport adapter |
+| `js/assistant-local-llm.js` | Native model selection, download state, question and edit fallback |
 | `js/assistant-needle-worker.js` | Needle WASM inference, model routing, bounded schemas and request boundaries |
 | `js/assistant-focus-registry.js` | Editable fields for one focused item |
 | `js/assistant-focus.js` | Focused session, review, save, and undo |

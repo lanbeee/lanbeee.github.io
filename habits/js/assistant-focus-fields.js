@@ -1567,6 +1567,7 @@ function assistantGuideRevise(session){
   }
   session.interpretationApproved=null;session.savedFingerprint='';session.watched=null;
   session._guideRevision=null;
+  session.localLlmOffer=null;
   session.answer=null;
   session.trace.push({family:'guide',action:'revise-last-request',request:revision.request});
   return revision.request;
@@ -3437,6 +3438,16 @@ async function assistantFocusRunFieldTurn(session,text,opts){
   let state=session._fieldState;
   if(!opts.resume){
     const raw=String(text||'').trim();if(!raw)return {type:'focus',empty:true};
+    const offer=session.localLlmOffer;
+    session.localLlmOffer=null;
+    if(opts.localLlmOffer && opts.localLlmOffer===offer){
+      session.answer=null;
+      session.currentRequest=offer.request;
+      session._liveAnswerText='';
+      assistantFocusThinkStart(session);
+      return assistantLocalLlmRunFocusedTurn(session,offer.request,{...opts,mode:offer.mode,
+        needleState:offer.afterNeedle ? state : null,retryPending:offer.retryPending});
+    }
     const request=assistantFocusResolveReply(session,raw);
     const handled=assistantFocusLocalReply(session,request);
     if(handled)return handled;
@@ -3444,6 +3455,7 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     const availability=session.operation==='edit'&&assistantFocusAvailability(request,session);
     if(availability)return assistantFocusAnswerAvailability(session,availability);
     const other=assistantFocusOtherTarget(session,request);
+    const revisionBeforeProbe=session.requestRevision;
     // Answer before starting an edit revision. A read must leave pending
     // confirmations, clarifications, and the last editable request intact.
     // A recognized question naming another saved item answers through the
@@ -3458,49 +3470,42 @@ async function assistantFocusRunFieldTurn(session,text,opts){
         return index > 0 && (/\?\s*$/.test(request.slice(0, clause.start))
           || /^(?:only|except|never)\b|\b(?:only|except)\s*[.!?]*$/i.test(clause.text));
       });
-      if(intent && !hasEdit){
-        if(other){
-          // A pure read question naming another saved item answers on device
-          // in read-only mode; the fallback cannot stage anything anywhere.
-          if(typeof assistantLocalLlmCanHandleQuestion === 'function'
-            && assistantLocalLlmCanHandleQuestion(request, session, {allowOtherTarget:true})){
-            if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
-            session.currentRequest = request;
-            return await assistantLocalLlmRunFocusedTurn(session, request, {...opts, mode:'read_only'});
-          }
-          session.stopped = null;
-          session.thinkingSteps = [];
-          session.answer={text:`This chat only answers for ${session.source.name}. Open ${other.name} — its Summary has the same answers and assistant.`,kind:'help'};
+      // Unknown and unclassified questions must take the same read-only path
+      // whether the on-device engine is ready or still needs preparation.
+      if(!hasEdit && (!intent || other || intent.kind==='unknown')
+        && typeof assistantLocalLlmWouldHandleQuestion==='function'
+        && assistantLocalLlmWouldHandleQuestion(request,session)){
+        const verified=!session.bulk && session.source &&
+          (assistantLocalLlmVerifiedRead(request,session) || assistantLocalLlmReadLimit(request,session));
+        if(verified){
+          session.answer={text:verified,kind:'help'};
+          session.thinkingSteps=[];
           return {type:'focus',session,html:assistantFocusReviewHtml(session)};
         }
-        if(intent.kind === 'unknown'
-          && typeof assistantLocalLlmCanHandleQuestion === 'function'
-          && assistantLocalLlmCanHandleQuestion(request, session)){
-          if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
-          session.currentRequest = request;
-          return await assistantLocalLlmRunFocusedTurn(session, request, {...opts, mode:'read_only'});
+        if(assistantLocalLlmSupported() && assistantSettings().fallback!=='off'){
+          await assistantLocalLlmInitIfNeeded();
+          if(!assistantFocusAlive(session) || revisionBeforeProbe!==session.requestRevision)return {type:'focus',cancelled:true,session};
+          if(assistantLocalLlmReady()){
+            assistantFocusThinkStart(session);
+            session.currentRequest=request;
+            return assistantLocalLlmRunFocusedTurn(session,request,{...opts,mode:'read_only'});
+          }
+          if(assistantLocalLlmCanOfferDownload())session.localLlmOffer={request,mode:'read_only'};
         }
-        session.stopped = null;
-        session.thinkingSteps = [];
-        const answer=assistantFocusQuestionAnswer(intent,session,request);
-        session.answer={text:answer.text,kind:intent.kind,field:intent.field};
-        return {type:'focus',session,html:assistantFocusReviewHtml(session)};
       }
-      // Catch pure questions whose classification returned null —
-      // quantity-bearing free-time queries ("Do I have 45 minutes free after
-      // 5pm?") or "Can I skip…" wordings. Read-only as well, and only when the
-      // edit-signal and action-cue guards hold, so real edits keep their
-      // extraction pipeline.
-      if(!intent && !hasEdit
-        && typeof assistantLocalLlmCanHandleQuestion === 'function'
-        && assistantLocalLlmCanHandleQuestion(request, session, {allowOtherTarget:Boolean(other)})){
-        if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
-        session.currentRequest = request;
-        return await assistantLocalLlmRunFocusedTurn(session, request, {...opts, mode:'read_only'});
+      if(!hasEdit && (intent || session.localLlmOffer)){
+        session.stopped=null;
+        session.thinkingSteps=[];
+        const answer=other
+          ? {text:`This chat only answers for ${session.source.name}. Open ${other.name} — its Summary has the same answers and assistant.`,kind:'help'}
+          : assistantFocusQuestionAnswer(intent || {kind:'unknown'},session,request);
+        session.answer={text:answer.text,kind:answer.kind || intent?.kind || 'unknown',field:intent?.field};
+        return {type:'focus',session,html:assistantFocusReviewHtml(session)};
       }
     }
     if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
     if(typeof assistantFocusLoadSounds === 'function')await assistantFocusLoadSounds();
+    if(!assistantFocusAlive(session) || revisionBeforeProbe!==session.requestRevision)return {type:'focus',cancelled:true,session};
     session._guideRevision={request,requestCount:session.requests.length,state,
       savedResult:session.savedResult,
       values:Object.fromEntries(ASSISTANT_GUIDE_REVIEW_KEYS.map(key=>[key,assistantFocusClone(session[key])]))};
@@ -3645,27 +3650,24 @@ async function assistantFocusRunFieldTurn(session,text,opts){
         break;
       }
     }
-    // Escalate to the on-device fallback when Needle could not handle the turn,
-    // failed to parse part or all of it, or hit a runtime failure. Hard range
-    // errors, multi-choice ambiguity pickers, and wrong-item notices stay with
-    // their exact clarifications.
-    if(!session.answer
-      && typeof assistantLocalLlmCanRescueTurn === 'function'
-      && assistantLocalLlmCanRescueTurn(session,state,{handled,acted,retryPending})){
-      const questionOnly=!handled&&!acted&&!retryPending&&(typeof assistantLocalLlmIsReadOnlyFallback === 'function'
-        ? assistantLocalLlmIsReadOnlyFallback(state.request)
-        : (assistantFocusAsksQuestion(state.request)
-          && !assistantFocusEditSignal(state.request) && !assistantActionCue(state.request)));
-      if(typeof assistantFocusThinkStep === 'function'){
-        assistantFocusThinkStep(session, 'handoff', 'Handing off to on-device model', {
-          status:'done',
-          detail:questionOnly ? 'checking app data' : 're-reading wording',
-          engine:'local-llm'
+    // Use one eligibility check for live inference and the inline offer.
+    // Successful edits and concrete clarification pickers need no OS probe.
+    if(typeof assistantLocalLlmSupported==='function' && assistantLocalLlmSupported()
+      && assistantSettings().fallback!=='off'
+      && assistantLocalLlmWouldRescueTurn(session,state,{handled,acted,retryPending})){
+      await assistantLocalLlmInitIfNeeded();
+      if(!assistantFocusAlive(session) || session.requestRevision!==state.revision)return {type:'focus',cancelled:true,session};
+      const questionOnly=!handled&&!acted&&!retryPending&&assistantLocalLlmIsReadOnlyFallback(state.request);
+      const mode=questionOnly?'read_only':'rescue';
+      if(assistantLocalLlmReady()){
+        assistantFocusThinkStep(session,'handoff','Handing off to on-device model',{
+          status:'done', detail:questionOnly?'checking app data':'re-reading wording', engine:'local-llm'
         });
+        const escalated=await assistantLocalLlmRunFocusedTurn(session,state.request,{...opts,mode,needleState:state,retryPending});
+        session.timing.total+=Math.round(performance.now()-started);
+        return escalated;
       }
-      const escalated=await assistantLocalLlmRunFocusedTurn(session,state.request,{...opts,mode:questionOnly?'read_only':'rescue',needleState:state,retryPending});
-      session.timing.total+=Math.round(performance.now()-started);
-      return escalated;
+      if(assistantLocalLlmCanOfferDownload())session.localLlmOffer={request:state.request,afterNeedle:true,mode,retryPending};
     }
     if(!handled&&!acted&&!session.answer&&assistantFocusAsksQuestion(state.request)){
       session.unresolved=session.unresolved.filter(row=>row.field!=='request'&&!(row.phrase&&assistantFocusPhraseIn(state.request,row.phrase)));
@@ -3686,6 +3688,10 @@ async function assistantFocusRunFieldTurn(session,text,opts){
       const escalated=await assistantLocalLlmRunFocusedTurn(session,state.request,{...opts,mode:questionOnly?'read_only':'rescue',needleState:state,retryPending:true});
       session.timing.total+=Math.round(performance.now()-started);
       return escalated;
+    }
+    if(session.operation==='edit' && typeof assistantLocalLlmCanOfferDownload === 'function' && assistantLocalLlmCanOfferDownload()){
+      const questionOnly=typeof assistantLocalLlmIsReadOnlyFallback === 'function' && assistantLocalLlmIsReadOnlyFallback(state.request);
+      session.localLlmOffer={request:state.request,afterNeedle:true,mode:questionOnly?'read_only':'rescue',retryPending:true};
     }
   }
   if(typeof assistantFocusThinkFinish === 'function')assistantFocusThinkFinish(session, 'done');

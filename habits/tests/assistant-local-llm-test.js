@@ -868,6 +868,272 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     assert(nativeNeedleCheck.calls.includes('focus')&&nativeNeedleCheck.calls.includes('rankFields'),
       `native Needle bridge methods called: ${nativeNeedleCheck.calls.join(', ')}`);
 
+    console.log('\n[os-ai] Android system AI (Gemini Nano) works out of the box with zero app download');
+    const osAiCheck=await page.evaluate(async()=>{
+      const t=llmTest;
+      t.seed([{hid:'walk',name:'Walk',type:'keepup',target:7,durationMinutes:30,logs:[]}]);
+      let resetCalled=false;
+      const origReset=typeof assistantNeedleResetRuntime==='function'?assistantNeedleResetRuntime:null;
+      window.assistantNeedleResetRuntime=()=>{resetCalled=true;};
+      const prevCaps=window.__llmCaps;
+      const prevStatus=window.TingsNative.localLlm.status;
+      window.__llmCaps={
+        available:true,backend:'android_aicore',osAiStatus:'available',llamaAvailable:true,
+        totalRamMb:4096,platform:'android',recommendedModelId:'system-ai',
+        models:[
+          {id:'system-ai',label:'Android system AI',sizeBytes:0,minRamMb:0,contextSize:4096,downloaded:true,backend:'android_aicore',osManaged:true,osStatus:'available'},
+          {id:'qwen3.5-2b',label:'Qwen3.5 2B',sizeBytes:1280835840,minRamMb:5500,contextSize:4096,downloaded:false,backend:'llama_cpp',osManaged:false}
+        ]
+      };
+      window.TingsNative.localLlm.status=async modelId=>({
+        phase:modelId==='system-ai'||!modelId?'ready':'missing',
+        progress:modelId==='system-ai'||!modelId?100:0,
+        modelId:modelId||'system-ai'
+      });
+      saveSortSettings({...loadSortSettings(),localAssistant:true,localAssistantFallback:'auto',localAssistantFallbackModel:''});
+      await assistantLocalLlmRefresh();
+      await assistantLocalLlmCheckStatus();
+      syncAssistantLocalLlmControls();
+      const panel=document.querySelector('[data-local-llm-panel]');
+      const statusText=panel?.querySelector('[data-local-llm-status]')?.textContent||'';
+      const downloadHidden=Boolean(panel?.querySelector('[data-local-llm-download]')?.hidden);
+      const removeHidden=Boolean(panel?.querySelector('[data-local-llm-remove]')?.hidden);
+      const testHidden=Boolean(panel?.querySelector('[data-local-llm-test]')?.hidden);
+      const modelRowHidden=Boolean(panel?.querySelector('[data-local-llm-model-row]')?.hidden);
+      const selectedModel=panel?.querySelector('#setting-local-llm-model')?.value||'';
+
+      t.reset();
+      t.script([{text:'Walk is set to weekdays only, so weekends are skipped.'}]);
+      const session=t.open('walk','habit');
+      const out=await assistantFocusRunFieldTurn(session,'Why does the planner skip weekends for this?',t.decliningOptions());
+      const html=assistantFocusReviewHtml(session);
+
+      if(origReset)window.assistantNeedleResetRuntime=origReset;
+      window.__llmCaps=prevCaps;
+      window.TingsNative.localLlm.status=prevStatus;
+      return {
+        chosen:assistantLocalLlmChosenModelId(),
+        isOs:assistantLocalLlmIsOsModel(),
+        ready:assistantLocalLlmReady(),
+        statusText,downloadHidden,removeHidden,testHidden,modelRowHidden,selectedModel,
+        resetCalled,
+        llmCalls:window.__llmCalls.length,
+        answerText:session.answer?.text||'',
+        osManagedAnswer:Boolean(session.answer?.osManaged),
+        hasAndroidAiTag:html.includes('answered by Android AI'),
+        noOffer:!html.includes('data-focus-llm-offer'),
+        outType:out?.type
+      };
+    });
+    assert(osAiCheck.chosen==='system-ai'&&osAiCheck.isOs&&osAiCheck.ready,'OS AI is chosen and ready immediately with zero download');
+    assert(osAiCheck.statusText.includes('managed by Android')&&osAiCheck.downloadHidden&&osAiCheck.removeHidden&&!osAiCheck.testHidden,'Settings hides download/remove and shows Android system AI ready');
+    assert(!osAiCheck.modelRowHidden&&osAiCheck.selectedModel==='system-ai','Settings model selector shows Android system AI selected when multiple backends exist');
+    assert(!osAiCheck.resetCalled,'OS AI does not evict Needle WASM heap on 4 GB RAM devices');
+    assert(osAiCheck.llmCalls===1&&osAiCheck.osManagedAnswer&&osAiCheck.hasAndroidAiTag&&osAiCheck.noOffer,'OS AI answers questions directly and labels the source as Android AI');
+
+    console.log('\n[inline-download] Needle dead-ends offer inline download with progress and automatic retry');
+    const inlineDownload=await page.evaluate(async()=>{
+      const t=llmTest;
+      t.seed([{hid:'walk',name:'Walk',type:'keepup',target:7,durationMinutes:30,logs:[]}]);
+      const prevCaps=window.__llmCaps;
+      const prevLocalLlm=window.TingsNative.localLlm;
+      let dlListener=null;
+      let dlDeferred=null;
+      let dlCalls=0;
+      let cancelCalls=0;
+      let currentPhase='missing';
+      window.__llmCaps={
+        available:true,backend:'llama_cpp',osAiStatus:'unavailable',llamaAvailable:true,
+        totalRamMb:8192,platform:'android',recommendedModelId:'qwen3.5-2b',
+        models:[{id:'qwen3.5-2b',label:'Qwen3.5 2B',sizeBytes:1280835840,minRamMb:5500,contextSize:4096,downloaded:false,backend:'llama_cpp',osManaged:false}]
+      };
+      window.TingsNative={
+        ...window.TingsNative,
+        localLlm:{
+          ...prevLocalLlm,
+          capabilities:async()=>window.__llmCaps,
+          status:async modelId=>({phase:currentPhase,progress:currentPhase==='ready'?100:0,bytesDownloaded:currentPhase==='ready'?1280835840:0,totalBytes:1280835840,modelId}),
+          download:async()=>{
+            dlCalls++;
+            currentPhase='downloading';
+            if(dlListener)dlListener({phase:'downloading',progress:10,bytesDownloaded:128000000,totalBytes:1280835840,modelId:'qwen3.5-2b'});
+            dlDeferred={};
+            dlDeferred.promise=new Promise((resolve,reject)=>{dlDeferred.resolve=resolve;dlDeferred.reject=reject;});
+            await dlDeferred.promise;
+            return {phase:'ready',progress:100,bytesDownloaded:1280835840,totalBytes:1280835840,modelId:'qwen3.5-2b'};
+          },
+          cancelDownload:()=>{
+            cancelCalls++;
+            currentPhase='missing';
+            if(dlDeferred){dlDeferred.reject(new Error('Download cancelled.'));dlDeferred=null;}
+          },
+          onDownloadProgress:cb=>{dlListener=cb;return{};}
+        }
+      };
+      saveSortSettings({...loadSortSettings(),localAssistant:true,localAssistantFallback:'auto',localAssistantFallbackModel:''});
+      await assistantLocalLlmRefresh();
+      await assistantLocalLlmCheckStatus();
+
+      const countSession=t.open('walk','habit');
+      await assistantFocusTurn(countSession,'How many open habits do I have?',t.decliningOptions());
+      const answeredLocally=!countSession.localLlmOffer && /1/.test(countSession.answer?.text || '') && !countSession.requests.length;
+      const free=t.open('walk','habit');
+      await assistantFocusTurn(free,'Do I have 45 minutes free before dinner?',t.decliningOptions());
+      const freeRead=free.localLlmOffer?.mode==='read_only' && !free.requests.length;
+
+      // 1. Pre-Needle unknown question offers inline download
+      const qSession=t.open('walk','habit');
+      await assistantFocusRunFieldTurn(qSession,'Why does the planner skip weekends for this?',t.decliningOptions());
+      const qHtml=assistantFocusReviewHtml(qSession);
+
+      // 2. Post-Needle unhandled edit & question dead-end offer inline download
+      const eSession=t.open('walk','habit');
+      await assistantFocusRunFieldTurn(eSession,'Push this out until next Monday and bump it to high priority',t.decliningOptions());
+      const eHtml=assistantFocusReviewHtml(eSession);
+
+      const qDeadSession=t.open('walk','habit');
+      await assistantFocusRunFieldTurn(qDeadSession,'Could I maybe squeeze this in before dinner if it is not raining?',t.decliningOptions());
+      const qDeadHtml=assistantFocusReviewHtml(qDeadSession);
+
+      // 3. Fallback turned off hides the inline offer
+      saveSortSettings({...loadSortSettings(),localAssistantFallback:'off'});
+      const offSession=t.open('walk','habit');
+      await assistantFocusRunFieldTurn(offSession,'Why does the planner skip weekends for this?',t.decliningOptions());
+      const offHtml=assistantFocusReviewHtml(offSession);
+      saveSortSettings({...loadSortSettings(),localAssistantFallback:'auto'});
+
+      // 4. Downloadable OS AI offers "enable system AI" instead of GB download
+      window.__llmCaps={
+        available:true,backend:'android_aicore',osAiStatus:'downloadable',llamaAvailable:true,
+        totalRamMb:8192,platform:'android',recommendedModelId:'system-ai',
+        models:[{id:'system-ai',label:'Android system AI',sizeBytes:0,minRamMb:0,contextSize:4096,downloaded:false,backend:'android_aicore',osManaged:true,osStatus:'downloadable'}]
+      };
+      await assistantLocalLlmRefresh();
+      await assistantLocalLlmCheckStatus();
+      const osDlSession=t.open('walk','habit');
+      await assistantFocusRunFieldTurn(osDlSession,'Why does the planner skip weekends for this?',t.decliningOptions());
+      const osDlHtml=assistantFocusReviewHtml(osDlSession);
+
+      // The displayed model is the only download the user agreed to.
+      const host=document.createElement('div');
+      host.innerHTML=osDlHtml;
+      let requested='',retried=0;
+      const bridge=window.TingsNative.localLlm;
+      const previousDownload=bridge.download;
+      bridge.download=async({modelId})=>{
+        requested=modelId;
+        return {phase:'ready',modelId};
+      };
+      const osOffer=host.querySelector('[data-focus-llm-download]');
+      const handle=()=>assistantLocalLlmHandleOffer(osDlSession,osOffer,()=>{retried++;});
+      await Promise.all([handle(),handle()]);
+      const single=requested==='system-ai'&&retried===1;
+      bridge.download=previousDownload;
+      currentPhase='missing';
+      await assistantLocalLlmCheckStatus();
+      const cancelled=handle();
+      await assistantLocalLlmCancelDownload();
+      await cancelled;
+      dlListener?.({phase:'ready',modelId:'system-ai'});
+      const cancelSafe=retried===1&&assistantLocalLlmState().phase==='missing';
+      const abandoned=handle();
+      osDlSession.localLlmOffer=null;
+      dlDeferred.resolve();
+      await abandoned;
+      const staleSafe=retried===1;
+
+      // A pending status request must not roll back a newer model state.
+      const originalStatus=bridge.status;
+      let finishStatus;
+      bridge.status=()=>new Promise(resolve=>{finishStatus=resolve;});
+      const oldStatus=assistantLocalLlmCheckStatus();
+      bridge.status=originalStatus;
+      currentPhase='missing';
+      await assistantLocalLlmCheckStatus();
+      finishStatus({phase:'ready',modelId:'system-ai'});
+      await oldStatus;
+      const staleStatusSafe=!assistantLocalLlmReady();
+
+      const edit=t.open('walk','habit');
+      const editText='Bump this up to high priority';
+      await assistantFocusTurn(edit,editText,t.decliningOptions());
+      const before=JSON.stringify(load());
+      host.innerHTML=assistantFocusReviewHtml(edit);
+      t.reset();
+      t.script([{toolCalls:[{name:'patch_open_item',arguments:{edits:[{field:'priority',spanIndex:0}]}}]}]);
+      const retry=assistantLocalLlmHandleOffer(edit,host.querySelector('[data-focus-llm-download]'),
+        offer=>assistantFocusTurn(edit,offer.request,{localLlmOffer:offer,...t.decliningOptions()}));
+      currentPhase='ready';
+      dlDeferred.resolve();
+      await retry;
+      const rescuedOnce=edit.requests.length===1 && window.__llmCalls.length===1
+        && edit.changes.some(c=>c.field==='priority' && c.value===1) && before===JSON.stringify(load());
+
+      dlCalls=0;
+      // 5. Full inline click → progress → complete → auto-retry in Detail Summary
+      window.__llmCaps={
+        available:true,backend:'llama_cpp',osAiStatus:'unavailable',llamaAvailable:true,
+        totalRamMb:8192,platform:'android',recommendedModelId:'qwen3.5-2b',
+        models:[{id:'qwen3.5-2b',label:'Qwen3.5 2B',sizeBytes:1280835840,minRamMb:5500,contextSize:4096,downloaded:false,backend:'llama_cpp',osManaged:false}]
+      };
+      currentPhase='missing';
+      await assistantLocalLlmRefresh();
+      await assistantLocalLlmCheckStatus();
+      openDetail(0);
+      const liveSession=detailSummaryEnsureSession();
+      await assistantFocusRunFieldTurn(liveSession,'Why does the planner skip weekends for this?',t.decliningOptions());
+      detailSummaryShowProposal();
+      const dlBtn=document.querySelector('#detail-summary-thread [data-focus-llm-download]');
+      const dlBtnText=dlBtn?.textContent||'';
+      t.reset();
+      t.script([{text:'Walk skips weekends because only weekdays are allowed.'}]);
+      dlBtn?.click();
+      await new Promise(r=>setTimeout(r,40));
+      if(dlListener)dlListener({phase:'downloading',progress:45,bytesDownloaded:576000000,totalBytes:1280835840,modelId:'qwen3.5-2b'});
+      const progressVal=document.querySelector('#detail-summary-thread [data-focus-llm-offer] progress')?.value||0;
+      const hasCancelBtn=Boolean(document.querySelector('#detail-summary-thread [data-focus-llm-cancel]'));
+      // Finish download — auto-retry should invoke local LLM and render the answer!
+      currentPhase='ready';
+      dlDeferred?.resolve();
+      for(let i=0;i<30;i++){
+        if(liveSession.answer?.kind==='local-llm')break;
+        await new Promise(r=>setTimeout(r,30));
+      }
+      const afterText=document.querySelector('#detail-summary-thread .focus-answer')?.textContent||'';
+      const offerGone=!document.querySelector('#detail-summary-thread [data-focus-llm-offer]');
+
+      closeDetail();
+      window.__llmCaps=prevCaps;
+      window.TingsNative={...window.TingsNative,localLlm:prevLocalLlm};
+      await assistantLocalLlmRefresh();
+      await assistantLocalLlmCheckStatus();
+      return {
+        qOffered:Boolean(qSession.localLlmOffer)&&qHtml.includes('data-focus-llm-download')&&qHtml.includes('1.3 GB'),
+        eOffered:Boolean(eSession.localLlmOffer)&&eSession.localLlmOffer.mode==='rescue'&&eHtml.includes('data-focus-llm-download'),
+        qDeadOffered:Boolean(qDeadSession.localLlmOffer)&&qDeadHtml.includes('data-focus-llm-download'),
+        offHidden:!offSession.localLlmOffer&&!offHtml.includes('data-focus-llm-offer'),
+        osDlBtn:osDlHtml.includes('enable system AI')&&!osDlHtml.includes('1.3 GB'),
+        rescuedOnce,staleStatusSafe,answeredLocally,freeRead,single,cancelSafe,staleSafe,dlCalls,cancelCalls,dlBtnText,progressVal,hasCancelBtn,
+        autoRetried:liveSession.answer?.kind==='local-llm'&&afterText.includes('Walk skips weekends'),
+        offerGone
+      };
+    });
+    assert(inlineDownload.answeredLocally,'item counts use saved data without a model download or edit revision');
+    assert(inlineDownload.freeRead,'quantity-bearing availability question offers read-only help without starting an edit');
+    assert(inlineDownload.qOffered,'pre-Needle unknown question offers inline local model download (1.3 GB)');
+    assert(inlineDownload.eOffered,'post-Needle unhandled edit offers inline local model download');
+    assert(inlineDownload.qDeadOffered,'post-Needle unhandled question dead-end offers inline local model download');
+    assert(inlineDownload.offHidden,'turning fallback off suppresses the inline download offer');
+    assert(inlineDownload.osDlBtn,'downloadable Android system AI offers "enable system AI" with no GB download');
+    assert(inlineDownload.staleStatusSafe,'late status cannot overwrite a newer model check');
+    assert(inlineDownload.rescuedOnce,'an inline edit retry stages once, preserves request history and waits for Save');
+    assert(inlineDownload.single,'rapid clicks prepare only the displayed system model and retry once');
+    assert(inlineDownload.cancelSafe,'cancel prevents late ready events from replaying the request');
+    assert(inlineDownload.staleSafe,'replacing the offer while downloading invalidates automatic retry');
+    assert(inlineDownload.dlCalls===1&&inlineDownload.dlBtnText.includes('download local model'),'clicking the inline button starts the download directly from chat');
+    assert(inlineDownload.progressVal===45&&inlineDownload.hasCancelBtn,'download progress and cancel control update live inside the chat card');
+    assert(inlineDownload.autoRetried&&inlineDownload.offerGone,'completing the inline download automatically retries the user request and clears the offer');
+
     assert(errors.length===0,`no page errors (${errors.slice(0,2).join(' | ')})`);
     console.log(`\nassistant-local-llm-test: ${passed} passed`);
   }catch(err){

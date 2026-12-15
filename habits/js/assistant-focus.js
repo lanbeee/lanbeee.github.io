@@ -2789,6 +2789,65 @@ function assistantFocusPickerHtml(session, question){
   return `<div class="focus-picker" data-focus-picker="${esc(picker.field)}" data-multiple="${picker.multiple}">${filter}<div class="focus-pick-chips" role="group" aria-label="${esc(picker.label)}">${chips}</div>${preference}${apply}<p class="focus-note">${note}</p></div>`;
 }
 
+function assistantFocusLocalLlmOfferHtml(session, opts){
+  const offer = session && session.localLlmOffer;
+  if(!offer || (session && session._focusInFlight) || (opts && opts.live))return '';
+  if(typeof assistantLocalLlmSupported !== 'function' || !assistantLocalLlmSupported())return '';
+  const settings = typeof assistantSettings === 'function' ? assistantSettings() : {};
+  if(settings.provider !== 'needle' || settings.fallback === 'off')return '';
+  const caps = typeof assistantLocalLlmCapabilities === 'function' ? assistantLocalLlmCapabilities() : null;
+  if(caps && caps.available === false)return '';
+  const state = typeof assistantLocalLlmState === 'function' ? assistantLocalLlmState() : {phase:'missing', progress:0};
+  const model = typeof assistantLocalLlmModel === 'function' ? assistantLocalLlmModel() : null;
+  const isOs = typeof assistantLocalLlmIsOsModel === 'function' && assistantLocalLlmIsOsModel();
+  const esc = assistantFocusEscape;
+  const downloading = state.phase === 'downloading' || state.phase === 'verifying';
+  const ready = state.phase === 'ready' || state.phase === 'loaded';
+  const gb = model && Number.isFinite(model.sizeBytes) && model.sizeBytes > 0 ? (model.sizeBytes / 1e9).toFixed(1) : '';
+  const label = model && model.label ? model.label : (isOs ? 'Android system AI' : 'on-device model');
+  if(state.phase === 'checking')return `<div class="focus-llm-offer" data-focus-llm-offer role="status">Checking model…</div>`;
+  if(ready){
+    return `<div class="focus-llm-offer" data-focus-llm-offer data-model-id="${esc(model?.id || '')}">
+      <p class="focus-llm-offer-text">${esc(label)} is ready on this device.</p>
+      <div class="focus-llm-offer-actions">
+        <button type="button" class="btn primary" data-focus-llm-retry>try again on device</button>
+      </div>
+    </div>`;
+  }
+  if(downloading){
+    const mbNote = state.bytesDownloaded && state.totalBytes
+      ? ` (${(state.bytesDownloaded / 1e6).toFixed(0)} of ${(state.totalBytes / 1e6).toFixed(0)} MB)` : '';
+    const progressText = state.phase === 'verifying'
+      ? `Verifying ${label}…`
+      : isOs
+        ? `Preparing ${label}${state.progress > 0 ? `… ${state.progress}%` : '…'}`
+        : `Downloading ${label}… ${state.progress}%${mbNote}`;
+    return `<div class="focus-llm-offer" data-focus-llm-offer data-model-id="${esc(model?.id || '')}">
+      <p class="focus-llm-offer-text" role="status" aria-live="polite">${esc(progressText)}</p>
+      <progress max="100" value="${Number.isFinite(state.progress) ? state.progress : 0}" aria-label="on-device model download"></progress>
+      <div class="focus-llm-offer-actions">
+        <button type="button" class="btn" data-focus-llm-cancel>cancel download</button>
+      </div>
+    </div>`;
+  }
+  const intro = state.phase === 'error' && state.error
+    ? state.error
+    : isOs
+      ? `Android can prepare ${label} for this request. It may download model files over your connection.`
+      : `Download the on-device model (${gb ? `${gb} GB, ` : ''}one-time) to answer questions and tricky edits right here.`;
+  const btnText = state.phase === 'error'
+    ? (isOs ? 'retry system AI' : 'retry download')
+    : isOs
+      ? 'enable system AI'
+      : `download local model${gb ? ` (${gb} GB)` : ''}`;
+  return `<div class="focus-llm-offer" data-focus-llm-offer data-model-id="${esc(model?.id || '')}">
+    <p class="focus-llm-offer-text">${esc(intro)}</p>
+    <div class="focus-llm-offer-actions">
+      <button type="button" class="btn primary" data-focus-llm-download>${esc(btnText)}</button>
+    </div>
+  </div>`;
+}
+
 function assistantFocusReviewHtml(session, opts){
   opts = opts || {};
   const model = assistantFocusReviewModel(session);
@@ -2891,8 +2950,10 @@ function assistantFocusReviewHtml(session, opts){
   // On-device fallback answers carry a muted source tag so the origin is
   // never disguised as the deterministic local answer table. While the turn
   // streams, preserve any arrived text across live progress repaints.
+  const answerSourceLabel = session.answer && session.answer.osManaged ? 'answered by Android AI' : 'answered on device';
   const answerSource = session.answer && session.answer.kind === 'local-llm'
-    ? `<p class="focus-answer-source">${session.answer.stopped ? 'stopped early · answered on device' : 'answered on device'}</p>` : '';
+    ? `<p class="focus-answer-source">${session.answer.stopped ? `stopped early · ${answerSourceLabel}` : answerSourceLabel}</p>` : '';
+  const localLlmOffer = !inFlight ? assistantFocusLocalLlmOfferHtml(session, opts) : '';
   const liveAnswer = inFlight && session._liveAnswerText
     ? `<div class="focus-answer focus-answer-live" data-focus-live-answer="true"><p data-focus-live-text="true">${assistantFocusEscape(session._liveAnswerText)}</p></div>` : '';
   const answer = liveAnswer || (session.answer && session.answer.text && !inFlight
@@ -2901,7 +2962,7 @@ function assistantFocusReviewHtml(session, opts){
   const cardState = assistantFocusCardState(session, inFlight);
   return `<div class="focus-review" data-focus-review data-focus-state="${cardState}">
       ${head}
-      ${answer}${essentials}${changes}${bulkSummaryHtml}${uncertainNote}${pending}${stoppedBar}${itemActions}${question}${notes}${empty}${thought}
+      ${answer}${essentials}${changes}${bulkSummaryHtml}${uncertainNote}${pending}${stoppedBar}${itemActions}${question}${localLlmOffer}${notes}${empty}${thought}
       <p class="focus-status" data-focus-status role="status">${assistantFocusEscape(session.correctionError || '')}</p>
       ${actions}
     </div>`;

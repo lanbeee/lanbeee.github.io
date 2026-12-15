@@ -878,7 +878,7 @@ function detailSummaryRetireProposal(label){
   card.classList.add('is-retired');
   const heading = card.querySelector('.focus-kicker');
   if(heading && label)heading.textContent = label;
-  card.querySelectorAll('.btn-row,[data-focus-drop],[data-focus-stop],[data-focus-stopped],[data-focus-dismiss-issue],.focus-head-badge,.focus-uncertain-note').forEach(row=>row.remove());
+  card.querySelectorAll('.btn-row,[data-focus-drop],[data-focus-stop],[data-focus-stopped],[data-focus-dismiss-issue],[data-focus-llm-offer],.focus-head-badge,.focus-uncertain-note').forEach(row=>row.remove());
   card.querySelectorAll('button,input,select').forEach(control=>{control.disabled = true;});
 }
 
@@ -1458,6 +1458,13 @@ async function detailSummaryHandleProposal(target){
     syncDetailSummaryDock();
     return;
   }
+  if(target.closest('[data-focus-llm-offer]')){
+    await assistantLocalLlmHandleOffer(session,target,async offer=>{
+      if(detailSummary.session !== session || detailSummary.busy || detailIdx === null)return;
+      await detailSummaryRead(session,offer.request,{localLlmOffer:offer});
+    });
+    return;
+  }
   if(target.closest('[data-focus-retry]')){
     const req = String(session.stopped && session.stopped.request || session.currentRequest || '').trim();
     if(!req)return;
@@ -1616,7 +1623,7 @@ $('detail-summary').addEventListener('click',event=>{
 });
 detailSummaryThread().addEventListener('input',event=>assistantFocusPickerFilter(event.target));
 detailSummaryThread().addEventListener('click',event=>{
-  if(!event.target.closest('[data-focus-stop],[data-focus-save],[data-focus-edit],[data-focus-discard],[data-focus-dismiss-issue],[data-focus-retry],[data-focus-revise-stopped],[data-focus-choice],[data-focus-field],[data-focus-open-item],[data-focus-open-nav],[data-focus-drop],[data-focus-pick],[data-focus-option]'))return;
+  if(!event.target.closest('[data-focus-stop],[data-focus-save],[data-focus-edit],[data-focus-discard],[data-focus-dismiss-issue],[data-focus-retry],[data-focus-revise-stopped],[data-focus-llm-download],[data-focus-llm-cancel],[data-focus-llm-retry],[data-focus-choice],[data-focus-field],[data-focus-open-item],[data-focus-open-nav],[data-focus-drop],[data-focus-pick],[data-focus-option]'))return;
   event.preventDefault();
   void detailSummaryHandleProposal(event.target);
 });
@@ -1741,4 +1748,7 @@ $('detail-ask-input').addEventListener('blur',()=>{
 document.addEventListener('tings-needle-state',()=>{
   if(detailSummary.hid)renderDetailSummaryOverview();
   syncDetailSummaryDock();
+});
+document.addEventListener('tings-local-llm-state',()=>{
+  if(!detailSummary.busy)assistantLocalLlmUpdateOffer(detailSummary.session,detailSummaryThread());
 });

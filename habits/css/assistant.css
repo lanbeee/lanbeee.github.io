@@ -262,6 +262,14 @@ body[data-pane-count="3"] .assistant-sheet{
 }
 .focus-ask{display:flex;flex-direction:column;align-items:stretch;gap:4px;}
 .focus-ask .btn{width:100%;height:auto;padding:8px 10px;white-space:normal;text-align:left;}
+.focus-llm-offer{
+  display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:10px 12px;
+  border-radius:12px;border:1px solid var(--border);background:var(--bg2);
+}
+.focus-llm-offer-text{margin:0;font-size:12.5px;line-height:1.4;color:var(--text2);}
+.focus-llm-offer progress{width:100%;height:6px;accent-color:var(--teal-icon);}
+.focus-llm-offer-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+.focus-llm-offer-actions .btn{min-height:36px;height:auto;padding:7px 12px;font-size:13px;}
 .focus-picker{display:grid;gap:8px;min-width:0;}
 .focus-pick-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:212px;overflow-y:auto;overscroll-behavior:contain;padding:2px;}
 .focus-pick-chip{
