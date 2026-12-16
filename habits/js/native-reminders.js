@@ -1273,7 +1273,7 @@ async function renderNativeReminderStatus(){
   const alarms = window.TingsNative.alarms ? await window.TingsNative.alarms.status() : null;
   const detail=document.getElementById('native-reminder-detail');
   if(detail)detail.textContent = `${exact.exact_alarm === 'granted' ? 'Exact timing allowed' : 'Timing may be delayed'}${updated ? ` · updated ${new Date(updated).toLocaleString()}` : ''}. Reminders follow the latest saved agenda.`;
-  node.textContent = `${permission.display === 'granted' ? `${count} notifications${alarms ? ` · ${alarms.pending} alarms` : ''} scheduled` : 'Notification permission needed'}${exact.exact_alarm !== 'granted' ? ' · allow exact timing' : ''}${alarms && !alarms.fullScreen ? ' · allow full-screen alarms for lock-screen controls' : ''}${window.TingsNative.background && nativeAgendaChannelEnabled===false ? ' · agenda notifications are off in Android settings' : ''}`;
+  node.textContent = `${permission.display === 'granted' ? `${count} notifications${alarms ? ` · ${alarms.pending} alarms` : ''} scheduled` : 'Notification permission needed'}${exact.exact_alarm !== 'granted' ? ' · allow exact timing' : ''}${alarms && !alarms.fullScreen ? ' · allow full-screen alarms for lock-screen controls' : ''}${alarms && alarms.channelEnabled === false ? ' · ringing alarms are off in Android settings' : ''}${window.TingsNative.background && nativeAgendaChannelEnabled===false ? ' · agenda notifications are off in Android settings' : ''}`;
 }
 function openBackgroundLocationDisclosure(){
   const copy = document.getElementById('background-location-disclosure-copy');
@@ -1591,7 +1591,13 @@ function initNativeReminders(){
     alarmTest.addEventListener('click',async ()=>{
       try{await window.TingsNative.notifications.requestPermissions();await window.TingsNative.alarms.test();showToast('Alarm will ring in 10 seconds. Snooze or stop to end it.');}
       catch(error){showToast(error.message);}
-    });help.append(hint);actions.append(fullScreen,alarmTest);
+    });help.append(hint);actions.append(fullScreen);
+    if(typeof window.TingsNative.alarms.openChannelSettings==='function'){
+      const alarmChannel=document.createElement('button');alarmChannel.type='button';alarmChannel.className='mini-text-btn';alarmChannel.textContent='Alarm notification settings';
+      alarmChannel.addEventListener('click',async ()=>{try{await window.TingsNative.alarms.openChannelSettings();}catch(error){showToast(error.message);}});
+      actions.append(alarmChannel);
+    }
+    actions.append(alarmTest);
   }
   if(window.TingsNative.background){
     const background=document.createElement('button');background.id='native-background-toggle';background.type='button';
