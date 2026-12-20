@@ -1,3 +1,41 @@
+// Shared by Home and native snapshots. Send only changes in the card's
+// symbol so a watch can advance without running the planner.
+function agendaStatusChanges(row,h){
+  const chunkMinutes = h?.breakable && row.chunkIndex != null && Number.isFinite(row.chunkMinutes)
+    ? Math.round(row.chunkMinutes) : null;
+  const dropAt = Number(row.dropAt);
+  const warningMin = typeof AGENDA_DROP_WARNING_MINUTES === 'number' ? AGENDA_DROP_WARNING_MINUTES : 15;
+  const warning = dropAt - warningMin * 60000;
+  const points = [0];
+  if(Number.isFinite(dropAt) && dropAt > 0)points.push(warning,dropAt);
+  let win = null;
+  if(h && typeof hasTimeWindow === 'function' && hasTimeWindow(h)){
+    const dayBase = typeof dayStart === 'function' ? dayStart(row.start) : row.start;
+    win = typeof fillTimeWindow === 'function' ? fillTimeWindow(h,dayBase) : null;
+    if(typeof hasHabitScheduleOptions === 'function' && hasHabitScheduleOptions(h)
+      && typeof fillDayWindows === 'function'){
+      const windows = fillDayWindows(h,dayBase) || [];
+      win = windows.find(item=>row.start >= item.start && row.start < item.end)
+        || windows.find(item=>item.start >= row.start)
+        || null;
+    }
+  }
+  const sessionMin = chunkMinutes != null
+    ? chunkMinutes
+    : (typeof clampDuration === 'function' ? clampDuration(h?.durationMinutes) : Math.max(1,Number(h?.durationMinutes) || 30));
+  const sessionMs = Math.max(0,sessionMin) * 60000;
+  const closingMs = Math.max(sessionMs,45 * 60000);
+  if(win)points.push(win.start,Math.max(win.start,win.end-closingMs));
+  const changes = [];
+  for(const at of points.sort((a,b)=>a-b)){
+    const state = at >= warning && at < dropAt ? 'dropping'
+      : !win ? 'anytime' : at < win.start ? 'later'
+      : at >= win.end-closingMs ? 'closing' : 'suggested';
+    if(changes.at(-1)?.state !== state)changes.push({at,state});
+  }
+  return {changes,opens:win?.start};
+}
+
 // Read-only home-screen projections. The Android shell renders these without
 // starting a WebView; both foreground and closed refresh use this same code.
 function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
@@ -41,6 +79,7 @@ function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
           hid:['fill','scheduled'].includes(row.kind) ? h?.hid || '' : '',
           title:clean(row.kind === 'travel' ? `Travel${row.toName ? ` to ${row.toName}` : ''}`
             : row.kind === 'blocked' ? row.label || 'Busy' : h?.name || 'Ting')};
+        if(row.kind === 'fill')result.statuses = agendaStatusChanges(row,h).changes;
         if(h && h.type !== 'zero' && !isEventItem(h) && ['fill','scheduled'].includes(row.kind)){
           result.actionKey = JSON.stringify([h.hid,key,row.occurrenceKey || '',row.start,row.end]);
           result.completion = {hid:h.hid,dayKey:key,occurrenceKey:row.occurrenceKey || '',scheduleOptionId:row.scheduleOptionId || '',

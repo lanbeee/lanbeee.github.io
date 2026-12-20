@@ -2794,9 +2794,10 @@ function agendaLeadStatus(row,h = null,now = Date.now()){
   if(row.kind === 'scheduled'){
     return {cls:'scheduled',icon:'ti-calendar-time',title:`fixed at ${label}`,chunkMinutes};
   }
-  const dropAt = Number(row.dropAt);
-  const warningMin = typeof AGENDA_DROP_WARNING_MINUTES === 'number' ? AGENDA_DROP_WARNING_MINUTES : 15;
-  if(Number.isFinite(dropAt) && dropAt > now && dropAt - now <= warningMin * 60000){
+  const {changes,opens} = agendaStatusChanges(row,h);
+  const state = changes.filter(change=>change.at<=now).at(-1)?.state;
+  if(state === 'dropping'){
+    const dropAt = Number(row.dropAt);
     const mins = Math.max(1,Math.round((dropAt - now) / 60000));
     return {
       cls:'agenda-dropping',
@@ -2805,44 +2806,18 @@ function agendaLeadStatus(row,h = null,now = Date.now()){
       chunkMinutes
     };
   }
-  if(!h || typeof hasTimeWindow !== 'function' || !hasTimeWindow(h)){
+  if(state === 'anytime'){
     return {cls:'agenda-anytime',icon:'ti-clock',title:`${baseTitle} · anytime`,chunkMinutes};
   }
-  const dayBase = typeof dayStart === 'function' ? dayStart(row.start) : row.start;
-  let win = typeof fillTimeWindow === 'function' ? fillTimeWindow(h,dayBase) : null;
-  if(typeof hasHabitScheduleOptions === 'function' && hasHabitScheduleOptions(h)
-    && typeof fillDayWindows === 'function'){
-    const windows = fillDayWindows(h,dayBase) || [];
-    win = windows.find(item=>row.start >= item.start && row.start < item.end)
-      || windows.find(item=>item.start >= row.start)
-      || null;
-  }
-  if(!win){
-    return {cls:'agenda-anytime',icon:'ti-clock',title:`${baseTitle} · anytime`,chunkMinutes};
-  }
-  if(now < win.start){
+  if(state === 'later'){
     return {
       cls:'agenda-later',
       icon:'ti-hourglass',
-      title:`${baseTitle} · starts at ${compactHomeTime(win.start)}`,
+      title:`${baseTitle} · starts at ${compactHomeTime(opens)}`,
       chunkMinutes
     };
   }
-  const sessionMin = chunkMinutes != null
-    ? chunkMinutes
-    : (typeof clampDuration === 'function' ? clampDuration(h.durationMinutes) : Math.max(1,Number(h.durationMinutes) || 30));
-  const sessionMs = Math.max(0,sessionMin) * 60000;
-  const closingMs = Math.max(sessionMs,45 * 60000);
-  if(now < win.end && (win.end - now) <= closingMs){
-    return {
-      cls:'agenda-closing',
-      icon:'ti-alarm',
-      title:`${baseTitle} · almost out of time`,
-      chunkMinutes
-    };
-  }
-  if(now >= win.end){
-    // Past the hard window — still show the suggestion, but as closing urgency.
+  if(state === 'closing'){
     return {
       cls:'agenda-closing',
       icon:'ti-alarm',

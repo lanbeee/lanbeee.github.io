@@ -473,12 +473,13 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror',e=>errors.push(e.message));
-      await page.addInitScript(()=>{
+      await page.addInitScript(simulateCapacitor=>{
+        if(simulateCapacitor)window.Capacitor = {isNativePlatform:()=>true,getPlatform:()=>'ios'};
         localStorage.clear();
         localStorage.setItem('tings_coach_install_v2','done');
         localStorage.setItem('tings_coach_essentials_v2','done');
         localStorage.setItem('tings_app_settings_v2',JSON.stringify({agendaOptimizer:false,showWeekOnHome:false}));
-      });
+      },process.env.TINGS_TEST_IOS_NATIVE === "1");
       await page.goto(BASE,{waitUntil:'load'});
       await page.evaluate(habits=>{save(habits);render();},[
         baseHabit({hid:'wk-nav-a',name:'First habit'})

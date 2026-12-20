@@ -254,6 +254,23 @@ const assert=require('node:assert/strict');
     await page.locator('#calendar-device-stop').click();
     assert.equal(await page.evaluate(()=>deviceCalendarPreferences().enabled),false);
     assert.deepEqual(errors,[]);
-    console.log('Android calendar sync: reconciliation, both planners, local privacy, read-only detail, UI, and failures passed.');
+    const ios=await page.evaluate(async()=>{
+      let opened=false;
+      window.TingsNative.platform='ios';
+      window.TingsNative.calendars.requestAccess=async()=>({granted:false});
+      window.TingsNative.calendars.openSettings=async()=>{opened=true;};
+      renderDeviceCalendarControls();
+      await chooseDeviceCalendars();
+      const button=$('calendar-device-settings');
+      button.click();
+      const denied=$('calendar-device-status').textContent;
+      const visible=!button.hidden;
+      window.TingsNative.calendars.requestAccess=async()=>({granted:true});
+      await chooseDeviceCalendars();
+      return {opened,visible,denied,recovered:button.hidden && !$('calendar-device-picker').hidden};
+    });
+    assert.match(ios.denied,/Full Access/);
+    assert.ok(ios.opened && ios.visible && ios.recovered,'iOS permission recovery opens app settings and restores the picker');
+    console.log('Android and iOS calendar sync: reconciliation, both planners, local privacy, read-only detail, UI, and failures passed.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

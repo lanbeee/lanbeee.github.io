@@ -23,7 +23,7 @@ const assert = require('node:assert/strict');
           {hid:'appt',name:'Class',type:'keepup',appointment:{repeat:'once',startDate:dateKey(base),startMinute:720},logs:[]}
         ]);
         const row=(i,h,m,endh,endm=0,extra={})=>({kind:'fill',i,hid:data[i].hid,start:at(h,m),end:at(endh,endm),...extra});
-        const timeline=[row(0,10,0,10,30),row(1,11,40,12),row(2,12,0,12,20),row(3,12,20,13),row(4,16,0,16,30),row(5,13,0,14),
+        const timeline=[row(0,10,0,10,30),row(1,11,40,12),row(2,12,0,12,20),row(3,12,20,13,0,{dropAt:at(12,30)}),row(4,16,0,16,30),row(5,13,0,14),
           {kind:'travel',start:at(11,20),end:at(11,40),toName:'Library'},
           {kind:'blocked',start:at(13),end:at(16),label:'Busy'}];
         const settings={...loadSortSettings(),blockedTimes:normalizeBlockedTimes([{id:'morning',label:'Morning',days:[0,1,2,3,4,5,6],start:0,end:630},
@@ -44,6 +44,9 @@ const assert = require('node:assert/strict');
     assert(!result.rows.some(row=>row.hid==='read'),'completed rows disappear');
     assert(result.rows.some(row=>row.title==='Travel to Library'),'travel remains occupied');
     assert(result.rows.find(row=>row.hid==='task').completion,'tasks expose an explicit completion action');
+    const statuses=result.rows.find(row=>row.hid==='task').statuses;
+    assert.deepEqual(statuses.map(s=>s.state),['anytime','dropping','anytime']);
+    assert.equal(statuses[2].at-statuses[1].at,15*60000,'watch matches Home drop warning');
     assert.equal(result.rows.find(row=>row.hid==='split').completion.minutes,20,'split action logs just the scheduled chunk');
     assert(!result.rows.find(row=>row.hid==='appt').completion,'events have no completion action');
     assert(!result.rows.find(row=>row.kind==='travel').completion,'travel cannot complete its destination');

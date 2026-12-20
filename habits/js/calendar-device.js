@@ -1,4 +1,4 @@
-// Android supplies complete, read-only snapshots. This merge also runs in the
+// The phone supplies complete, read-only snapshots. This merge also runs in the
 // background planner's private mirror; it never needs OAuth or a Tings server.
 const DEVICE_CALENDARS_KEY = 'tings_device_calendars_v1';
 function deviceCalendarPreferences({ensureSourceId=false}={}){
@@ -186,11 +186,23 @@ function applyDeviceCalendarSnapshot(snapshot,options={}){
 
 let deviceCalendarRefresh=null,deviceCalendarRefreshAgain=false,deviceCalendarChoices=[];
 function deviceCalendarStatus(message){const el=document.getElementById('calendar-device-status');if(el)el.textContent=message;}
+function calendarAccessHelp(){
+  const ios=window.TingsNative?.platform==='ios';
+  const button=document.getElementById('calendar-device-settings');
+  if(button)button.hidden=!ios;
+  deviceCalendarStatus(ios ? 'Allow Tings to read Calendars in Settings. Choose Full Access if asked. Existing meetings were kept.' : 'Calendar access is off. Allow it in Android app settings to connect.');
+}
 function renderDeviceCalendarControls(){
   const host=document.getElementById('calendar-device-controls');
   if(!host || !window.TingsNative?.isNative || !window.TingsNative.calendars)return;
+  if(window.TingsNative.platform==='ios'){
+    host.closest('.settings-full-only')?.classList.remove('settings-full-only');
+    const label=document.querySelector('#settings-calendar-head .settings-label');
+    if(label)label.textContent='Calendars & phone sync';
+  }
   if(!host.children.length)host.innerHTML=`${uiSettingsHelpHtml({id:'calendar-device-help',title:'phone calendar sync',body:'<p>Tings reads titles, times and available meeting links locally. Descriptions are scanned on the phone for supported meeting links and are not stored. Events update from your calendar and leave the agenda when they end. Outlook needs “Sync calendars” enabled in its account settings.</p><p>Refreshes on open and on calendar changes while open. '+(window.TingsNative?.platform === 'ios' ? 'While the app is closed, the agenda keeps its last calendar snapshot; closed-app refresh is not on iOS yet.' : 'For updates while closed, enable “refresh agenda while closed” under phone reminders and choose at least one reminder; Android may delay background updates.')+' Tings reminders start off. Your calendar app may also notify you.</p>'})}
-              <p class="field-hint">Meetings from calendars on this phone, for the next two weeks.</p>
+              <p class="field-hint">${window.TingsNative.platform==='ios' ? 'Show the next two weeks from Apple Calendar. Choose Full Access when asked. Tings only reads your selected calendars.' : 'Meetings from calendars on this phone, for the next two weeks.'}</p>
+              <button class="btn" id="calendar-device-settings" type="button" hidden>open Tings settings</button>
               <div class="btn-row">
                 <button class="btn primary" id="calendar-device-choose" type="button">choose phone calendars</button>
                 <button class="btn" id="calendar-device-refresh" type="button" hidden>refresh</button>
@@ -221,6 +233,7 @@ async function refreshDeviceCalendars(){
     deviceCalendarStatus('Refreshing calendars…');
     try{
       const snapshot=await api.read(prefs.calendarIds);
+      document.getElementById('calendar-device-settings')?.setAttribute('hidden','');
       const current=deviceCalendarPreferences();
       if(!current.enabled || JSON.stringify(current.calendarIds)!==selection)return;
       const result=applyDeviceCalendarSnapshot(snapshot,{calendarIds:prefs.calendarIds,sourceId:prefs.sourceId});
@@ -240,7 +253,7 @@ async function refreshDeviceCalendars(){
         changes.textContent=notes.join(' ');
       }
       renderIgnoredCalendarItems();renderCalendarDuplicateReview();
-    }catch(error){deviceCalendarStatus(error.message || 'Calendar refresh failed. Existing meetings were kept.');return {error:error.message || 'Calendar refresh failed'};}
+    }catch(error){if(error.code==='CALENDAR_ACCESS')calendarAccessHelp();else deviceCalendarStatus(error.message || 'Calendar refresh failed. Existing meetings were kept.');return {error:error.message || 'Calendar refresh failed'};}
     finally{deviceCalendarRefresh=null;}
   })();
   const refreshResult=await deviceCalendarRefresh;
@@ -250,7 +263,8 @@ async function refreshDeviceCalendars(){
 async function chooseDeviceCalendars(){
   const api=window.TingsNative?.calendars;if(!api)return;
   try{
-    if(!(await api.requestAccess()).granted)throw new Error('Calendar access is off. Allow it in Android app settings to connect.');
+    if(!(await api.requestAccess()).granted){calendarAccessHelp();return;}
+    document.getElementById('calendar-device-settings').hidden=true;
     const result=await api.list();deviceCalendarChoices=result.calendars || [];
     const selected=new Set(deviceCalendarPreferences().calendarIds),list=document.getElementById('calendar-device-list');
     list.replaceChildren();
@@ -263,11 +277,15 @@ async function chooseDeviceCalendars(){
     }
     document.getElementById('calendar-device-picker').hidden=false;
     deviceCalendarStatus(deviceCalendarChoices.length ? 'Select calendars, then save.' : 'No phone calendars found. Enable calendar sync for your Google or Outlook account first.');
-  }catch(error){deviceCalendarStatus(error.message);}
+  }catch(error){if(error.code==='CALENDAR_ACCESS')calendarAccessHelp();else deviceCalendarStatus(error.message);}
 }
 function initDeviceCalendars(){
   if(!window.TingsNative?.isNative || !window.TingsNative.calendars)return;
   renderDeviceCalendarControls();
+  document.getElementById('calendar-device-settings').addEventListener('click',async()=>{
+    try{await window.TingsNative.calendars.openSettings();}
+    catch(error){deviceCalendarStatus(error.message);}
+  });
   document.getElementById('calendar-device-choose').addEventListener('click',()=>void chooseDeviceCalendars());
   document.getElementById('calendar-device-save').addEventListener('click',()=>{
     const calendarIds=[...document.querySelectorAll('#calendar-device-list input:checked')].map(el=>el.value);

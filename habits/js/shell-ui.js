@@ -994,6 +994,11 @@ let edgeBackSettling = false;
 let edgeBackGeneration = 0;
 let edgeBackSurfaceEl = null;
 
+// The iPhone WKWebView traverses our page history. Android dispatches Back itself.
+function nativeOwnsBackStack(){
+  return window.Capacitor?.isNativePlatform?.() && window.Capacitor.getPlatform?.() !== 'ios';
+}
+
 function browserOpenPages(){
   const wraps = [...document.querySelectorAll('.sheet-wrap.open')];
   const paneId = getPane()?.dataset.activeSheet;
@@ -1008,7 +1013,7 @@ function browserSamePages(a,b){
 
 const BROWSER_SCROLL_HOST_SELECTOR = '.detail-pager,.detail-page,.detail-minimal-settings,.detail-dots,.settings-stack,.add-content,.manager-body,.wv-scroller,.wv-yscroll,.assistant-messages,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.picker-content,.home-filter-groups,.day-logs-list,.detail-search-results';
 function rememberBrowserPageScroll(pages = browserNavigationEntries[browserNavigationIndex]){
-  if(window.Capacitor?.isNativePlatform?.())return;
+  if(nativeOwnsBackStack())return;
   for(const page of pages || []){
     const inner = getSheetInner(page.id);
     if(!inner)continue;
@@ -1030,7 +1035,7 @@ function rememberBrowserPageScroll(pages = browserNavigationEntries[browserNavig
 }
 
 function registerBrowserPage(id,reopen,fromAdd = false,detailHid = null){
-  if(window.Capacitor?.isNativePlatform?.())return;
+  if(nativeOwnsBackStack())return;
   let key = id;
   if(id === 'detail-sheet'){
     const hid = detailHid || load()[detailIdx]?.hid;
@@ -1076,14 +1081,14 @@ function registerBrowserPage(id,reopen,fromAdd = false,detailHid = null){
 }
 
 function syncBrowserBack(immediate = false,nextPages = null){
-  if(window.Capacitor?.isNativePlatform?.() || browserNavigationApplying)return;
+  if(nativeOwnsBackStack() || browserNavigationApplying)return;
   // Defer dismissals to coalesce close-then-open transitions. Openers record
   // their destination before revealing it so WebKit snapshots the outgoing page.
   if(browserNavigationQueued && !immediate)return;
   browserNavigationQueued = true;
   const apply = ()=>{
     browserNavigationQueued = false;
-    if(window.Capacitor?.isNativePlatform?.() || browserNavigationApplying || appBackHistoryCleaning)return;
+    if(nativeOwnsBackStack() || browserNavigationApplying || appBackHistoryCleaning)return;
     if(!browserNavigationSession){
       browserNavigationSession = Math.random().toString(36).slice(2);
       history.replaceState({...history.state,tingsSheetBack:false,
@@ -1343,7 +1348,7 @@ function edgeBackFromTouch(e, id){
 }
 
 document.addEventListener('touchstart', e=>{
-  if(window.Capacitor?.isNativePlatform?.() || browserOwnsEdgeNavigation() || appBackHistoryCleaning)return;
+  if(nativeOwnsBackStack() || browserOwnsEdgeNavigation() || appBackHistoryCleaning)return;
   if(edgeBack && e.touches.length > 1){
     edgeBack.cancelled = true;
     edgeBackRelease(false);
@@ -1419,7 +1424,7 @@ document.addEventListener('touchcancel', ()=>{
 }, {capture:true, passive:false});
 
 window.addEventListener('popstate',event=>{
-  if(window.Capacitor?.isNativePlatform?.())return;
+  if(nativeOwnsBackStack())return;
   const navigation = event.state?.tingsNavigation;
   if(navigation?.session !== browserNavigationSession)return;
   const target = browserNavigationEntries[navigation.index];
@@ -1491,7 +1496,7 @@ function openSheet(id,opts = {}){
   }
   // The overview is a permanent pane on wide tiers; the modal is never opened.
   if (paneTierActive() && id === 'overview-sheet')return;
-  if(!window.Capacitor?.isNativePlatform?.()){
+  if(!nativeOwnsBackStack()){
     const pages = browserOpenPages().filter(page=>page.id !== id);
     pages.push(browserSheetPages.get(id));
     syncBrowserBack(true,pages);
