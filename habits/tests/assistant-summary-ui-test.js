@@ -52,13 +52,15 @@ async function runDetailEntry(browser){
     await page.waitForFunction(() => document.activeElement === $('detail-ask-input'));
     assert.equal(await reads(), 0, 'opening Ask keeps the request under user control');
     await page.locator('#detail-search-toggle').click();
-    assert.ok(await page.locator('#detail-search-results button').count() > 0, 'browse lists settings before typing');
+    await page.locator('#detail-search-results button').first().waitFor({state:'visible'});
+    assert.match(await page.locator('#detail-search-status').textContent(),/Walk.*Find a setting/);
     await page.locator('#detail-cool').click();
     assert.equal(await page.evaluate(() => document.activeElement.id), 'detail-search-toggle', 'closing browse returns to the Summary action');
     await page.locator('#detail-search-toggle').click();
     await search('duration');
     assert.equal(await reads(), 0, 'typing and search never run inference');
     assert.ok(await page.locator('#detail-search-ask').isVisible(), 'explicit Ask is available even with matching settings');
+    assert.ok(await page.evaluate(()=>$('detail-search-ask').getBoundingClientRect().top >= $('detail-search-results').getBoundingClientRect().bottom));
     await page.keyboard.press('Enter');
     assert.ok(await page.locator('#detail-duration').isVisible(), 'Enter on matching search opens the setting');
     assert.equal(await reads(), 0, 'search navigation makes no model call');
@@ -395,7 +397,7 @@ async function runSummaryEditFlow(browser){
     await page.waitForFunction(() => $('detail-duration').classList.contains('detail-search-hit'));
     assert.equal(await page.evaluate(() => document.activeElement.id === 'detail-duration'), false);
     assert.equal(await page.evaluate(() => getSheetInner('detail-sheet').classList.contains('detail-editing')), false);
-    await page.evaluate(() => scrollDetailToNav('summary'));
+    assert.equal(await page.evaluate(()=>detailSummaryOnScreen()),false,'ask from the setting tab');
 
     const ask = async text => {
       await page.locator('#detail-ask-input').fill(text);
@@ -404,6 +406,7 @@ async function runSummaryEditFlow(browser){
     };
     const active = '#detail-summary-thread [data-detail-proposal]:not(.is-retired)';
     await ask('change it');
+    assert.equal(await page.evaluate(()=>detailSummaryOnScreen()),true,'the reply opens on Summary');
     assert.equal(await page.locator(`${active} [data-focus-save]`).count(), 0, 'a question cannot save or claim to open staged edits');
     assert.equal(await page.locator('#detail-ask-guides-row button').first().innerText(), 'Frequency', 'common settings lead the suggestions');
     await page.locator('#detail-ask-guides-row [data-detail-guide="durationMinutes"]').click();

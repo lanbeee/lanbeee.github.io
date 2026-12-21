@@ -91,12 +91,13 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
     await page.locator('#detail-search-toggle').click();
     assert.ok(await page.locator('#detail-search-panel').isVisible(),'the search icon focuses search without dismissing it');
     const fieldBox=await page.locator('.detail-bottom-bar .detail-search-control').boundingBox();
-    assert.ok(fieldBox.y>600,'search expands in the bottom dock');
+    assert.ok(fieldBox.y>=0 && fieldBox.y<100,'search opens at the top');
+    assert.equal(await page.locator('#detail-head-card').isVisible(),false);
     const radius=await page.locator('.detail-bottom-bar .detail-search-control').evaluate(el=>parseFloat(getComputedStyle(el).borderRadius));
     assert.ok(radius>=fieldBox.height/2,'search container is a rounded pill');
     assert.equal(await page.locator('.detail-bottom-bar .detail-search-control').evaluate(el=>getComputedStyle(el).boxShadow),'none','focused search stays flat like Home');
     const dock=await page.locator('.detail-bottom-bar').boundingBox();
-    assert.ok(844-dock.y-dock.height<=12,'open search sinks to the bottom like Home');
+    assert.ok(dock.y+dock.height<=(await page.locator('#detail-search-scroll').boundingBox()).y,'search stays above results');
     await page.locator('#detail-cool').click();
     assert.equal(await identityTab.getAttribute('aria-selected'),'true','X returns to the same detail tab');
     assert.equal(await page.locator('[data-detail-nav="identity"]').evaluate(el=>el.scrollTop),returnScroll,'X restores the detail scroll position');
@@ -325,7 +326,7 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
       }
       if(width===390){
         const dock=await page.locator('.detail-bottom-bar').boundingBox();
-        assert.ok(height-lift-(dock.y+dock.height)<=12,'search sits close to the keyboard');
+        assert.ok(height-lift-(dock.y+dock.height)>=60,'short screens leave space for results');
       }
       await page.evaluate(()=>setDetailDirty(true));
       for(const selector of ['#detail-save','#detail-close']){

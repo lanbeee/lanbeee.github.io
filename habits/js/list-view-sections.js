@@ -180,7 +180,14 @@ function refitDayHeaderChips(){
     document.querySelectorAll('.section-header').forEach(fitDayHeaderChips);
   });
 }
-window.addEventListener('resize',refitDayHeaderChips,{passive:true});
+// Keyboard animation changes height only. Re-fitting every chip forces
+// repeated style and layout passes across the agenda behind the editor.
+let headerFitWidth = window.innerWidth;
+window.addEventListener('resize',()=>{
+  if(headerFitWidth === window.innerWidth)return;
+  headerFitWidth = window.innerWidth;
+  refitDayHeaderChips();
+},{passive:true});
 // Web fonts (Tabler icons, system text swaps) often land after the headers
 // have already been fitted; refit when the loading set drains or a late swap
 // changes glyph widths.
@@ -1762,6 +1769,7 @@ document.addEventListener('click',e=>{
 // a tap opens the samples sheet instead of detail. Blank home keeps #empty.
 function appendHomeSamplesLink(list){
   if(!list)return;
+  appendHomeSearchActions(list,'');
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'home-samples-link';
@@ -1773,6 +1781,41 @@ function appendHomeSamplesLink(list){
       if(typeof openSampleHabitsSheet === 'function')openSampleHabitsSheet();
     });
   }
+}
+
+// One shortcut per matching collection keeps common names from burying
+// Create. The manager shows every match, including duplicate names.
+function appendHomeSearchActions(list,query){
+  const action = (icon,title,subtitle,run)=>{
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'home-search-action';
+    button.innerHTML = `<i class="ti ti-${icon}" aria-hidden="true"></i><span class="home-samples-copy"><b></b><small></small></span><i class="ti ti-chevron-right" aria-hidden="true"></i>`;
+    button.querySelector('b').textContent = title;
+    button.querySelector('small').textContent = subtitle;
+    button.addEventListener('click',run);
+    list.append(button);
+  };
+  const term = query.toLocaleLowerCase();
+  if(term.length >= 2){
+    const group = (icon,title,aliases,items,label,open)=>{
+      const category = aliases.some(alias=>alias.startsWith(term));
+      const matches = items.map(label).filter(name=>name?.toLocaleLowerCase().includes(term));
+      if(!matches.length && !category)return;
+      const preview = matches.slice(0,2).join(', ') + (matches.length>2 ? '…' : '');
+      action(icon,title,category ? 'View all' : preview,()=>{
+        closeSearch();
+        open(category ? '' : query);
+      });
+    };
+    group('map-pin','Places',['places','locations'],sortSettings.locations || [],l=>l.name,
+      search=>openLocationsManager({search,resetFilters:true}));
+    group('cloud','Weather profiles',['weather profiles','profiles'],sortSettings.weatherProfiles || [],p=>p.name,
+      search=>openWeatherManager({search}));
+    group('clock','Busy times',['busy times','blocked times'],sortSettings.blockedTimes || [],b=>b.label,
+      search=>openBusyManager({search}));
+  }
+  action('plus','Create new Ting',query || 'Add a habit or task',()=>openAddSheetFromChrome(searchQuery.trim()));
 }
 
 let _homeSearchIndexCache = null;
@@ -1887,7 +1930,8 @@ function render(opts){
     const filterLabel = typeof describeActiveHomeFilters === 'function' ? describeActiveHomeFilters() : '';
     empty.classList.toggle('is-action',data.length > 0 && !sortSettings.showSnoozed && !hasSearch);
     if(hasSearch){
-      empty.innerHTML = 'no matches<br><span class="empty-sub">try a habit name, topic, or place</span>';
+      appendHomeSearchActions(list,searchQuery.trim());
+      empty.style.display = 'none';
     }else if(filterLabel){
       empty.innerHTML = `nothing matches ${escapeHtml(filterLabel)}<br><span class="empty-sub">tap to clear filters</span>`;
       empty.onclick = ()=>{
@@ -2551,8 +2595,10 @@ function render(opts){
   }
   } // end of the `else` (non-deferred) branch
 
-  if(searching)list.appendChild(appendTarget);
-  appendHomeSamplesLink(list);
+  if(searching){
+    list.appendChild(appendTarget);
+    appendHomeSearchActions(list,searchQuery.trim());
+  }else appendHomeSamplesLink(list);
 
   // Fresh headers may already sit stuck at the viewport top (background
   // refresh mid-scroll) — set their tone before the next scroll tick.

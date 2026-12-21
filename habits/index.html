@@ -83,7 +83,7 @@
       <span class="app-bar-title">Tings</span>
     </button>
     <div class="app-bar-search" id="app-bar-search" aria-hidden="true">
-      <input type="search" id="habit-search" aria-label="search habits" placeholder="search habits" autocomplete="off" autocorrect="off" spellcheck="false" />
+      <input type="search" id="habit-search" aria-label="Search Tings, places, weather profiles and busy times" placeholder="Search Tings & more" autocomplete="off" autocorrect="off" spellcheck="false" />
       <button class="icon-btn search-clear" id="clear-search" aria-label="clear search" type="button">
         <i class="ti ti-x" aria-hidden="true"></i>
       </button>
@@ -452,13 +452,15 @@
         <div class="detail-dots" role="tablist" aria-label="detail pages"></div>
       </div>
       <div id="detail-search-panel" class="detail-search-panel" hidden>
-        <button type="button" id="detail-search-ask" class="detail-search-assistant" hidden>
-          <i class="ti ti-sparkles" aria-hidden="true"></i>
-          <span><b id="detail-search-ask-label">Ask assistant</b><small>Review before saving</small></span>
-          <i class="ti ti-arrow-up-right" aria-hidden="true"></i>
-        </button>
         <p id="detail-search-status" class="field-hint" role="status" aria-live="polite"></p>
-        <div id="detail-search-results" class="detail-search-results" aria-label="matching detail settings"></div>
+        <div class="detail-search-results" id="detail-search-scroll">
+          <div id="detail-search-results" aria-label="matching detail settings"></div>
+          <button type="button" id="detail-search-ask" class="detail-search-assistant" hidden>
+            <i class="ti ti-sparkles" aria-hidden="true"></i>
+            <span><b id="detail-search-ask-label">Ask assistant</b><small>Review before saving</small></span>
+            <i class="ti ti-arrow-up-right" aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
       <div class="detail-pager" aria-label="habit details">
         <section class="detail-page detail-section tune-section detail-summary-page" data-detail-nav="summary">

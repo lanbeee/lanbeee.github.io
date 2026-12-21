@@ -2111,6 +2111,7 @@ function setSearchOpen(open,options = {}){
   // "search opened but there is nothing to type and no keyboard".
   if(typeof reparentSearch === 'function')reparentSearch();
   const wide = paneTierActive();
+  syncSearchDockExit(nav,open);
   const previousQuery = searchQuery;
   if(options.clear)searchQuery = '';
   if (wide) {
@@ -2137,7 +2138,15 @@ function setSearchOpen(open,options = {}){
   updateKeyboardLift();
   // Opening/closing empty search only changes chrome. Rebuilding the agenda
   // here makes its rows flash while the keyboard is animating.
-  if(options.render !== false && previousQuery !== searchQuery)render();
+  if(options.render === false)return;
+  if(!open && !searchQuery && document.body.classList.contains('native-ios')){
+    // Let the keyboard dismiss and the header paint before restoring a
+    // filtered agenda. A quick close before the debounce needs no rebuild.
+    _searchRenderedQuery = '';
+    if(_homeSearchIndexCache)requestAnimationFrame(()=>setTimeout(()=>{
+      if(!searchQuery && _homeSearchIndexCache)render();
+    },0));
+  }else if(previousQuery !== searchQuery)render();
 }
 
 // HYBRID: close and clear search UI
@@ -2159,7 +2168,7 @@ function shouldDismissSearchFromTap(target){
   // Close/clear controls handle their own clicks — don't double-fire dismiss
   // here or the follow-up click reopens search (toggle sees it already closed).
   if(target.closest('#habit-search,#clear-search,#open-search,#bar-open-search'))return false;
-  if(target.closest('.sheet-wrap.open'))return false;
+  if(target.closest('.sheet-wrap.open,.home-search-action'))return false;
   if(searchQuery.trim() && target.closest('.swipe-row,.ting-card,.swipe-actions'))return false;
   return true;
 }

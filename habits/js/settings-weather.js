@@ -421,6 +421,7 @@ const WEATHER_PROFILE_TEMPLATES = [
 ];
 
 function openWeatherManager(opts = {}){
+  if(opts.search != null)Object.assign(weatherManagerState,{search:String(opts.search),filter:'all'});
   if(opts.fromAdd && $('add-sheet').classList.contains('open'))closeSheet('add-sheet');
   weatherManagerReturnSheet = opts.returnSheet || null;
   weatherManagerOnClose = typeof opts.onClose === 'function' ? opts.onClose : null;

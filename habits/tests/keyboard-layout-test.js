@@ -191,8 +191,7 @@ async function rAF2(page){
             const r = document.querySelector('.detail-bottom-bar').getBoundingClientRect();
             return {top:r.top,bottom:r.bottom};
           },height);
-          const expectedBottom = height===844 ? height-34 : height;
-          assert.ok(dock.top>=0 && Math.abs(dock.bottom-expectedBottom)<=1,`detail search meets keyboard/safe edge at ${height}: ${JSON.stringify(dock)}`);
+          assert.ok(dock.top>=0 && dock.bottom<=120,`detail search stays at the top at ${height}: ${JSON.stringify(dock)}`);
         }
 
         await page.evaluate(()=>{setDetailSearchOpen(false,false);scrollDetailToNav('identity','auto');});
@@ -253,25 +252,27 @@ async function rAF2(page){
             return {bottom:dock.bottom,sheetBottom:inner.bottom,open:surface==='home'?isSearchOpen():$('detail-sheet').classList.contains('open')};
           },{height,reportedHeight,offsetTop,surface});
           const height = 544;
+          const topDock = (await sample(844,844)).bottom;
+          const expectedEdge = (bottom,offset=0)=>surface==='detail' ? topDock+offset : bottom;
           let frame = await sample(height,844);
-          assert.ok(Math.abs(frame.bottom-height)<=1,`${surface} visual-first frame stays at keyboard: ${JSON.stringify(frame)}`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} visual-first frame stays at keyboard: ${JSON.stringify(frame)}`);
           await page.setViewportSize({width:390,height});
           frame = await sample(height,844);
-          assert.ok(Math.abs(frame.bottom-height)<=1,`${surface} stale innerHeight must not double lift: ${JSON.stringify(frame)}`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} stale innerHeight must not double lift: ${JSON.stringify(frame)}`);
           if(surface==='detail')assert.ok(Math.abs(frame.sheetBottom-height)<=1,'detail surface fills the visible screen without exposing Home');
           await page.setViewportSize({width:390,height:844});
           frame = await sample(height,height);
-          assert.ok(Math.abs(frame.bottom-height)<=1,`${surface} layout-first close frame stays at keyboard: ${JSON.stringify(frame)}`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} layout-first close frame stays at keyboard: ${JSON.stringify(frame)}`);
           frame = await sample(844,844);
-          assert.ok(Math.abs(frame.bottom-844)<=1,`${surface} returns to bottom after keyboard closes`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(844))<=1,`${surface} returns to bottom after keyboard closes`);
           assert.equal(frame.open,true,'asynchronous viewport steps retain the current screen');
           await page.setViewportSize({width:390,height});
           frame = await sample(844,844);
-          assert.ok(Math.abs(frame.bottom-height)<=1,`${surface} layout-first open frame stays at keyboard: ${JSON.stringify(frame)}`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} layout-first open frame stays at keyboard: ${JSON.stringify(frame)}`);
           await page.setViewportSize({width:390,height:844});
           await sample(844,844);
           const panned = await sample(500,844,44);
-          assert.ok(Math.abs(panned.bottom-544)<=1,`${surface} dock follows the panned visual viewport`);
+          assert.ok(Math.abs(panned.bottom-expectedEdge(544,44))<=1,`${surface} dock follows the panned visual viewport`);
           await sample(844,844);
         }
 
@@ -302,8 +303,8 @@ async function rAF2(page){
             assert.equal(native.lift,'0px','resized WebView needs no additional keyboard lift');
             assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.detail-page.tune-section')).paddingLeft),contentPadding,'portrait detail content keeps its padding');
             assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.detail-calendar-page .detail-about')).display),historyCopy,'portrait history content is not hidden by keyboard');
-            const expectedBottom = height===844 ? height-34 : height;
-            assert.ok(Math.abs(native.bottom-expectedBottom)<=1,`native ${surface} dock meets keyboard/safe edge: ${JSON.stringify(native)}`);
+            const expectedBottom = surface==='home' ? (height===844 ? height-34 : height) : 0;
+            assert.ok(surface==='home' ? Math.abs(native.bottom-expectedBottom)<=1 : native.bottom>0 && native.bottom<=120,`native ${surface} dock meets keyboard/safe edge: ${JSON.stringify(native)}`);
             if(height===544){
               const baseline = await page.evaluate(()=>document.querySelector('.detail-head').getBoundingClientRect().toJSON());
               await page.evaluate(()=>document.documentElement.style.setProperty('--safe-area-inset-bottom','34px'));
@@ -316,11 +317,11 @@ async function rAF2(page){
                   const head = document.querySelector('.detail-head').getBoundingClientRect();
                   return {bottom:dock.bottom,headerTop:head.top,headerHeight:head.height,lift:document.documentElement.style.getPropertyValue('--keyboard-lift')};
                 },{surface,transientHeight});
-                assert.ok(Math.abs(transient.bottom-544)<=1,`Pixel ${surface} ignores duplicate visual IME inset: ${JSON.stringify(transient)}`);
+                assert.ok(Math.abs(transient.bottom-native.bottom)<=1,`Pixel ${surface} ignores duplicate visual IME inset: ${JSON.stringify(transient)}`);
                 assert.equal(transient.lift,'0px');
                 if(surface==='detail'){
                   assert.equal(transient.headerTop,baseline.top,'detail header stays in place through transient viewport');
-                  assert.equal(transient.headerHeight,baseline.height,'detail header remains visible at original size');
+                  assert.equal(transient.headerHeight,baseline.height,'detail header stays hidden');
                 }
               }
               await page.evaluate(()=>document.documentElement.style.setProperty('--safe-area-inset-bottom','0px'));
@@ -330,7 +331,7 @@ async function rAF2(page){
                 const dock = document.querySelector(surface==='home'?'.bottom-nav':'.detail-bottom-bar').getBoundingClientRect();
                 return {bottom:dock.bottom,sheetHeight:document.querySelector('.detail-sheet').getBoundingClientRect().height};
               },surface);
-              assert.ok(Math.abs(closing.bottom-810)<=1,`${surface} native keyboard exit restores its safe area immediately`);
+              assert.ok(Math.abs(closing.bottom-(surface==='home'?810:native.bottom))<=1,`${surface} native keyboard exit restores its safe area immediately`);
               if(surface==='detail')assert.equal(closing.sheetHeight,844,'detail exit does not wait for viewport JS');
               await page.evaluate(()=>{updateKeyboardLift=window.realPixelUpdate;visualViewport.height=544;});
               await page.setViewportSize({width:390,height:544});
@@ -394,6 +395,65 @@ async function rAF2(page){
         assert.ok(await page.locator('.detail-page-nav').isVisible(),'native Cancel restores browsing navigation after keyboard exit');
         assert.ok(await page.locator('#detail-cool').isVisible(),'native Cancel restores Close after keyboard exit');
         assert.deepEqual(errors,[]);
+      }finally{await page.close();}
+    }
+
+    // A cold iPhone keyboard can arrive well after focus. Search must
+    // already be visible and stay in place when the WebView shrinks.
+    {
+      const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+      try{
+        await page.addInitScript(items=>{
+          window.TingsNative = {isNative:true,platform:'ios'};
+          localStorage.setItem('tings_v2',JSON.stringify(items));
+          localStorage.setItem('tings_app_settings_v2',JSON.stringify({minimalMode:false,agendaOptimizer:false}));
+          for(const key of ['tings_coach_install_v2','tings_coach_essentials_v2'])localStorage.setItem(key,'done');
+        },Array.from({length:12},(_,i)=>baseHabit({hid:'ios-'+i,name:'Routine '+i,type:'zero'})));
+        for(const surface of ['home','detail','settings']){
+          await page.setViewportSize({width:390,height:844});
+          await page.goto(BASE);
+          await page.locator('#open-search').waitFor({state:'visible'});
+          await page.evaluate(surface=>{
+            document.documentElement.style.setProperty('--safe-area-inset-top','47px');
+            if(surface==='detail')openDetail(0);
+            if(surface==='settings')openSettingsSheet();
+          },surface);
+          const dayTop = surface==='home' ? (await page.locator('.section-header').first().boundingBox()).y : null;
+          const input = page.locator(surface==='home'?'#habit-search':'#'+surface+'-search-input');
+          await page.locator(surface==='home'?'#open-search':'#'+surface+'-search-toggle').tap();
+          assert.ok(await input.evaluate(el=>el===document.activeElement),surface+' focuses on tap');
+          const before = await input.boundingBox();
+          assert.ok(before.y>=47 && before.y<260,surface+' clears the status area and keyboard before resize');
+          await page.setViewportSize({width:390,height:510});
+          await rAF2(page);
+          const after = await input.boundingBox();
+          assert.ok(Math.abs(before.y-after.y)<=1,surface+' stays still during keyboard entry '+JSON.stringify({before,after}));
+          if(surface!=='home'){
+            const result = page.locator('#'+surface+'-search-results button').first();
+            await result.waitFor({state:'visible'});
+            const row = await result.boundingBox();
+            assert.ok(row.y>=after.y+after.height && row.y+row.height<=510,surface+' exposes first result');
+          }else{
+            assert.equal((await page.locator('.section-header').first().boundingBox()).y,dayTop,'opening search preserves Today');
+            await input.fill('Routine 3');
+            await page.waitForFunction(()=>document.querySelectorAll('#list .ting-card').length===1);
+          }
+          const close = page.locator({home:'#open-search',detail:'#detail-cool',settings:'#settings-search-dismiss'}[surface]);
+          await close.tap();
+          const restored = surface==='settings' ? page.locator('#settings-close') : close;
+          assert.ok(!await input.isVisible(),surface+' hides the field immediately');
+          assert.ok(!await restored.isVisible(),surface+' does not flash controls at the old keyboard edge');
+          await page.setViewportSize({width:390,height:844});
+          await restored.waitFor({state:'visible'});
+          assert.ok((await restored.boundingBox()).y>650,surface+' restores controls at the resting edge');
+          if(surface==='home'){
+            await page.waitForFunction(()=>document.querySelectorAll('#list .ting-card').length===12);
+            await close.tap();
+            assert.equal(await page.locator('.home-samples-link').isVisible(),false);
+            await input.fill('Routine 3');
+            await page.waitForFunction(()=>document.querySelectorAll('#list .ting-card').length===1);
+          }
+        }
       }finally{await page.close();}
     }
 
@@ -531,7 +591,7 @@ async function rAF2(page){
               assert.equal(frame.header.height,baseline.height,`${ctx}: header retains its size`);
               assert.ok(Math.abs(frame.dock.bottom-(height+offsetTop))<=1,`${ctx}: dock meets keyboard once: ${JSON.stringify(frame.dock)}`);
               assert.ok(frame.input.top>=frame.header.bottom,`${ctx}: composer clears header`);
-              assert.ok(frame.send.top>=frame.input.bottom-1 && frame.send.bottom<=height+offsetTop,`${ctx}: next action is visible`);
+              assert.ok(frame.send.left>=frame.input.right-1 && frame.send.bottom<=height+offsetTop && frame.send.height>0,`${ctx}: next action is visible`);
               assert.equal(frame.focus,'detail-ask-input',`${ctx}: focus survives viewport changes`);
               assert.equal(frame.text,'Make this 40 minutes');
               assert.equal(frame.scrolls,0,`${ctx}: focus never triggers delayed conversation jump`);

@@ -44,6 +44,10 @@ try{
 if(typeof maybeClaimItemShareFromHash === 'function'){
   void maybeClaimItemShareFromHash().catch(()=>{});
 }
+if(window.TingsNative?.isNative && window.TingsNative.platform === 'ios'){
+  document.body.classList.add('native-ios');
+}
+
 // Launch (Play) builds ship without sharing: remove every Share item /
 // shared display entry point from the detail pane. Personal native builds
 // keep the controls; inbound claim links and publish loops already no-op
@@ -350,9 +354,14 @@ document.querySelectorAll('[data-add-due]').forEach(button=>button.addEventListe
   if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
 }));
 
-function openAddSheetFromChrome(){
+function openAddSheetFromChrome(name){
   closeSearch();
   applyAddDefaults();
+  if(typeof name === 'string' && name){
+    const field = $('ting-message');
+    field.value = name.slice(0,field.maxLength).replace(/[\uD800-\uDBFF]$/,'');
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  }
   openSheet('add-sheet',{skipEntryMotion:true});
   $('ting-message').focus({preventScroll:true});
 }
@@ -360,16 +369,14 @@ function openAddSheetFromChrome(){
 // never blurs the focused name input on a trailing GestureTap.
 $('open-add').addEventListener('click',openAddSheetFromChrome);
 
-$('open-search').addEventListener('click',()=>{
-  if(typeof homeSearchAvailable === 'function' && !homeSearchAvailable())return;
+// updateSortButton already gates both buttons. Don't reload the planner
+// on the tap that needs to bring up the keyboard.
+function toggleHomeSearch(){
   if(isSearchOpen())closeSearch();
   else setSearchOpen(true);
-});
-$('bar-open-search')?.addEventListener('click',()=>{
-  if(typeof homeSearchAvailable === 'function' && !homeSearchAvailable())return;
-  if(isSearchOpen())closeSearch();
-  else setSearchOpen(true);
-});
+}
+$('open-search').addEventListener('click',toggleHomeSearch);
+$('bar-open-search')?.addEventListener('click',toggleHomeSearch);
 $('bar-open-add')?.addEventListener('click',openAddSheetFromChrome);
 $('bar-open-overview')?.addEventListener('click',()=>openRememberedCalendar());
 // Wide-layout chrome: current place and the shared filters live in the app-bar.

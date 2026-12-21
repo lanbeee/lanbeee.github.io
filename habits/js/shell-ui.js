@@ -673,7 +673,30 @@ let nativeKeyboardRestHeight = 0;
 let nativeKeyboardLayoutWidth = 0;
 let nativeKeyboardRestSafeBottom = 0;
 let keyboardViewportAtRest = false;
-// Android SystemBars and the iOS Keyboard plugin both resize the WebView.
+// Don't show the returning bottom controls halfway up the screen while UIKit
+// still reports the short viewport. Reopening cancels the exit immediately.
+let returningSearchDock = null;
+function syncSearchDockExit(dock,opening){
+  if(!dock || !document.body.classList.contains('native-ios') || paneTierActive())return;
+  dock.getAnimations().filter(a=>a.id==='search-return').forEach(a=>a.cancel());
+  if(returningSearchDock){
+    returningSearchDock.classList.remove('waiting-for-keyboard');
+    returningSearchDock = null;
+  }
+  if(opening)return;
+  if(nativeKeyboardRestHeight - document.documentElement.clientHeight > 2){
+    returningSearchDock = dock;
+    dock.classList.add('waiting-for-keyboard');
+  }else revealSearchDock(dock);
+}
+function revealSearchDock(dock){
+  dock.classList.remove('waiting-for-keyboard');
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    dock.animate([{opacity:0},{opacity:1}],{id:'search-return',duration:160,easing:'ease-out'});
+  }
+}
+
+// Android SystemBars and the iOS layout guide both resize the WebView.
 function keyboardResizesWebView(){
   const native = window.TingsNative;
   return native?.isNative && (native.platform === 'android' || native.platform === 'ios')
@@ -724,6 +747,10 @@ function updateKeyboardLift(){
     : !viewport || (viewport.height >= layoutHeight - 1 && Math.abs(viewport.offsetTop) < 1);
   // Use the full height loss, including the part Safari panned past.
   const imeHeight = nativeResized ? nativeKeyboardRestHeight - layoutHeight : layoutHeight - (viewport?.height || layoutHeight);
+  if(returningSearchDock && imeHeight<=2){
+    revealSearchDock(returningSearchDock);
+    returningSearchDock = null;
+  }
   document.body.classList.toggle('keyboard-visible',Boolean(needsLift && imeHeight > 80 && Math.abs(viewport.scale - 1) < 0.01));
   if(pickerOpen){
     picker.classList.toggle('kb-visible',picker.classList.contains('kb-open') && imeHeight > 80);
@@ -1487,7 +1514,6 @@ document.addEventListener('focusin',event=>{
   // A focused editor must meet the keyboard immediately, even during entry.
   if(event.target.matches('input,textarea,select,[contenteditable="true"]')){
     sheetEnterMotions.get(event.target.closest('.sheet-wrap'))?.cancel();
-    if(event.target.closest('.detail-sheet') && typeof cancelDetailNavigationMotion === 'function')cancelDetailNavigationMotion();
   }
 });
 function openSheet(id,opts = {}){
@@ -1605,7 +1631,6 @@ document.addEventListener('click',e=>{
 function closeSheet(id){
   if(id === 'day-logs-sheet')delete $(id).dataset.hideAgenda;
   sheetEnterMotions.get($(id))?.cancel();
-  if(id === 'detail-sheet' && typeof cancelDetailNavigationMotion === 'function')cancelDetailNavigationMotion();
   if(id === 'detail-sheet' && typeof invalidateDetailHydration === 'function')invalidateDetailHydration();
   rememberBrowserPageScroll();
   // If this sheet is currently mounted in the pane, unmount it instead.
@@ -2017,7 +2042,7 @@ function forgivingButtonTarget(target, clientX, clientY){
     // event, so on phones it opens search with the keyboard withheld (or, if
     // the field ended up in the other tier's wrapper, with no field at all).
     // Let the native click through — browser tap slop already covers drift.
-    if(btn.matches('#open-search,#bar-open-search'))return null;
+    if(btn.matches('#open-search,#bar-open-search,#detail-search-toggle'))return null;
     return btn;
   }
   if(clientX == null || clientY == null)return null;

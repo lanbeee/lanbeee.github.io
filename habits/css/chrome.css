@@ -79,7 +79,7 @@ body.search-active #home-tag-filter{
   opacity:0;transform:translateY(-14px) scale(0.97);pointer-events:none;
   transition-property:transform,opacity;
 }
-body[data-pane-count="1"].search-active .topbar{
+body:not(.native-ios)[data-pane-count="1"].search-active .topbar{
   transform:none;
   max-height:0;
   padding-top:0;padding-bottom:0;
@@ -88,7 +88,7 @@ body[data-pane-count="1"].search-active .topbar{
   box-shadow:none;
   overflow:hidden;
 }
-body[data-pane-count="1"].search-active #home-tag-filter{
+body:not(.native-ios)[data-pane-count="1"].search-active #home-tag-filter{
   transform:none;
   max-height:0;
   margin-top:0;margin-bottom:0;
@@ -317,6 +317,25 @@ body.fullpage-open .bottom-nav{
      when it is closed, but do not add it (or thumb clearance) above the IME. */
   top:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--keyboard-dock-safe-bottom,max(0px,calc(var(--content-safe-bottom) - var(--keyboard-lift)))));
 }
+/* Show search immediately on iPhone, clear of the keyboard even while
+   WebKit still reports the closed viewport. Keep sticky days below it. */
+body.native-ios[data-pane-count="1"] .waiting-for-keyboard{display:none;}
+body.native-ios[data-pane-count="1"] .bottom-nav{transition-property:left,opacity;}
+body.native-ios[data-pane-count="1"].search-active{
+  --search-edge:calc(var(--content-safe-top) + 68px);
+  padding-bottom:16px;
+}
+body.native-ios[data-pane-count="1"].search-active .bottom-nav.search-open{
+  top:calc(var(--content-safe-top) + 6px);
+  transform:translateX(-50%);
+  transition:none;
+}
+/* Keep the real header in flow so even a wrapped header or larger font
+   leaves Today at exactly the same coordinate. */
+body.native-ios[data-pane-count="1"].search-active .topbar{visibility:hidden;transform:none;}
+body.native-ios[data-pane-count="1"].search-active::before{height:var(--search-edge);}
+body.native-ios[data-pane-count="1"].search-active .section-header{top:var(--search-edge);}
+body.native-ios .bottom-nav.search-open .nav-search.is-empty .search-clear{display:none;}
 /* Search mode: just the field + close — calendar/+ aren't useful mid-lookup. */
 .bottom-nav.search-open #open-overview,
 .bottom-nav.search-open #open-add{

@@ -205,6 +205,7 @@ function settingsSearchEntries(){
 }
 
 function renderSettingsSearch(){
+  if(!$('settings-search-panel')?.hidden && typeof ensureSettingsSectionHydrated === 'function')ensureSettingsSectionHydrated('all');
   const input = $('settings-search-input');
   const results = $('settings-search-results');
   const status = $('settings-search-status');
@@ -237,6 +238,7 @@ function setSettingsSearchOpen(open,focus = true){
   const minimal = document.body.classList.contains('minimal-mode');
   open = Boolean(open && !minimal);
   const wasOpen = sheet.classList.contains('detail-search-open');
+  if(open !== wasOpen)syncSearchDockExit(sheet.querySelector('.sheet-search-dock'),open);
   const stack = sheet.querySelector('.settings-stack');
   if(open && !wasOpen)settingsSearchReturnScroll = stack.scrollTop;
   sheet.classList.toggle('detail-search-open',open);
@@ -251,11 +253,11 @@ function setSettingsSearchOpen(open,focus = true){
     $('settings-search-input')?.blur();
     if(wasOpen)stack.scrollTop = settingsSearchReturnScroll;
   }else{
-    if(typeof ensureSettingsSectionHydrated === 'function')ensureSettingsSectionHydrated('all');
     if(!wasOpen)invalidateSettingsSearchCache();
-    renderSettingsSearch();
-    if(typeof updateKeyboardLift === 'function')updateKeyboardLift();
     if(focus)$('settings-search-input')?.focus({preventScroll:true});
+    if(typeof updateKeyboardLift === 'function')updateKeyboardLift();
+    if(focus && !wasOpen)paintSearchFieldFirst('settings',renderSettingsSearch);
+    else renderSettingsSearch();
   }
   if(!open && focus)toggle.focus({preventScroll:true});
 }

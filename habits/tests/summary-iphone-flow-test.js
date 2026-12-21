@@ -239,7 +239,7 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
         const rect=$('detail-ask-input').getBoundingClientRect();
         const row=$('detail-cool-row').getBoundingClientRect();
         const head=$('detail-head-card').getBoundingClientRect();
-        return rect.height>=34 && rect.height<52 && rect.width>idle.width && rect.width>=row.width-16 && head.height<48;
+        return rect.height>=34 && rect.height<52 && Math.abs(rect.width-idle.width)<1 && rect.right<=row.right && head.height<48;
       },idleInput);
       assert.equal(await page.locator('.detail-ask-editing-label').isVisible(),true,'compact header shows the Editing label while typing');
       await keyboard(true,32);await snapshot(`${mode}-02-keyboard`);

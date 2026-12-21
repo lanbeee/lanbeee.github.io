@@ -303,7 +303,7 @@ async function runRefinements(browser, name, profile, safeBottom){
     await page.goto(BASE,{waitUntil:'load'});
     await waitForAssistant(page);
     await page.locator('#launch-screen').waitFor({state:'hidden'});
-    const settle = ()=>page.waitForFunction(()=>[sheetEnterMotions.get($('detail-sheet')),detailPanelMotion,detailDockMotion]
+    const settle = ()=>page.waitForFunction(()=>[sheetEnterMotions.get($('detail-sheet'))]
       .every(motion=>!motion || motion.playState !== 'running'),null,{timeout:5000});
     const input = page.locator('#detail-ask-input');
     const close = page.locator('#detail-cool');
@@ -336,27 +336,19 @@ async function runRefinements(browser, name, profile, safeBottom){
       await close.tap();
       assert.equal(await input.isVisible(),true);
       await page.evaluate(draft=>detailSummaryComposer(draft),draft);
+      const originalBox = await input.boundingBox();
       const motion = await page.evaluate(minimal=>{
         if(minimal)showDetailMinimalTab('settings');else scrollDetailToNav('schedule','smooth');
-        return {panel:detailPanelMotion?.playState,dock:detailDockMotion?.playState,nav:detailCurrentNav()};
+        return {nav:detailCurrentNav()};
       },minimal);
-      assert.equal(motion.dock,'running','composer changes into the action bar in both modes');
+      assert.deepEqual(await input.boundingBox(),originalBox,'composer stays in place across tabs');
+      assert.equal(await page.evaluate(()=>detailSummaryDraft()),draft);
       if(!minimal){
         assert.equal(motion.nav,'schedule','ordinary tab taps select their destination');
         assert.ok(await page.locator('.detail-pager').evaluate(el=>Math.abs(el.scrollLeft-detailPageIndexByNav('schedule')*el.clientWidth)<1),'ordinary tab taps land at the native snap position');
       }
-      const returned = await page.evaluate(()=>{
-        scrollDetailToNav('summary','smooth');
-        const animation = detailDockMotion;
-        scrollDetailToNav('summary','smooth');
-        return {same:animation === detailDockMotion,state:animation.playState,
-          scales:animation.effect.getKeyframes().map(frame=>{
-            const matrix = new DOMMatrix(frame.transform);
-            return [matrix.a,matrix.d];
-          })};
-      });
-      assert.ok(returned.same && returned.state==='running','retapping Summary preserves its transition');
-      assert.ok(returned.scales.every(([x,y])=>x===1 && y===1),'returning composer never squeezes its text or icons');
+      await page.evaluate(()=>scrollDetailToNav('summary','smooth'));
+      assert.deepEqual(await input.boundingBox(),originalBox,'returning to Summary keeps the same composer');
       await page.evaluate(minimal=>{
         if(minimal){showDetailMinimalTab('summary');showDetailMinimalTab('settings');showDetailMinimalTab('summary');}
         else{scrollDetailToNav('identity','smooth');scrollDetailToNav('summary','smooth');}
@@ -369,7 +361,7 @@ async function runRefinements(browser, name, profile, safeBottom){
           .find(p=>p.dataset.detailNav !== 'summary').dataset.detailNav;
         scrollDetailToNav(settings,'auto');scrollDetailToNav('summary','smooth');
         $('detail-ask-input').focus({preventScroll:true});
-        return {panel:detailPanelMotion?.playState,dock:detailDockMotion?.playState,
+        return {panel:document.querySelector('.detail-pager').getAnimations()[0]?.playState,dock:document.querySelector('.detail-bottom-bar').getAnimations()[0]?.playState,
           transform:getComputedStyle(getSheetInner('detail-sheet').querySelector('.sheet-search-dock')).transform};
       });
       assert.notEqual(focused.panel,'running','focused fields stop panel motion');
@@ -413,7 +405,7 @@ async function runRefinements(browser, name, profile, safeBottom){
     const closed = await page.evaluate(()=>{
       openDetail(0);assistantNeedleCanSend=()=>true;syncDetailSummaryDock();
       scrollDetailToNav('schedule','smooth');closeDetail();
-      return {panel:detailPanelMotion?.playState,dock:detailDockMotion?.playState,
+      return {panel:document.querySelector('.detail-pager').getAnimations()[0]?.playState,dock:document.querySelector('.detail-bottom-bar').getAnimations()[0]?.playState,
         entry:sheetEnterMotions.get($('detail-sheet'))?.playState};
     });
     for(const state of Object.values(closed))assert.notEqual(state,'running','closing cancels interrupted motion');
@@ -442,7 +434,7 @@ async function runRefinements(browser, name, profile, safeBottom){
     await page.emulateMedia({reducedMotion:'reduce'});
     const reduced = await page.evaluate(()=>{
       setMinimalMode(false);openDetail(0);scrollDetailToNav('schedule','smooth');
-      return {panel:detailPanelMotion?.playState,dock:detailDockMotion?.playState,
+      return {panel:document.querySelector('.detail-pager').getAnimations()[0]?.playState,dock:document.querySelector('.detail-bottom-bar').getAnimations()[0]?.playState,
         enter:sheetEnterMotions.get($('detail-sheet'))?.playState};
     });
     assert.notEqual(reduced.panel,'running');assert.notEqual(reduced.dock,'running');assert.notEqual(reduced.enter,'running');

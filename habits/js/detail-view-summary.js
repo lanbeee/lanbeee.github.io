@@ -982,8 +982,7 @@ function detailSummaryResizeComposer(){
   const input = $('detail-ask-input');
   if(!input || detailComposerSizesToContent)return;
   input.style.height = 'auto';
-  const minHeight = getSheetInner('detail-sheet')?.classList.contains('detail-ask-typing') ? 36 : 44;
-  input.style.height = `${Math.min(Math.max(input.scrollHeight,minHeight),108)}px`;
+  input.style.height = `${Math.min(Math.max(input.scrollHeight,44),108)}px`;
 }
 
 // Older WebViews need to remeasure wrapped lines when Search or Send changes
@@ -1068,17 +1067,15 @@ function syncDetailSummaryInputChrome(){
   }
 }
 
-// The dock is the composer only while the summary is on screen; other tabs keep
-// search. Search stays one tap away from the composer through its loupe.
+// The same composer stays mounted across tabs. Replies live on Summary.
 function syncDetailSummaryDock(){
   const inner = getSheetInner('detail-sheet');
   const ask = $('detail-ask');
   if(!inner || !ask)return;
   const ready = detailSummaryAskReady();
-  const onSummary = detailSummaryOnScreen();
   const canSend = detailSummaryCanSend();
-  const show = ready && onSummary && (canSend || Boolean(detailSummaryDraft()));
-  inner.classList.toggle('detail-summary-active',onSummary);
+  const browsing = !inner.classList.contains('detail-search-open');
+  const show = ready && browsing && (canSend || Boolean(detailSummaryDraft()));
   inner.classList.toggle('detail-ask-on',show);
   ask.hidden = !show;
   if(!inner.classList.contains('detail-search-open'))$('detail-cool').setAttribute('aria-label',show && detailSummaryDraft() ? 'clear change' : 'close details');
@@ -1086,7 +1083,7 @@ function syncDetailSummaryDock(){
   const input = $('detail-ask-input');
   const dirty = inner.classList.contains('tune-dirty');
   const askEntry = $('detail-summary-ask');
-  askEntry.hidden = !onSummary || sortSettings.localAssistantProvider === 'needle' || !detailAssistantAvailable();
+  askEntry.hidden = !browsing || sortSettings.localAssistantProvider === 'needle' || !detailAssistantAvailable();
   askEntry.disabled = dirty;
   input.disabled = detailSummary.busy || dirty;
   input.placeholder = detailSummary.busy ? detailSummaryBusyLabel()
@@ -1370,6 +1367,7 @@ async function detailSummarySend(text){
     showToast('Download the assistant to ask for changes');
     return false;
   }
+  if(!detailSummaryOnScreen())scrollDetailToNav('summary','auto');
   const session = detailSummaryEnsureSession();
   if(!session)return false;
   // Keep completed pure answers and notices tucked under their own question
@@ -1683,8 +1681,6 @@ function syncDetailSummaryTyping(keyboardVisible){
     && (active === $('detail-ask-input') || (wasTyping && (keyboardVisible || $('detail-ask').contains(active))));
   if(wasTyping === typing)return;
   inner.classList.toggle('detail-ask-typing',typing);
-  detailSummaryResizeComposer();
-  renderDetailSummaryGuides();
 }
 // The dock follows viewport events. Focusing it must not start a delayed
 // conversation scroll partway through the OS keyboard animation.

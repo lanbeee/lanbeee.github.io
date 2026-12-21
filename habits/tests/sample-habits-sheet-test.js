@@ -36,6 +36,10 @@ async function launchBrowser(){
 (async () => {
   const browser = await launchBrowser();
   const page = await browser.newPage({ viewport:{ width:390, height:844 }, isMobile:true, hasTouch:true });
+  // This walkthrough starts after onboarding, including the blank-home reload.
+  await page.addInitScript(()=>{
+    for(const key of ['tings_coach_install_v2','tings_coach_essentials_v2'])localStorage.setItem(key,'done');
+  });
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(String(e)));
 

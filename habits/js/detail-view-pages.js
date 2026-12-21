@@ -66,43 +66,11 @@ const DETAIL_MINIMAL_NAV = {
 // A save may still have a next-frame scroll restore queued. New navigation
 // takes ownership of the pager, even before its scrolling has settled.
 let detailNavigationRevision = 0;
-let detailPanelMotion = null;
-let detailDockMotion = null;
 let _detailOpeningBatch = false;
 let _detailPagerMutationObserver = null;
 
 function flushDetailPagerObservers(){
   _detailPagerMutationObserver?.takeRecords();
-}
-
-function cancelDetailNavigationMotion(){
-  detailPanelMotion?.cancel();
-  detailDockMotion?.cancel();
-}
-
-// Reveal the dock only on tab changes. Native scrolling owns panel movement;
-// keyboard/viewport updates never start or delay this transition.
-function animateDetailNavigation(previousNav,previousDock,behavior = 'smooth'){
-  // Retapping the selected tab must not cut an in-flight transition short.
-  if(previousNav === detailCurrentNav())return;
-  cancelDetailNavigationMotion();
-  const inner = getSheetInner('detail-sheet');
-  if(!inner || behavior !== 'smooth' || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  if(!$('detail-sheet').classList.contains('open') && !inner.closest('.pane-detail'))return;
-  if(!previousDock?.width)return;
-  const dock = inner.querySelector('.sheet-search-dock');
-  const next = dock?.getBoundingClientRect();
-  if(!next?.width || !next.height)return;
-  if(Math.abs(previousDock.width - next.width) + Math.abs(previousDock.height - next.height) < 1)return;
-  const base = getComputedStyle(dock).transform;
-  const transform = base === 'none' ? '' : base;
-  // The composer and compact bar have different positioning and widths.
-  // Scaling between their boxes squeezes the text/icons, especially on a
-  // quick reversal. Reveal the destination at its real size instead.
-  detailDockMotion = dock.animate([
-    {opacity:0.6,transform:`translateY(4px) ${transform}`},
-    {opacity:1,transform:base}
-  ],{duration:140,easing:'ease-out'});
 }
 
 // Visual-only: drop the merged calendar+stats pane and the effort pane, fold
@@ -273,9 +241,6 @@ function scrollDetailToNav(navKey,behavior = 'auto'){
   }
   const page = visibleDetailPages(pager).find(page=>page.dataset.detailNav === navKey);
   if(!page)return;
-  const previousNav = detailCurrentNav();
-  const previousDock = behavior === 'smooth' && !matchMedia('(prefers-reduced-motion: reduce)').matches
-    ? pager.parentElement.querySelector('.sheet-search-dock')?.getBoundingClientRect() : null;
   detailNavigationRevision += 1;
   if(detailIsSingleView()){
     setDetailMinimalView(navKey === 'summary' ? 'summary' : 'settings');
@@ -284,7 +249,6 @@ function scrollDetailToNav(navKey,behavior = 'auto'){
     _detailPagerScrolled = navKey !== 'summary';
     const settings = pager.querySelector('.detail-minimal-settings');
     if(settings && navKey !== 'summary')settings.scrollTo({top:page.getBoundingClientRect().top - settings.getBoundingClientRect().top + settings.scrollTop,behavior:'instant'});
-    animateDetailNavigation(previousNav,previousDock,behavior);
     return;
   }
   // Explicit navigation lands synchronously. Update tab/dock chrome before
@@ -294,7 +258,6 @@ function scrollDetailToNav(navKey,behavior = 'auto'){
   updateDetailPagerDots();
   pager.scrollTo({left:fullDetailPageLeft(pager,page),behavior:'instant'});
   _detailPagerScrolled = navKey !== 'summary';
-  animateDetailNavigation(previousNav,previousDock,behavior);
 }
 
 // Both modes use the browser's horizontal scrolling, on touchscreens and
@@ -330,11 +293,9 @@ function bindDetailPagerScroll(pager){
     _detailPagerScrolled = index > 0;
     return true;
   };
-  // Update navbar highlight immediately as the swipe crosses halfway, but defer
-  // dock changes until scroll settles so Summary's in-flow phone composer never
-  // resizes the pager while iOS is snapping.
-  let pendingDockFrom = null;
-  const syncFromScroll = (settled)=>{
+  // Tab changes only move the highlight. The composer is shared, so
+  // scrolling never needs to rebuild its suggestions or remeasure it.
+  const syncFromScroll = ()=>{
     if(!$('detail-sheet')?.classList.contains('open') && getPane()?.dataset.activeSheet !== 'detail-sheet')return;
     if(align() || !width)return;
     const previousNav = detailCurrentNav();
@@ -355,41 +316,13 @@ function bindDetailPagerScroll(pager){
         changed = true;
       }
     }
-    if(changed){
-      if(!settled && pendingDockFrom === null)pendingDockFrom = previousNav;
-      updateDetailPagerDots({syncDock:false});
-    }
-    if(settled){
-      const fromNav = pendingDockFrom ?? (changed ? previousNav : null);
-      pendingDockFrom = null;
-      if(fromNav !== null){
-        const previousDock = pager.parentElement.querySelector('.sheet-search-dock')?.getBoundingClientRect();
-        if(typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
-        animateDetailNavigation(fromNav,previousDock);
-      }
-    }
+    if(changed)updateDetailPagerDots({syncDock:false});
   };
   pager.addEventListener('scroll',()=>{
     _detailPagerScrolled = pager.scrollLeft > 1;
     if(_detailPagerScrolled && typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
-    syncFromScroll(false);
+    syncFromScroll();
   },{passive:true});
-  const onSettled = ()=>syncFromScroll(true);
-  if('onscrollend' in pager)pager.addEventListener('scrollend',onSettled);
-  else{
-    // Older WebKit/iOS has no scrollend. Wait for release and idle momentum.
-    let idle, touching = false;
-    const onIdle = ()=>{
-      clearTimeout(idle);
-      if(!touching)idle = setTimeout(onSettled,120);
-    };
-    pager.addEventListener('scroll',onIdle,{passive:true});
-    pager.addEventListener('touchstart',()=>{touching = true;clearTimeout(idle);},{passive:true});
-    for(const event of ['touchend','touchcancel'])pager.addEventListener(event,e=>{
-      touching = e.touches.length > 0;
-      onIdle();
-    },{passive:true});
-  }
   new ResizeObserver(align).observe(pager);
   _detailPagerMutationObserver = new MutationObserver(align);
   _detailPagerMutationObserver.observe(pager,{subtree:true,attributes:true,attributeFilter:['hidden']});

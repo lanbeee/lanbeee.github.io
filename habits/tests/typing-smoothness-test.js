@@ -27,6 +27,7 @@ const {chromium,BASE,baseHabit,waitForAssistant} = require('./helpers/planner-te
         agendaOptimizer:false,
         locations:[{id:'loc-home',name:'Home',address:'123 Main St',lat:40.71,lng:-74.0}],
         topics:['Health'],
+        blockedTimes:[{label:'Lunch',start:720,end:780}],
         weatherProfiles:[{id:'wp-dry',name:'Dry',rules:{precipitation:'dry'}}]
       }));
       for(const key of ['tings_coach_install_v2','tings_coach_essentials_v2'])localStorage.setItem(key,'done');
@@ -87,7 +88,24 @@ const {chromium,BASE,baseHabit,waitForAssistant} = require('./helpers/planner-te
     assert.equal(home.cardsAfterRefine,1);
     assert.equal(home.syncRenderOnClear,0,'clearing home search yields past paint before restoring full list');
     assert.ok(home.cardsRestored >= 40,`clearing home search restores all items (${home.cardsRestored})`);
-    await page.evaluate(()=>closeSearch());
+    for(const [term,label,manager] of [['Home','Places','locations'],['Dry','Weather profiles','weather'],['Lunch','Busy times','busy']]){
+      await page.fill('#habit-search',term);
+      await page.locator('.home-search-action').filter({hasText:label}).click();
+      await page.locator('#'+manager+'-manager-sheet.open').waitFor();
+      assert.equal(await page.inputValue('#'+manager+'-manager-search'),term);
+      await page.evaluate(manager=>{
+        ({locations:closeLocationsManager,weather:closeWeatherManager,busy:closeBusyManager})[manager]();
+        setSearchOpen(true);
+      },manager);
+    }
+    const newName = 'Practice <piano> & sing';
+    await page.fill('#habit-search',newName);
+    const create = page.locator('#list > .home-search-action:last-child').filter({hasText:newName});
+    await create.click();
+    assert.equal(await page.inputValue('#ting-message'),newName);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'ting-message');
+    assert.equal(await page.evaluate(()=>load().length),40,'Create opens a draft without saving');
+    await page.evaluate(()=>closeSheet('add-sheet'));
 
     // 2. Detail search (minimal mode): no per-keystroke getComputedStyle sweep,
     //    and fuzzy typo matching stays intact.
