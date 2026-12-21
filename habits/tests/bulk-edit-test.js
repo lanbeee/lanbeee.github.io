@@ -82,17 +82,20 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     await page.locator('#bulk-search').focus();
     await page.evaluate(()=>{visualViewport.height=477;visualViewport.offsetTop=24;visualViewport.dispatchEvent(new Event('resize'));});
     await nextFrame();
+    assert.ok(await page.locator('#bulk-edit-continue').isHidden(),'disabled picker action gives its space to results');
+    await page.locator('[data-bulk-check]').first().evaluate(el=>el.click());
     const geometry = await page.evaluate(()=>{
       const rect=id=>$(id).getBoundingClientRect();
       return {search:rect('bulk-search').toJSON(),action:rect('bulk-edit-continue').toJSON(),rows:rect('bulk-rows').toJSON(),head:rect('bulk-edit-title').toJSON()};
     });
     assert.ok(geometry.head.top>=24,'sheet header stays inside the panned viewport');
     assert.ok(geometry.search.top>=24 && geometry.search.bottom<=501,'search stays above the keyboard');
-    assert.ok(geometry.action.bottom<=501,'next action stays above the keyboard');
+    assert.ok(geometry.action.height>=40 && geometry.action.bottom<=501,'next action stays above the keyboard');
     assert.ok(geometry.rows.top<geometry.search.top-52,'matching rows stay visible above search');
     if(process.env.SAVE_UI_SCREENSHOTS === '1'){
       await page.screenshot({path:'test-results/bulk-search-keyboard.png'});
     }
+    await page.locator('#bulk-clear-selection').evaluate(el=>el.click());
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#bulk-search').evaluate(el=>el===document.activeElement),false,'Done dismisses search focus');
     await page.evaluate(()=>{visualViewport.height=844;visualViewport.offsetTop=0;visualViewport.dispatchEvent(new Event('resize'));});
@@ -152,6 +155,61 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     // ── Choose changes: nothing changes until explicitly chosen ──
     await page.evaluate(hid=>{bulkSelected.clear();bulkSelected.add(hid);},firstHid);
     await page.locator('#bulk-edit-continue').click();
+    // Standalone iPhone with a safe area, keyboard toolbar and viewport pan.
+    await page.evaluate(()=>{
+      document.documentElement.style.setProperty('--content-safe-top','59px');
+      document.documentElement.style.setProperty('--content-safe-bottom','34px');
+      window.previousModeHidden = $('bulk-mode-switch').hidden;
+      $('bulk-mode-switch').hidden = false;
+      visualViewport.height=397;visualViewport.offsetTop=23;
+      visualViewport.dispatchEvent(new Event('resize'));
+    });
+    await page.locator('#bulk-settings-search').fill('Topic');
+    await nextFrame();
+    const topicLayout = await page.evaluate(()=>{
+      const search = $('bulk-settings-search');
+      const row = $('bulk-edit-rows').querySelector('.bulk-op-head');
+      const list = document.querySelector('.bulk-edit-scroll');
+      return {height:list.clientHeight,top:row.getBoundingClientRect().top,bottom:row.getBoundingClientRect().bottom,
+        search:search.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(search).fontSize)};
+    });
+    assert.ok(topicLayout.height>=200 && topicLayout.top>=82 && topicLayout.bottom<=topicLayout.search.top,
+      'Topic operation is fully visible with room for more results '+JSON.stringify(topicLayout));
+    assert.ok(topicLayout.search.bottom<=420 && topicLayout.font>=16,'search fits above the keyboard at readable size');
+    if(process.env.SAVE_UI_SCREENSHOTS === '1')await page.screenshot({path:'test-results/bulk-topic-keyboard.png'});
+    await page.keyboard.press('Enter');
+    await page.evaluate(()=>{
+      document.documentElement.style.removeProperty('--content-safe-top');
+      document.documentElement.style.removeProperty('--content-safe-bottom');
+      $('bulk-mode-switch').hidden = window.previousModeHidden;
+      visualViewport.height=844;visualViewport.offsetTop=0;
+      visualViewport.dispatchEvent(new Event('resize'));
+    });
+    await nextFrame();
+    assert.ok(await page.locator('#bulk-change-summary-bar').isVisible(),'selection summary returns after keyboard dismissal');
+
+    // Capacitor iOS removes the accessory bar and resizes the WebView itself.
+    await page.evaluate(()=>{
+      window.bulkNativeBefore=window.TingsNative;
+      window.TingsNative={isNative:true,platform:'ios'};
+      updateKeyboardLift();
+    });
+    await page.locator('#bulk-settings-search').focus();
+    await page.setViewportSize({width:390,height:510});
+    await page.evaluate(()=>{visualViewport.height=510;updateKeyboardLift();});
+    await nextFrame();
+    const iosSearch = await page.locator('#bulk-settings-search').boundingBox();
+    assert.ok(iosSearch.y+iosSearch.height<=510 && iosSearch.y>440,'native search meets the resized keyboard edge');
+    assert.ok(await page.locator('#bulk-change-summary-bar').isHidden(),'native iOS returns space to results');
+    await page.keyboard.press('Enter');
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(()=>{
+      visualViewport.height=844;
+      window.TingsNative=window.bulkNativeBefore;
+      delete window.bulkNativeBefore;
+      updateKeyboardLift();
+    });
+    await page.locator('#bulk-settings-search').fill('');
     const beforeP1 = await page.evaluate(()=>load().find(h=>h.name==='Read'));
     assert.equal(await page.locator('#bulk-review-continue').isDisabled(),true,'choose a change before reviewing');
     assert.deepEqual(await page.evaluate(()=>load().find(h=>h.name==='Read')),beforeP1,'keep unchanged applies nothing');

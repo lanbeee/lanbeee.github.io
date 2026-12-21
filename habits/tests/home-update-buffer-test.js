@@ -377,6 +377,31 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
     },{habits:Array.from({length:18},(_,i)=>baseHabit({hid:`scroll-${i}`,name:`Review item ${i+1}`,
       type:'task',durationMinutes:10,dueDate:now,createdAt:now-86400000}))});
     await page.waitForTimeout(700);
+    const refresh = await page.evaluate(()=>{
+      const list = $('list');
+      const host = homeReadingScrollHost(list) || document.scrollingElement;
+      const before = host.scrollTop;
+      let during;
+      // Force layout after the old rows leave, before the first new row mounts.
+      const original = updateQuotaBar;
+      updateQuotaBar = kb=>{
+        during = host.scrollTop;
+        original(kb);
+      };
+      try{render({__optimizedWeek:_homeRenderedWeek});}
+      finally{updateQuotaBar = original;}
+      const blocks = document.createElement('div');
+      for(const start of [Date.now(),Date.now()+86400000]){
+        appendHomeBlockedCard(blocks,{start,end:start+60000,label:'sleep'});
+      }
+      return {before,during,after:host.scrollTop,min:list.style.minHeight,
+        keys:[...blocks.children].map(homeReadingElementKey)};
+    });
+    assert(refresh.before > 0 && refresh.during === refresh.before && refresh.after === refresh.before,
+      'rebuilding an unchanged agenda keeps the scroll offset even during layout');
+    assert.equal(refresh.min,'');
+    assert(refresh.keys.every(Boolean) && new Set(refresh.keys).size === 2,
+      'same-name busy times on different days have distinct reading anchors');
     const anchor = await page.evaluate(()=>{
       const row = [...$('list').querySelectorAll('.swipe-row')].find(row=>{
         const rect = row.getBoundingClientRect();

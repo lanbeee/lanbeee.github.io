@@ -588,10 +588,9 @@ function syncDetailEditingChrome(){
   if(!editing && detailEditingPointerDown)return;
   // Blur precedes the IME's closing resize. Keep the editing chrome until
   // that resize finishes, otherwise Search/X briefly appears above the
-  // keyboard and then jumps to the bottom. Android already resizes the
+  // keyboard and then jumps to the bottom. The native app already resizes the
   // layout, so its zero keyboard-lift is not evidence that the IME closed.
-  const nativeResized = window.TingsNative?.isNative && window.TingsNative.platform === 'android'
-    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01;
+  const nativeResized = keyboardResizesWebView();
   const keyboardVisible = nativeResized
     ? nativeKeyboardRestHeight - document.documentElement.clientHeight > 2 : keyboardSpace > 2;
   const closing = !inner.classList.contains('detail-search-open')

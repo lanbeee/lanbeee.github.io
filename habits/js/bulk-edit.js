@@ -1223,6 +1223,7 @@ $('bulk-edit-continue')?.addEventListener('click',()=>{
 $('bulk-settings-search')?.addEventListener('input',e=>{
   bulkSettingsQuery = e.target.value;
   renderBulkEditStep();
+  $('bulk-edit-sheet').querySelector('.bulk-edit-scroll').scrollTop = 0;
 });
 $('bulk-review-continue')?.addEventListener('click',()=>{
   if(!bulkSelected.size)return;

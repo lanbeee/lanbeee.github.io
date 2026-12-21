@@ -117,6 +117,21 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
       assert.ok(fraction>.95,'log input uses full field width');
     }
     await page.locator('#value-log-note').fill('Exercise metric');
+    const logFits = await page.evaluate(()=>{
+      const viewport = window.visualViewport;
+      Object.defineProperty(window,'visualViewport',{configurable:true,value:{height:320,offsetTop:34,scale:1}});
+      try{
+        updateKeyboardLift();
+        keepFocusedInputVisible();
+        const field = $('value-log-note').getBoundingClientRect();
+        const action = $('value-log-save').getBoundingClientRect();
+        return field.top>=34 && field.bottom<=action.top && action.bottom<=354;
+      }finally{
+        Object.defineProperty(window,'visualViewport',{configurable:true,value:viewport});
+        updateKeyboardLift();
+      }
+    });
+    assert.ok(logFits,'the note and log button fit above a panned phone keyboard');
     await page.locator('#value-log-save').click();
     const entry = await page.evaluate(()=>load()[0].logs.at(-1));
     assert.equal(entry.value,-6.25);assert.equal(entry.note,'Exercise metric');

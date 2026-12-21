@@ -329,7 +329,7 @@ body.fullpage-open .bottom-nav{
   width:100%;min-width:0;height:44px;border-radius:20px;
   border:0;
   background:var(--field-bg);color:var(--text);
-  font:inherit;font-size:15px;font-weight:500;
+  font:inherit;font-size:16px;font-weight:500;
   padding:0 14px;outline:none;
   -webkit-tap-highlight-color:transparent;-webkit-appearance:none;appearance:none;
 }

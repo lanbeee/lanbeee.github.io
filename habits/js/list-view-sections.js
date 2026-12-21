@@ -1850,6 +1850,14 @@ function render(opts){
   const readingPosition = (searching || o.preserveReadingPosition === false)
     ? null
     : captureHomeReadingPosition(list);
+  // Layout reads during a rebuild can clamp the scroll offset while the
+  // feed is empty. Keep its extent until all replacement rows are mounted.
+  const previousMinHeight = list.style.minHeight;
+  if(readingPosition)list.style.minHeight = list.offsetHeight + 'px';
+  const restoreReadingPosition = ()=>{
+    if(readingPosition)list.style.minHeight = previousMinHeight;
+    restoreHomeReadingPosition(readingPosition,list);
+  };
   _homeRenderedWeek = null;
   list.innerHTML = '';
   list.classList.toggle('preserve-row-heights',Boolean(readingPosition));
@@ -1912,7 +1920,7 @@ function render(opts){
     _homeListFingerprint = homeListFingerprint(Date.now(),data);
     if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
     updateSortButton(true,data);
-    restoreHomeReadingPosition(readingPosition,list);
+    restoreReadingPosition();
     if(typeof window.tingsFinishLaunch === 'function')window.tingsFinishLaunch();
     return;
   }
@@ -2656,7 +2664,7 @@ function render(opts){
   if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
   if(typeof syncHomeSelectDom === 'function')syncHomeSelectDom();
   updateSortButton(true,data);
-  restoreHomeReadingPosition(readingPosition,list);
+  restoreReadingPosition();
   if(typeof window.tingsFinishLaunch === 'function')window.tingsFinishLaunch();
   return true;
 }

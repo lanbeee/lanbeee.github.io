@@ -673,6 +673,12 @@ let nativeKeyboardRestHeight = 0;
 let nativeKeyboardLayoutWidth = 0;
 let nativeKeyboardRestSafeBottom = 0;
 let keyboardViewportAtRest = false;
+// Android SystemBars and the iOS Keyboard plugin both resize the WebView.
+function keyboardResizesWebView(){
+  const native = window.TingsNative;
+  return native?.isNative && (native.platform === 'android' || native.platform === 'ios')
+    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01;
+}
 function updateKeyboardLift(){
   const detailMounted = getPane()?.dataset.activeSheet === 'detail-sheet';
   const addOpen = $('add-sheet').classList.contains('open');
@@ -684,11 +690,11 @@ function updateKeyboardLift(){
     || $('busy-manager-sheet')?.classList.contains('open');
   const searchOpen = document.querySelector('.bottom-nav')?.classList.contains('search-open');
   const feedbackOpen = $('feedback-sheet')?.classList.contains('open');
-  const bulkEditOpen = $('bulk-edit-sheet')?.classList.contains('open');
+  const compactSheetOpen = ['bulk-edit-sheet','bulk-batch-sheet','value-log-sheet'].some(id=>$(id)?.classList.contains('open'));
   const snoozeOpen = $('snooze-sheet')?.classList.contains('open');
   const picker = $('location-picker-sheet');
   const pickerOpen = picker?.classList.contains('open');
-  const needsLift = (pickerOpen || addOpen || settingsOpen || managerOpen || feedbackOpen || bulkEditOpen || snoozeOpen || ((!paneTierActive() || detailMounted)
+  const needsLift = (pickerOpen || addOpen || settingsOpen || managerOpen || feedbackOpen || compactSheetOpen || snoozeOpen || ((!paneTierActive() || detailMounted)
     && (assistantOpen || detailOpen || searchOpen))) && window.visualViewport;
   // innerHeight, dvh and visualViewport can update on different IME frames.
   // Use the actual CSS layout height and a single visible bottom coordinate;
@@ -698,14 +704,13 @@ function updateKeyboardLift(){
   // the WebView. During that resize, visualViewport can briefly subtract the
   // same IME again (Pixel: layout 540px, visualViewport 190px). At normal zoom
   // the resized layout is the authoritative edge for the native app.
-  const nativeResized = window.TingsNative?.isNative && window.TingsNative.platform === 'android'
-    && (!window.visualViewport || Math.abs(window.visualViewport.scale - 1) < 0.01);
+  const nativeResized = keyboardResizesWebView();
   if(nativeResized){
     const width = document.documentElement.clientWidth;
     if(width !== nativeKeyboardLayoutWidth){nativeKeyboardRestHeight = 0;nativeKeyboardRestSafeBottom = 0;nativeKeyboardLayoutWidth = width;}
     const prevRest = nativeKeyboardRestHeight;
     nativeKeyboardRestHeight = Math.max(nativeKeyboardRestHeight,layoutHeight);
-    if(layoutHeight === nativeKeyboardRestHeight && (nativeKeyboardRestSafeBottom === 0 || nativeKeyboardRestHeight !== prevRest)){
+    if(window.TingsNative.platform === 'android' && layoutHeight === nativeKeyboardRestHeight && (nativeKeyboardRestSafeBottom === 0 || nativeKeyboardRestHeight !== prevRest)){
       nativeKeyboardRestSafeBottom = Math.max(nativeKeyboardRestSafeBottom,
         parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--content-safe-bottom')) || 0);
     }
@@ -717,8 +722,10 @@ function updateKeyboardLift(){
   keyboardViewportAtRest = nativeResized
     ? layoutHeight === nativeKeyboardRestHeight
     : !viewport || (viewport.height >= layoutHeight - 1 && Math.abs(viewport.offsetTop) < 1);
+  // Use the full height loss, including the part Safari panned past.
+  const imeHeight = nativeResized ? nativeKeyboardRestHeight - layoutHeight : layoutHeight - (viewport?.height || layoutHeight);
+  document.body.classList.toggle('keyboard-visible',Boolean(needsLift && imeHeight > 80 && Math.abs(viewport.scale - 1) < 0.01));
   if(pickerOpen){
-    const imeHeight = nativeResized ? nativeKeyboardRestHeight - layoutHeight : layoutHeight - (window.visualViewport?.height || layoutHeight);
     picker.classList.toggle('kb-visible',picker.classList.contains('kb-open') && imeHeight > 80);
   }
   const style = document.documentElement.style;
@@ -731,9 +738,9 @@ function updateKeyboardLift(){
     const top = needsLift && !nativeResized ? Math.max(0,window.visualViewport.offsetTop) : 0;
     if(style.getPropertyValue('--assistant-viewport-top') !== `${top}px`)style.setProperty('--assistant-viewport-top', `${top}px`);
   }else if(style.getPropertyValue('--assistant-viewport-top') !== '0px')style.setProperty('--assistant-viewport-top','0px');
-  const bulkTop = bulkEditOpen && needsLift && !nativeResized
+  const sheetTop = compactSheetOpen && needsLift && !nativeResized
     ? Math.max(0,Math.min(window.visualViewport.offsetTop,layoutHeight - window.visualViewport.height)) : 0;
-  if(style.getPropertyValue('--bulk-viewport-top') !== `${bulkTop}px`)style.setProperty('--bulk-viewport-top',`${bulkTop}px`);
+  if(style.getPropertyValue('--compact-sheet-top') !== `${sheetTop}px`)style.setProperty('--compact-sheet-top',`${sheetTop}px`);
   const pickerTop = pickerOpen && needsLift && !nativeResized
     ? Math.max(0,Math.min(window.visualViewport.offsetTop,layoutHeight - window.visualViewport.height)) : 0;
   if(style.getPropertyValue('--picker-viewport-top') !== `${pickerTop}px`)style.setProperty('--picker-viewport-top',`${pickerTop}px`);
@@ -753,13 +760,15 @@ function updateKeyboardLift(){
   if(nativeResized){
     // Resolve against the dock's containing block so CSS handles even the
     // first resized frame, before the queued viewport callback has run.
-    const safeBottom = `max(0px,calc(100% - ${nativeKeyboardRestHeight}px + ${nativeKeyboardRestSafeBottom}px))`;
+    // iOS supplies an env() expression that must be resolved by CSS.
+    const restInset = window.TingsNative.platform === 'ios' ? 'var(--content-safe-bottom)' : `${nativeKeyboardRestSafeBottom}px`;
+    const safeBottom = `max(0px,calc(100% - ${nativeKeyboardRestHeight}px + ${restInset}))`;
     if(style.getPropertyValue('--keyboard-dock-safe-bottom') !== safeBottom)style.setProperty('--keyboard-dock-safe-bottom',safeBottom);
     // In-flow padding percentages resolve against width, unlike the floating
     // dock's top. Use viewport length for Summary's and Add's footer clearance
     // so CSS zeroes the safe inset whenever the IME shrinks 100dvh without
     // mutating documentElement.style (which invalidates style document-wide).
-    const detailSafeBottom = `max(0px,calc(100dvh - ${nativeKeyboardRestHeight}px + ${nativeKeyboardRestSafeBottom}px))`;
+    const detailSafeBottom = `max(0px,calc(100dvh - ${nativeKeyboardRestHeight}px + ${restInset}))`;
     if(style.getPropertyValue('--detail-footer-safe-bottom') !== detailSafeBottom)style.setProperty('--detail-footer-safe-bottom',detailSafeBottom);
     if(style.getPropertyValue('--add-footer-safe-bottom') !== detailSafeBottom)style.setProperty('--add-footer-safe-bottom',detailSafeBottom);
   }else{
@@ -817,17 +826,16 @@ function keepFocusedInputVisible(){
   // their ancestors fights the browser's keyboard pan and the Home scroll reset.
   if(!active || active.matches('#habit-search,#detail-search-input,#detail-ask-input,#settings-search-input,#assistant-input,#bulk-search,#bulk-settings-search,#picker-search'))return;
   if(!active.matches('input,textarea,[contenteditable="true"]'))return;
-  let host = active.closest('.detail-sheet .detail-page,.add-content,.assistant-sheet,.settings-stack,.manager-body,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.picker-content');
+  let host = active.closest('.detail-sheet .detail-page,.add-content,.assistant-sheet,.settings-stack,.manager-body,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.value-log-stack,.picker-content');
   if(!host)return;
   // Minimal detail sections share the Settings scroll, rather than scrolling
   // independently. Reveal the field in the element that can actually move.
   if(host.matches('.detail-page') && detailIsSingleView())host = host.closest('.detail-minimal-settings') || host;
-  if(paneTierActive() && !active.closest('.detail-sheet .detail-page,.add-content,.settings-stack,.manager-body,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.picker-content'))return;
+  if(paneTierActive() && !active.closest('.detail-sheet .detail-page,.add-content,.settings-stack,.manager-body,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.value-log-stack,.picker-content'))return;
   const target = active.closest('.picker-coords-row') || active;
   const rect = target.getBoundingClientRect();
   const bounds = host.getBoundingClientRect();
-  const viewport = window.TingsNative?.isNative && window.TingsNative.platform === 'android'
-    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01
+  const viewport = keyboardResizesWebView()
     ? {offsetTop:0,height:document.documentElement.clientHeight} : window.visualViewport;
   const top = Math.max(bounds.top,viewport?.offsetTop || 0) + 8;
   const footer = active.closest('.detail-sheet,.add-sheet,.settings-sheet,.manager-sheet,.feedback-sheet,.bulk-edit-sheet,.bulk-batch-sheet')?.querySelector('.sheet-search-dock,.add-actions,.manager-footer,.manager-bulk-bar,.feedback-actions,.bulk-edit-actions,.bulk-ai-dock,.bulk-batch-actions');

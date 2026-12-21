@@ -3155,6 +3155,7 @@ function appendHomeBlockedCard(list,row){
   const el = document.createElement('div');
   el.className = 'blocked-card';
   el.dataset.blockedDay = dateKey(row.start);
+  el.dataset.blockedStart = String(row.start);
   el.tabIndex = 0;
   el.setAttribute('role','button');
   el.setAttribute('aria-label',`${row.label || 'blocked'} ${start} to ${end}${place}`);
