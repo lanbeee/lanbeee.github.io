@@ -672,6 +672,10 @@ function doNuke(i, opts){
 let nativeKeyboardRestHeight = 0;
 let nativeKeyboardLayoutWidth = 0;
 let nativeKeyboardRestSafeBottom = 0;
+let nativeIosKeyboardHeight = 0;
+let nativeIosKeyboardDuration = 0;
+let nativeIosKeyboardDurTimer = 0;
+let nativeIosKeyboardHideTimer = 0;
 let keyboardViewportAtRest = false;
 // Don't show the returning bottom controls halfway up the screen while UIKit
 // still reports the short viewport. Reopening cancels the exit immediately.
@@ -679,14 +683,26 @@ let returningSearchDock = null;
 function syncSearchDockExit(dock,opening){
   if(!dock || !document.body.classList.contains('native-ios') || paneTierActive())return;
   dock.getAnimations().filter(a=>a.id==='search-return').forEach(a=>a.cancel());
+  clearTimeout(nativeIosKeyboardHideTimer);
+  nativeIosKeyboardHideTimer = 0;
   if(returningSearchDock){
     returningSearchDock.classList.remove('waiting-for-keyboard');
     returningSearchDock = null;
   }
   if(opening)return;
-  if(nativeKeyboardRestHeight - document.documentElement.clientHeight > 2){
+  const imeUp = keyboardUsesIosNativeInset()
+    ? nativeIosKeyboardHeight > 2
+    : nativeKeyboardRestHeight - document.documentElement.clientHeight > 2;
+  if(imeUp){
     returningSearchDock = dock;
     dock.classList.add('waiting-for-keyboard');
+    nativeIosKeyboardHideTimer = setTimeout(()=>{
+      nativeIosKeyboardHideTimer = 0;
+      if(returningSearchDock){
+        revealSearchDock(returningSearchDock);
+        returningSearchDock = null;
+      }
+    },450);
   }else revealSearchDock(dock);
 }
 function revealSearchDock(dock){
@@ -696,12 +712,56 @@ function revealSearchDock(dock){
   }
 }
 
-// Android SystemBars and the iOS layout guide both resize the WebView.
+// Android SystemBars resizes the WebView itself; iOS keeps the WKWebView
+// full-screen and reports the exact docked keyboard overlap via
+// __tingsIosKeyboard so the window backdrop is never exposed.
 function keyboardResizesWebView(){
   const native = window.TingsNative;
-  return native?.isNative && (native.platform === 'android' || native.platform === 'ios')
-    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01;
+  return Boolean(native?.isNative && native.platform === 'android'
+    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01);
 }
+function keyboardUsesIosNativeInset(){
+  const native = window.TingsNative;
+  return Boolean(native?.isNative && native.platform === 'ios'
+    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01);
+}
+function setIosKeyboardTransition(durationMs){
+  clearTimeout(nativeIosKeyboardDurTimer);
+  nativeIosKeyboardDurTimer = 0;
+  const style = document.documentElement.style;
+  // iOS spring keyboards report ~380ms total settle time while most travel
+  // happens in the first ~250ms; capping keeps bottom composers aligned with
+  // the top edge of the rising/falling keyboard.
+  const dur = durationMs > 0 ? Math.min(220,Math.round(durationMs)) : 0;
+  style.setProperty('--ios-kb-dur',`${dur}ms`);
+  if(dur > 0){
+    nativeIosKeyboardDurTimer = setTimeout(()=>{
+      nativeIosKeyboardDurTimer = 0;
+      style.setProperty('--ios-kb-dur','0ms');
+    },dur + 80);
+  }
+}
+window.__tingsIosKeyboard = function(height,durationMs = 0){
+  const next = Math.max(0,Math.round(Number(height) || 0));
+  nativeIosKeyboardDuration = Math.max(0,Math.round(Number(durationMs) || 0));
+  if(next === nativeIosKeyboardHeight)return;
+  setIosKeyboardTransition(nativeIosKeyboardDuration);
+  nativeIosKeyboardHeight = next;
+  updateKeyboardLift();
+  if(next > 0)requestAnimationFrame(keepFocusedInputVisible);
+};
+window.__tingsIosKeyboardDidHide = function(){
+  clearTimeout(nativeIosKeyboardHideTimer);
+  nativeIosKeyboardHideTimer = 0;
+  if(nativeIosKeyboardHeight !== 0){
+    nativeIosKeyboardHeight = 0;
+    updateKeyboardLift();
+  }
+  if(returningSearchDock){
+    revealSearchDock(returningSearchDock);
+    returningSearchDock = null;
+  }
+};
 function updateKeyboardLift(){
   const detailMounted = getPane()?.dataset.activeSheet === 'detail-sheet';
   const addOpen = $('add-sheet').classList.contains('open');
@@ -726,8 +786,10 @@ function updateKeyboardLift(){
   // Capacitor's Android SystemBars adapter already removes the IME area from
   // the WebView. During that resize, visualViewport can briefly subtract the
   // same IME again (Pixel: layout 540px, visualViewport 190px). At normal zoom
-  // the resized layout is the authoritative edge for the native app.
+  // the resized layout is the authoritative edge for Android; iOS stays
+  // full-screen and supplies nativeIosKeyboardHeight directly from UIKit.
   const nativeResized = keyboardResizesWebView();
+  const iosInset = keyboardUsesIosNativeInset();
   if(nativeResized){
     const width = document.documentElement.clientWidth;
     if(width !== nativeKeyboardLayoutWidth){nativeKeyboardRestHeight = 0;nativeKeyboardRestSafeBottom = 0;nativeKeyboardLayoutWidth = width;}
@@ -738,20 +800,28 @@ function updateKeyboardLift(){
         parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--content-safe-bottom')) || 0);
     }
   }
-  const visibleBottom = needsLift && !nativeResized
-    ? Math.min(layoutHeight,window.visualViewport.height + window.visualViewport.offsetTop) : layoutHeight;
+  const visibleBottom = needsLift && iosInset
+    ? Math.max(0,layoutHeight - nativeIosKeyboardHeight)
+    : needsLift && !nativeResized
+      ? Math.min(layoutHeight,window.visualViewport.height + window.visualViewport.offsetTop) : layoutHeight;
   const keyboard = Math.max(0,layoutHeight - visibleBottom);
   const viewport = window.visualViewport;
   keyboardViewportAtRest = nativeResized
     ? layoutHeight === nativeKeyboardRestHeight
-    : !viewport || (viewport.height >= layoutHeight - 1 && Math.abs(viewport.offsetTop) < 1);
+    : iosInset
+      ? nativeIosKeyboardHeight <= 2
+      : !viewport || (viewport.height >= layoutHeight - 1 && Math.abs(viewport.offsetTop) < 1);
   // Use the full height loss, including the part Safari panned past.
-  const imeHeight = nativeResized ? nativeKeyboardRestHeight - layoutHeight : layoutHeight - (viewport?.height || layoutHeight);
-  if(returningSearchDock && imeHeight<=2){
+  const imeHeight = nativeResized
+    ? nativeKeyboardRestHeight - layoutHeight
+    : iosInset
+      ? nativeIosKeyboardHeight
+      : layoutHeight - (viewport?.height || layoutHeight);
+  if(returningSearchDock && !iosInset && imeHeight<=2){
     revealSearchDock(returningSearchDock);
     returningSearchDock = null;
   }
-  document.body.classList.toggle('keyboard-visible',Boolean(needsLift && imeHeight > 80 && Math.abs(viewport.scale - 1) < 0.01));
+  document.body.classList.toggle('keyboard-visible',Boolean(needsLift && imeHeight > 80 && Math.abs((viewport?.scale || 1) - 1) < 0.01));
   if(pickerOpen){
     picker.classList.toggle('kb-visible',picker.classList.contains('kb-open') && imeHeight > 80);
   }
@@ -761,14 +831,15 @@ function updateKeyboardLift(){
   // These root-level custom properties inherit into every element, so each
   // set/remove invalidates style document-wide. Rest them at the CSS fallback
   // value (0px) behind guarded writes so repeated sheet opens stay clean.
+  const nativeOwnsViewport = nativeResized || iosInset;
   if(assistantOpen && !paneTierActive()){
-    const top = needsLift && !nativeResized ? Math.max(0,window.visualViewport.offsetTop) : 0;
+    const top = needsLift && !nativeOwnsViewport ? Math.max(0,window.visualViewport.offsetTop) : 0;
     if(style.getPropertyValue('--assistant-viewport-top') !== `${top}px`)style.setProperty('--assistant-viewport-top', `${top}px`);
   }else if(style.getPropertyValue('--assistant-viewport-top') !== '0px')style.setProperty('--assistant-viewport-top','0px');
-  const sheetTop = compactSheetOpen && needsLift && !nativeResized
+  const sheetTop = compactSheetOpen && needsLift && !nativeOwnsViewport
     ? Math.max(0,Math.min(window.visualViewport.offsetTop,layoutHeight - window.visualViewport.height)) : 0;
   if(style.getPropertyValue('--compact-sheet-top') !== `${sheetTop}px`)style.setProperty('--compact-sheet-top',`${sheetTop}px`);
-  const pickerTop = pickerOpen && needsLift && !nativeResized
+  const pickerTop = pickerOpen && needsLift && !nativeOwnsViewport
     ? Math.max(0,Math.min(window.visualViewport.offsetTop,layoutHeight - window.visualViewport.height)) : 0;
   if(style.getPropertyValue('--picker-viewport-top') !== `${pickerTop}px`)style.setProperty('--picker-viewport-top',`${pickerTop}px`);
   // Detail's composer uses the same visible rectangle. Safari pans the
@@ -779,7 +850,7 @@ function updateKeyboardLift(){
     // its viewport scroll event catches up. A full-height viewport needs no
     // offset; applying that stale pan pushes the header down for one frame.
     const room = needsLift ? Math.max(0,layoutHeight - window.visualViewport.height) : 0;
-    const top = needsLift && !nativeResized ? Math.max(0,Math.min(window.visualViewport.offsetTop,room)) : 0;
+    const top = needsLift && !nativeOwnsViewport ? Math.max(0,Math.min(window.visualViewport.offsetTop,room)) : 0;
     if(style.getPropertyValue('--detail-viewport-top') !== `${top}px`)style.setProperty('--detail-viewport-top',`${top}px`);
   }else if(style.getPropertyValue('--detail-viewport-top') !== '0px')style.setProperty('--detail-viewport-top','0px');
   // SystemBars clears the bottom safe inset after the WebView resize. The
@@ -787,25 +858,29 @@ function updateKeyboardLift(){
   if(nativeResized){
     // Resolve against the dock's containing block so CSS handles even the
     // first resized frame, before the queued viewport callback has run.
-    // iOS supplies an env() expression that must be resolved by CSS.
-    const restInset = window.TingsNative.platform === 'ios' ? 'var(--content-safe-bottom)' : `${nativeKeyboardRestSafeBottom}px`;
+    const restInset = `${nativeKeyboardRestSafeBottom}px`;
     const safeBottom = `max(0px,calc(100% - ${nativeKeyboardRestHeight}px + ${restInset}))`;
     if(style.getPropertyValue('--keyboard-dock-safe-bottom') !== safeBottom)style.setProperty('--keyboard-dock-safe-bottom',safeBottom);
-    // In-flow padding percentages resolve against width, unlike the floating
-    // dock's top. Use viewport length for Summary's and Add's footer clearance
-    // so CSS zeroes the safe inset whenever the IME shrinks 100dvh without
-    // mutating documentElement.style (which invalidates style document-wide).
     const detailSafeBottom = `max(0px,calc(100dvh - ${nativeKeyboardRestHeight}px + ${restInset}))`;
     if(style.getPropertyValue('--detail-footer-safe-bottom') !== detailSafeBottom)style.setProperty('--detail-footer-safe-bottom',detailSafeBottom);
     if(style.getPropertyValue('--add-footer-safe-bottom') !== detailSafeBottom)style.setProperty('--add-footer-safe-bottom',detailSafeBottom);
+  }else if(iosInset){
+    // The iOS WebView stays full-screen, so subtract the keyboard height from
+    // the home-indicator inset directly; the keyboard already covers it.
+    const safeBottom = `max(0px,calc(var(--content-safe-bottom) - ${keyboard}px))`;
+    if(style.getPropertyValue('--keyboard-dock-safe-bottom') !== safeBottom)style.setProperty('--keyboard-dock-safe-bottom',safeBottom);
+    if(style.getPropertyValue('--detail-footer-safe-bottom'))style.removeProperty('--detail-footer-safe-bottom');
+    if(style.getPropertyValue('--add-footer-safe-bottom'))style.removeProperty('--add-footer-safe-bottom');
   }else{
     if(style.getPropertyValue('--keyboard-dock-safe-bottom'))style.removeProperty('--keyboard-dock-safe-bottom');
     if(style.getPropertyValue('--detail-footer-safe-bottom'))style.removeProperty('--detail-footer-safe-bottom');
     if(style.getPropertyValue('--add-footer-safe-bottom'))style.removeProperty('--add-footer-safe-bottom');
   }
-  // Native layout already follows both keyboard directions. A pixel snapshot
-  // would hold the old height for a frame as the keyboard closes.
-  const bottom = nativeResized ? '100%' : `${visibleBottom}px`;
+  // Native Android layout already follows both keyboard directions. On iOS
+  // the WebView stays full-screen and subtracts nativeIosKeyboardHeight via
+  // calc(100dvh - Npx) so orientation changes stay exact.
+  const bottom = nativeResized ? '100%'
+    : iosInset ? `calc(100dvh - ${keyboard}px)` : `${visibleBottom}px`;
   if(style.getPropertyValue('--keyboard-viewport-bottom') !== bottom)style.setProperty('--keyboard-viewport-bottom',bottom);
   // Add is a flex layout, so its height must use viewport units on native;
   // a percentage would resolve inside the wide modal's padded container.
@@ -815,7 +890,7 @@ function updateKeyboardLift(){
   if(style.getPropertyValue('--keyboard-lift') !== value)style.setProperty('--keyboard-lift',value);
   if(typeof syncDetailEditingChrome === 'function'){
     const detailInner = detailOpen ? null : getSheetInner('detail-sheet');
-    if(detailOpen || detailInner?.classList.contains('detail-editing') || detailInner?.classList.contains('detail-field-editing')){
+    if(detailOpen || detailInner?.classList.contains('detail-editing') || detailInner?.classList.contains('detail-field-editing') || detailInner?.classList.contains('detail-ask-typing')){
       syncDetailEditingChrome();
     }
   }
@@ -863,7 +938,10 @@ function keepFocusedInputVisible(){
   const rect = target.getBoundingClientRect();
   const bounds = host.getBoundingClientRect();
   const viewport = keyboardResizesWebView()
-    ? {offsetTop:0,height:document.documentElement.clientHeight} : window.visualViewport;
+    ? {offsetTop:0,height:document.documentElement.clientHeight}
+    : keyboardUsesIosNativeInset()
+      ? {offsetTop:0,height:Math.max(0,document.documentElement.clientHeight - nativeIosKeyboardHeight)}
+      : window.visualViewport;
   const top = Math.max(bounds.top,viewport?.offsetTop || 0) + 8;
   const footer = active.closest('.detail-sheet,.add-sheet,.settings-sheet,.manager-sheet,.feedback-sheet,.bulk-edit-sheet,.bulk-batch-sheet')?.querySelector('.sheet-search-dock,.add-actions,.manager-footer,.manager-bulk-bar,.feedback-actions,.bulk-edit-actions,.bulk-ai-dock,.bulk-batch-actions');
   const footerTop = footer?.getClientRects().length ? footer.getBoundingClientRect().top : Infinity;

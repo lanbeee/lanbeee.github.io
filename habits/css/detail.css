@@ -302,6 +302,11 @@ body[data-pane-count="1"] #detail-sheet > .detail-sheet{
   position:relative;top:var(--detail-viewport-top,0px);
   height:min(100%,calc(var(--keyboard-viewport-bottom,100dvh) - var(--detail-viewport-top,0px)));
 }
+@media (prefers-reduced-motion:no-preference){
+  body.native-ios[data-pane-count="1"] #detail-sheet > .detail-sheet{
+    transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
+  }
+}
 /* overflow:hidden alone does not stop iOS's focus-driven document scroll.
    Offset the covered Home page by its saved scroll position while locked. */
 body.detail-ios-scroll-lock{position:fixed;top:var(--detail-page-top);left:0;width:100%;}
@@ -647,7 +652,7 @@ body .detail-ask textarea{
   font:inherit;font-size:16px;line-height:20px;resize:none;overflow-y:auto;
   -webkit-appearance:none;appearance:none;
 }
-body .detail-sheet .detail-ask textarea:placeholder-shown{
+body .detail-sheet:not(.detail-ask-typing) .detail-ask textarea:placeholder-shown{
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 body .detail-ask textarea:is(:focus,:focus-visible){outline:none;box-shadow:none;}
@@ -695,12 +700,43 @@ body[data-pane-count="1"] .detail-sheet.detail-ask-on > .sheet-search-dock{width
 .detail-ask-tag{flex:0 1 auto;max-width:min(60%,13rem);height:26px;margin:0 0 9px 8px;padding:0 2px 0 8px;}
 .detail-ask:has(.detail-ask-tag:not([hidden])) .detail-ask-mark{display:none;}
 
-/* Focus keeps the same field and actions on one row. A selected setting
-   gets its own line so the text area stays usable on narrow phones. */
 .detail-ask-send span{display:none;}
-.detail-ask:has(.detail-ask-tag:not([hidden])){flex-wrap:wrap;}
-.detail-ask:has(.detail-ask-tag:not([hidden])) .detail-ask-tag{max-width:95%;margin:6px 8px 0;}
-body .detail-ask:has(.detail-ask-tag:not([hidden])) textarea{flex-basis:calc(100% - 36px);padding-left:12px;}
+.detail-sheet:not(.detail-ask-typing) .detail-ask:has(.detail-ask-tag:not([hidden])){flex-wrap:wrap;}
+.detail-sheet:not(.detail-ask-typing) .detail-ask:has(.detail-ask-tag:not([hidden])) .detail-ask-tag{max-width:95%;margin:6px 8px 0;}
+body .detail-sheet:not(.detail-ask-typing) .detail-ask:has(.detail-ask-tag:not([hidden])) textarea{flex-basis:calc(100% - 36px);padding-left:12px;}
+/* The active editor owns the row with a compact single-line starting height
+   that grows naturally as text wraps. Actions sit in a sleek bar beneath it
+   so writing width stays wide without burning vertical space. */
+body .detail-sheet.detail-ask-on.detail-ask-typing:not(.detail-search-open) > .sheet-search-dock > .detail-actions{
+  display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;
+  gap:2px 6px;padding:4px 6px 5px;border-radius:18px;background:var(--field-bg);
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--teal-icon) 65%,transparent);
+}
+.detail-ask-on.detail-ask-typing:not(.detail-search-open) .detail-ask:not([hidden]){display:contents;}
+.detail-ask-on.detail-ask-typing:not(.detail-search-open) .detail-ask-mark{display:none;}
+.detail-ask-on.detail-ask-typing:not(.detail-search-open) .detail-ask-tag{grid-area:1/1/2/-1;justify-self:start;max-width:100%;margin:4px 6px 0;}
+body .detail-ask-on.detail-ask-typing:not(.detail-search-open) .detail-ask textarea{
+  grid-area:2/1/3/-1;width:100%;min-height:36px;max-height:108px;padding:7px 8px 4px;line-height:20px;
+}
+.detail-ask-on.detail-ask-typing:not(.detail-search-open) .detail-search-control{grid-area:3/1;justify-self:start;}
+body .detail-sheet.detail-ask-on.detail-ask-typing:not(.detail-search-open) #detail-search-toggle{
+  flex:0 0 36px;width:36px;min-width:36px;min-height:36px;height:36px;
+  padding:0;gap:0;border-radius:50%;
+}
+body .detail-sheet.detail-ask-on.detail-ask-typing:not(.detail-search-open) #detail-search-toggle span{display:none;}
+body .detail-sheet.detail-ask-on.detail-ask-typing:not(.detail-search-open) #detail-search-toggle svg{width:18px;height:18px;}
+.detail-ask-on.detail-ask-typing:not(.detail-search-open) #detail-cool{grid-area:3/3;}
+body .detail-sheet.detail-ask-on.detail-ask-typing:not(.detail-search-open) #detail-cool{
+  flex:0 0 36px;width:36px;min-width:36px;height:36px;min-height:36px;
+  background:color-mix(in srgb,var(--text) 8%,transparent);
+}
+body .detail-sheet.detail-ask-on.detail-ask-typing:not(.detail-search-open) #detail-cool svg{width:18px;height:18px;}
+.detail-ask-on.detail-ask-typing:not(.detail-search-open) .detail-ask-send{
+  grid-area:3/2;width:auto;height:36px;min-height:36px;gap:4px;margin:0;padding:0 12px;border-radius:999px;
+  font:inherit;font-size:13.5px;font-weight:650;
+}
+.detail-ask-on.detail-ask-typing:not(.detail-search-open) .detail-ask-send i{font-size:16px;}
+.detail-ask-on.detail-ask-typing:not(.detail-search-open) .detail-ask-send span{display:inline;}
 @supports (field-sizing:content){
   body .detail-ask textarea{field-sizing:content;height:auto;}
 }
@@ -714,7 +750,7 @@ body[data-pane-count="1"] .detail-sheet.detail-ask-on{
      While typing, the existing viewport rules own keyboard clearance. */
   padding-bottom:max(16px,var(--detail-footer-safe-bottom,max(0px,calc(var(--content-safe-bottom) - var(--keyboard-lift,0px)))));
 }
-body[data-pane-count="1"].keyboard-visible .detail-sheet.detail-ask-on.detail-ask-typing{
+body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing{
   padding-bottom:var(--detail-footer-safe-bottom,max(0px,calc(var(--content-safe-bottom) - var(--keyboard-lift,0px))));
 }
 body[data-pane-count="1"] .detail-sheet.detail-ask-on > .sheet-search-dock{
@@ -722,6 +758,9 @@ body[data-pane-count="1"] .detail-sheet.detail-ask-on > .sheet-search-dock{
   width:100%;max-width:none;margin:6px 0 0;padding:6px 0;
   border-radius:0;background:var(--bg);box-shadow:none;
   -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing > .sheet-search-dock{
+  margin:4px 0 0;padding:4px 0;
 }
 
 body[data-pane-count="1"] .detail-sheet.detail-ask-on .detail-ask-guides{padding:0 0 4px;}

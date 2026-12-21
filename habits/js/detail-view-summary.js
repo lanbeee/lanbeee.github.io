@@ -982,7 +982,8 @@ function detailSummaryResizeComposer(){
   const input = $('detail-ask-input');
   if(!input || detailComposerSizesToContent)return;
   input.style.height = 'auto';
-  input.style.height = `${Math.min(Math.max(input.scrollHeight,44),108)}px`;
+  const minHeight = getSheetInner('detail-sheet')?.classList.contains('detail-ask-typing') ? 36 : 44;
+  input.style.height = `${Math.min(Math.max(input.scrollHeight,minHeight),108)}px`;
 }
 
 // Older WebViews need to remeasure wrapped lines when Search or Send changes
@@ -1068,7 +1069,7 @@ function syncDetailSummaryInputChrome(){
 }
 
 // The same composer stays mounted across tabs. Replies live on Summary.
-function syncDetailSummaryDock(){
+function syncDetailSummaryDock(opts = {}){
   const inner = getSheetInner('detail-sheet');
   const ask = $('detail-ask');
   if(!inner || !ask)return;
@@ -1077,6 +1078,10 @@ function syncDetailSummaryDock(){
   const browsing = !inner.classList.contains('detail-search-open');
   const show = ready && browsing && (canSend || Boolean(detailSummaryDraft()));
   inner.classList.toggle('detail-ask-on',show);
+  if(!show && inner.classList.contains('detail-ask-typing')){
+    inner.classList.remove('detail-ask-typing');
+    detailSummaryResizeComposer();
+  }
   ask.hidden = !show;
   if(!inner.classList.contains('detail-search-open'))$('detail-cool').setAttribute('aria-label',show && detailSummaryDraft() ? 'clear change' : 'close details');
   ask.classList.toggle('is-busy',detailSummary.busy);
@@ -1096,7 +1101,7 @@ function syncDetailSummaryDock(){
   $('detail-ask-send').disabled = input.disabled || !canSend || !detailSummaryDraft().trim();
   const stopBtn = $('detail-ask-stop');
   if(stopBtn)stopBtn.hidden = !detailSummary.busy;
-  if(!show && document.activeElement === input)input.blur();
+  if(!show && !opts.keepFocus && document.activeElement === input)input.blur();
   $('detail-summary-setup').hidden = !ready || canSend;
   const feedback = $('detail-summary-feedback');
   feedback.hidden = !detailSummary.feedback || typeof feedbackFormConfigured !== 'function' || !feedbackFormConfigured();
@@ -1681,6 +1686,7 @@ function syncDetailSummaryTyping(keyboardVisible){
     && (active === $('detail-ask-input') || (wasTyping && (keyboardVisible || $('detail-ask').contains(active))));
   if(wasTyping === typing)return;
   inner.classList.toggle('detail-ask-typing',typing);
+  detailSummaryResizeComposer();
 }
 // The dock follows viewport events. Focusing it must not start a delayed
 // conversation scroll partway through the OS keyboard animation.
@@ -1694,11 +1700,12 @@ function syncDetailSummaryTyping(keyboardVisible){
 let detailSummaryFocusRestore = null;
 let detailSummaryFocusTouch = null;
 function detailSummaryGuardIOSFocus(){
+  if(typeof keyboardUsesIosNativeInset === 'function' && keyboardUsesIosNativeInset())return false;
   return !paneTierActive() && (/iPad|iPhone|iPod/.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 }
 function detailSummaryPrepareFocus(){
-  if(!detailSummaryGuardIOSFocus() || detailSummaryFocusRestore !== null)return;
+  if(!detailSummaryGuardIOSFocus() || detailSummaryFocusRestore !== null || !keyboardViewportAtRest)return;
   const input = $('detail-ask-input');
   const transform = input.style.transform;
   input.style.transform = 'translateY(-200vh)';

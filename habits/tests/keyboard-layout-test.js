@@ -398,8 +398,10 @@ async function rAF2(page){
       }finally{await page.close();}
     }
 
-    // A cold iPhone keyboard can arrive well after focus. Search must
-    // already be visible and stay in place when the WebView shrinks.
+    // Native iOS keeps the WKWebView full-screen and reports docked keyboard
+    // overlap via __tingsIosKeyboard. Search must already be visible at the top
+    // and stay in place when the keyboard inset arrives, and closing must wait
+    // for __tingsIosKeyboardDidHide before revealing the resting bottom dock.
     {
       const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
       try{
@@ -423,12 +425,14 @@ async function rAF2(page){
           await page.locator(surface==='home'?'#open-search':'#'+surface+'-search-toggle').tap();
           assert.ok(await input.evaluate(el=>el===document.activeElement),surface+' focuses on tap');
           const before = await input.boundingBox();
-          assert.ok(before.y>=47 && before.y<260,surface+' clears the status area and keyboard before resize');
-          await page.setViewportSize({width:390,height:510});
+          assert.ok(before.y>=47 && before.y<260,surface+' clears the status area and keyboard before inset');
+          await page.evaluate(()=>window.__tingsIosKeyboard(334,0));
           await rAF2(page);
           const after = await input.boundingBox();
           assert.ok(Math.abs(before.y-after.y)<=1,surface+' stays still during keyboard entry '+JSON.stringify({before,after}));
           if(surface!=='home'){
+            const wrapHeight = await page.locator('#'+surface+'-sheet').evaluate(el=>el.getBoundingClientRect().height);
+            assert.ok(wrapHeight>=843,surface+' sheet backdrop covers the full screen behind the keyboard');
             const result = page.locator('#'+surface+'-search-results button').first();
             await result.waitFor({state:'visible'});
             const row = await result.boundingBox();
@@ -443,7 +447,7 @@ async function rAF2(page){
           const restored = surface==='settings' ? page.locator('#settings-close') : close;
           assert.ok(!await input.isVisible(),surface+' hides the field immediately');
           assert.ok(!await restored.isVisible(),surface+' does not flash controls at the old keyboard edge');
-          await page.setViewportSize({width:390,height:844});
+          await page.evaluate(()=>{window.__tingsIosKeyboard(0,0);window.__tingsIosKeyboardDidHide();});
           await restored.waitFor({state:'visible'});
           assert.ok((await restored.boundingBox()).y>650,surface+' restores controls at the resting edge');
           if(surface==='home'){
@@ -591,7 +595,13 @@ async function rAF2(page){
               assert.equal(frame.header.height,baseline.height,`${ctx}: header retains its size`);
               assert.ok(Math.abs(frame.dock.bottom-(height+offsetTop))<=1,`${ctx}: dock meets keyboard once: ${JSON.stringify(frame.dock)}`);
               assert.ok(frame.input.top>=frame.header.bottom,`${ctx}: composer clears header`);
-              assert.ok(frame.send.left>=frame.input.right-1 && frame.send.bottom<=height+offsetTop && frame.send.height>0,`${ctx}: next action is visible`);
+              assert.ok(frame.send.top>=frame.input.bottom-1 && frame.send.bottom<=height+offsetTop && frame.send.height>0,`${ctx}: next action is visible beneath wide input`);
+              const toggle = await page.evaluate(()=>({
+                rect:$('detail-search-toggle').getBoundingClientRect().toJSON(),
+                label:getComputedStyle($('detail-search-toggle').querySelector('span')).display
+              }));
+              assert.equal(toggle.label,'none',`${ctx}: typing bar shows only the search icon`);
+              assert.ok(toggle.rect.width<=40 && toggle.rect.height<=40,`${ctx}: icon-only search toggle stays compact`);
               assert.equal(frame.focus,'detail-ask-input',`${ctx}: focus survives viewport changes`);
               assert.equal(frame.text,'Make this 40 minutes');
               assert.equal(frame.scrolls,0,`${ctx}: focus never triggers delayed conversation jump`);
@@ -616,6 +626,7 @@ async function rAF2(page){
             }
             await page.evaluate(()=>{detailSummaryScrollToEnd=summaryScrollToEnd;$('detail-ask-input').value='';syncDetailSummaryDock();});
             await page.locator('#detail-ask-input').tap();
+            assert.equal(await page.evaluate(()=>getSheetInner('detail-sheet').classList.contains('detail-ask-typing')),true,'tapping composer enters typing layout immediately');
             await page.waitForFunction(()=>{
               const h = $('detail-ask-input').getBoundingClientRect().height;
               return getSheetInner('detail-sheet').classList.contains('detail-ask-typing') && h >= 34 && h < 52;
@@ -625,6 +636,14 @@ async function rAF2(page){
             assert.equal(await page.locator('.detail-summary-entry').isVisible(),false,'typing hides Item settings intro heading');
             const empty = await sample(530);
             assert.equal(await page.locator('#detail-ask-guides').isVisible(),false,'empty focus does not open suggestions card');
+            await page.locator('#detail-search-toggle').tap();
+            assert.equal(await page.evaluate(()=>({
+              searchOpen:getSheetInner('detail-sheet').classList.contains('detail-search-open'),
+              typing:getSheetInner('detail-sheet').classList.contains('detail-ask-typing'),
+              active:document.activeElement.id
+            })).then(s=>s.searchOpen && !s.typing && s.active==='detail-search-input'),true,'tapping search icon switches cleanly from composer to search');
+            await page.evaluate(()=>setDetailSearchOpen(false,false));
+            await page.locator('#detail-ask-input').tap();
             await page.locator('#detail-ask-input').blur();
             const closingEmpty = await sample(530);
             assert.equal(closingEmpty.dock.height,empty.dock.height,'empty composer stays stable during keyboard dismissal');

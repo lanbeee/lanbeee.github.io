@@ -47,6 +47,7 @@ function syncHeaderBrand(){
 headerBrandDarkMedia.addEventListener('change',syncHeaderBrand);
 
 let _lastAppearanceSig = '';
+let _lastNativeAppearance = '';
 function applyAppearanceSettings(){
   const s = sortSettings || {};
   const compact = Boolean(s.compactMode);
@@ -71,6 +72,10 @@ function applyAppearanceSettings(){
   const meta = document.querySelector('meta[name="color-scheme"]');
   const metaVal = mode === 'system' ? 'light dark' : mode;
   if(meta && meta.content !== metaVal)meta.content = metaVal;
+  if(window.TingsNative?.setAppearance && _lastNativeAppearance !== mode){
+    _lastNativeAppearance = mode;
+    void Promise.resolve(window.TingsNative.setAppearance(mode)).catch(()=>{});
+  }
   syncHeaderBrand();
   if(_lastAppearanceSig !== sig){
     _lastAppearanceSig = sig;

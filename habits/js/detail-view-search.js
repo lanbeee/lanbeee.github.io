@@ -505,8 +505,9 @@ function setDetailSearchOpen(open,focus = true){
       invalidateDetailSearchCache();
       $('detail-search-ask').hidden = true;
     }
-    // Settle the bar width before focusing the field.
-    syncDetailSummaryDock();
+    // Settle the bar width before focusing the field, without blurring the
+    // assistant composer first (which would dip the iOS keyboard session).
+    syncDetailSummaryDock({keepFocus:Boolean(focus)});
     if(focus)$('detail-search-input').focus({preventScroll:true});
     updateKeyboardLift();
     if(focus && !wasOpen && !minimal)paintSearchFieldFirst('detail',renderDetailSearch);
@@ -611,9 +612,11 @@ function syncDetailEditingChrome(){
   const editing = inner.contains(active) && active.closest('.detail-page')
     && active.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]),textarea,[contenteditable="true"]')
     && !active.readOnly && !active.disabled;
+  const asking = active === $('detail-ask-input');
   // Blurring the field on pointerdown must not move the intended button
-  // before pointerup/click reaches it.
-  if(!editing && detailEditingPointerDown)return;
+  // before pointerup/click reaches it. Focusing the composer itself should
+  // settle its typing layout immediately inside the tap.
+  if(!editing && !asking && detailEditingPointerDown)return;
   // Blur precedes the IME's closing resize. Keep the editing chrome until
   // that resize finishes, otherwise Search/X briefly appears above the
   // keyboard and then jumps to the bottom. The native app already resizes the
@@ -640,7 +643,7 @@ document.addEventListener('pointerdown',event=>{
 ['pointerup','pointercancel'].forEach(type=>document.addEventListener(type,()=>{
   if(!detailEditingPointerDown)return;
   detailEditingPointerDown = false;
-  setTimeout(syncDetailEditingChrome,250);
+  requestAnimationFrame(syncDetailEditingChrome);
 },true));
 document.addEventListener('focusin',syncDetailEditingChrome);
 document.addEventListener('focusout',()=>requestAnimationFrame(syncDetailEditingChrome));

@@ -188,23 +188,23 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     await nextFrame();
     assert.ok(await page.locator('#bulk-change-summary-bar').isVisible(),'selection summary returns after keyboard dismissal');
 
-    // Capacitor iOS removes the accessory bar and resizes the WebView itself.
+    // Native iOS keeps the WKWebView full-screen and reports docked keyboard
+    // overlap via __tingsIosKeyboard.
     await page.evaluate(()=>{
       window.bulkNativeBefore=window.TingsNative;
       window.TingsNative={isNative:true,platform:'ios'};
       updateKeyboardLift();
     });
     await page.locator('#bulk-settings-search').focus();
-    await page.setViewportSize({width:390,height:510});
-    await page.evaluate(()=>{visualViewport.height=510;updateKeyboardLift();});
+    await page.evaluate(()=>window.__tingsIosKeyboard(334,0));
     await nextFrame();
     const iosSearch = await page.locator('#bulk-settings-search').boundingBox();
-    assert.ok(iosSearch.y+iosSearch.height<=510 && iosSearch.y>440,'native search meets the resized keyboard edge');
+    assert.ok(iosSearch.y+iosSearch.height<=510 && iosSearch.y>440,'native search meets the keyboard edge');
     assert.ok(await page.locator('#bulk-change-summary-bar').isHidden(),'native iOS returns space to results');
     await page.keyboard.press('Enter');
-    await page.setViewportSize({width:390,height:844});
     await page.evaluate(()=>{
-      visualViewport.height=844;
+      window.__tingsIosKeyboard(0,0);
+      window.__tingsIosKeyboardDidHide();
       window.TingsNative=window.bulkNativeBefore;
       delete window.bulkNativeBefore;
       updateKeyboardLift();
