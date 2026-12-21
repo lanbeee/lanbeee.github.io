@@ -24,9 +24,11 @@ function cloneFastGraphState(state){
 // greedy replay after those probes have already been spent.
 function fastGraphReplayRetainsWork(before,after,candidates){
   const byIndex=new Map(candidates.map(c=>[c.i,c]));
-  const counts=states=>{
+  // Collect first placements during the existing pass over both weeks.
+  const counts=(states,firstDay)=>{
     const result=new Map();
     for(const state of states)for(const entry of state.fills){
+      if(!firstDay.has(entry.fill.i))firstDay.set(entry.fill.i,state);
       const c=byIndex.get(entry.fill.i);
       const daily=c && (c.pinned || (c.h.type!=='task' && (Number(c.h.target)<=1
         || rhythmFillsEveryEligibleDay(c.h))));
@@ -36,14 +38,15 @@ function fastGraphReplayRetainsWork(before,after,candidates){
     }
     return result;
   };
-  const available=counts(after);
-  if(![...counts(before)].every(([key,n])=>(available.get(key)||0)>=n-1e-6))return false;
+  const previousFirst=new Map(),nextFirst=new Map();
+  const available=counts(after,nextFirst);
+  if(![...counts(before,previousFirst)].every(([key,n])=>(available.get(key)||0)>=n-1e-6))return false;
   // A weekly count alone can conceal pushing today's strict due occurrence
   // to tomorrow. Retain its first claimed day, not just its week's count.
   for(const c of candidates){
-    const first=before.find(s=>s.fills.some(e=>e.fill.i===c.i));
+    const first=previousFirst.get(c.i);
     if(!first || !mustPlaceOccurrenceByDay(c,first.dayBase))continue;
-    const next=after.find(s=>s.fills.some(e=>e.fill.i===c.i));
+    const next=nextFirst.get(c.i);
     if(!next || next.dayBase>first.dayBase)return false;
   }
   return true;

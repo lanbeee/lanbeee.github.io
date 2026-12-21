@@ -420,6 +420,8 @@ async function installFailingWorkerStub(page) {
       await freezeClock(page, projNow);
       await installDeferredWorkerStub(page);
       await page.goto(BASE, { waitUntil: 'load' });
+      // An empty Home may never need a planner worker. Start the stub explicitly.
+      await page.evaluate(() => { ensureAgendaPlannerWorker(); });
       await page.waitForFunction(() => typeof ensurePlannerProjectionAsync === 'function' && Boolean(globalThis.__projectionHarness));
       const r = await page.evaluate(async ({ habitRepeat, habitWalk, settings, now }) => {
         window.testClock = now;

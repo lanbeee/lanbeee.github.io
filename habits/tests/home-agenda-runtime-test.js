@@ -481,7 +481,8 @@ function at(hour, minute = 0) { const d = new Date(); d.setHours(hour, minute, 0
           customShown, customEdited, detailedExtras, customRestored, sampleAlwaysShown,
           stable: beforeKey === homePlannerDirtyKey(load()) && beforeWeek === _homeRenderedWeek,
           removed: !document.querySelector('#settings-home-head') && Object.keys(retired).every(key => !document.querySelector(`[data-setting-toggle="${key}"]`)),
-          cardToggles: document.querySelectorAll('#settings-cards-body [data-setting-toggle]').length
+          cardToggles: [...document.querySelectorAll('#settings-cards-body [data-setting-toggle]')].map(el => el.dataset.settingToggle).sort(),
+          expectedToggles: [...CARD_DETAIL_KEYS.filter(key => key !== 'showRemindersOnCards'), 'showSnoozed', 'showTrailOnCards'].sort()
         };
       }, { retired, data, day: +day });
       assert.ok(checks.loaded && checks.saved && checks.removed);
@@ -490,7 +491,7 @@ function at(hour, minute = 0) { const d = new Date(); d.setHours(hour, minute, 0
       assert.ok(checks.detailed && checks.persisted && checks.simple);
       assert.ok(checks.calls === 0 && checks.stable);
       assert.ok(checks.restrained && checks.customShown && checks.customEdited && checks.detailedExtras && checks.customRestored && checks.sampleAlwaysShown);
-      assert.equal(checks.cardToggles, 18);
+      assert.deepEqual(checks.cardToggles, checks.expectedToggles, 'PWA omits the native reminder bell control');
       await page.reload({ waitUntil: 'load' });
       await page.waitForFunction(() => typeof sortSettings !== 'undefined');
       assert.ok(await page.evaluate(() => sortSettings.cardDetailLevel === 'custom'

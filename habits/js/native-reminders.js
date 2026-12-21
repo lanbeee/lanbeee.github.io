@@ -1046,12 +1046,10 @@ async function refreshNativeBackgroundStatus(force=false){
   const toggle=document.getElementById('native-background-toggle');
   toggle?.setAttribute('aria-pressed',String(state.enabled));
   const detail=document.getElementById('native-background-detail');
-  // iOS has no closed-app refresh yet; the saved agenda is re-published each
-  // time the app opens. Android keeps its worker cadence.
   const refreshCadence=window.TingsNative.platform === 'ios'
-    ? ' Closed-app refresh is not available on iOS yet; reminders follow the agenda saved when Tings was last opened.'
+    ? ' iOS schedules updates based on usage and battery. Saved-place changes can trigger an earlier update.'
     : ' About 15 minutes with drop reminders enabled; 30 minutes otherwise. Android may delay it.';
-  const refreshPlace=window.TingsNative.platform === 'ios' ? '' : (state.background ? ' Background location is allowed.' : ' Uses the last saved place. Allow background location to detect movement.');
+  const refreshPlace=(state.background && sortSettings?.locationOptIn ? ' Background location is allowed.' : ' Uses the last saved place. Allow background location to detect movement.');
   // iOS has no DND control API; drop warnings use time-sensitive delivery
   // and the app reports honestly when the user turned that off.
   const focusNote=window.TingsNative.platform === 'ios' && state.timeSensitiveSetting === 'disabled'
@@ -1063,7 +1061,7 @@ async function refreshNativeBackgroundStatus(force=false){
   if(detail && state.completionSyncEnabled)detail.textContent+=` Paired-device sync checks about every 15 minutes, independently of background planning. Android may delay it.${state.completionSyncAt ? ` Last paired-device sync: ${new Date(state.completionSyncAt).toLocaleString()}.` : ' Waiting for the first background sync.'}${state.completionSyncError ? ` ${state.completionSyncError}` : ''}`;
   if(node)node.textContent=state.error ? `Refresh needs attention: ${state.error}` : state.enabled
     ? (window.TingsNative.platform === 'ios'
-      ? `Reminders follow the last saved agenda${state.exact===false && state.dropEstimated+state.dropConfirmed>0 ? ' · allow exact timing for drop alerts' : ''}`
+      ? `iOS schedules refreshes · ${state.background && sortSettings?.locationOptIn ? 'place detection on' : 'uses saved place'}${state.plannedAt ? ' · updated '+new Date(state.plannedAt).toLocaleString() : ''}`
       : `Updates about every 15–30 min · ${state.background ? 'background location allowed' : 'uses saved place'}${state.exact===false && state.dropEstimated+state.dropConfirmed>0 ? ' · allow exact timing for drop alerts' : ''}`)
     : 'Off · reminders use the last saved agenda.';
   const liveLocationOptIn=Boolean((sortSettings || {}).locationOptIn);
@@ -1261,7 +1259,9 @@ async function renderNativeReminderStatus(){
     const toggle=document.getElementById('native-lock-screen-toggle');
     toggle?.setAttribute('aria-pressed',String(state.enabled));
     const detail=document.getElementById('native-lock-screen-status');
-    if(detail)detail.textContent=!state.enabled ? 'Off.' : !state.available
+    if(detail)detail.textContent=state.unsupported ? 'Requires iOS 17 or later.' : !state.enabled ? 'Off.'
+      : window.TingsNative.platform==='ios' ? (state.available ? 'Live Activity on. Updates when Tings refreshes.' : 'Allow Live Activities for Tings in iPhone Settings.')
+      : !state.available
       ? 'Allow Current & next item in Android notification settings, including lock-screen notifications.'
       : `Lock-screen agenda on.${state.exact===false ? ' Android may delay updates without exact timing access.' : ''}`;
   }
@@ -1286,6 +1286,7 @@ function closeBackgroundLocationDisclosure(){
 async function requestBackgroundLocationFromUser(){
   const api = window.TingsNative && window.TingsNative.background;
   if(!api || !api.requestLocation)return;
+  if(!sortSettings?.locationOptIn){showToast('Turn on live location first.');return;}
   try{
     const state = typeof api.status === 'function' ? await api.status() : {};
     if(state.background){
@@ -1305,6 +1306,14 @@ async function confirmBackgroundLocationDisclosure(){
   try{
     const state = await api.requestLocation();
     closeBackgroundLocationDisclosure();
+    if(window.TingsNative.platform==='ios'){
+      if(state.openSettings){
+        showToast('In Settings → Location, choose Always and enable Precise Location.');
+        await api.openLocationSettings();
+      }else if(!state.background)showToast('Choose Always for background updates. You can also change this in Settings → Location.');
+      await refreshNativeBackgroundStatus(true);
+      return;
+    }
     if(!state.fine){showToast('Allow precise location to use saved-place detection.');return;}
     if(state.background){
       showToast('Background location is already allowed.');
@@ -1533,15 +1542,17 @@ function initNativeReminders(){
     const lock=document.createElement('button');lock.type='button';lock.id='native-lock-screen-toggle';
     lock.className='setting-toggle setting-switch compact-toggle';lock.disabled=true;
     lock.setAttribute('aria-pressed','false');lock.setAttribute('aria-label','show current or next item on lock screen');
+    const ios=window.TingsNative.platform==='ios';
     lock.innerHTML='<span><b>lock-screen agenda</b><small>Show your current or next item.</small></span><span class="switch-ui" aria-hidden="true"></span>';
     const detail=document.createElement('p');detail.id='native-lock-screen-status';detail.className='field-hint';detail.setAttribute('role','status');
     const privacy=document.createElement('p');privacy.className='field-hint';
-    privacy.textContent='A quiet card shows the current item, or the next item when you are free. Tap it to open Tings. Works even when item reminders are off. Item names and times can appear while your phone is locked. Android’s lock-screen notification settings control visibility. Updates follow the last saved agenda while Tings is closed.';
+    if(ios)lock.querySelector('b').textContent='Live Activity';
+    privacy.textContent=ios ? 'Your current or next item and its time can appear on the Lock Screen and Dynamic Island. Updates when Tings refreshes. Open Tings to start again after a session ends.' : 'A quiet card shows the current item, or the next item when you are free. Tap it to open Tings. Works even when item reminders are off. Item names and times can appear while your phone is locked. Android’s lock-screen notification settings control visibility. Updates follow the last saved agenda while Tings is closed.';
     lock.addEventListener('click',async()=>{
       lock.disabled=true;
       try{
         const enabled=lock.getAttribute('aria-pressed')!=='true';
-        if(enabled && (await window.TingsNative.notifications.requestPermissions()).display!=='granted'){
+        if(enabled && !ios && (await window.TingsNative.notifications.requestPermissions()).display!=='granted'){
           showToast('Allow notifications in Android settings to show the lock-screen agenda.',5000);return;
         }
         await window.TingsNative.lockScreen.configure(enabled);
@@ -1555,8 +1566,8 @@ function initNativeReminders(){
     lockRow.querySelector('.settings-help-body').append(privacy);
     panel.append(lockRow,detail);
     window.TingsNative.lockScreen.status().then(state=>{
-      lock.setAttribute('aria-pressed',String(state.enabled));lock.disabled=false;
-    }).catch(()=>{detail.textContent='Lock-screen agenda is unavailable. Update the Android app.';});
+      lock.setAttribute('aria-pressed',String(state.enabled));lock.disabled=!!state.unsupported;
+    }).catch(()=>{detail.textContent='Lock-screen agenda is unavailable. Update Tings.';});
   }
   const exact = document.createElement('button');exact.type = 'button';exact.className = 'mini-text-btn';exact.textContent = 'Allow exact timing';
   exact.addEventListener('click',async ()=>{
@@ -1613,7 +1624,7 @@ function initNativeReminders(){
       }catch(error){showToast(error.message);await refreshNativeBackgroundStatus(true);}finally{background.disabled=false;}
     });
     const hint=document.createElement('p');hint.className='field-hint';
-    hint.textContent='Updates the agenda and your chosen reminders using time, saved data, and weather. One brief location check can update your place. No continuous GPS tracking. Turn on phone reminders and choose at least one item reminder to use this.';
+    hint.textContent='Updates the agenda and your chosen reminders using time, saved data, and weather. One brief location check can update your place. No continuous GPS tracking. Works even when reminders are off.';
     const location=document.createElement('button');location.id='native-background-location';location.type='button';location.className='mini-text-btn';location.textContent='Allow background location';
     location.addEventListener('click',()=>{void requestBackgroundLocationFromUser();});
     const backgroundStatus=document.createElement('p');backgroundStatus.id='native-background-status';backgroundStatus.className='field-hint';

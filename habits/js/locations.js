@@ -1560,13 +1560,12 @@ function renderLocationAccessControl(nativeBgState = null){
     btn.textContent = on ? 'turn off' : 'enable location';
     btn.dataset.on = on ? '1' : '';
   }
-  // Native Android only: surface background location right beside Live Location
+  // Native apps: surface background location right beside Live Location
   // so users don't have to hunt inside Phone Reminders → permissions & tests.
-  const isAndroidNative = Boolean(window.TingsNative?.isNative
-    && window.TingsNative.platform !== 'ios'
+  const hasBackgroundAccessControl = Boolean(window.TingsNative?.isNative
     && window.TingsNative.background?.requestLocation);
   let bgRow = $('native-location-background-row');
-  if(!isAndroidNative){
+  if(!hasBackgroundAccessControl){
     if(bgRow)bgRow.remove();
     return;
   }
@@ -1589,6 +1588,7 @@ function renderLocationAccessControl(nativeBgState = null){
   if(bgStatus){
     bgStatus.textContent = !on
       ? 'turn on live location first to update in the background'
+      : allowed && window.TingsNative.platform==='ios' && !state.enabled ? 'allowing location · turn on refresh agenda while closed under phone reminders'
       : allowed
         ? 'on · updates your place automatically in the background'
         : 'while app is open only · allow all the time for background updates';

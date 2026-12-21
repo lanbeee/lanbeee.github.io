@@ -36,6 +36,39 @@ function agendaStatusChanges(row,h){
   return {changes,opens:win?.start};
 }
 
+// Project the existing home forecast. Keep coordinates, saved places and
+// planner IDs out of the widget and Watch payload.
+function nativeForecast(settings,days,now){
+  const context=settings?._weatherContext;
+  if(!context?.weeklyFetchedAt || typeof weatherDaySummary!=='function')return [];
+  const fahrenheit=weatherUsesFahrenheit(settings);
+  const temp=c=>Math.round(fahrenheit ? c*1.8+32 : c);
+  const result=[],date=new Date(now);
+  date.setHours(0,0,0,0);
+  for(let i=0;i<7;i++){
+    const start=date.getTime();
+    date.setDate(date.getDate()+1);
+    const end=date.getTime(),summary=weatherDaySummary(context,start,settings,now);
+    if(!summary || !Number.isFinite(summary.low) || !Number.isFinite(summary.high))continue;
+    const day=days.find(d=>d.start===start && d.ready);
+    const hours=[];
+    if(i<2)for(const s of context.samples || []){
+      if(!(s.ts>=start && s.ts<end) || !Number.isFinite(s.temperature_2m))continue;
+      if(hours.length && s.ts-hours.at(-1).at<3600000)continue;
+      const condition=Number.isFinite(s.weather_code)?weatherCodePresentation(s.weather_code):summary.condition;
+      hours.push({at:s.ts,temp:temp(s.temperature_2m),tone:condition.tone,label:condition.label,
+        chance:Number.isFinite(s.precipitation_probability)?Math.round(s.precipitation_probability):null});
+    }
+    result.push({start,end,expires:summary.fetchedAt+WEATHER_FORECAST_MAX_AGE_MS,
+      city:summary.cityName.slice(0,40),low:temp(summary.low),high:temp(summary.high),
+      tone:summary.condition.tone,label:summary.condition.label,hours,
+      chance:Number.isFinite(summary.precipitationChance)?Math.round(summary.precipitationChance):null,
+      tasks:day ? day.progress.total-day.progress.done : null,
+      trips:day ? day.rows.filter(row=>row.kind==='travel').length : null});
+  }
+  return result;
+}
+
 // Read-only home-screen projections. The Android shell renders these without
 // starting a WebView; both foreground and closed refresh use this same code.
 function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
@@ -125,7 +158,7 @@ function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
         missed:missed.length,hidden:hidden.length,missedItems:missed.slice(0,100)}};
   });
   const appliedOperations=data.flatMap(h=>normalizeLogs(h.logs)).filter(log=>log?.operationId && logTime(log)>=now-8*86400000).map(log=>log.operationId).slice(-2000);
-  return {version:1,updatedAt:now,appliedOperations,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,days};
+  return {version:1,updatedAt:now,forecast:nativeForecast(settings,days,now),appliedOperations,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,days};
 }
 
 // Completion stays in the canonical app so its normal persistence, value
