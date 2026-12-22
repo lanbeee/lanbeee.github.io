@@ -79,22 +79,6 @@ body.search-active #home-tag-filter{
   opacity:0;transform:translateY(-14px) scale(0.97);pointer-events:none;
   transition-property:transform,opacity;
 }
-body:not(.native-ios)[data-pane-count="1"].search-active .topbar{
-  transform:none;
-  max-height:0;
-  padding-top:0;padding-bottom:0;
-  margin-top:0;
-  border-color:transparent;
-  box-shadow:none;
-  overflow:hidden;
-}
-body:not(.native-ios)[data-pane-count="1"].search-active #home-tag-filter{
-  transform:none;
-  max-height:0;
-  margin-top:0;margin-bottom:0;
-  padding-top:0;padding-bottom:0;
-  overflow:hidden;
-}
 body[data-pane-count="1"].search-active{--nav-bottom:0px;}
 .wordmark{
   border:none;background:transparent;padding:0;margin:0;
@@ -226,6 +210,12 @@ body.replica-display-mode .app-bar-filters{display:none;}
 .app-bar-search input:focus,.app-bar-search input:focus-visible{
   outline:none;box-shadow:none;
 }
+.app-bar-search input::-webkit-search-cancel-button,
+.app-bar-search input::-webkit-search-decoration,
+.nav-search input::-webkit-search-cancel-button,
+.nav-search input::-webkit-search-decoration{
+  -webkit-appearance:none;appearance:none;display:none;
+}
 .app-bar-search .search-clear{
   display:none;
   width:36px;height:36px;flex:0 0 36px;
@@ -233,6 +223,7 @@ body.replica-display-mode .app-bar-filters{display:none;}
   box-shadow:none;
 }
 .app-bar-search.is-open .search-clear{display:flex;}
+.app-bar-search.is-open.is-empty .search-clear{display:none;}
 .app-bar-search .search-clear i{font-size:18px;}
 
 .bottom-nav{
@@ -313,29 +304,26 @@ body.fullpage-open .bottom-nav{
 .bottom-nav.search-open{
   width:calc(100vw - 24px);
   max-width:456px;
-  /* The keyboard already covers the bottom system area. Keep the safe inset
-     when it is closed, but do not add it (or thumb clearance) above the IME. */
-  top:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--keyboard-dock-safe-bottom,max(0px,calc(var(--content-safe-bottom) - var(--keyboard-lift)))));
 }
-/* Show search immediately on iPhone, clear of the keyboard even while
-   WebKit still reports the closed viewport. Keep sticky days below it. */
-body.native-ios[data-pane-count="1"] .waiting-for-keyboard{display:none;}
-body.native-ios[data-pane-count="1"] .bottom-nav{transition-property:left,opacity;}
-body.native-ios[data-pane-count="1"].search-active{
+/* Show search immediately at the top on phones, clear of the keyboard across
+   iOS, Android, and PWA viewports. Keep sticky days below it. */
+body[data-pane-count="1"] .waiting-for-keyboard{display:none;}
+body[data-pane-count="1"] .bottom-nav{transition-property:left,opacity;}
+body[data-pane-count="1"].search-active{
   --search-edge:calc(var(--content-safe-top) + 68px);
   padding-bottom:16px;
 }
-body.native-ios[data-pane-count="1"].search-active .bottom-nav.search-open{
-  top:calc(var(--content-safe-top) + 6px);
+body[data-pane-count="1"] .bottom-nav.search-open{
+  top:calc(var(--search-viewport-top,0px) + var(--content-safe-top) + 6px);
   transform:translateX(-50%);
   transition:none;
 }
 /* Keep the real header in flow so even a wrapped header or larger font
    leaves Today at exactly the same coordinate. */
-body.native-ios[data-pane-count="1"].search-active .topbar{visibility:hidden;transform:none;}
-body.native-ios[data-pane-count="1"].search-active::before{height:var(--search-edge);}
-body.native-ios[data-pane-count="1"].search-active .section-header{top:var(--search-edge);}
-body.native-ios .bottom-nav.search-open .nav-search.is-empty .search-clear{display:none;}
+body[data-pane-count="1"].search-active .topbar{visibility:hidden;transform:none;}
+body[data-pane-count="1"].search-active::before{height:calc(var(--search-viewport-top,0px) + var(--search-edge));}
+body[data-pane-count="1"].search-active .section-header{top:var(--search-edge);}
+.bottom-nav.search-open .nav-search.is-empty .search-clear{display:none;}
 /* Search mode: just the field + close — calendar/+ aren't useful mid-lookup. */
 .bottom-nav.search-open #open-overview,
 .bottom-nav.search-open #open-add{

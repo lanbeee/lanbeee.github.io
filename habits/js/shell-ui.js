@@ -677,11 +677,11 @@ let nativeIosKeyboardDuration = 0;
 let nativeIosKeyboardDurTimer = 0;
 let nativeIosKeyboardHideTimer = 0;
 let keyboardViewportAtRest = false;
-// Don't show the returning bottom controls halfway up the screen while UIKit
-// still reports the short viewport. Reopening cancels the exit immediately.
+// Don't show the returning bottom controls halfway up the screen while the
+// keyboard is still dismissing. Reopening cancels the exit immediately.
 let returningSearchDock = null;
 function syncSearchDockExit(dock,opening){
-  if(!dock || !document.body.classList.contains('native-ios') || paneTierActive())return;
+  if(!dock || paneTierActive())return;
   dock.getAnimations().filter(a=>a.id==='search-return').forEach(a=>a.cancel());
   clearTimeout(nativeIosKeyboardHideTimer);
   nativeIosKeyboardHideTimer = 0;
@@ -690,9 +690,12 @@ function syncSearchDockExit(dock,opening){
     returningSearchDock = null;
   }
   if(opening)return;
+  const layoutHeight = document.documentElement.clientHeight;
   const imeUp = keyboardUsesIosNativeInset()
     ? nativeIosKeyboardHeight > 2
-    : nativeKeyboardRestHeight - document.documentElement.clientHeight > 2;
+    : keyboardResizesWebView()
+      ? nativeKeyboardRestHeight - layoutHeight > 2
+      : layoutHeight - (window.visualViewport?.height || layoutHeight) > 2;
   if(imeUp){
     returningSearchDock = dock;
     dock.classList.add('waiting-for-keyboard');
@@ -703,7 +706,9 @@ function syncSearchDockExit(dock,opening){
         returningSearchDock = null;
       }
     },450);
-  }else revealSearchDock(dock);
+  }else{
+    dock.classList.remove('waiting-for-keyboard');
+  }
 }
 function revealSearchDock(dock){
   dock.classList.remove('waiting-for-keyboard');
@@ -818,6 +823,8 @@ function updateKeyboardLift(){
       ? nativeIosKeyboardHeight
       : layoutHeight - (viewport?.height || layoutHeight);
   if(returningSearchDock && !iosInset && imeHeight<=2){
+    clearTimeout(nativeIosKeyboardHideTimer);
+    nativeIosKeyboardHideTimer = 0;
     revealSearchDock(returningSearchDock);
     returningSearchDock = null;
   }
@@ -853,6 +860,16 @@ function updateKeyboardLift(){
     const top = needsLift && !nativeOwnsViewport ? Math.max(0,Math.min(window.visualViewport.offsetTop,room)) : 0;
     if(style.getPropertyValue('--detail-viewport-top') !== `${top}px`)style.setProperty('--detail-viewport-top',`${top}px`);
   }else if(style.getPropertyValue('--detail-viewport-top') !== '0px')style.setProperty('--detail-viewport-top','0px');
+  if(settingsOpen && !paneTierActive()){
+    const room = needsLift ? Math.max(0,layoutHeight - window.visualViewport.height) : 0;
+    const top = needsLift && !nativeOwnsViewport ? Math.max(0,Math.min(window.visualViewport.offsetTop,room)) : 0;
+    if(style.getPropertyValue('--settings-viewport-top') !== `${top}px`)style.setProperty('--settings-viewport-top',`${top}px`);
+  }else if(style.getPropertyValue('--settings-viewport-top') !== '0px')style.setProperty('--settings-viewport-top','0px');
+  if(searchOpen && !paneTierActive()){
+    const room = needsLift ? Math.max(0,layoutHeight - window.visualViewport.height) : 0;
+    const top = needsLift && !nativeOwnsViewport ? Math.max(0,Math.min(window.visualViewport.offsetTop,room)) : 0;
+    if(style.getPropertyValue('--search-viewport-top') !== `${top}px`)style.setProperty('--search-viewport-top',`${top}px`);
+  }else if(style.getPropertyValue('--search-viewport-top') !== '0px')style.setProperty('--search-viewport-top','0px');
   // SystemBars clears the bottom safe inset after the WebView resize. The
   // keyboard already covers it in that intervening frame, so omit it now.
   if(nativeResized){
@@ -1593,6 +1610,7 @@ document.addEventListener('focusin',event=>{
   // A focused editor must meet the keyboard immediately, even during entry.
   if(event.target.matches('input,textarea,select,[contenteditable="true"]')){
     sheetEnterMotions.get(event.target.closest('.sheet-wrap'))?.cancel();
+    event.target.closest('.sheet-search-dock,.bottom-nav')?.getAnimations().filter(a=>a.id==='search-return').forEach(a=>a.cancel());
   }
 });
 function openSheet(id,opts = {}){
@@ -1730,11 +1748,17 @@ function closeSheet(id){
     setFilterSheetQuery('calendar-filter', '');
     if(typeof renderOverview === 'function')renderOverview();
   }
+  if(returningSearchDock && $(id)?.contains(returningSearchDock)){
+    clearTimeout(nativeIosKeyboardHideTimer);
+    nativeIosKeyboardHideTimer = 0;
+    returningSearchDock.classList.remove('waiting-for-keyboard');
+    returningSearchDock = null;
+  }
   $(id).classList.remove('open','sheet-entering');
   $(id).style.zIndex = '';
   updateFullPageState();
   if(isFullPageSheet(id))suppressBottomNav(450);
-  if(id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
+  if(id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
 }
 
 // HYBRID: opens a day drill-down item in detail without leaving the day sheet

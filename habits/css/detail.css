@@ -316,33 +316,29 @@ body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet) > .sheet-search-doc
   /* Follow the OS keyboard animation directly, like Home's dock. */
   transition:none;
 }
-/* Search uses the same keyboard/safe edge as Home, with no extra clearance. */
 body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open{--nav-bottom:0px;}
-body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open > .sheet-search-dock{
-  top:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--keyboard-dock-safe-bottom,max(0px,calc(var(--content-safe-bottom) - var(--keyboard-lift,0px)))));
-}
 /* At rest the bar is icon-only (loupe + close) exactly like Home's action
    bar; the wide field exists only while search is open. */
 body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet):not(.detail-search-open) .detail-search-control{background:transparent;}
 body[data-pane-count="1"] .sheet-search-toggle{flex:0 0 44px;width:44px;min-width:44px;padding:0;}
 body[data-pane-count="1"] .sheet-search-toggle span{display:none;}
-/* Search open mirrors Home's expanded action bar: field across the width. */
-body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open > .sheet-search-dock{width:calc(100vw - 24px);max-width:456px;}
 body[data-pane-count="1"] .detail-sheet > .detail-pager > .detail-page{
   padding-bottom:calc(80px + var(--nav-bottom) + var(--content-safe-bottom));
 }
 body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet) > .detail-search-panel .detail-search-results{
   padding-bottom:calc(80px + var(--nav-bottom) + var(--content-safe-bottom));
 }
-body.native-ios[data-pane-count="1"] .settings-sheet.detail-search-open{padding-top:calc(6px + var(--content-safe-top));}
-body.native-ios[data-pane-count="1"] .settings-sheet.detail-search-open .settings-page-head{margin-bottom:4px;}
-/* Keep the active iPhone field in flow just above its scrolling results.
-   The keyboard may take several frames to report its final height. */
-body.native-ios[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open > .sheet-search-dock{
-  position:relative;inset:auto;transform:none;width:100%;order:1;
+body[data-pane-count="1"] .settings-sheet.detail-search-open{padding-top:calc(6px + var(--content-safe-top));}
+body[data-pane-count="1"] .settings-sheet.detail-search-open .settings-page-head{margin-bottom:4px;}
+/* Keep the active search field in flow at the top, directly above its
+   scrolling results, across iOS, Android, PWA, and desktop layouts. */
+body[data-pane-count] :is(.detail-sheet,.settings-sheet).detail-search-open > .sheet-search-dock{
+  position:relative;inset:auto;transform:none;align-self:center;
+  width:100%;max-width:none;margin:0;order:1;
 }
-body.native-ios[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open > .detail-search-panel{order:2;}
-body.native-ios[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open .detail-search-results{
+body[data-pane-count] :is(.detail-sheet,.settings-sheet).detail-search-open > .detail-search-panel{order:2;}
+body[data-pane-count] :is(.detail-sheet,.settings-sheet).detail-search-open .detail-search-results{padding-bottom:0;}
+body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open .detail-search-results{
   padding-bottom:var(--content-safe-bottom);
 }
 body .sheet-search-dock .detail-head-btn{
@@ -406,11 +402,6 @@ body .minimal-detail .detail-full-only:not(.detail-field-revealed){display:none 
 .detail-search-result mark{background:transparent;color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--purple-icon);text-decoration-thickness:2px;text-underline-offset:2px;}
 .detail-sheet.detail-search-open > .detail-head,
 .detail-search-open > .detail-pager{display:none;}
-body[data-pane-count] .detail-sheet.detail-search-open > .sheet-search-dock{
-  position:relative;inset:auto;transform:none;order:-1;align-self:center;
-  width:100%;max-width:none;margin:0;
-}
-body[data-pane-count] .detail-sheet.detail-search-open > #detail-search-panel .detail-search-results{padding-bottom:0;}
 #detail-search-status{display:flex;align-items:baseline;gap:4px;margin:0;font-size:12px;line-height:1.4;}
 #detail-search-status strong{min-width:4em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--text);}
 #detail-search-ask{width:100%;margin-top:4px;}

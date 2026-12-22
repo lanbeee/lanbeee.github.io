@@ -54,6 +54,9 @@ const playwright = require('playwright');
     await page.locator('#bar-open-search').click();
     await page.waitForSelector('#app-bar-search.is-open');
     assert.equal(await page.locator('#habit-search').inputValue(),'');
+    assert.equal(await page.locator('#clear-search').isVisible(),false,'empty desktop search hides duplicate clear button');
+    await page.locator('#habit-search').fill('Desk');
+    assert.equal(await page.locator('#clear-search').isVisible(),true,'non-empty desktop search shows clear button');
     await page.locator('#bar-open-search').click();
     await page.waitForFunction(()=>!document.getElementById('app-bar-search').classList.contains('is-open'));
 

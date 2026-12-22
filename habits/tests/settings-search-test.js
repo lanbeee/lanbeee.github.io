@@ -161,8 +161,8 @@ const {chromium} = require('playwright');
     assert.equal(await page.locator('#settings-search-input').evaluate(el=>getComputedStyle(el).outlineStyle),'none','search has the same flat focus style as detail');
     assert.equal(await page.locator('#settings-sheet .sheet-search-dock').evaluate(el=>getComputedStyle(el).borderRadius),'28px');
 
-    // Follow each IME frame, including a panned visual viewport and retained
-    // home-indicator inset, without lifting the dock twice.
+    // Follow each IME frame, including a panned visual viewport, keeping the
+    // top-docked search field visible above its results without jumping.
     await page.evaluate(()=>document.documentElement.style.setProperty('--safe-area-inset-bottom','34px'));
     const resize = (height,offsetTop=0)=>page.evaluate(async({height,offsetTop})=>{
       Object.assign(visualViewport,{height,offsetTop});
@@ -170,13 +170,15 @@ const {chromium} = require('playwright');
       visualViewport.dispatchEvent(new Event('scroll'));
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     },{height,offsetTop});
+    const baseTop = (await page.locator('#settings-sheet .sheet-search-dock').boundingBox()).y;
     for(const [height,offset] of [[740,0],[640,0],[510,34],[680,0],[844,0]]){
       await resize(height,offset);
       const dock = await page.locator('#settings-sheet .sheet-search-dock').boundingBox();
-      const expected = height + offset - (height===844 ? 34 : 0);
-      assert.ok(Math.abs(dock.y+dock.height-expected)<=1,`settings dock meets keyboard/safe edge at ${height}+${offset}: ${JSON.stringify(dock)}`);
+      const results = await page.locator('#settings-search-results').boundingBox();
+      assert.ok(Math.abs(dock.y-(baseTop+offset))<=1,`settings dock stays at top of visible viewport at ${height}+${offset}: ${JSON.stringify(dock)}`);
+      assert.ok(results.y>=dock.y+dock.height-1,'settings search stays above results');
       const input = await page.locator('#settings-search-input').boundingBox();
-      assert.ok(input.y>=offset && input.y+input.height<=expected,'typed text stays visible');
+      assert.ok(input.y>=offset && input.y+input.height<=height+offset,'typed text stays visible');
       for(const [selector,size] of [['#settings-search-dismiss',44],['#settings-search-clear',32]]){
         const box = await page.locator(selector).boundingBox();
         assert.equal(box.width,size);assert.equal(box.height,size,'search icons remain circular');
@@ -264,10 +266,12 @@ const {chromium} = require('playwright');
     await page.waitForTimeout(250);
     await resize(844);
     await page.evaluate(()=>{openSettingsSheet();setSettingsSearchOpen(true);window.TingsNative={isNative:true,platform:'android'};updateKeyboardLift();});
+    const androidBase = await page.locator('#settings-sheet .sheet-search-dock').boundingBox();
     await page.setViewportSize({width:390,height:494});
     await resize(144);
     const nativeDock = await page.locator('#settings-sheet .sheet-search-dock').boundingBox();
-    assert.ok(Math.abs(nativeDock.y+nativeDock.height-494)<=1,`native search uses the resized WebView edge once: ${JSON.stringify(nativeDock)}`);
+    assert.ok(nativeDock.y>=0 && Math.abs(nativeDock.y-androidBase.y)<=1 && nativeDock.y+nativeDock.height<=180,`native settings search stays at the top: ${JSON.stringify(nativeDock)}`);
+    assert.equal(await page.locator('#settings-sheet .settings-sheet').evaluate(el=>el.getBoundingClientRect().height),494,'native settings sheet uses the resized WebView height once');
     await page.setViewportSize({width:390,height:844});
     await resize(844);
     await page.evaluate(()=>{delete window.TingsNative;sortSettings.minimalMode=true;applyAppearanceSettings();});

@@ -108,12 +108,14 @@ async function rAF2(page){
         await page.waitForFunction(()=>document.activeElement?.id==='habit-search');
         const opening = await page.evaluate(()=>({
           ...keyboardProbe,focused:document.activeElement.id,top:scrollY,
-          transition:getComputedStyle(document.querySelector('.bottom-nav')).transitionProperty
+          transition:getComputedStyle(document.querySelector('.bottom-nav')).transitionProperty,
+          clearDisplay:getComputedStyle($('clear-search')).display
         }));
         assert.equal(opening.focused,'habit-search','trusted tap focuses search immediately');
         assert.equal(opening.renders,0,'opening an empty search retains the mounted agenda');
         assert.equal(opening.scrolls,0,'fixed search never scrolls the document into view');
         assert.equal(opening.top,0,'search starts at the top');
+        assert.equal(opening.clearDisplay,'none','empty search hides duplicate clear button');
         assert.ok(!opening.transition.split(',').map(s=>s.trim()).includes('bottom'),'keyboard dock does not chase resize events with another animation');
 
         for(const height of [660,544,844]){
@@ -126,11 +128,10 @@ async function rAF2(page){
             }
             await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
             const r = document.querySelector('.bottom-nav').getBoundingClientRect();
-            return {bottom:r.bottom,top:scrollY,scrolls:keyboardProbe.scrolls,updates:keyboardProbe.updates};
+            return {top:r.top,bottom:r.bottom,scrollY,scrolls:keyboardProbe.scrolls,updates:keyboardProbe.updates};
           },height);
-          const expectedBottom = height===844 ? height-34 : height;
-          assert.ok(Math.abs(dock.bottom-expectedBottom)<=1,`Home search meets keyboard/safe edge at ${height}: ${JSON.stringify(dock)}`);
-          assert.equal(dock.top,0);
+          assert.ok(dock.top>=41 && dock.bottom<=120,`Home search stays docked at the top at ${height}: ${JSON.stringify(dock)}`);
+          assert.equal(dock.scrollY,0);
           assert.equal(dock.scrolls,0);
           assert.equal(dock.updates,1,'resize and scroll bursts share one layout update');
         }
@@ -253,22 +254,22 @@ async function rAF2(page){
           },{height,reportedHeight,offsetTop,surface});
           const height = 544;
           const topDock = (await sample(844,844)).bottom;
-          const expectedEdge = (bottom,offset=0)=>surface==='detail' ? topDock+offset : bottom;
+          const expectedEdge = (_bottom,offset=0)=>topDock+offset;
           let frame = await sample(height,844);
-          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} visual-first frame stays at keyboard: ${JSON.stringify(frame)}`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} visual-first frame stays at top: ${JSON.stringify(frame)}`);
           await page.setViewportSize({width:390,height});
           frame = await sample(height,844);
-          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} stale innerHeight must not double lift: ${JSON.stringify(frame)}`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} stale innerHeight must not shift top dock: ${JSON.stringify(frame)}`);
           if(surface==='detail')assert.ok(Math.abs(frame.sheetBottom-height)<=1,'detail surface fills the visible screen without exposing Home');
           await page.setViewportSize({width:390,height:844});
           frame = await sample(height,height);
-          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} layout-first close frame stays at keyboard: ${JSON.stringify(frame)}`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} layout-first close frame stays at top: ${JSON.stringify(frame)}`);
           frame = await sample(844,844);
-          assert.ok(Math.abs(frame.bottom-expectedEdge(844))<=1,`${surface} returns to bottom after keyboard closes`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(844))<=1,`${surface} stays anchored at top after keyboard closes`);
           assert.equal(frame.open,true,'asynchronous viewport steps retain the current screen');
           await page.setViewportSize({width:390,height});
           frame = await sample(844,844);
-          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} layout-first open frame stays at keyboard: ${JSON.stringify(frame)}`);
+          assert.ok(Math.abs(frame.bottom-expectedEdge(height))<=1,`${surface} layout-first open frame stays at top: ${JSON.stringify(frame)}`);
           await page.setViewportSize({width:390,height:844});
           await sample(844,844);
           const panned = await sample(500,844,44);
@@ -303,8 +304,7 @@ async function rAF2(page){
             assert.equal(native.lift,'0px','resized WebView needs no additional keyboard lift');
             assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.detail-page.tune-section')).paddingLeft),contentPadding,'portrait detail content keeps its padding');
             assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.detail-calendar-page .detail-about')).display),historyCopy,'portrait history content is not hidden by keyboard');
-            const expectedBottom = surface==='home' ? (height===844 ? height-34 : height) : 0;
-            assert.ok(surface==='home' ? Math.abs(native.bottom-expectedBottom)<=1 : native.bottom>0 && native.bottom<=120,`native ${surface} dock meets keyboard/safe edge: ${JSON.stringify(native)}`);
+            assert.ok(native.bottom>0 && native.bottom<=120,`native ${surface} dock stays at the top: ${JSON.stringify(native)}`);
             if(height===544){
               const baseline = await page.evaluate(()=>document.querySelector('.detail-head').getBoundingClientRect().toJSON());
               await page.evaluate(()=>document.documentElement.style.setProperty('--safe-area-inset-bottom','34px'));
@@ -331,7 +331,7 @@ async function rAF2(page){
                 const dock = document.querySelector(surface==='home'?'.bottom-nav':'.detail-bottom-bar').getBoundingClientRect();
                 return {bottom:dock.bottom,sheetHeight:document.querySelector('.detail-sheet').getBoundingClientRect().height};
               },surface);
-              assert.ok(Math.abs(closing.bottom-(surface==='home'?810:native.bottom))<=1,`${surface} native keyboard exit restores its safe area immediately`);
+              assert.ok(Math.abs(closing.bottom-native.bottom)<=1,`${surface} native search stays anchored at the top during viewport restore`);
               if(surface==='detail')assert.equal(closing.sheetHeight,844,'detail exit does not wait for viewport JS');
               await page.evaluate(()=>{updateKeyboardLift=window.realPixelUpdate;visualViewport.height=544;});
               await page.setViewportSize({width:390,height:544});
@@ -398,58 +398,88 @@ async function rAF2(page){
       }finally{await page.close();}
     }
 
-    // Native iOS keeps the WKWebView full-screen and reports docked keyboard
-    // overlap via __tingsIosKeyboard. Search must already be visible at the top
-    // and stay in place when the keyboard inset arrives, and closing must wait
-    // for __tingsIosKeyboardDidHide before revealing the resting bottom dock.
-    {
+    // Cross-platform phone search parity: iOS native (full-screen WKWebView +
+    // __tingsIosKeyboard), Android native (adjustResize), and PWA (visualViewport)
+    // all dock Home, Detail, and Settings search at the top without moving Today,
+    // hide the duplicate clear button while empty, and wait for keyboard exit
+    // before revealing the resting bottom dock.
+    for(const platform of ['ios','android','pwa']){
       const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
       try{
-        await page.addInitScript(items=>{
-          window.TingsNative = {isNative:true,platform:'ios'};
+        await page.addInitScript(({items,platform})=>{
+          if(platform !== 'pwa')window.TingsNative = {isNative:true,platform};
           localStorage.setItem('tings_v2',JSON.stringify(items));
           localStorage.setItem('tings_app_settings_v2',JSON.stringify({minimalMode:false,agendaOptimizer:false}));
           for(const key of ['tings_coach_install_v2','tings_coach_essentials_v2'])localStorage.setItem(key,'done');
-        },Array.from({length:12},(_,i)=>baseHabit({hid:'ios-'+i,name:'Routine '+i,type:'zero'})));
+          if(platform !== 'ios'){
+            const viewport = new EventTarget();
+            Object.assign(viewport,{height:844,width:390,offsetTop:0,offsetLeft:0,scale:1});
+            Object.defineProperty(window,'visualViewport',{value:viewport,configurable:true});
+          }
+        },{items:Array.from({length:12},(_,i)=>baseHabit({hid:`${platform}-${i}`,name:'Routine '+i,type:'zero'})),platform});
+        const setKeyboard = async open=>{
+          if(platform === 'ios'){
+            await page.evaluate(open=>{
+              window.__tingsIosKeyboard(open ? 334 : 0,0);
+              if(!open)window.__tingsIosKeyboardDidHide();
+            },open);
+          }else if(platform === 'android'){
+            const h = open ? 510 : 844;
+            await page.evaluate(h=>{visualViewport.height = h;},h);
+            await page.setViewportSize({width:390,height:h});
+            await page.evaluate(()=>{window.dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('resize'));});
+          }else{
+            const h = open ? 510 : 844;
+            await page.evaluate(h=>{
+              visualViewport.height = h;
+              visualViewport.dispatchEvent(new Event('resize'));
+            },h);
+          }
+          await rAF2(page);
+        };
         for(const surface of ['home','detail','settings']){
           await page.setViewportSize({width:390,height:844});
           await page.goto(BASE);
           await page.locator('#open-search').waitFor({state:'visible'});
           await page.evaluate(surface=>{
             document.documentElement.style.setProperty('--safe-area-inset-top','47px');
+            updateKeyboardLift();
             if(surface==='detail')openDetail(0);
             if(surface==='settings')openSettingsSheet();
           },surface);
           const dayTop = surface==='home' ? (await page.locator('.section-header').first().boundingBox()).y : null;
           const input = page.locator(surface==='home'?'#habit-search':'#'+surface+'-search-input');
           await page.locator(surface==='home'?'#open-search':'#'+surface+'-search-toggle').tap();
-          assert.ok(await input.evaluate(el=>el===document.activeElement),surface+' focuses on tap');
+          assert.ok(await input.evaluate(el=>el===document.activeElement),`${platform} ${surface} focuses on tap`);
+          if(surface==='home'){
+            assert.equal(await page.locator('#clear-search').isVisible(),false,`${platform} hides empty search clear button`);
+          }
           const before = await input.boundingBox();
-          assert.ok(before.y>=47 && before.y<260,surface+' clears the status area and keyboard before inset');
-          await page.evaluate(()=>window.__tingsIosKeyboard(334,0));
-          await rAF2(page);
+          assert.ok(before.y>=47 && before.y<260,`${platform} ${surface} clears status area and keyboard before inset`);
+          await setKeyboard(true);
           const after = await input.boundingBox();
-          assert.ok(Math.abs(before.y-after.y)<=1,surface+' stays still during keyboard entry '+JSON.stringify({before,after}));
+          assert.ok(Math.abs(before.y-after.y)<=1,`${platform} ${surface} stays still during keyboard entry `+JSON.stringify({before,after}));
           if(surface!=='home'){
             const wrapHeight = await page.locator('#'+surface+'-sheet').evaluate(el=>el.getBoundingClientRect().height);
-            assert.ok(wrapHeight>=843,surface+' sheet backdrop covers the full screen behind the keyboard');
+            assert.ok(wrapHeight >= (platform==='android' ? 509 : 843),`${platform} ${surface} sheet backdrop covers the screen`);
             const result = page.locator('#'+surface+'-search-results button').first();
             await result.waitFor({state:'visible'});
             const row = await result.boundingBox();
-            assert.ok(row.y>=after.y+after.height && row.y+row.height<=510,surface+' exposes first result');
+            assert.ok(row.y>=after.y+after.height && row.y+row.height<=510,`${platform} ${surface} exposes first result`);
           }else{
-            assert.equal((await page.locator('.section-header').first().boundingBox()).y,dayTop,'opening search preserves Today');
+            assert.equal((await page.locator('.section-header').first().boundingBox()).y,dayTop,`${platform} opening search preserves Today`);
             await input.fill('Routine 3');
+            assert.equal(await page.locator('#clear-search').isVisible(),true,`${platform} shows clear button once query is typed`);
             await page.waitForFunction(()=>document.querySelectorAll('#list .ting-card').length===1);
           }
           const close = page.locator({home:'#open-search',detail:'#detail-cool',settings:'#settings-search-dismiss'}[surface]);
           await close.tap();
           const restored = surface==='settings' ? page.locator('#settings-close') : close;
-          assert.ok(!await input.isVisible(),surface+' hides the field immediately');
-          assert.ok(!await restored.isVisible(),surface+' does not flash controls at the old keyboard edge');
-          await page.evaluate(()=>{window.__tingsIosKeyboard(0,0);window.__tingsIosKeyboardDidHide();});
+          assert.ok(!await input.isVisible(),`${platform} ${surface} hides the field immediately`);
+          assert.ok(!await restored.isVisible(),`${platform} ${surface} does not flash controls at the old keyboard edge`);
+          await setKeyboard(false);
           await restored.waitFor({state:'visible'});
-          assert.ok((await restored.boundingBox()).y>650,surface+' restores controls at the resting edge');
+          assert.ok((await restored.boundingBox()).y>650,`${platform} ${surface} restores controls at the resting edge`);
           if(surface==='home'){
             await page.waitForFunction(()=>document.querySelectorAll('#list .ting-card').length===12);
             await close.tap();

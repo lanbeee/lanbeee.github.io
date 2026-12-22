@@ -2139,7 +2139,7 @@ function setSearchOpen(open,options = {}){
   // Opening/closing empty search only changes chrome. Rebuilding the agenda
   // here makes its rows flash while the keyboard is animating.
   if(options.render === false)return;
-  if(!open && !searchQuery && document.body.classList.contains('native-ios')){
+  if(!open && !searchQuery){
     // Let the keyboard dismiss and the header paint before restoring a
     // filtered agenda. A quick close before the debounce needs no rebuild.
     _searchRenderedQuery = '';

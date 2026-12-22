@@ -299,13 +299,17 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
   await page.locator('#habit-search').fill('Needle');
   await page.waitForSelector('.ting-card:has-text("Needle planning task")');
   await page.waitForFunction(()=>document.querySelectorAll('#list .ting-card').length === 1,{ timeout:2500 });
-  const search = await page.evaluate(()=>({
-    scrollTop:document.querySelector('.pane-list').scrollTop,
-    cards:document.querySelectorAll('#list .ting-card').length,
-    edgeGap:document.documentElement.clientHeight - document.querySelector('.bottom-nav').getBoundingClientRect().bottom
-  }));
+  const search = await page.evaluate(()=>{
+    const nav = document.querySelector('.bottom-nav').getBoundingClientRect();
+    return {
+      scrollTop:document.querySelector('.pane-list').scrollTop,
+      cards:document.querySelectorAll('#list .ting-card').length,
+      top:nav.top,
+      bottom:nav.bottom
+    };
+  });
   check('search results start at the top even from a scrolled home list',search.scrollTop === 0 && search.cards === 1,JSON.stringify(search));
-  check('phone search sits against the bottom screen edge',Math.abs(search.edgeGap) <= 1,JSON.stringify(search));
+  check('phone search docks at the top screen edge',search.top >= 0 && search.bottom <= 120,JSON.stringify(search));
   check('narrowed results keep Search available',await page.evaluate(()=>
     !document.querySelector('#open-search').classList.contains('is-hidden')
       && !document.querySelector('#open-search').disabled));
