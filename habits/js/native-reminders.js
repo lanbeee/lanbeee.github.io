@@ -92,8 +92,19 @@ function nativeReminderDeliveryPreferences(data,prefs,now=Date.now()){
       const day=dayStart(now)+offset*86400000;
       if(!separate && completedOnDay(h,day))resolvedDays.push(dateKey(day));
     }
-    const resolvedOccurrences=normalizeLogs(h.logs).filter(log=>!isPlanLog(log)).map(logOccurrenceKey).filter(Boolean);
-    items[owner]={...choices,resolvedDays,resolvedOccurrences};
+    const actualLogs=normalizeLogs(h.logs).filter(log=>!isPlanLog(log));
+    const resolvedOccurrences=actualLogs.map(logOccurrenceKey).filter(Boolean);
+    const lastCompletedAtByDay={};
+    if(h.breakable){
+      for(const log of actualLogs){
+        const ts=logTime(log),dk=dateKey(ts);
+        if(!resolvedDays.includes(dk) && (!lastCompletedAtByDay[dk] || ts>lastCompletedAtByDay[dk])){
+          lastCompletedAtByDay[dk]=ts;
+        }
+      }
+    }
+    items[owner]={...choices,resolvedDays,resolvedOccurrences,
+      ...(Object.keys(lastCompletedAtByDay).length ? {lastCompletedAtByDay} : {})};
   }
   const value={...prefs,items};
   _nativeDeliveryPrefs={key,value};
