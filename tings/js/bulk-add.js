@@ -251,7 +251,9 @@ function bulkCommitBatch(){
     return;
   }
   const startIndex = data.length - items.length;
-  const hids = load().slice(startIndex).map(h=>h.hid);
+  const added = load().slice(startIndex);
+  if(window.TingsNative?.isNative)void nativeApplyNewItemReminders(added);
+  const hids = added.map(h=>h.hid);
   const usesWeather = items.some(h=>h.weatherProfileMode !== 'none' || h.showWeather);
   showActionToast(`Added ${items.length} item${items.length === 1 ? '' : 's'}`,{type:'bulk-add',hids,openAction:false,undoLabel:'undo'});
   closeSheet('bulk-batch-sheet');

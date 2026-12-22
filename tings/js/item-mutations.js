@@ -450,8 +450,8 @@ function bulkLeadText(preset,value){
 }
 
 function bulkEffectiveLead(choice,field,preset){
-  if(field === 'startLeadMinutes' && typeof nativeMeetingLeadMinutes === 'function')return nativeMeetingLeadMinutes(choice,false);
-  if(field === 'secondStartLeadMinutes' && typeof nativeMeetingLeadMinutes === 'function')return nativeMeetingLeadMinutes(choice,true);
+  if(field === 'startLeadMinutes' && typeof nativeStartLeadMinutes === 'function')return nativeStartLeadMinutes(choice,true);
+  if(field === 'secondStartLeadMinutes' && typeof nativeStartLeadMinutes === 'function')return nativeStartLeadMinutes(choice,true,true);
   if(field === 'travelLeadMinutes' && typeof nativeReminderLeadMinutes === 'function')return nativeReminderLeadMinutes(choice);
   if(field === 'missedLeadMinutes' && typeof nativeReminderMissedLeadMinutes === 'function')return nativeReminderMissedLeadMinutes(choice);
   if(field === 'dueDaysBefore' && typeof nativeDueReminderDays === 'function')return nativeDueReminderDays(choice);

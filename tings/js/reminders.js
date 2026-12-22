@@ -18,6 +18,9 @@
 
 const REMINDER_EVENT_WINDOW_MS = 60 * 60 * 1000; // scheduled tasks starting within 1 hour
 const REMINDER_KEY = 'tings_reminders_v1';
+const REMINDER_SYSTEM_TAG_RE = /^(task|keepup|zero)\|(scheduled|due)\|/;
+const REMINDER_DUE_RETENTION_MS = 48 * 60 * 60 * 1000;
+const REMINDER_SCHEDULED_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 // PURE: stable signature for dedupe. Name + type + the fixed timestamp is
 // stable enough for a per-day dedupe set (ids aren't part of the schema).
@@ -117,6 +120,23 @@ async function trySystemNotification(title,body,tag){
   }catch(_){}
 }
 
+// Dismiss system notifications for completed, deleted, or expired PWA reminders.
+async function cleanupSystemNotifications(activeSigs,now = Date.now()){
+  try{
+    if(!('Notification' in window) || Notification.permission !== 'granted')return;
+    const reg = await navigator.serviceWorker?.getRegistration?.();
+    if(!reg || typeof reg.getNotifications !== 'function')return;
+    const active = await reg.getNotifications();
+    for(const n of active){
+      const tag = typeof n.tag === 'string' ? n.tag : '';
+      if(!REMINDER_SYSTEM_TAG_RE.test(tag))continue;
+      const ttl = tag.includes('|due|') ? REMINDER_DUE_RETENTION_MS : REMINDER_SCHEDULED_RETENTION_MS;
+      const expired = Number.isFinite(n.timestamp) && n.timestamp > 0 && now - n.timestamp >= ttl;
+      if(!activeSigs || !activeSigs.has(tag) || expired)n.close();
+    }
+  }catch(_){}
+}
+
 // In-memory set of sigs for which a push has been scheduled this session.
 // Prevents redundant network calls to the Worker (the Worker dedupes by PK anyway).
 let scheduledPushSigs = null;
@@ -127,10 +147,11 @@ let scheduledPushSigs = null;
 let reminderBannerCache = [];
 function checkReminders(options = {}){
   const settings = sortSettings || loadSortSettings();
-  if(!settings.reminders){hideReminderBanner();return;}
+  if(!settings.reminders){hideReminderBanner();void cleanupSystemNotifications(new Set());return;}
   const data = load();
   const reminders = gatherReminders(data);
   const state = loadReminderState();
+  void cleanupSystemNotifications(new Set(reminders.map(r=>r.sig)));
 
   // 1. Fire one system notification per newly-due item (max 3/run to avoid spam).
   let fired = 0;

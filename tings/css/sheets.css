@@ -123,6 +123,12 @@ body[data-pane-count="3"] #weather-manager-sheet{
   min-height:0;height:min(100dvh,var(--add-viewport-height,100dvh));
   padding:0;
 }
+body.native-ios[data-pane-count="1"] #add-sheet{background:var(--bg);}
+@media (prefers-reduced-motion:no-preference){
+  body.native-ios[data-pane-count="1"] .add-sheet{
+    transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
+  }
+}
 .add-content{
   flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
   overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
@@ -415,3 +421,19 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) #feedback-sheet .feedback-s
 body:is([data-pane-count="2"],[data-pane-count="3"]) .feedback-head{padding:8px 0 8px;}
 body:is([data-pane-count="2"],[data-pane-count="3"]) .feedback-body{padding:8px 0 12px;}
 body:is([data-pane-count="2"],[data-pane-count="3"]) .feedback-actions{padding:8px 0 0;}
+
+/* Short dialogs need their own visible bounds even when opened over Home. */
+body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet){
+  top:var(--compact-sheet-top,0px);bottom:auto;
+  height:calc(var(--keyboard-viewport-bottom,100dvh) - var(--compact-sheet-top,0px));
+}
+body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet) > .sheet{
+  max-height:100%;padding-block:8px;
+}
+body.keyboard-visible[data-pane-count="1"] .settings-sheet{padding-top:calc(6px + var(--content-safe-top));}
+body.keyboard-visible[data-pane-count="1"] .settings-page-head{margin-bottom:4px;}
+body.keyboard-visible[data-pane-count="1"] :is(.feedback-head,.manager-head){
+  padding-block:calc(4px + var(--content-safe-top)) 4px;
+}
+body.keyboard-visible[data-pane-count="1"] .add-content{padding-top:calc(6px + var(--content-safe-top));}
+body.keyboard-visible[data-pane-count="1"] .add-sheet-head{margin-bottom:6px;}

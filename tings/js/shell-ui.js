@@ -672,7 +672,101 @@ function doNuke(i, opts){
 let nativeKeyboardRestHeight = 0;
 let nativeKeyboardLayoutWidth = 0;
 let nativeKeyboardRestSafeBottom = 0;
+let nativeIosKeyboardHeight = 0;
+let nativeIosKeyboardDuration = 0;
+let nativeIosKeyboardDurTimer = 0;
+let nativeIosKeyboardHideTimer = 0;
 let keyboardViewportAtRest = false;
+// Don't show the returning bottom controls halfway up the screen while the
+// keyboard is still dismissing. Reopening cancels the exit immediately.
+let returningSearchDock = null;
+function syncSearchDockExit(dock,opening){
+  if(!dock || paneTierActive())return;
+  dock.getAnimations().filter(a=>a.id==='search-return').forEach(a=>a.cancel());
+  clearTimeout(nativeIosKeyboardHideTimer);
+  nativeIosKeyboardHideTimer = 0;
+  if(returningSearchDock){
+    returningSearchDock.classList.remove('waiting-for-keyboard');
+    returningSearchDock = null;
+  }
+  if(opening)return;
+  const layoutHeight = document.documentElement.clientHeight;
+  const imeUp = keyboardUsesIosNativeInset()
+    ? nativeIosKeyboardHeight > 2
+    : keyboardResizesWebView()
+      ? nativeKeyboardRestHeight - layoutHeight > 2
+      : layoutHeight - (window.visualViewport?.height || layoutHeight) > 2;
+  if(imeUp){
+    returningSearchDock = dock;
+    dock.classList.add('waiting-for-keyboard');
+    nativeIosKeyboardHideTimer = setTimeout(()=>{
+      nativeIosKeyboardHideTimer = 0;
+      if(returningSearchDock){
+        revealSearchDock(returningSearchDock);
+        returningSearchDock = null;
+      }
+    },450);
+  }else{
+    dock.classList.remove('waiting-for-keyboard');
+  }
+}
+function revealSearchDock(dock){
+  dock.classList.remove('waiting-for-keyboard');
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    dock.animate([{opacity:0},{opacity:1}],{id:'search-return',duration:160,easing:'ease-out'});
+  }
+}
+
+// Android SystemBars resizes the WebView itself; iOS keeps the WKWebView
+// full-screen and reports the exact docked keyboard overlap via
+// __tingsIosKeyboard so the window backdrop is never exposed.
+function keyboardResizesWebView(){
+  const native = window.TingsNative;
+  return Boolean(native?.isNative && native.platform === 'android'
+    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01);
+}
+function keyboardUsesIosNativeInset(){
+  const native = window.TingsNative;
+  return Boolean(native?.isNative && native.platform === 'ios'
+    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01);
+}
+function setIosKeyboardTransition(durationMs){
+  clearTimeout(nativeIosKeyboardDurTimer);
+  nativeIosKeyboardDurTimer = 0;
+  const style = document.documentElement.style;
+  // iOS spring keyboards report ~380ms total settle time while most travel
+  // happens in the first ~250ms; capping keeps bottom composers aligned with
+  // the top edge of the rising/falling keyboard.
+  const dur = durationMs > 0 ? Math.min(220,Math.round(durationMs)) : 0;
+  style.setProperty('--ios-kb-dur',`${dur}ms`);
+  if(dur > 0){
+    nativeIosKeyboardDurTimer = setTimeout(()=>{
+      nativeIosKeyboardDurTimer = 0;
+      style.setProperty('--ios-kb-dur','0ms');
+    },dur + 80);
+  }
+}
+window.__tingsIosKeyboard = function(height,durationMs = 0){
+  const next = Math.max(0,Math.round(Number(height) || 0));
+  nativeIosKeyboardDuration = Math.max(0,Math.round(Number(durationMs) || 0));
+  if(next === nativeIosKeyboardHeight)return;
+  setIosKeyboardTransition(nativeIosKeyboardDuration);
+  nativeIosKeyboardHeight = next;
+  updateKeyboardLift();
+  if(next > 0)requestAnimationFrame(keepFocusedInputVisible);
+};
+window.__tingsIosKeyboardDidHide = function(){
+  clearTimeout(nativeIosKeyboardHideTimer);
+  nativeIosKeyboardHideTimer = 0;
+  if(nativeIosKeyboardHeight !== 0){
+    nativeIosKeyboardHeight = 0;
+    updateKeyboardLift();
+  }
+  if(returningSearchDock){
+    revealSearchDock(returningSearchDock);
+    returningSearchDock = null;
+  }
+};
 function updateKeyboardLift(){
   const detailMounted = getPane()?.dataset.activeSheet === 'detail-sheet';
   const addOpen = $('add-sheet').classList.contains('open');
@@ -684,11 +778,11 @@ function updateKeyboardLift(){
     || $('busy-manager-sheet')?.classList.contains('open');
   const searchOpen = document.querySelector('.bottom-nav')?.classList.contains('search-open');
   const feedbackOpen = $('feedback-sheet')?.classList.contains('open');
-  const bulkEditOpen = $('bulk-edit-sheet')?.classList.contains('open');
+  const compactSheetOpen = ['bulk-edit-sheet','bulk-batch-sheet','value-log-sheet'].some(id=>$(id)?.classList.contains('open'));
   const snoozeOpen = $('snooze-sheet')?.classList.contains('open');
   const picker = $('location-picker-sheet');
   const pickerOpen = picker?.classList.contains('open');
-  const needsLift = (pickerOpen || addOpen || settingsOpen || managerOpen || feedbackOpen || bulkEditOpen || snoozeOpen || ((!paneTierActive() || detailMounted)
+  const needsLift = (pickerOpen || addOpen || settingsOpen || managerOpen || feedbackOpen || compactSheetOpen || snoozeOpen || ((!paneTierActive() || detailMounted)
     && (assistantOpen || detailOpen || searchOpen))) && window.visualViewport;
   // innerHeight, dvh and visualViewport can update on different IME frames.
   // Use the actual CSS layout height and a single visible bottom coordinate;
@@ -697,28 +791,45 @@ function updateKeyboardLift(){
   // Capacitor's Android SystemBars adapter already removes the IME area from
   // the WebView. During that resize, visualViewport can briefly subtract the
   // same IME again (Pixel: layout 540px, visualViewport 190px). At normal zoom
-  // the resized layout is the authoritative edge for the native app.
-  const nativeResized = window.TingsNative?.isNative && window.TingsNative.platform === 'android'
-    && (!window.visualViewport || Math.abs(window.visualViewport.scale - 1) < 0.01);
+  // the resized layout is the authoritative edge for Android; iOS stays
+  // full-screen and supplies nativeIosKeyboardHeight directly from UIKit.
+  const nativeResized = keyboardResizesWebView();
+  const iosInset = keyboardUsesIosNativeInset();
   if(nativeResized){
     const width = document.documentElement.clientWidth;
     if(width !== nativeKeyboardLayoutWidth){nativeKeyboardRestHeight = 0;nativeKeyboardRestSafeBottom = 0;nativeKeyboardLayoutWidth = width;}
     const prevRest = nativeKeyboardRestHeight;
     nativeKeyboardRestHeight = Math.max(nativeKeyboardRestHeight,layoutHeight);
-    if(layoutHeight === nativeKeyboardRestHeight && (nativeKeyboardRestSafeBottom === 0 || nativeKeyboardRestHeight !== prevRest)){
+    if(window.TingsNative.platform === 'android' && layoutHeight === nativeKeyboardRestHeight && (nativeKeyboardRestSafeBottom === 0 || nativeKeyboardRestHeight !== prevRest)){
       nativeKeyboardRestSafeBottom = Math.max(nativeKeyboardRestSafeBottom,
         parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--content-safe-bottom')) || 0);
     }
   }
-  const visibleBottom = needsLift && !nativeResized
-    ? Math.min(layoutHeight,window.visualViewport.height + window.visualViewport.offsetTop) : layoutHeight;
+  const visibleBottom = needsLift && iosInset
+    ? Math.max(0,layoutHeight - nativeIosKeyboardHeight)
+    : needsLift && !nativeResized
+      ? Math.min(layoutHeight,window.visualViewport.height + window.visualViewport.offsetTop) : layoutHeight;
   const keyboard = Math.max(0,layoutHeight - visibleBottom);
   const viewport = window.visualViewport;
   keyboardViewportAtRest = nativeResized
     ? layoutHeight === nativeKeyboardRestHeight
-    : !viewport || (viewport.height >= layoutHeight - 1 && Math.abs(viewport.offsetTop) < 1);
+    : iosInset
+      ? nativeIosKeyboardHeight <= 2
+      : !viewport || (viewport.height >= layoutHeight - 1 && Math.abs(viewport.offsetTop) < 1);
+  // Use the full height loss, including the part Safari panned past.
+  const imeHeight = nativeResized
+    ? nativeKeyboardRestHeight - layoutHeight
+    : iosInset
+      ? nativeIosKeyboardHeight
+      : layoutHeight - (viewport?.height || layoutHeight);
+  if(returningSearchDock && !iosInset && imeHeight<=2){
+    clearTimeout(nativeIosKeyboardHideTimer);
+    nativeIosKeyboardHideTimer = 0;
+    revealSearchDock(returningSearchDock);
+    returningSearchDock = null;
+  }
+  document.body.classList.toggle('keyboard-visible',Boolean(needsLift && imeHeight > 80 && Math.abs((viewport?.scale || 1) - 1) < 0.01));
   if(pickerOpen){
-    const imeHeight = nativeResized ? nativeKeyboardRestHeight - layoutHeight : layoutHeight - (window.visualViewport?.height || layoutHeight);
     picker.classList.toggle('kb-visible',picker.classList.contains('kb-open') && imeHeight > 80);
   }
   const style = document.documentElement.style;
@@ -727,14 +838,15 @@ function updateKeyboardLift(){
   // These root-level custom properties inherit into every element, so each
   // set/remove invalidates style document-wide. Rest them at the CSS fallback
   // value (0px) behind guarded writes so repeated sheet opens stay clean.
+  const nativeOwnsViewport = nativeResized || iosInset;
   if(assistantOpen && !paneTierActive()){
-    const top = needsLift && !nativeResized ? Math.max(0,window.visualViewport.offsetTop) : 0;
+    const top = needsLift && !nativeOwnsViewport ? Math.max(0,window.visualViewport.offsetTop) : 0;
     if(style.getPropertyValue('--assistant-viewport-top') !== `${top}px`)style.setProperty('--assistant-viewport-top', `${top}px`);
   }else if(style.getPropertyValue('--assistant-viewport-top') !== '0px')style.setProperty('--assistant-viewport-top','0px');
-  const bulkTop = bulkEditOpen && needsLift && !nativeResized
+  const sheetTop = compactSheetOpen && needsLift && !nativeOwnsViewport
     ? Math.max(0,Math.min(window.visualViewport.offsetTop,layoutHeight - window.visualViewport.height)) : 0;
-  if(style.getPropertyValue('--bulk-viewport-top') !== `${bulkTop}px`)style.setProperty('--bulk-viewport-top',`${bulkTop}px`);
-  const pickerTop = pickerOpen && needsLift && !nativeResized
+  if(style.getPropertyValue('--compact-sheet-top') !== `${sheetTop}px`)style.setProperty('--compact-sheet-top',`${sheetTop}px`);
+  const pickerTop = pickerOpen && needsLift && !nativeOwnsViewport
     ? Math.max(0,Math.min(window.visualViewport.offsetTop,layoutHeight - window.visualViewport.height)) : 0;
   if(style.getPropertyValue('--picker-viewport-top') !== `${pickerTop}px`)style.setProperty('--picker-viewport-top',`${pickerTop}px`);
   // Detail's composer uses the same visible rectangle. Safari pans the
@@ -745,31 +857,47 @@ function updateKeyboardLift(){
     // its viewport scroll event catches up. A full-height viewport needs no
     // offset; applying that stale pan pushes the header down for one frame.
     const room = needsLift ? Math.max(0,layoutHeight - window.visualViewport.height) : 0;
-    const top = needsLift && !nativeResized ? Math.max(0,Math.min(window.visualViewport.offsetTop,room)) : 0;
+    const top = needsLift && !nativeOwnsViewport ? Math.max(0,Math.min(window.visualViewport.offsetTop,room)) : 0;
     if(style.getPropertyValue('--detail-viewport-top') !== `${top}px`)style.setProperty('--detail-viewport-top',`${top}px`);
   }else if(style.getPropertyValue('--detail-viewport-top') !== '0px')style.setProperty('--detail-viewport-top','0px');
+  if(settingsOpen && !paneTierActive()){
+    const room = needsLift ? Math.max(0,layoutHeight - window.visualViewport.height) : 0;
+    const top = needsLift && !nativeOwnsViewport ? Math.max(0,Math.min(window.visualViewport.offsetTop,room)) : 0;
+    if(style.getPropertyValue('--settings-viewport-top') !== `${top}px`)style.setProperty('--settings-viewport-top',`${top}px`);
+  }else if(style.getPropertyValue('--settings-viewport-top') !== '0px')style.setProperty('--settings-viewport-top','0px');
+  if(searchOpen && !paneTierActive()){
+    const room = needsLift ? Math.max(0,layoutHeight - window.visualViewport.height) : 0;
+    const top = needsLift && !nativeOwnsViewport ? Math.max(0,Math.min(window.visualViewport.offsetTop,room)) : 0;
+    if(style.getPropertyValue('--search-viewport-top') !== `${top}px`)style.setProperty('--search-viewport-top',`${top}px`);
+  }else if(style.getPropertyValue('--search-viewport-top') !== '0px')style.setProperty('--search-viewport-top','0px');
   // SystemBars clears the bottom safe inset after the WebView resize. The
   // keyboard already covers it in that intervening frame, so omit it now.
   if(nativeResized){
     // Resolve against the dock's containing block so CSS handles even the
     // first resized frame, before the queued viewport callback has run.
-    const safeBottom = `max(0px,calc(100% - ${nativeKeyboardRestHeight}px + ${nativeKeyboardRestSafeBottom}px))`;
+    const restInset = `${nativeKeyboardRestSafeBottom}px`;
+    const safeBottom = `max(0px,calc(100% - ${nativeKeyboardRestHeight}px + ${restInset}))`;
     if(style.getPropertyValue('--keyboard-dock-safe-bottom') !== safeBottom)style.setProperty('--keyboard-dock-safe-bottom',safeBottom);
-    // In-flow padding percentages resolve against width, unlike the floating
-    // dock's top. Use viewport length for Summary's and Add's footer clearance
-    // so CSS zeroes the safe inset whenever the IME shrinks 100dvh without
-    // mutating documentElement.style (which invalidates style document-wide).
-    const detailSafeBottom = `max(0px,calc(100dvh - ${nativeKeyboardRestHeight}px + ${nativeKeyboardRestSafeBottom}px))`;
+    const detailSafeBottom = `max(0px,calc(100dvh - ${nativeKeyboardRestHeight}px + ${restInset}))`;
     if(style.getPropertyValue('--detail-footer-safe-bottom') !== detailSafeBottom)style.setProperty('--detail-footer-safe-bottom',detailSafeBottom);
     if(style.getPropertyValue('--add-footer-safe-bottom') !== detailSafeBottom)style.setProperty('--add-footer-safe-bottom',detailSafeBottom);
+  }else if(iosInset){
+    // The iOS WebView stays full-screen, so subtract the keyboard height from
+    // the home-indicator inset directly; the keyboard already covers it.
+    const safeBottom = `max(0px,calc(var(--content-safe-bottom) - ${keyboard}px))`;
+    if(style.getPropertyValue('--keyboard-dock-safe-bottom') !== safeBottom)style.setProperty('--keyboard-dock-safe-bottom',safeBottom);
+    if(style.getPropertyValue('--detail-footer-safe-bottom'))style.removeProperty('--detail-footer-safe-bottom');
+    if(style.getPropertyValue('--add-footer-safe-bottom'))style.removeProperty('--add-footer-safe-bottom');
   }else{
     if(style.getPropertyValue('--keyboard-dock-safe-bottom'))style.removeProperty('--keyboard-dock-safe-bottom');
     if(style.getPropertyValue('--detail-footer-safe-bottom'))style.removeProperty('--detail-footer-safe-bottom');
     if(style.getPropertyValue('--add-footer-safe-bottom'))style.removeProperty('--add-footer-safe-bottom');
   }
-  // Native layout already follows both keyboard directions. A pixel snapshot
-  // would hold the old height for a frame as the keyboard closes.
-  const bottom = nativeResized ? '100%' : `${visibleBottom}px`;
+  // Native Android layout already follows both keyboard directions. On iOS
+  // the WebView stays full-screen and subtracts nativeIosKeyboardHeight via
+  // calc(100dvh - Npx) so orientation changes stay exact.
+  const bottom = nativeResized ? '100%'
+    : iosInset ? `calc(100dvh - ${keyboard}px)` : `${visibleBottom}px`;
   if(style.getPropertyValue('--keyboard-viewport-bottom') !== bottom)style.setProperty('--keyboard-viewport-bottom',bottom);
   // Add is a flex layout, so its height must use viewport units on native;
   // a percentage would resolve inside the wide modal's padded container.
@@ -779,7 +907,7 @@ function updateKeyboardLift(){
   if(style.getPropertyValue('--keyboard-lift') !== value)style.setProperty('--keyboard-lift',value);
   if(typeof syncDetailEditingChrome === 'function'){
     const detailInner = detailOpen ? null : getSheetInner('detail-sheet');
-    if(detailOpen || detailInner?.classList.contains('detail-editing') || detailInner?.classList.contains('detail-field-editing')){
+    if(detailOpen || detailInner?.classList.contains('detail-editing') || detailInner?.classList.contains('detail-field-editing') || detailInner?.classList.contains('detail-ask-typing')){
       syncDetailEditingChrome();
     }
   }
@@ -817,18 +945,20 @@ function keepFocusedInputVisible(){
   // their ancestors fights the browser's keyboard pan and the Home scroll reset.
   if(!active || active.matches('#habit-search,#detail-search-input,#detail-ask-input,#settings-search-input,#assistant-input,#bulk-search,#bulk-settings-search,#picker-search'))return;
   if(!active.matches('input,textarea,[contenteditable="true"]'))return;
-  let host = active.closest('.detail-sheet .detail-page,.add-content,.assistant-sheet,.settings-stack,.manager-body,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.picker-content');
+  let host = active.closest('.detail-sheet .detail-page,.add-content,.assistant-sheet,.settings-stack,.manager-body,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.value-log-stack,.picker-content');
   if(!host)return;
   // Minimal detail sections share the Settings scroll, rather than scrolling
   // independently. Reveal the field in the element that can actually move.
   if(host.matches('.detail-page') && detailIsSingleView())host = host.closest('.detail-minimal-settings') || host;
-  if(paneTierActive() && !active.closest('.detail-sheet .detail-page,.add-content,.settings-stack,.manager-body,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.picker-content'))return;
+  if(paneTierActive() && !active.closest('.detail-sheet .detail-page,.add-content,.settings-stack,.manager-body,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.value-log-stack,.picker-content'))return;
   const target = active.closest('.picker-coords-row') || active;
   const rect = target.getBoundingClientRect();
   const bounds = host.getBoundingClientRect();
-  const viewport = window.TingsNative?.isNative && window.TingsNative.platform === 'android'
-    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01
-    ? {offsetTop:0,height:document.documentElement.clientHeight} : window.visualViewport;
+  const viewport = keyboardResizesWebView()
+    ? {offsetTop:0,height:document.documentElement.clientHeight}
+    : keyboardUsesIosNativeInset()
+      ? {offsetTop:0,height:Math.max(0,document.documentElement.clientHeight - nativeIosKeyboardHeight)}
+      : window.visualViewport;
   const top = Math.max(bounds.top,viewport?.offsetTop || 0) + 8;
   const footer = active.closest('.detail-sheet,.add-sheet,.settings-sheet,.manager-sheet,.feedback-sheet,.bulk-edit-sheet,.bulk-batch-sheet')?.querySelector('.sheet-search-dock,.add-actions,.manager-footer,.manager-bulk-bar,.feedback-actions,.bulk-edit-actions,.bulk-ai-dock,.bulk-batch-actions');
   const footerTop = footer?.getClientRects().length ? footer.getBoundingClientRect().top : Infinity;
@@ -946,6 +1076,7 @@ function appBackPlan(){
       if($('detail-search-panel') && !$('detail-search-panel').hidden)return plan('detail-search', click($('detail-cool')));
       if(!$('detail-delete-confirm').hidden)return plan('detail-delete', click($('detail-delete-no')));
       if(detailEditActive())return plan('detail-edit', ()=>{restoreDetailTune();return true;});
+      if(typeof detailVoiceActive === 'function' && detailVoiceActive())return plan('detail-voice', ()=>{detailVoiceCancel();return true;});
       if(getSheetInner('detail-sheet')?.classList.contains('detail-ask-on') && detailSummaryDraft())return plan('detail-draft', ()=>detailSummaryClearDraft());
       return plan('detail:' + $(id)?.dataset.backSequence, ()=>{dismissDetail();return true;}, edgeBackSurface(id));
     }
@@ -994,6 +1125,11 @@ let edgeBackSettling = false;
 let edgeBackGeneration = 0;
 let edgeBackSurfaceEl = null;
 
+// The iPhone WKWebView traverses our page history. Android dispatches Back itself.
+function nativeOwnsBackStack(){
+  return window.Capacitor?.isNativePlatform?.() && window.Capacitor.getPlatform?.() !== 'ios';
+}
+
 function browserOpenPages(){
   const wraps = [...document.querySelectorAll('.sheet-wrap.open')];
   const paneId = getPane()?.dataset.activeSheet;
@@ -1008,7 +1144,7 @@ function browserSamePages(a,b){
 
 const BROWSER_SCROLL_HOST_SELECTOR = '.detail-pager,.detail-page,.detail-minimal-settings,.detail-dots,.settings-stack,.add-content,.manager-body,.wv-scroller,.wv-yscroll,.assistant-messages,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.picker-content,.home-filter-groups,.day-logs-list,.detail-search-results';
 function rememberBrowserPageScroll(pages = browserNavigationEntries[browserNavigationIndex]){
-  if(window.Capacitor?.isNativePlatform?.())return;
+  if(nativeOwnsBackStack())return;
   for(const page of pages || []){
     const inner = getSheetInner(page.id);
     if(!inner)continue;
@@ -1030,7 +1166,7 @@ function rememberBrowserPageScroll(pages = browserNavigationEntries[browserNavig
 }
 
 function registerBrowserPage(id,reopen,fromAdd = false,detailHid = null){
-  if(window.Capacitor?.isNativePlatform?.())return;
+  if(nativeOwnsBackStack())return;
   let key = id;
   if(id === 'detail-sheet'){
     const hid = detailHid || load()[detailIdx]?.hid;
@@ -1076,14 +1212,14 @@ function registerBrowserPage(id,reopen,fromAdd = false,detailHid = null){
 }
 
 function syncBrowserBack(immediate = false,nextPages = null){
-  if(window.Capacitor?.isNativePlatform?.() || browserNavigationApplying)return;
+  if(nativeOwnsBackStack() || browserNavigationApplying)return;
   // Defer dismissals to coalesce close-then-open transitions. Openers record
   // their destination before revealing it so WebKit snapshots the outgoing page.
   if(browserNavigationQueued && !immediate)return;
   browserNavigationQueued = true;
   const apply = ()=>{
     browserNavigationQueued = false;
-    if(window.Capacitor?.isNativePlatform?.() || browserNavigationApplying || appBackHistoryCleaning)return;
+    if(nativeOwnsBackStack() || browserNavigationApplying || appBackHistoryCleaning)return;
     if(!browserNavigationSession){
       browserNavigationSession = Math.random().toString(36).slice(2);
       history.replaceState({...history.state,tingsSheetBack:false,
@@ -1343,7 +1479,7 @@ function edgeBackFromTouch(e, id){
 }
 
 document.addEventListener('touchstart', e=>{
-  if(window.Capacitor?.isNativePlatform?.() || browserOwnsEdgeNavigation() || appBackHistoryCleaning)return;
+  if(nativeOwnsBackStack() || browserOwnsEdgeNavigation() || appBackHistoryCleaning)return;
   if(edgeBack && e.touches.length > 1){
     edgeBack.cancelled = true;
     edgeBackRelease(false);
@@ -1419,7 +1555,7 @@ document.addEventListener('touchcancel', ()=>{
 }, {capture:true, passive:false});
 
 window.addEventListener('popstate',event=>{
-  if(window.Capacitor?.isNativePlatform?.())return;
+  if(nativeOwnsBackStack())return;
   const navigation = event.state?.tingsNavigation;
   if(navigation?.session !== browserNavigationSession)return;
   const target = browserNavigationEntries[navigation.index];
@@ -1474,7 +1610,7 @@ document.addEventListener('focusin',event=>{
   // A focused editor must meet the keyboard immediately, even during entry.
   if(event.target.matches('input,textarea,select,[contenteditable="true"]')){
     sheetEnterMotions.get(event.target.closest('.sheet-wrap'))?.cancel();
-    if(event.target.closest('.detail-sheet') && typeof cancelDetailNavigationMotion === 'function')cancelDetailNavigationMotion();
+    event.target.closest('.sheet-search-dock,.bottom-nav')?.getAnimations().filter(a=>a.id==='search-return').forEach(a=>a.cancel());
   }
 });
 function openSheet(id,opts = {}){
@@ -1491,7 +1627,7 @@ function openSheet(id,opts = {}){
   }
   // The overview is a permanent pane on wide tiers; the modal is never opened.
   if (paneTierActive() && id === 'overview-sheet')return;
-  if(!window.Capacitor?.isNativePlatform?.()){
+  if(!nativeOwnsBackStack()){
     const pages = browserOpenPages().filter(page=>page.id !== id);
     pages.push(browserSheetPages.get(id));
     syncBrowserBack(true,pages);
@@ -1592,7 +1728,6 @@ document.addEventListener('click',e=>{
 function closeSheet(id){
   if(id === 'day-logs-sheet')delete $(id).dataset.hideAgenda;
   sheetEnterMotions.get($(id))?.cancel();
-  if(id === 'detail-sheet' && typeof cancelDetailNavigationMotion === 'function')cancelDetailNavigationMotion();
   if(id === 'detail-sheet' && typeof invalidateDetailHydration === 'function')invalidateDetailHydration();
   rememberBrowserPageScroll();
   // If this sheet is currently mounted in the pane, unmount it instead.
@@ -1613,11 +1748,17 @@ function closeSheet(id){
     setFilterSheetQuery('calendar-filter', '');
     if(typeof renderOverview === 'function')renderOverview();
   }
+  if(returningSearchDock && $(id)?.contains(returningSearchDock)){
+    clearTimeout(nativeIosKeyboardHideTimer);
+    nativeIosKeyboardHideTimer = 0;
+    returningSearchDock.classList.remove('waiting-for-keyboard');
+    returningSearchDock = null;
+  }
   $(id).classList.remove('open','sheet-entering');
   $(id).style.zIndex = '';
   updateFullPageState();
   if(isFullPageSheet(id))suppressBottomNav(450);
-  if(id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
+  if(id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
 }
 
 // HYBRID: opens a day drill-down item in detail without leaving the day sheet
@@ -2004,7 +2145,7 @@ function forgivingButtonTarget(target, clientX, clientY){
     // event, so on phones it opens search with the keyboard withheld (or, if
     // the field ended up in the other tier's wrapper, with no field at all).
     // Let the native click through — browser tap slop already covers drift.
-    if(btn.matches('#open-search,#bar-open-search'))return null;
+    if(btn.matches('#open-search,#bar-open-search,#detail-search-toggle'))return null;
     return btn;
   }
   if(clientX == null || clientY == null)return null;

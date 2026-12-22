@@ -25,6 +25,7 @@ let locationsManagerReturnSheet = null;
 
 function openLocationsManager(opts = {}){
   locationsManagerReturnSheet = opts.returnSheet || null;
+  if(opts.resetFilters)Object.assign(locManagerState,{scope:'all',env:'all',type:'all',status:'all'});
   if(opts.scope)locManagerState.scope = opts.scope;
   if(opts.search != null)locManagerState.search = String(opts.search);
   const searchEl = $('locations-manager-search');

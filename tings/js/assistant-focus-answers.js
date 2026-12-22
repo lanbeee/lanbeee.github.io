@@ -33,6 +33,8 @@ function assistantFocusEditSignal(text){
 // cues, which otherwise match the same verbs.
 function assistantFocusHistoryIntent(text){
   const request = String(text || '').toLowerCase();
+  if(/^(?:last time|when was (?:the )?last time)\s*[?!.]*$/.test(request))return {kind:'history', which:'last'};
+  if(/^(?:done today|is (?:it|this) done(?: today)?)\s*[?!.]*$/.test(request))return {kind:'history', which:'today'};
   if(/\b(?:how many times|how often did i|how many (?:days|streaks))\b/.test(request)
     || /\bdid i\b.{0,40}\b(?:times|this week|last week)\b/.test(request)){
     const period = request.match(/\b(?:today|yesterday|(?:this|last) (?:week|month))\b/)?.[0];
@@ -164,14 +166,14 @@ const ASSISTANT_FOCUS_FIELD_READS = [
   ['topics', /\btopics?\b|\btags?\b/i],
   ['reminderDnd', /\bdnd\b|\bdo not disturb\b/i],
   ['reminderSound', /\b(?:notification|alert) (?:sound|tone)\b|\bringtone\b|\b(?:sound|tone|chime)\b/i],
-  ['reminderStart', /\b(?:is there a )?reminder\b|\bnotifications?\b|\balert(?:s| me)?\b|\balarm\b/i],
+  ['reminderStart', /\b(?:is there a )?reminders?\b|\bnotifications?\b|\balert(?:s| me)?\b|\balarms?\b/i],
   ['priority', /\bpriority\b|\bwhich p[0-5]\b|\bwhat p[0-5]\b/i],
   ['pinned', /\bpinned?\b/i],
   ['snoozedUntil', /\bsnooz/i],
   ['repeatMode', /\brepeat mode\b|\b(?:routine|opportunity)\b/i],
   ['conditionTrigger', /\b(?:trigger|condition)\b/i],
   ['conditionRadiusM', /\b(?:how close|radius|distance)\b/i],
-  ['breakable', /\b(?:split|break)(?:ting|table)?\b.{0,20}\bsessions?\b|\bsplitting\b/i],
+  ['breakable', /\b(?:split|break)(?:ting|table)?\b.{0,20}\bsessions?\b|\bsplitting\b|\bbreakable\b/i],
   ['minChunkMinutes', /\bchunk\b/i],
   ['minGapMinutes', /\bgap\b|\bbetween sessions\b/i],
   ['timerAutoStopMinutes', /\btimer\b/i],
@@ -447,13 +449,24 @@ function assistantFocusFieldHelpIntent(request, session, phase){
 }
 
 function assistantFocusPlanIntent(text){
-  const request = String(text || '').toLowerCase();
+  const request = String(text || '').toLowerCase().trim();
   if(/\b(?:when|what(?:'s| is)) (?:is|it) (?:this|it)? ?(?:next )?planned\b|\bnext planned\b|\bnext (?:one-day )?plan\b/.test(request))
     return {kind:'plan', which:'next'};
   if(/\b(?:is|am i|will) (?:this|it|that)? ?(?:be )?planned (?:for|on|in)\b/.test(request)
     || /\b(?:on|in) (?:the|my) (?:plan|agenda|schedule)\b/.test(request) && /\?$/.test(request)
     || /\bis (?:this|it) (?:on|in) (?:tomorrow|today)/.test(request))
     return {kind:'plan', which:'day'};
+  if(/^(?:when(?:'s| is)?\s+(?:(?:this|it|that|the)\s+)?(?:next|up next|scheduled(?: next)?|coming up|due next)|when\s+(?:do|am)\s+i\s+(?:do|doing|have|run|running)\s+(?:this|it)(?:\s+next)?|when\s+does\s+(?:this|it)\s+(?:run|happen|come up)(?:\s+next)?|when\s+is\s+(?:my|the)\s+next\s+(?:session|one|occurrence|slot)|next\s*(?:time|one|session|slot)?)\s*[?!.]*$/.test(request))
+    return {kind:'schedule', which:'next'};
+  if(/^(?:is\s+(?:this|it)\s+(?:scheduled\s+)?(?:for\s+)?(?:today|tomorrow)|am\s+i\s+(?:doing|scheduled(?:\s+for)?)\s+(?:this|it)\s+(?:today|tomorrow)|what\s+time\s+is\s+(?:this|it)(?:\s+scheduled)?(?:\s+(?:for\s+)?(?:today|tomorrow))?)\s*[?!.]*$/.test(request))
+    return {kind:'schedule', which:'day'};
+  if(/^(?:am\s+i|is\s+(?:this|it))\s+(?:overdue|behind|late|on track)\s*[?!.]*$/.test(request)
+    || /\bhow many days (?:until|left|till)\b.{0,20}\b(?:due|deadline)\b/.test(request))
+    return {kind:'status'};
+  if(/^(?:what(?:'s| is)\s+(?:the|its|my)\s+schedule|when\s+does\s+(?:this|it)\s+repeat|summarize\s+(?:this|it)|what\s+are\s+(?:the|its)\s+settings)\s*[?!.]*$/.test(request))
+    return {kind:'summary'};
+  if(/^(?:what|which)\s+reminders?\s+(?:are|do\s+i\s+have)\b|^(?:are|do\s+i\s+have)\s+(?:any\s+)?(?:reminders?|notifications?|alarms?)\b/.test(request))
+    return {kind:'remindersSummary'};
   return null;
 }
 
@@ -462,7 +475,7 @@ function assistantFocusPlanIntent(text){
 function assistantFocusQuestionIntent(text, session){
   const request = String(text || '').trim();
   if(!request)return null;
-  const shaped = /\?\s*$/.test(request) || /^(?:what|whats|whens|when|where|which|who|whose|why|how|is|are|was|were|does|do|did|can|could|should|would|will|has|have|am|explain|describe|tell me about)\b/i.test(request)
+  const shaped = /\?\s*$/.test(request) || /^(?:what|whats|whens|when|where|which|who|whose|why|how|is|are|was|were|does|do|did|can|could|should|would|will|has|have|am|explain|describe|tell me about|summarize|next\b|last time\b)\b/i.test(request)
     || /\bwhat does\b.{0,40}\bmean\b/i.test(request);
   if(!shaped)return null;
   if(assistantFocusEditSignal(request))return null;
@@ -897,6 +910,151 @@ function assistantFocusFieldNAAnswer(entry, session){
   return `${entry.label} does not apply to this item right now. ${assistantFocusAvailabilityNote(entry, session)}`;
 }
 
+function assistantFocusScheduleAnswer(intent, session, request){
+  const record = assistantFocusQuestionRecord(session);
+  if(!record)return 'Open the item to check its schedule.';
+  if(record.type === 'zero')return 'Stop habits don’t have scheduled slots — they track clear days and lapses.';
+  const now = Date.now();
+  const data = typeof load === 'function' ? load() : [];
+  const settings = typeof loadSortSettings === 'function' ? loadSortSettings() : {};
+  const week = typeof assistantQueryWeek === 'function' ? assistantQueryWeek(data, settings) : null;
+  const formatDay = ts => {
+    const k = typeof dateKey === 'function' ? dateKey(ts) : '';
+    const todayK = typeof dateKey === 'function' ? dateKey(now) : '';
+    const tmrwK = typeof dateKey === 'function' ? dateKey(offsetCalendarDay(now, 1)) : '';
+    if(k && k === todayK)return 'today';
+    if(k && k === tmrwK)return 'tomorrow';
+    return new Date(ts).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'});
+  };
+  const findDaySlots = targetKey => {
+    if(!week || !Array.isArray(week.days))return [];
+    const day = week.days.find(d => typeof dateKey === 'function' && dateKey(d.dayBase) === targetKey);
+    if(!day)return [];
+    return (typeof assistantQueryDayRows === 'function' ? assistantQueryDayRows(day, data) : [])
+      .filter(row => row.hid && row.hid === record.hid);
+  };
+  if(intent.which === 'day'){
+    const target = /\btomorrow\b/i.test(request) ? offsetCalendarDay(now, 1) : dayStart(now);
+    const key = dateKey(target);
+    const label = formatDay(target);
+    const slots = findDaySlots(key);
+    const plan = typeof planLogForDay === 'function' ? planLogForDay(record, key) : null;
+    if(slots.length){
+      const times = slots.map(r => r.clock).filter(Boolean);
+      return times.length ? `Yes — scheduled ${label} at ${times.join(', ')}.` : `Yes — on ${label}’s schedule.`;
+    }
+    if(plan){
+      const clock = typeof planTimed === 'function' && planTimed(plan)
+        ? ` at ${new Date(logTime(plan)).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})}` : '';
+      return `Yes — planned for ${label}${clock}.`;
+    }
+    if(record.snoozedUntil && target < record.snoozedUntil){
+      return `No — it’s snoozed until ${formatDay(record.snoozedUntil)}.`;
+    }
+    return `Not scheduled for ${label}.`;
+  }
+  const upcoming = [];
+  if(week && Array.isArray(week.days)){
+    for(const day of week.days){
+      const rows = (typeof assistantQueryDayRows === 'function' ? assistantQueryDayRows(day, data) : [])
+        .filter(row => row.hid && row.hid === record.hid);
+      for(const row of rows){
+        if(day.isToday && row.end != null && row.end < now)continue;
+        upcoming.push({dayBase:day.dayBase, start:row.start, clock:row.clock});
+      }
+    }
+  }
+  const nextPlan = typeof nextPlannedLog === 'function' ? nextPlannedLog(record) : null;
+  if(upcoming.length){
+    const first = upcoming[0];
+    const dayText = formatDay(first.dayBase);
+    return first.clock ? `Next on the schedule: ${dayText} at ${first.clock}.` : `Next on the schedule: ${dayText}.`;
+  }
+  if(nextPlan){
+    const dayText = formatDay(nextPlan);
+    const d = new Date(nextPlan);
+    const clock = d.getHours() || d.getMinutes() ? ` at ${d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})}` : '';
+    return `Next planned: ${dayText}${clock}.`;
+  }
+  if(record.snoozedUntil && now < record.snoozedUntil){
+    return `It’s snoozed until ${formatDay(record.snoozedUntil)}, so it isn’t scheduled before then.`;
+  }
+  if(record.dueDate){
+    return `Not on the next 7 days’ schedule. Due ${formatDay(record.dueDate)}.`;
+  }
+  if(record.planByDate){
+    return `Not on the next 7 days’ schedule. Do-by date is ${formatDay(record.planByDate)}.`;
+  }
+  return 'Not scheduled in the next 7 days.';
+}
+
+function assistantFocusStatusAnswer(session){
+  const record = assistantFocusQuestionRecord(session);
+  if(!record)return 'Open the item to check its status.';
+  const now = Date.now();
+  const kind = assistantFocusKindOf(record);
+  if(kind === 'task'){
+    if(typeof isTaskDone === 'function' && isTaskDone(record))return 'This task is already done.';
+    if(record.dueDate == null)return 'This task has no due date, so it isn’t overdue.';
+    const diffDays = Math.round((dayStart(record.dueDate) - dayStart(now)) / 86400000);
+    if(diffDays < 0)return `Yes — overdue by ${Math.abs(diffDays)} day${Math.abs(diffDays) === 1 ? '' : 's'}.`;
+    if(diffDays === 0)return 'Not overdue — it’s due today.';
+    return `Not overdue — due in ${diffDays} day${diffDays === 1 ? '' : 's'}.`;
+  }
+  const score = typeof progressScore === 'function' ? progressScore(record) : null;
+  const logs = typeof actualLogs === 'function' ? actualLogs(record.logs || []) : [];
+  if(!logs.length)return 'You haven’t logged this yet.';
+  const days = typeof daysSince === 'function' ? daysSince(logs[logs.length - 1]) : null;
+  const scoreText = Number.isFinite(score) ? ` Score is ${score}%.` : '';
+  return `Last completed ${days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'} ago`}.${scoreText}`;
+}
+
+function assistantFocusRemindersSummaryAnswer(session){
+  if(!(typeof window !== 'undefined' && window.TingsNative && window.TingsNative.isNative)){
+    return 'Phone reminders are part of the mobile app, so this browser view doesn’t set them. Everything else still edits here.';
+  }
+  const record = assistantFocusQuestionRecord(session);
+  if(!record)return 'Open the item to check its reminders.';
+  const state = assistantFocusHelpContext(session, record);
+  const active = [];
+  const edges = [
+    ['reminderStart', 'Start'],
+    ['reminderSecond', 'Second event'],
+    ['reminderDue', 'Due-date'],
+    ['reminderEnd', 'End'],
+    ['reminderMissed', 'Drop warning'],
+    ['reminderTravelStart', 'Departure'],
+    ['reminderTravelEnd', 'Arrival']
+  ];
+  for(const [id, label] of edges){
+    if(!assistantFocusFieldApplies(id, state))continue;
+    const val = assistantFocusFormatValue(id, record, session, false);
+    if(val && val !== 'off' && val !== 'none' && val !== '—'){
+      let extra = '';
+      if(id === 'reminderMissed')extra = ` (${assistantFocusFormatValue('reminderMissedLead', record, session, false)})`;
+      if(id === 'reminderStart' && assistantFocusFieldApplies('reminderStartLead', state)){
+        const lead = assistantFocusFormatValue('reminderStartLead', record, session, false);
+        if(lead && lead !== '0 min before')extra = ` (${lead})`;
+      }
+      active.push(`${label}: ${val}${extra}`);
+    }
+  }
+  if(assistantFocusFieldApplies('reminderDnd', state) && assistantFocusFormatValue('reminderDnd', record, session, false) !== 'DND off'){
+    active.push('Do Not Disturb: on');
+  }
+  return active.length ? `Reminders on this item: ${active.join('; ')}.` : 'No reminders are turned on for this item.';
+}
+
+function assistantFocusSummaryAnswer(session){
+  const record = assistantFocusQuestionRecord(session);
+  if(!record)return 'Open the item to see its settings.';
+  const summary = typeof assistantFocusItemSummary === 'function' ? assistantFocusItemSummary(record) : null;
+  const rows = summary ? [...(summary.essentials || []), ...(summary.custom || [])] : [];
+  return rows.length
+    ? `${record.name}: ${rows.map(row => `${row.label} ${row.text}`).join(' · ')}.`
+    : `${record.name} has default settings.`;
+}
+
 function assistantFocusQuestionAnswer(intent, session, request){
   switch(intent.kind){
     case 'field':return {text:assistantFocusSavedValueAnswer(intent.field, session)};
@@ -909,6 +1067,10 @@ function assistantFocusQuestionAnswer(intent, session, request){
     case 'fieldNA':return {text:assistantFocusFieldNAAnswer(intent.entry, session)};
     case 'history':return {text:assistantFocusHistoryAnswer(intent, session)};
     case 'plan':return {text:assistantFocusPlanAnswer(intent, session, request)};
+    case 'schedule':return {text:assistantFocusScheduleAnswer(intent, session, request)};
+    case 'status':return {text:assistantFocusStatusAnswer(session)};
+    case 'remindersSummary':return {text:assistantFocusRemindersSummaryAnswer(session)};
+    case 'summary':return {text:assistantFocusSummaryAnswer(session)};
     case 'capability':return {text:`${ASSISTANT_FOCUS_CAPABILITY_INTRO} ${ASSISTANT_FOCUS_EXAMPLES}`};
     case 'state':{
       const entry = ASSISTANT_FOCUS_EXPLAIN.find(row => row.id === (intent.which === 'staged' ? 'staged' : intent.which === 'saved' ? 'didSave' : intent.which === 'undo' ? 'undo' : 'saveEffect'));

@@ -715,6 +715,7 @@ function homeReadingElementKey(el){
     return `travel:${el.dataset.travelFrom || ''}:${el.dataset.travelTo || ''}:${el.dataset.agendaStart || ''}`;
   }
   if(el.classList.contains('home-samples-link'))return 'samples';
+  if(el.dataset.blockedStart)return `busy:${el.dataset.blockedStart}`;
   if(el.dataset && el.dataset.blockedGroup)return `blocked:${el.dataset.blockedGroup}`;
   return '';
 }
@@ -2287,6 +2288,7 @@ function tickHomeAgendaWhileOpen(){
     const data = typeof load === 'function' ? load() : [];
     if(typeof saveHomeAgendaCache === 'function')saveHomeAgendaCache(data,week);
     _homeListFingerprint = homeListFingerprint();
+    if(typeof queueNativeReminders === 'function')queueNativeReminders();
     maybeScheduleHomeAgendaRefinement(week);
     return true;
   }

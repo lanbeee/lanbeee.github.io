@@ -302,6 +302,11 @@ body[data-pane-count="1"] #detail-sheet > .detail-sheet{
   position:relative;top:var(--detail-viewport-top,0px);
   height:min(100%,calc(var(--keyboard-viewport-bottom,100dvh) - var(--detail-viewport-top,0px)));
 }
+@media (prefers-reduced-motion:no-preference){
+  body.native-ios[data-pane-count="1"] #detail-sheet > .detail-sheet{
+    transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
+  }
+}
 /* overflow:hidden alone does not stop iOS's focus-driven document scroll.
    Offset the covered Home page by its saved scroll position while locked. */
 body.detail-ios-scroll-lock{position:fixed;top:var(--detail-page-top);left:0;width:100%;}
@@ -311,23 +316,30 @@ body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet) > .sheet-search-doc
   /* Follow the OS keyboard animation directly, like Home's dock. */
   transition:none;
 }
-/* Search uses the same keyboard/safe edge as Home, with no extra clearance. */
 body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open{--nav-bottom:0px;}
-body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open > .sheet-search-dock{
-  top:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--keyboard-dock-safe-bottom,max(0px,calc(var(--content-safe-bottom) - var(--keyboard-lift,0px)))));
-}
 /* At rest the bar is icon-only (loupe + close) exactly like Home's action
    bar; the wide field exists only while search is open. */
 body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet):not(.detail-search-open) .detail-search-control{background:transparent;}
 body[data-pane-count="1"] .sheet-search-toggle{flex:0 0 44px;width:44px;min-width:44px;padding:0;}
 body[data-pane-count="1"] .sheet-search-toggle span{display:none;}
-/* Search open mirrors Home's expanded action bar: field across the width. */
-body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open > .sheet-search-dock{width:calc(100vw - 24px);max-width:456px;}
 body[data-pane-count="1"] .detail-sheet > .detail-pager > .detail-page{
   padding-bottom:calc(80px + var(--nav-bottom) + var(--content-safe-bottom));
 }
 body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet) > .detail-search-panel .detail-search-results{
   padding-bottom:calc(80px + var(--nav-bottom) + var(--content-safe-bottom));
+}
+body[data-pane-count="1"] .settings-sheet.detail-search-open{padding-top:calc(6px + var(--content-safe-top));}
+body[data-pane-count="1"] .settings-sheet.detail-search-open .settings-page-head{margin-bottom:4px;}
+/* Keep the active search field in flow at the top, directly above its
+   scrolling results, across iOS, Android, PWA, and desktop layouts. */
+body[data-pane-count] :is(.detail-sheet,.settings-sheet).detail-search-open > .sheet-search-dock{
+  position:relative;inset:auto;transform:none;align-self:center;
+  width:100%;max-width:none;margin:0;order:1;
+}
+body[data-pane-count] :is(.detail-sheet,.settings-sheet).detail-search-open > .detail-search-panel{order:2;}
+body[data-pane-count] :is(.detail-sheet,.settings-sheet).detail-search-open .detail-search-results{padding-bottom:0;}
+body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet).detail-search-open .detail-search-results{
+  padding-bottom:var(--content-safe-bottom);
 }
 body .sheet-search-dock .detail-head-btn{
   flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;
@@ -388,7 +400,11 @@ body .minimal-detail .detail-full-only:not(.detail-field-revealed){display:none 
 .detail-search-result small{font-size:11px;color:var(--text2);}
 /* Matched words inside results: quiet accent, readable in every theme. */
 .detail-search-result mark{background:transparent;color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--purple-icon);text-decoration-thickness:2px;text-underline-offset:2px;}
+.detail-sheet.detail-search-open > .detail-head,
 .detail-search-open > .detail-pager{display:none;}
+#detail-search-status{display:flex;align-items:baseline;gap:4px;margin:0;font-size:12px;line-height:1.4;}
+#detail-search-status strong{min-width:4em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--text);}
+#detail-search-ask{width:100%;margin-top:4px;}
 .detail-search-open > .detail-page-nav{display:none;}
 /* Summary pane: saved settings as pills, then this item's Needle conversation. */
 .detail-sheet .detail-page.detail-summary-page{
@@ -402,14 +418,14 @@ body .minimal-detail .detail-full-only:not(.detail-field-revealed){display:none 
 .detail-summary-entry h3,.detail-summary-entry p{margin:0;}
 .detail-summary-entry h3{font-size:16px;}
 .detail-summary-entry p{font-size:13px;color:var(--text2);}
-/* Keep the single search entry legible beside the Summary composer on phones,
+/* Keep the single search entry legible beside the composer on phones,
    but collapse to the loupe on narrow (<=360px) screens so the composer
    placeholder never wraps onto two lines. */
-body .detail-sheet.detail-summary-active #detail-search-toggle{width:auto;flex:0 0 auto;padding:0 10px;gap:5px;}
-body .detail-sheet.detail-summary-active #detail-search-toggle span{display:inline;}
+body .detail-sheet:not(.detail-search-open) #detail-search-toggle{width:auto;flex:0 0 auto;padding:0 10px;gap:5px;}
+body .detail-sheet:not(.detail-search-open) #detail-search-toggle span{display:inline;}
 @media (max-width:360px){
-  body .detail-sheet.detail-summary-active.detail-ask-on:not(.detail-ask-typing) #detail-search-toggle{width:44px;padding:0;gap:0;}
-  body .detail-sheet.detail-summary-active.detail-ask-on:not(.detail-ask-typing) #detail-search-toggle span{display:none;}
+  body .detail-sheet:not(.detail-search-open).detail-ask-on #detail-search-toggle{width:44px;padding:0;gap:0;}
+  body .detail-sheet:not(.detail-search-open).detail-ask-on #detail-search-toggle span{display:none;}
 }
 #detail-summary-ask[hidden]{display:none;}
 .detail-summary{display:flex;flex-direction:column;gap:6px;}
@@ -615,6 +631,7 @@ body .detail-sheet.detail-summary-active #detail-search-toggle span{display:inli
 }
 .detail-ask[hidden]{display:none;}
 .detail-ask:focus-within{box-shadow:inset 0 0 0 1.5px var(--teal-icon);}
+.detail-ask.is-listening{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--red-icon) 62%,transparent);}
 .detail-ask-mark{
   flex:0 0 38px;height:44px;display:flex;align-items:center;justify-content:center;
   padding-left:4px;font-size:18px;color:var(--teal-icon);
@@ -627,12 +644,54 @@ body .detail-ask textarea{
   font:inherit;font-size:16px;line-height:20px;resize:none;overflow-y:auto;
   -webkit-appearance:none;appearance:none;
 }
-body .detail-sheet:not(.detail-ask-typing) .detail-ask textarea:placeholder-shown{
+body .detail-sheet:not(:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft)) .detail-ask textarea:placeholder-shown{
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 body .detail-ask textarea:is(:focus,:focus-visible){outline:none;box-shadow:none;}
 .detail-ask textarea::placeholder{color:var(--text2);opacity:1;}
 .detail-ask textarea:disabled{-webkit-text-fill-color:var(--text3);}
+.detail-ask-actions{
+  display:flex;align-items:center;gap:4px;flex:0 0 auto;
+}
+.detail-ask-voice{
+  position:relative;flex:0 0 36px;width:36px;height:36px;margin:4px 0;display:flex;align-items:center;justify-content:center;
+  padding:0;border:0;border-radius:50%;
+  background:color-mix(in srgb,var(--teal-icon) 13%,transparent);color:var(--teal-icon);
+  cursor:pointer;touch-action:manipulation;transition:background-color .15s ease,color .15s ease,transform .12s ease;
+}
+.detail-ask-voice::after{content:'';position:absolute;inset:-4px;}
+.detail-ask-voice[hidden]{display:none;}
+.detail-ask-voice-icon{font-size:18px;}
+.detail-ask-voice-label{display:none;}
+.detail-ask-wave{
+  display:none;align-items:center;justify-content:center;gap:2.5px;height:14px;font-weight:normal;
+}
+.detail-ask-wave i{
+  display:block;width:2.5px;height:100%;border-radius:2px;background:currentColor;
+  transform-origin:center;animation:detail-ask-wave 1.05s ease-in-out infinite;
+}
+.detail-ask-wave i:nth-child(1){transform:scaleY(.45);animation-delay:0s;}
+.detail-ask-wave i:nth-child(2){transform:scaleY(.92);animation-delay:.18s;}
+.detail-ask-wave i:nth-child(3){transform:scaleY(.55);animation-delay:.36s;}
+@keyframes detail-ask-wave{
+  0%,100%{transform:scaleY(.32);}
+  50%{transform:scaleY(1);}
+}
+.detail-ask-voice:active{transform:scale(.92);}
+@media (hover:hover){
+  .detail-ask-voice:not(.is-listening):hover{background:color-mix(in srgb,var(--teal-icon) 22%,transparent);}
+  .detail-ask-voice.is-listening:hover{filter:brightness(.95);}
+}
+.detail-ask-voice:focus-visible{outline:2px solid var(--teal-icon);outline-offset:2px;}
+.detail-ask-voice.is-listening{
+  background:var(--red-bg);color:var(--red-text);
+}
+.detail-ask-voice.is-listening .detail-ask-voice-icon{display:none;}
+.detail-ask-voice.is-listening .detail-ask-wave{display:inline-flex;}
+@media (prefers-reduced-motion:reduce){
+  .detail-ask-voice.is-listening .detail-ask-voice-icon{display:inline-block;}
+  .detail-ask-voice.is-listening .detail-ask-wave{display:none;}
+}
 .detail-ask-send{
   flex:0 0 36px;width:36px;height:36px;margin:4px 0;display:flex;align-items:center;justify-content:center;
   padding:0;border:0;border-radius:50%;background:var(--teal-icon);color:var(--bg);
@@ -674,39 +733,78 @@ body[data-pane-count="1"] .detail-sheet.detail-ask-on > .sheet-search-dock{width
 .detail-sheet > .sheet-search-dock:has(.detail-ask-guides:not([hidden])){border-radius:24px;}
 .detail-ask-tag{flex:0 1 auto;max-width:min(60%,13rem);height:26px;margin:0 0 9px 8px;padding:0 2px 0 8px;}
 .detail-ask:has(.detail-ask-tag:not([hidden])) .detail-ask-mark{display:none;}
-.detail-ask:has(.detail-ask-tag:not([hidden])) textarea{padding-left:6px;}
-/* The active editor owns the row with a compact single-line starting height
-   that grows naturally as text wraps. Actions sit in a sleek bar beneath it
-   so writing width stays wide without burning vertical space. */
-body .detail-sheet.detail-ask-typing > .sheet-search-dock > .detail-actions{
+
+.detail-ask-send span{display:none;}
+.detail-sheet:not(:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft)) .detail-ask:has(.detail-ask-tag:not([hidden])){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;
+}
+.detail-sheet:not(:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft)) .detail-ask:has(.detail-ask-tag:not([hidden])) .detail-ask-tag{
+  grid-column:1 / -1;justify-self:start;max-width:95%;margin:6px 8px 0;
+}
+body .detail-sheet:not(:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft)) .detail-ask:has(.detail-ask-tag:not([hidden])) textarea{
+  padding-left:12px;
+}
+/* The active editor (typing, voice listening, or reviewing a draft) owns the
+   full width with a compact single-line starting height that grows naturally
+   as text wraps. Actions sit in a sleek bar beneath it so dictated or typed
+   text never gets squeezed beside icons. */
+body .detail-sheet.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) > .sheet-search-dock > .detail-actions{
   display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;
   gap:2px 6px;padding:4px 6px 5px;border-radius:18px;background:var(--field-bg);
+  box-shadow:inset 0 0 0 1px var(--border2);
+}
+body .detail-sheet.detail-ask-on.detail-ask-typing:not(.detail-search-open) > .sheet-search-dock > .detail-actions{
   box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--teal-icon) 65%,transparent);
 }
-.detail-ask-typing .detail-ask:not([hidden]){display:contents;}
-.detail-ask-typing .detail-ask-mark{display:none;}
-.detail-ask-typing .detail-ask-tag{grid-area:1/1/2/-1;justify-self:start;max-width:100%;margin:4px 6px 0;}
-body .detail-ask-typing .detail-ask textarea{
+body .detail-sheet.detail-ask-on.detail-ask-listening:not(.detail-search-open) > .sheet-search-dock > .detail-actions{
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--red-icon) 62%,transparent);
+}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask:not([hidden]){display:contents;}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-mark{display:none;}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-tag{grid-area:1/1/2/-1;justify-self:start;max-width:100%;margin:4px 6px 0;}
+body .detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask textarea{
   grid-area:2/1/3/-1;width:100%;min-height:36px;max-height:108px;padding:7px 8px 4px;line-height:20px;
 }
-.detail-ask-typing .detail-search-control{grid-area:3/1;justify-self:start;}
-body .detail-sheet.detail-ask-typing #detail-search-toggle{
-  min-height:36px;height:36px;padding:0 8px;gap:5px;border-radius:18px;font-size:13px;
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-search-control{grid-area:3/1;justify-self:start;}
+body .detail-sheet.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) #detail-search-toggle{
+  position:relative;flex:0 0 36px;width:36px;min-width:36px;min-height:36px;height:36px;
+  padding:0;gap:0;border-radius:50%;
 }
-body .detail-sheet.detail-ask-typing #detail-search-toggle svg{width:18px;height:18px;}
-.detail-ask-typing #detail-cool{grid-area:3/3;}
-body .detail-sheet.detail-ask-typing #detail-cool{
-  flex:0 0 36px;width:36px;min-width:36px;height:36px;min-height:36px;
+body .detail-sheet.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) #detail-search-toggle::after{
+  content:'';position:absolute;inset:-4px;
+}
+body .detail-sheet.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) #detail-search-toggle span{display:none;}
+body .detail-sheet.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) #detail-search-toggle svg{width:18px;height:18px;}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) #detail-cool{grid-area:3/3;}
+body .detail-sheet.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) #detail-cool{
+  position:relative;flex:0 0 36px;width:36px;min-width:36px;height:36px;min-height:36px;
   background:color-mix(in srgb,var(--text) 8%,transparent);
 }
-body .detail-sheet.detail-ask-typing #detail-cool svg{width:18px;height:18px;}
-.detail-ask-send span{display:none;}
-.detail-ask-typing .detail-ask-send{
-  grid-area:3/2;width:auto;height:36px;min-height:36px;gap:4px;margin:0;padding:0 12px;border-radius:999px;
+body .detail-sheet.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) #detail-cool::after{
+  content:'';position:absolute;inset:-4px;
+}
+body .detail-sheet.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) #detail-cool svg{width:18px;height:18px;}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-actions{
+  grid-area:3/2;gap:6px;
+}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-voice{
+  margin:0;
+}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-actions:has(#detail-ask-send:disabled) .detail-ask-voice,
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-voice.is-listening{
+  flex:0 0 auto;width:auto;height:36px;min-height:36px;gap:6px;padding:0 12px;border-radius:999px;
   font:inherit;font-size:13.5px;font-weight:650;
 }
-.detail-ask-typing .detail-ask-send i{font-size:16px;}
-.detail-ask-typing .detail-ask-send span{display:inline;}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-actions:has(#detail-ask-send:disabled) .detail-ask-voice-icon,
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-voice.is-listening .detail-ask-voice-icon{font-size:16px;}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-actions:has(#detail-ask-send:disabled) .detail-ask-voice-label,
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-voice.is-listening .detail-ask-voice-label{display:inline;}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-send{
+  width:auto;height:36px;min-height:36px;gap:4px;margin:0;padding:0 12px;border-radius:999px;
+  font:inherit;font-size:13.5px;font-weight:650;
+}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-send i{font-size:16px;}
+.detail-ask-on:is(.detail-ask-typing,.detail-ask-listening,.detail-ask-draft):not(.detail-search-open) .detail-ask-send span{display:inline;}
 @supports (field-sizing:content){
   body .detail-ask textarea{field-sizing:content;height:auto;}
 }
@@ -732,11 +830,12 @@ body[data-pane-count="1"] .detail-sheet.detail-ask-on > .sheet-search-dock{
 body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing > .sheet-search-dock{
   margin:4px 0 0;padding:4px 0;
 }
+
 body[data-pane-count="1"] .detail-sheet.detail-ask-on .detail-ask-guides{padding:0 0 4px;}
 body[data-pane-count="1"] .detail-sheet.detail-ask-on .detail-ask-guides-label{
   position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
 }
-body[data-pane-count="1"] .detail-sheet.detail-ask-on > .detail-pager > .detail-page.detail-summary-page{padding-bottom:12px;}
+body[data-pane-count="1"] .detail-sheet.detail-ask-on > .detail-pager > .detail-page{padding-bottom:12px;}
 /* The undo toast sits above the composer; keep the confirmation clear. */
 body[data-pane-count="1"]:has(#action-toast.show) .detail-sheet.detail-ask-on > .detail-pager > .detail-page.detail-summary-page{padding-bottom:200px;}
 /* Reclaim the tab strip and collapse the item header into a slim "Editing"

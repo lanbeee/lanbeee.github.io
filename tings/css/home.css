@@ -910,6 +910,15 @@ body.home-empty-samples :is(.topbar,.app-bar,.bottom-nav,.sheet-wrap,#toast,#act
   -webkit-tap-highlight-color:transparent;
   user-select:none;-webkit-user-select:none;
 }
+.home-search-action{
+  display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 14px;
+  font:inherit;text-align:left;color:var(--teal-icon);background:var(--bg);border:0;
+  border-radius:var(--card-radius,20px);cursor:pointer;touch-action:manipulation;
+}
+.home-search-action small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
+.home-search-action i{font-size:20px;}
+.home-search-action:active{background:var(--bg2);}
+body.search-active .home-samples-link,body:not(.search-active) .home-search-action{display:none;}
 .home-samples-link:active{transform:scale(0.985);}
 .home-samples-link:focus-visible{outline:2px solid var(--text2);outline-offset:2px;}
 @media (hover:hover){

@@ -1882,6 +1882,7 @@ function assistantCompletePreview(found, options){
         index:found.index,
         hid:found.hid,
         name:found.name,
+        date:day.key || undefined,
         targetTs:typeof logTime === 'function' ? logTime(target) : Number(target && target.ts || target)
       },
       alreadyDone:false,

@@ -12,8 +12,11 @@ function assistantFeedbackReport(out, context = {}){
   const session = out.session || {};
   const settings = assistantSettings();
   const trace = out.debug || session.debug || [];
-  const request = context.request ?? session.needleWorkflow?.request ?? session.requestText
-    ?? trace.find(row=>row.t === 'turn')?.text ?? '';
+  const focus = context.focus || (typeof _assistantSession !== 'undefined' && _assistantSession && _assistantSession.focus) || null;
+  const transcript = assistantFeedbackTranscript(context.thread);
+  const spoken = transcript.filter(turn => turn.role === 'user').map(turn => turn.text);
+  const request = (context.request ?? session.needleWorkflow?.request ?? session.requestText
+    ?? trace.find(row=>row.t === 'turn')?.text ?? '') || spoken[spoken.length - 1] || '';
   const report = {
     report:'Tings assistant feedback',
     version:2,
@@ -51,10 +54,7 @@ function assistantFeedbackReport(out, context = {}){
     },
     trace
   };
-  const focus = context.focus || (typeof _assistantSession !== 'undefined' && _assistantSession && _assistantSession.focus) || null;
   if(focus)report.needle = assistantFeedbackFocusRecord(focus);
-  const transcript = assistantFeedbackTranscript(context.thread);
-  const spoken = transcript.filter(turn => turn.role === 'user').map(turn => turn.text);
   const extra = [];
   const remember = text => {
     const line = String(text || '');

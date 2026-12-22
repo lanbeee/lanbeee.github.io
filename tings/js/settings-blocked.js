@@ -70,6 +70,7 @@ const busyManagerState = {search:'',filter:'all',sort:'saved',bulkMode:false,sel
 let busyManagerOnClose = null;
 
 function openBusyManager(opts = {}){
+  if(opts.search != null)Object.assign(busyManagerState,{search:String(opts.search),filter:'all'});
   if(opts.fromAdd && $('add-sheet').classList.contains('open'))closeSheet('add-sheet');
   busyManagerOnClose = typeof opts.onClose === 'function' ? opts.onClose : null;
   $('busy-manager-search').value = busyManagerState.search;

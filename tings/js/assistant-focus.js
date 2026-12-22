@@ -774,15 +774,18 @@ function assistantFocusNormalize(fieldId, raw, session){
     return id ? {ok:true, op:'set', value:id} : {ok:true, op:'clear', value:null};
   }
   if(ASSISTANT_FOCUS_REMINDER_EDGES[fieldId]){
-    const allOff=typeof assistantFieldAllRemindersOff==='function'&&assistantFieldAllRemindersOff(text);
-    if(!allOff&&!/\bno reminders?\b/i.test(text)&&/\b(?:not|never|don.t|without)\b/i.test(text))return fail('Choose off, notification, or ringing alarm.');
+    const offPolarity = (typeof assistantReminderOffPolarity === 'function' && assistantReminderOffPolarity(text))
+      || (typeof assistantFieldAllRemindersOff === 'function' && assistantFieldAllRemindersOff(text));
+    if(offPolarity)return {ok:true, op:'set', value:'off'};
+    if(!/\bno reminders?\b/i.test(text)&&/\b(?:not|never|don.t|without)\b/i.test(text))return fail('Choose off, notification, or ringing alarm.');
     const modeText=text.replace(/^.*\b(?:should be|change[^,;]*? to)\s+/i,'')
-      .replace(/^make\s+.+?\s+(?:an?\s+)?(?=ringing alarm\b)/i,'');
-    const choices=ASSISTANT_FOCUS_REMINDER_MODES.filter(item=>new RegExp(`\\b${item==='notification'?'notif\\w*':item}\\b`,'i').test(modeText));
+      .replace(/^make\s+.+?\s+(?:an?\s+)?(?=ringing alarms?\b)/i,'');
+    const modeRe = item => new RegExp(`\\b${item==='notification'?'notif\\w*':item==='alarm'?'alarms?':item}\\b`,'i');
+    const choices=ASSISTANT_FOCUS_REMINDER_MODES.filter(item=>modeRe(item).test(modeText));
     if(choices.length>1)return fail('Choose one delivery mode: off, notification, or ringing alarm.');
-    const mode = /\bno reminders?\b/i.test(text)||allOff?'off':ASSISTANT_FOCUS_REMINDER_MODES.find(item => new RegExp(`\\b${item === 'notification' ? 'notif\\w*' : item}\\b`,'i').test(modeText))
+    const mode = /\bno reminders?\b/i.test(text)?'off':ASSISTANT_FOCUS_REMINDER_MODES.find(item => modeRe(item).test(modeText))
       ||(/\bring(?:ing)?\b/i.test(text)?'alarm':null)
-      || (/\b(?:remind|warn|alert|notify)\b/i.test(text)?'notification':null);
+      || (/\b(?:remind|warn|alert|notify|heads[ -]?up|tell)\b/i.test(text)?'notification':null);
     if(!mode)return fail('Choose off, notification, or ringing alarm.');
     return {ok:true, op:'set', value:mode};
   }
@@ -1092,6 +1095,23 @@ function assistantFocusChoose(session, fieldId, value, fromPicker = false){
   const choice = question && question.choices.find(row => (typeof row === 'string' ? row : row.id) === value);
   if(!choice && !fromPicker)return {ok:false, error:'That choice is no longer available.'};
   if(fieldId === 'guidance')return assistantFocusApplyGuidance(session, question, value);
+  if(value === 'silent-reminders-off' || value === 'silent-sound'){
+    session.unresolved = session.unresolved.filter(item => item !== question);
+    if(value === 'silent-sound'){
+      assistantFocusStage(session, {field:'reminderSound', op:'set', value:'silent', origin:'correction', source:'choice'});
+    }else{
+      const state = assistantFocusState(session, assistantFocusMaterialize(session));
+      for(const id of Object.keys(ASSISTANT_FOCUS_REMINDER_EDGES)){
+        if(assistantFocusFieldApplies(id, state)){
+          assistantFocusStage(session, {field:id, op:'set', value:'off', origin:'correction', source:'choice'});
+        }
+      }
+    }
+    session.interpretationApproved = null;
+    session.savedFingerprint = '';
+    session.correctionError = '';
+    return {ok:true};
+  }
   if(fieldId === 'weatherRules' && ['use-profile','use-rules'].includes(value)
     || fieldId === 'hardDue' && ['hard-deadline','allow-delay'].includes(value)){
     const drop = value === 'use-profile' ? 'weatherRules' : value === 'use-rules' ? 'weatherProfile'
@@ -1133,7 +1153,8 @@ function assistantFocusApplyGuidance(session, question, value){
       ? assistantFocusBuildAction(session, value.slice(7), phrase) : null;
     if(built){
       session.itemActions = session.itemActions || [];
-      session.itemActions.push(built);
+      if(Array.isArray(built))session.itemActions.push(...built);
+      else session.itemActions.push(built);
     }
     session.interpretationApproved = null;
     session.savedFingerprint = '';
@@ -1270,15 +1291,22 @@ function assistantFocusWrite(record, change, session, scratch, data){
     // its fixed session would remain on the old day despite the new review.
     if(record.eventTime != null){
       const clock = new Date(record.eventTime);
-      record.eventTime = record.dueDate == null ? null : parseTaskWhen(dateKey(record.dueDate), assistantClockLabel(clock.getHours()*60+clock.getMinutes()));
+      const label = assistantClockLabel(clock.getHours()*60+clock.getMinutes());
+      const ts = record.dueDate == null ? null : (typeof parseTaskWhen === 'function'
+        ? parseTaskWhen(dateKey(record.dueDate), label)
+        : new Date(`${dateKey(record.dueDate)}T${label}`).getTime());
+      record.eventTime = Number.isFinite(ts) ? ts : null;
     }
   }
   else if(change.field === 'dueTime'){
     if(op === 'clear' || record.dueDate == null)record.eventTime = null;
-    else if(typeof parseTaskWhen === 'function'){
+    else {
       const key = typeof dateKey === 'function' ? dateKey(record.dueDate) : '';
       const label = typeof assistantClockLabel === 'function' ? assistantClockLabel(value) : value;
-      record.eventTime = parseTaskWhen(key, label);
+      const ts = typeof parseTaskWhen === 'function'
+        ? parseTaskWhen(key, label)
+        : (key && label ? new Date(`${key}T${label}`).getTime() : NaN);
+      record.eventTime = Number.isFinite(ts) ? ts : null;
     }
   }else if(change.field === 'hardDue'){
     record.hardDue = value === true;
@@ -1387,7 +1415,14 @@ function assistantFocusWrite(record, change, session, scratch, data){
     record.showOnSharedDisplay = value !== 'hidden';
     record.allowSharedDisplayCompletion = value === 'complete';
   }else if(change.field === 'links')record.links = op === 'clear' ? [] : value.slice();
-  else if(change.field === 'appointmentRepeat' && record.appointment)record.appointment.repeat = value;
+  else if(change.field === 'appointmentRepeat' && record.appointment){
+    record.appointment.repeat = value;
+    if(value === 'weekly' && (!Array.isArray(record.appointment.weekdays) || !record.appointment.weekdays.length)
+      && record.appointment.startDate && !session.changes.some(c => c.field === 'appointmentWeekdays')){
+      const d = new Date(`${record.appointment.startDate}T12:00:00`);
+      if(!Number.isNaN(d.getTime()))record.appointment.weekdays = [d.getDay()];
+    }
+  }
   else if(change.field === 'appointmentStartDate' && record.appointment)record.appointment.startDate = value;
   else if(change.field === 'appointmentWeekdays' && record.appointment)record.appointment.weekdays = value.slice();
   else if(change.field === 'appointmentOrdinalWeekdays' && record.appointment)record.appointment.ordinalWeekdays = value.map(rule=>({...rule}));
@@ -2789,6 +2824,65 @@ function assistantFocusPickerHtml(session, question){
   return `<div class="focus-picker" data-focus-picker="${esc(picker.field)}" data-multiple="${picker.multiple}">${filter}<div class="focus-pick-chips" role="group" aria-label="${esc(picker.label)}">${chips}</div>${preference}${apply}<p class="focus-note">${note}</p></div>`;
 }
 
+function assistantFocusLocalLlmOfferHtml(session, opts){
+  const offer = session && session.localLlmOffer;
+  if(!offer || (session && session._focusInFlight) || (opts && opts.live))return '';
+  if(typeof assistantLocalLlmSupported !== 'function' || !assistantLocalLlmSupported())return '';
+  const settings = typeof assistantSettings === 'function' ? assistantSettings() : {};
+  if(settings.provider !== 'needle' || settings.fallback === 'off')return '';
+  const caps = typeof assistantLocalLlmCapabilities === 'function' ? assistantLocalLlmCapabilities() : null;
+  if(caps && caps.available === false)return '';
+  const state = typeof assistantLocalLlmState === 'function' ? assistantLocalLlmState() : {phase:'missing', progress:0};
+  const model = typeof assistantLocalLlmModel === 'function' ? assistantLocalLlmModel() : null;
+  const isOs = typeof assistantLocalLlmIsOsModel === 'function' && assistantLocalLlmIsOsModel();
+  const esc = assistantFocusEscape;
+  const downloading = state.phase === 'downloading' || state.phase === 'verifying';
+  const ready = state.phase === 'ready' || state.phase === 'loaded';
+  const gb = model && Number.isFinite(model.sizeBytes) && model.sizeBytes > 0 ? (model.sizeBytes / 1e9).toFixed(1) : '';
+  const label = model && model.label ? model.label : (isOs ? 'Android system AI' : 'on-device model');
+  if(state.phase === 'checking')return `<div class="focus-llm-offer" data-focus-llm-offer role="status">Checking model…</div>`;
+  if(ready){
+    return `<div class="focus-llm-offer" data-focus-llm-offer data-model-id="${esc(model?.id || '')}">
+      <p class="focus-llm-offer-text">${esc(label)} is ready on this device.</p>
+      <div class="focus-llm-offer-actions">
+        <button type="button" class="btn primary" data-focus-llm-retry>try again on device</button>
+      </div>
+    </div>`;
+  }
+  if(downloading){
+    const mbNote = state.bytesDownloaded && state.totalBytes
+      ? ` (${(state.bytesDownloaded / 1e6).toFixed(0)} of ${(state.totalBytes / 1e6).toFixed(0)} MB)` : '';
+    const progressText = state.phase === 'verifying'
+      ? `Verifying ${label}…`
+      : isOs
+        ? `Preparing ${label}${state.progress > 0 ? `… ${state.progress}%` : '…'}`
+        : `Downloading ${label}… ${state.progress}%${mbNote}`;
+    return `<div class="focus-llm-offer" data-focus-llm-offer data-model-id="${esc(model?.id || '')}">
+      <p class="focus-llm-offer-text" role="status" aria-live="polite">${esc(progressText)}</p>
+      <progress max="100" value="${Number.isFinite(state.progress) ? state.progress : 0}" aria-label="on-device model download"></progress>
+      <div class="focus-llm-offer-actions">
+        <button type="button" class="btn" data-focus-llm-cancel>cancel download</button>
+      </div>
+    </div>`;
+  }
+  const intro = state.phase === 'error' && state.error
+    ? state.error
+    : isOs
+      ? `Android can prepare ${label} for this request. It may download model files over your connection.`
+      : `Download the on-device model (${gb ? `${gb} GB, ` : ''}one-time) to answer questions and tricky edits right here.`;
+  const btnText = state.phase === 'error'
+    ? (isOs ? 'retry system AI' : 'retry download')
+    : isOs
+      ? 'enable system AI'
+      : `download local model${gb ? ` (${gb} GB)` : ''}`;
+  return `<div class="focus-llm-offer" data-focus-llm-offer data-model-id="${esc(model?.id || '')}">
+    <p class="focus-llm-offer-text">${esc(intro)}</p>
+    <div class="focus-llm-offer-actions">
+      <button type="button" class="btn primary" data-focus-llm-download>${esc(btnText)}</button>
+    </div>
+  </div>`;
+}
+
 function assistantFocusReviewHtml(session, opts){
   opts = opts || {};
   const model = assistantFocusReviewModel(session);
@@ -2891,8 +2985,10 @@ function assistantFocusReviewHtml(session, opts){
   // On-device fallback answers carry a muted source tag so the origin is
   // never disguised as the deterministic local answer table. While the turn
   // streams, preserve any arrived text across live progress repaints.
+  const answerSourceLabel = session.answer && session.answer.osManaged ? 'answered by Android AI' : 'answered on device';
   const answerSource = session.answer && session.answer.kind === 'local-llm'
-    ? `<p class="focus-answer-source">${session.answer.stopped ? 'stopped early · answered on device' : 'answered on device'}</p>` : '';
+    ? `<p class="focus-answer-source">${session.answer.stopped ? `stopped early · ${answerSourceLabel}` : answerSourceLabel}</p>` : '';
+  const localLlmOffer = !inFlight ? assistantFocusLocalLlmOfferHtml(session, opts) : '';
   const liveAnswer = inFlight && session._liveAnswerText
     ? `<div class="focus-answer focus-answer-live" data-focus-live-answer="true"><p data-focus-live-text="true">${assistantFocusEscape(session._liveAnswerText)}</p></div>` : '';
   const answer = liveAnswer || (session.answer && session.answer.text && !inFlight
@@ -2901,7 +2997,7 @@ function assistantFocusReviewHtml(session, opts){
   const cardState = assistantFocusCardState(session, inFlight);
   return `<div class="focus-review" data-focus-review data-focus-state="${cardState}">
       ${head}
-      ${answer}${essentials}${changes}${bulkSummaryHtml}${uncertainNote}${pending}${stoppedBar}${itemActions}${question}${notes}${empty}${thought}
+      ${answer}${essentials}${changes}${bulkSummaryHtml}${uncertainNote}${pending}${stoppedBar}${itemActions}${question}${localLlmOffer}${notes}${empty}${thought}
       <p class="focus-status" data-focus-status role="status">${assistantFocusEscape(session.correctionError || '')}</p>
       ${actions}
     </div>`;

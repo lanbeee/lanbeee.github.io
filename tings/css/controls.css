@@ -13,7 +13,7 @@
 .timer-display{font-variant-numeric:tabular-nums;font-weight:700;color:var(--text);}
 .value-log-field{display:flex;width:100%;margin:8px 0 14px;}
 .value-log-field input{flex:1;height:42px;font-size:20px;font-weight:700;text-align:center;}
-.value-log-field[aria-label="note"] input{height:38px;font-size:15px;font-weight:600;text-align:left;}
+.value-log-field[aria-label="note"] input{height:38px;font-size:16px;font-weight:600;text-align:left;}
 /* Same dedicated scrolling region + real pinned footer as the settings sheet:
    cancel stays beside the primary action instead of being promoted into a
    sticky top exit, and the footer never scrolls out of reach. */

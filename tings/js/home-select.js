@@ -96,7 +96,9 @@ function syncHomeSelectDom(){
   }
   const active = homeSelectActive();
   const list = typeof $ === 'function' ? $('list') : document.getElementById('list');
-  const data = typeof load === 'function' ? load() : [];
+  // Outside selection mode the rows only need their old state cleared.
+  // Avoid reloading every item on each search refinement.
+  const data = active && typeof load === 'function' ? load() : [];
   const byHid = new Map(data.filter(h=>h && h.hid).map(h=>[h.hid,h]));
   const ids = active ? new Set(homeSelectIds()) : null;
   if(list){

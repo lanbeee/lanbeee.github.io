@@ -1172,6 +1172,7 @@ function isStandalonePwa(){
 
 // PURE: human help when the OS blocks location.
 function locationDeniedHelpMessage(){
+  if(window.TingsNative?.platform === 'ios')return 'Open Settings → Privacy & Security → Location Services → Tings. Choose While Using the App, then try again.';
   if(isIosDevice()){
     if(isStandalonePwa()){
       return 'Location is off for Tings. On iPhone: Settings → Privacy & Security → Location Services → enable for this app (or Safari Websites → your site), then tap Enable location again.';
@@ -1257,12 +1258,20 @@ function applyGeoPosition(pos,{updateAnchor = true} = {}){
   return currentCoord;
 }
 
+function locationProvider(){
+  return window.TingsNative?.geolocation || navigator.geolocation;
+}
+
+function locationContextAllowed(){
+  return window.isSecureContext || Boolean(window.TingsNative?.geolocation);
+}
+
 function startLocationWatch(){
-  if(!navigator.geolocation || geoWatchId != null)return;
+  if(!locationProvider() || geoWatchId != null)return;
   if(!(sortSettings || {}).locationOptIn)return;
   const watchEpoch = locationAccessEpoch;
   let thisWatchId = null;
-  thisWatchId = navigator.geolocation.watchPosition(
+  thisWatchId = locationProvider().watchPosition(
     p=>{
       // Ignore delayed callbacks from an earlier location session or replaced
       // watch without stopping whichever watch is currently active.
@@ -1276,8 +1285,12 @@ function startLocationWatch(){
       // presence, proximity trigger, or >=100m position actually changes.
       if(typeof renderLocationAccessControl === 'function')renderLocationAccessControl();
     },
-    ()=>{
+    error=>{
       if(watchEpoch !== locationAccessEpoch || (thisWatchId != null && geoWatchId !== thisWatchId))return;
+      if(error?.code === 1 && window.TingsNative?.geolocation){
+        setLocationOptIn(false);
+        renderLocationAccessControl();
+      }
       // Clear a stalled or failed watch so the next resume/tick can restart it
       // cleanly, without turning off locationOptIn (native fused location or a
       // later foreground fix may still succeed).
@@ -1289,8 +1302,8 @@ function startLocationWatch(){
 }
 
 function stopLocationWatch(){
-  if(geoWatchId != null && navigator.geolocation){
-    try{ navigator.geolocation.clearWatch(geoWatchId); }catch{ /* ignore */ }
+  if(geoWatchId != null && locationProvider()){
+    try{ locationProvider().clearWatch(geoWatchId); }catch{ /* ignore */ }
   }
   geoWatchId = null;
 }
@@ -1345,12 +1358,12 @@ function finishLocationAccessError(status,opts,reqEpoch){
 // Returns: 'granted' | 'denied' | 'unavailable' | 'timeout' | 'insecure' | 'unsupported' | 'cancelled'
 function requestLocationAccess(opts = {}){
   const quiet = Boolean(opts.quiet);
-  if(!window.isSecureContext){
+  if(!locationContextAllowed()){
     if(!quiet && typeof showToast === 'function')showToast('Location needs a secure (HTTPS) page');
     return Promise.resolve('insecure');
   }
   const hasNativeFused = nativeFusedLocationAvailable();
-  if(!navigator.geolocation && !hasNativeFused){
+  if(!locationProvider() && !hasNativeFused){
     if(!quiet && typeof showToast === 'function')showToast('Location not available on this device');
     return Promise.resolve('unsupported');
   }
@@ -1362,12 +1375,12 @@ function requestLocationAccess(opts = {}){
       resolve('cancelled');
       return;
     }
-    if(!navigator.geolocation){
+    if(!locationProvider()){
       finishLocationAccessError('unavailable',opts,reqEpoch);
       resolve('unavailable');
       return;
     }
-    navigator.geolocation.getCurrentPosition(
+    locationProvider().getCurrentPosition(
       pos=>{
         if(!finishLocationAccessSuccess(pos,opts,reqEpoch)){
           resolve('cancelled');
@@ -1396,7 +1409,7 @@ function requestLocationAccess(opts = {}){
   });
 
   // On Android native, Google Play Services FusedLocationProviderClient gets
-  // reliable Wi-Fi/cell/GPS fixes indoors where WebView's navigator.geolocation
+  // reliable Wi-Fi/cell/GPS fixes indoors where WebView's locationProvider()
   // often stalls. On browsers/iOS PWA, call getCurrentPosition immediately with
   // no prior await so iOS keeps the prompt inside the user-gesture chain.
   const pending = hasNativeFused
@@ -1446,7 +1459,7 @@ function requestLocationAccess(opts = {}){
 function resumeLocationWatchIfOptedIn(opts = {}){
   const s = sortSettings || loadSortSettings();
   if(!s.locationOptIn)return;
-  if(!window.isSecureContext || (!navigator.geolocation && !nativeFusedLocationAvailable()))return;
+  if(!locationContextAllowed() || (!locationProvider() && !nativeFusedLocationAvailable()))return;
   requestLocationAccess({
     quiet:true,
     enableHighAccuracy:false,
@@ -1534,26 +1547,25 @@ function renderLocationAccessControl(nativeBgState = null){
   const btn = $('location-access-enable');
   if(!statusEl && !btn)return;
   const s = sortSettings || loadSortSettings();
-  const hasGeo = Boolean(navigator.geolocation || nativeFusedLocationAvailable());
+  const hasGeo = Boolean(locationProvider() || nativeFusedLocationAvailable());
   const on = s.locationOptIn || !!currentCoord;
   let label = 'off · tap to turn on';
-  if(!window.isSecureContext)label = 'needs a secure (HTTPS) page';
+  if(!locationContextAllowed())label = 'needs a secure (HTTPS) page';
   else if(!hasGeo)label = 'location not available here';
   else if(currentCoord)label = 'on · using your location';
   else if(s.locationOptIn)label = 'on · finding you…';
   if(statusEl)statusEl.textContent = label;
   if(btn){
-    btn.hidden = !window.isSecureContext || !hasGeo;
+    btn.hidden = !locationContextAllowed() || !hasGeo;
     btn.textContent = on ? 'turn off' : 'enable location';
     btn.dataset.on = on ? '1' : '';
   }
-  // Native Android only: surface background location right beside Live Location
+  // Native apps: surface background location right beside Live Location
   // so users don't have to hunt inside Phone Reminders → permissions & tests.
-  const isAndroidNative = Boolean(window.TingsNative?.isNative
-    && window.TingsNative.platform !== 'ios'
+  const hasBackgroundAccessControl = Boolean(window.TingsNative?.isNative
     && window.TingsNative.background?.requestLocation);
   let bgRow = $('native-location-background-row');
-  if(!isAndroidNative){
+  if(!hasBackgroundAccessControl){
     if(bgRow)bgRow.remove();
     return;
   }
@@ -1576,6 +1588,7 @@ function renderLocationAccessControl(nativeBgState = null){
   if(bgStatus){
     bgStatus.textContent = !on
       ? 'turn on live location first to update in the background'
+      : allowed && window.TingsNative.platform==='ios' && !state.enabled ? 'allowing location · turn on refresh agenda while closed under phone reminders'
       : allowed
         ? 'on · updates your place automatically in the background'
         : 'while app is open only · allow all the time for background updates';

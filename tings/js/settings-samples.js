@@ -585,6 +585,7 @@ function keepSampleHabit(idx){
     h.name = h.name.slice('Sample: '.length);
   }
   if(!save(data))return false;
+  if(window.TingsNative?.isNative)void nativeApplyNewItemReminders([h]);
   if(typeof showToast === 'function')showToast('kept · now one of yours');
   updateSortSampleCount();
   if(typeof detailIdx === 'number' && detailIdx === idx && typeof openDetail === 'function')openDetail(idx);

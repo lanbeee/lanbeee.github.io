@@ -53,12 +53,17 @@ body.minimal-mode [data-open-bulk-edit]{display:none !important;}
 /* ── Bulk sheets shared chrome ───────────────────────────────────────── */
 #bulk-batch-sheet,#bulk-edit-sheet{z-index:109;}
 #bulk-edit-sheet{
-  bottom:auto;top:var(--bulk-viewport-top,0px);
-  height:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--bulk-viewport-top,0px));
+  bottom:auto;top:var(--compact-sheet-top,0px);
+  height:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--compact-sheet-top,0px));
+}
+@media (prefers-reduced-motion:no-preference){
+  body.native-ios[data-pane-count="1"] #bulk-edit-sheet{
+    transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
+  }
 }
 body:is([data-pane-count="2"],[data-pane-count="3"]) #bulk-edit-sheet{
-  top:max(var(--bulk-viewport-top,0px),var(--desktop-chrome-top,0px));
-  height:calc(min(100dvh,var(--keyboard-viewport-bottom,100dvh)) - max(var(--bulk-viewport-top,0px),var(--desktop-chrome-top,0px)));
+  top:max(var(--compact-sheet-top,0px),var(--desktop-chrome-top,0px));
+  height:calc(min(100dvh,var(--keyboard-viewport-bottom,100dvh)) - max(var(--compact-sheet-top,0px),var(--desktop-chrome-top,0px)));
 }
 #bulk-edit-sheet .bulk-edit-sheet{
   height:min(760px,100%);max-height:100%;
@@ -123,6 +128,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) #bulk-edit-sheet{
 
 /* ── Picker ──────────────────────────────────────────────────────────── */
 .bulk-search-input{
+  font:inherit;font-size:16px;appearance:none;
   width:100%;min-height:44px;margin-top:10px;padding:8px 14px;
   border-radius:12px;border:1px solid var(--border);
   background:var(--bg);color:var(--text);
@@ -181,7 +187,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) #bulk-edit-sheet{
 .bulk-op-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}
 .bulk-op-label{display:flex;flex-direction:column;min-width:0;}
 .bulk-op-label small{color:var(--text-2,var(--muted,#9a9a9a));}
-.bulk-op-select{flex:0 0 auto;max-width:52%;}
+.bulk-op-head .bulk-op-select{flex:0 0 auto;max-width:52%;height:44px;font-size:14px;}
 .bulk-op-context{margin:6px 0 0;color:var(--text-2,var(--muted,#9a9a9a));font-size:0.82rem;}
 .bulk-op-value{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
 .bulk-op-value[hidden]{display:none;}
@@ -190,7 +196,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) #bulk-edit-sheet{
 .bulk-chip-wrap{width:100%;}
 .bulk-topic-add{display:flex;gap:8px;margin-top:8px;}
 .bulk-topic-add input{
-  flex:1 1 auto;min-height:40px;padding:6px 12px;
+  flex:1 1 auto;min-width:0;min-height:44px;font-size:16px;padding:6px 12px;
   border-radius:10px;border:1px solid var(--border);
   background:var(--bg);color:var(--text);
 }
@@ -431,3 +437,22 @@ body:has(#bulk-edit-sheet.open #bulk-ai-dock:not([hidden])) #action-toast.show{
 .bulk-ai-general-list{
   margin:6px 0 0;padding-left:18px;font-size:0.84rem;
 }
+
+/* Keep the result list and any enabled action in the visible phone viewport.
+   Tie this to the keyboard, so tapping a result doesn't move it on blur. */
+body.keyboard-visible #bulk-edit-sheet .bulk-edit-sheet{
+  height:100%;padding-block:4px 8px;
+}
+body.keyboard-visible #bulk-edit-sheet .home-filter-sheet-head{
+  align-items:center;margin-bottom:4px;
+}
+body.keyboard-visible #bulk-edit-sheet :is(#bulk-step-hint,#bulk-change-summary-bar),
+body.keyboard-visible #bulk-edit-sheet:has(#bulk-search-dock:not([hidden]) #bulk-settings-search:not([hidden])) #bulk-mode-switch,
+body.keyboard-visible #bulk-edit-actions:has(:is(#bulk-edit-continue,#bulk-review-continue):disabled:not([hidden])){
+  display:none;
+}
+body.keyboard-visible #bulk-search-dock{
+  margin-top:4px;padding-top:6px;
+}
+body.keyboard-visible #bulk-edit-actions{margin-top:4px;}
+body.keyboard-visible #bulk-edit-pick :is(.bulk-count-row,.bulk-select-row,.bulk-rows){margin-top:2px;}

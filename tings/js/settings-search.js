@@ -13,7 +13,7 @@ const SETTINGS_SEARCH_ALIASES = {
   'settings-reminders-body':'notification alert notify push banner ping sound tone chime calm warm deep gentle audio',
   soundEffects:'mute audio chime volume',
   'settings-cleanup-body':'retention history delete purge logs',
-  'settings-calendar-body':'meeting event pdf import ics ical outlook google apple duplicates reconcile hidden restore',
+  'settings-calendar-body':'phone calendar sync connect calendar meeting event pdf import ics ical outlook google apple duplicates reconcile hidden restore',
   'calendar-ics-from':'ics import range start date',
   'calendar-ics-to':'ics import range end date through',
   'calendar-pdf-input':'pdf file choose import attachment',
@@ -49,6 +49,7 @@ const SETTINGS_SEARCH_ALIASES = {
   'assistant-provider-seg':'assistant model source needle ollama lm studio server',
   'assistant-reasoning-seg':'thinking reasoning depth full low off',
   'settings-android-assistant-body':'gemini google hey voice appfunctions shortcuts',
+  'settings-siri-body':'siri voice shortcuts hey apple needle planner vocal control center action button lock screen',
   minimalMode:'simple basic easy essentials',
   'backup-export':'download save json',
   'backup-import':'restore upload recover json',
@@ -205,6 +206,7 @@ function settingsSearchEntries(){
 }
 
 function renderSettingsSearch(){
+  if(!$('settings-search-panel')?.hidden && typeof ensureSettingsSectionHydrated === 'function')ensureSettingsSectionHydrated('all');
   const input = $('settings-search-input');
   const results = $('settings-search-results');
   const status = $('settings-search-status');
@@ -237,6 +239,7 @@ function setSettingsSearchOpen(open,focus = true){
   const minimal = document.body.classList.contains('minimal-mode');
   open = Boolean(open && !minimal);
   const wasOpen = sheet.classList.contains('detail-search-open');
+  if(open !== wasOpen)syncSearchDockExit(sheet.querySelector('.sheet-search-dock'),open);
   const stack = sheet.querySelector('.settings-stack');
   if(open && !wasOpen)settingsSearchReturnScroll = stack.scrollTop;
   sheet.classList.toggle('detail-search-open',open);
@@ -251,11 +254,11 @@ function setSettingsSearchOpen(open,focus = true){
     $('settings-search-input')?.blur();
     if(wasOpen)stack.scrollTop = settingsSearchReturnScroll;
   }else{
-    if(typeof ensureSettingsSectionHydrated === 'function')ensureSettingsSectionHydrated('all');
     if(!wasOpen)invalidateSettingsSearchCache();
-    renderSettingsSearch();
-    if(typeof updateKeyboardLift === 'function')updateKeyboardLift();
     if(focus)$('settings-search-input')?.focus({preventScroll:true});
+    if(typeof updateKeyboardLift === 'function')updateKeyboardLift();
+    if(focus && !wasOpen)paintSearchFieldFirst('settings',renderSettingsSearch);
+    else renderSettingsSearch();
   }
   if(!open && focus)toggle.focus({preventScroll:true});
 }

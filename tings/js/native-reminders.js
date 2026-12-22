@@ -3,14 +3,15 @@
 const NATIVE_REMINDERS_KEY = 'tings_native_reminders_v1';
 const NATIVE_REMINDER_DEFAULTS = {version:4,enabled:false,items:{}};
 const NATIVE_REMINDER_EDGES = [['start','start'],['startSecond','second reminder'],['end','end'],['due','due date'],['travelStart','travel: departure'],['travelEnd','travel: arrival'],['missed','drop warning']];
-const NATIVE_EVENT_REMINDER_LEADS = [[0,'at the start'],[5,'5 min before'],[10,'10 min before'],[15,'15 min before'],[30,'30 min before'],[60,'1 hour before'],[120,'2 hours before'],[1440,'1 day before'],[2880,'2 days before']];
+const NATIVE_START_REMINDER_LEADS = [[0,'at the start'],[5,'5 min before'],[10,'10 min before'],[15,'15 min before'],[30,'30 min before'],[60,'1 hour before']];
+const NATIVE_EVENT_REMINDER_LEADS = [...NATIVE_START_REMINDER_LEADS,[120,'2 hours before'],[1440,'1 day before'],[2880,'2 days before']];
 function nativeBusyReminderKey(block,index){
   return block ? `busy:${block.reminderId || JSON.stringify([index,block.label,block.start,block.end,block.days])}` : '';
 }
 function nativeReminderPreferences(){
   try{
     const saved = JSON.parse(localStorage.getItem(NATIVE_REMINDERS_KEY) || 'null');
-    if(!saved)return {...NATIVE_REMINDER_DEFAULTS,items:{}};
+    if(!saved)return {...NATIVE_REMINDER_DEFAULTS,items:{},firstReminderPrompt:'available'};
     if(saved.version === 4)return {...NATIVE_REMINDER_DEFAULTS,...saved,
       daily:nativeCatchupRule(saved.daily),weekly:nativeCatchupRule(saved.weekly,true),
       items:saved.items && typeof saved.items==='object' && !Array.isArray(saved.items) ? saved.items : {}};
@@ -91,8 +92,19 @@ function nativeReminderDeliveryPreferences(data,prefs,now=Date.now()){
       const day=dayStart(now)+offset*86400000;
       if(!separate && completedOnDay(h,day))resolvedDays.push(dateKey(day));
     }
-    const resolvedOccurrences=normalizeLogs(h.logs).filter(log=>!isPlanLog(log)).map(logOccurrenceKey).filter(Boolean);
-    items[owner]={...choices,resolvedDays,resolvedOccurrences};
+    const actualLogs=normalizeLogs(h.logs).filter(log=>!isPlanLog(log));
+    const resolvedOccurrences=actualLogs.map(logOccurrenceKey).filter(Boolean);
+    const lastCompletedAtByDay={};
+    if(h.breakable){
+      for(const log of actualLogs){
+        const ts=logTime(log),dk=dateKey(ts);
+        if(!resolvedDays.includes(dk) && (!lastCompletedAtByDay[dk] || ts>lastCompletedAtByDay[dk])){
+          lastCompletedAtByDay[dk]=ts;
+        }
+      }
+    }
+    items[owner]={...choices,resolvedDays,resolvedOccurrences,
+      ...(Object.keys(lastCompletedAtByDay).length ? {lastCompletedAtByDay} : {})};
   }
   const value={...prefs,items};
   _nativeDeliveryPrefs={key,value};
@@ -421,11 +433,12 @@ function nativeItemReminderControls(owner,name,opts = {}){
       finally{select.disabled = false;nativeSyncReminderControl(select);}
     });
     row.append(title,seg,select);rows.set(edge,row);
-    if(meeting && ['start','startSecond'].includes(edge)){
-      const timing=document.createElement('select');timing.setAttribute('aria-label',edge==='start'?'event reminder timing':'second event reminder timing');
+    if((edge==='start' && (meeting || item)) || edge==='startSecond'){
+      const timing=document.createElement('select');
+      timing.setAttribute('aria-label',!meeting ? 'start reminder timing' : edge==='start' ? 'event reminder timing' : 'second event reminder timing');
       const field=edge==='start'?'startLeadMinutes':'secondStartLeadMinutes';
-      for(const [minutes,text] of NATIVE_EVENT_REMINDER_LEADS){const option=document.createElement('option');option.value=String(minutes);option.textContent=text;timing.append(option);}
-      timing.value=String(nativeMeetingLeadMinutes(choices(),edge==='startSecond'));
+      for(const [minutes,text] of meeting ? NATIVE_EVENT_REMINDER_LEADS : NATIVE_START_REMINDER_LEADS){const option=document.createElement('option');option.value=String(minutes);option.textContent=text;timing.append(option);}
+      timing.value=String(nativeStartLeadMinutes(choices(),meeting,edge==='startSecond'));
       timing.addEventListener('change',async()=>{
         timing.disabled=true;
         try{
@@ -516,6 +529,10 @@ function nativeItemReminderControls(owner,name,opts = {}){
   box.append(list);
   if(sound)box.append(sound);
   box.append(hint);
+  // The first permission dialog may finish after the editor has opened.
+  box.addEventListener('reminder-defaults-applied',()=>{
+    box.replaceWith(nativeItemReminderControls(owner,name,opts));
+  });
   box.querySelectorAll('select[data-reminder-edge]').forEach(nativeSyncReminderControl);
   return box;
 }
@@ -607,9 +624,10 @@ function openQuickReminders(i){
     if(idx >= 0)openQuickReminders(idx);
   }});
 }
-function nativeMeetingLeadMinutes(choices,second=false){
+function nativeStartLeadMinutes(choices,meeting,second=false){
   const n=Number(choices?.[second?'secondStartLeadMinutes':'startLeadMinutes']);
-  return NATIVE_EVENT_REMINDER_LEADS.some(([minutes])=>minutes===n)?n:second?1440:0;
+  const options=meeting ? NATIVE_EVENT_REMINDER_LEADS : NATIVE_START_REMINDER_LEADS;
+  return options.some(([minutes])=>minutes===n)?n:second?1440:0;
 }
 function nativeDueReminderDays(choices){const n=Number(choices?.dueDaysBefore);return [0,1,2,7].includes(n)?n:0;}
 function nativeDueReminderMinute(choices){const n=choices?.dueMinute;return Number.isInteger(n) && n>=0 && n<1440?n:540;}
@@ -699,7 +717,8 @@ function nativeReminderOccurrence(row,data,day,dataById = null){
   const h=dataById ? dataById.get(hid) : data.find(item=>item.hid===hid);
   if(!h)return '';
   // A dismissal is for this occurrence, even if the next rebuild moves it.
-  // Split chunks remain separate appointments; their clocks distinguish them.
+  // Split end and travel edges use the concrete slot. Movable start
+  // notifications use the session order below so a clock change isn't a retry.
   const occurrenceDay=isLocalAppointment(h) ? dateKey(row.start) : dayKey;
   return `${h.hid}:${occurrenceDay}:${row.occurrenceKey || row.scheduleOptionId || 'main'}${h.breakable ? ':'+row.start : ''}`;
 }
@@ -724,6 +743,7 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
     events.set(key,nativeReminderWithSound({key,at,agendaAt:desiredAt,owner,dayKey,title:h.name || 'Task',
       body:`Due ${new Date(h.dueDate).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}`,
       reminderEdge:'due',delivery:choices.due,upNext:false,notificationGroup:key,
+      ...(!h.breakable ? {completion:{hid:h.hid,dayKey,occurrenceKey:'',scheduleOptionId:'',minutes:0}} : {}),
       expiresAt:Math.max(at,desiredAt)+15*60000},choices));
   }
   if(!week || !Array.isArray(week.days))return [...events.values()].sort((a,b)=>a.at-b.at || a.key.localeCompare(b.key));
@@ -741,10 +761,21 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
       if(!groups.has(hid))groups.set(hid,[]);
       groups.get(hid).push(row);
     }
-    const active = [];
+    const active = [], splitStarts = new Map();
     for(const [hid,items] of groups){
       const h = dataById.get(hid);
-      if(h && !(h.type === 'task' && isTaskDone(h)))active.push(...agendaRowsAfterCompletions(h,items,day.dayBase));
+      if(!h || (h.type === 'task' && isTaskDone(h)))continue;
+      const remaining = agendaRowsAfterCompletions(h,items,day.dayBase);
+      active.push(...remaining);
+      if(h.breakable && remaining.length){
+        // Both engines can resize, reorder or renumber chunks. Count the
+        // sessions already logged so the next one keeps its receipt slot.
+        const key = day.dayKey || dateKey(day.dayBase);
+        let index = normalizeLogs(h.logs).filter(log=>!isPlanLog(log) && log.minutes>0 && dateKey(logTime(log))===key).length;
+        for(const row of [...remaining].sort((a,b)=>a.start-b.start)){
+          splitStarts.set(row,`${hid}:${key}:session:${++index}`);
+        }
+      }
     }
     // Resolve busy-time overrides/relative clocks without Home's 'clip to now'.
     const sequence = homeDaySequence({...day,timeline:active},settings);
@@ -836,23 +867,28 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
       for(const edge of isEventItem(h) ? ['Start','StartSecond','End'] : ['Start','End']){
         const isStart=edge!=='End',reminderEdge=edge==='StartSecond'?'startSecond':kind==='travel'?'travel'+edge:edge.toLowerCase();
         const agendaAt=Number(row[isStart?'start':'end']);
-        const lead=isStart ? (kind==='travel' ? nativeReminderLeadMinutes(choices) : isEventItem(h) ? nativeMeetingLeadMinutes(choices,edge==='StartSecond') : 0) : 0;
+        const lead = !isStart ? 0 : kind==='travel' ? nativeReminderLeadMinutes(choices)
+          : h ? nativeStartLeadMinutes(choices,isEventItem(h),edge==='StartSecond') : 0;
         const desiredAt=nativeReminderBefore(agendaAt,lead);
-        // Enabling a warning after its lead window starts still warns before
-        // departure; native delivery remembers that occurrence after a replan.
-        const at=lead>0 && isStart && agendaAt>now ? Math.max(desiredAt,now+2000) : desiredAt;
+        const movableStart=edge==='Start' && (kind==='travel' ? !row.reminderFixedStart && destinationHabit && !(destinationHabit.type==='task' && !destinationHabit.breakable && Number.isFinite(destinationHabit.eventTime)) : h && !(h.type==='task' && !h.breakable && Number.isFinite(h.eventTime)) && row.hard!==true && row.kind!=='scheduled');
         const mode = choices[reminderEdge] || 'off';
+        const fluid = movableStart && kind!=='travel' && mode==='notification';
+        // A solve can finish seconds after the first row starts. Cover that
+        // boundary without replaying old sessions when the app reopens.
+        const justStarted = fluid && agendaAt<=now && now-agendaAt<120000 && row.end>now+2000;
+        const at = justStarted || (lead>0 && isStart && agendaAt>now) ? Math.max(desiredAt,now+2000) : desiredAt;
         if(!['notification','alarm'].includes(mode) || !Number.isFinite(at) || at <= now || at > now + 7*86400000)continue;
         if(isStart && edgeTimes.has(at))continue;
         if(isStart)edgeTimes.add(at);
-        const key = `${owner}:${kind}:${identity}:${edge}`;
-        const movableStart=edge==='Start' && (kind==='travel' ? !row.reminderFixedStart && destinationHabit && !(destinationHabit.type==='task' && !destinationHabit.breakable && Number.isFinite(destinationHabit.eventTime)) : h && !(h.type==='task' && !h.breakable && Number.isFinite(h.eventTime)) && row.hard!==true && row.kind!=='scheduled');
+        const occurrence = fluid && splitStarts.has(row) ? splitStarts.get(row) : identity;
+        const key = `${owner}:${kind}:${occurrence}:${edge}`;
         const clock=new Date(agendaAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
         events.set(key,nativeReminderWithSound({key,at,agendaAt,title,owner,
+          ...(fluid ? {leadMinutes:lead} : {}),
           upNext:Boolean(movableStart),upNextBody:`Up next · ${clock}`,notificationGroup:`${owner}:${reminderDayKey}:${kind === 'travel' ? 'travel'+edge : edge.toLowerCase()}`,
           expiresAt:isStart && kind!=='travel' ? Math.max(at,Number(row.end))+15*60000 : agendaAt+15*60000,
           dayKey:reminderDayKey,...(completion ? {completion} : {}),reminderEdge,delivery:mode,
-          body:isEventItem(h) && isStart && lead>0 ? `Starts · ${new Date(agendaAt).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${clock}` : `${kind === 'travel' ? isStart ? 'Leave' : 'Arrive' : isStart ? 'Start' : 'End'} · ${clock}`},choices));
+          body:h && isStart && lead>0 ? `Starts · ${new Date(agendaAt).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · ${clock}` : `${kind === 'travel' ? isStart ? 'Leave' : 'Arrive' : isStart ? 'Start' : 'End'} · ${clock}`},choices));
       }
     }
   }
@@ -888,9 +924,12 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
     const futurePrefs={...prefs,items:Object.fromEntries(Object.entries(prefs.items || {})
       .map(([owner,choice])=>[owner,{...choice,missed:'off',dates:Object.fromEntries(Object.entries(choice.dates || {}).map(([day,patch])=>[day,{...patch,missed:'off'}]))}]))};
     const futureEvents=nativeReminderEvents({...forecast.futureWeek,dropForecast:null},data,settings,futurePrefs,now,null,warningNow);
-    for(const [key,event] of events)if(event.reminderEdge!=='missed' && event.at>=forecast.targetAt)events.delete(key);
+    // A speculative pack can move a start across the lead boundary, or
+    // remove it entirely. Only adoption should change a live movable alert.
+    const liveStart = e=>e.upNext && e.reminderEdge==='start' && e.delivery==='notification';
+    for(const [key,event] of events)if(!liveStart(event) && event.reminderEdge!=='missed' && event.at>=forecast.targetAt)events.delete(key);
     for(const event of futureEvents){
-      if(event.at<forecast.targetAt || events.has(event.key))continue;
+      if(liveStart(event) || event.at<forecast.targetAt || events.has(event.key))continue;
       events.set(event.key,event);
     }
   }
@@ -1019,12 +1058,10 @@ async function refreshNativeBackgroundStatus(force=false){
   const toggle=document.getElementById('native-background-toggle');
   toggle?.setAttribute('aria-pressed',String(state.enabled));
   const detail=document.getElementById('native-background-detail');
-  // iOS has no closed-app refresh yet; the saved agenda is re-published each
-  // time the app opens. Android keeps its worker cadence.
   const refreshCadence=window.TingsNative.platform === 'ios'
-    ? ' Closed-app refresh is not available on iOS yet; reminders follow the agenda saved when Tings was last opened.'
+    ? ' iOS schedules updates based on usage and battery. Saved-place changes can trigger an earlier update.'
     : ' About 15 minutes with drop reminders enabled; 30 minutes otherwise. Android may delay it.';
-  const refreshPlace=window.TingsNative.platform === 'ios' ? '' : (state.background ? ' Background location is allowed.' : ' Uses the last saved place. Allow background location to detect movement.');
+  const refreshPlace=(state.background && sortSettings?.locationOptIn ? ' Background location is allowed.' : ' Uses the last saved place. Allow background location to detect movement.');
   // iOS has no DND control API; drop warnings use time-sensitive delivery
   // and the app reports honestly when the user turned that off.
   const focusNote=window.TingsNative.platform === 'ios' && state.timeSensitiveSetting === 'disabled'
@@ -1036,7 +1073,7 @@ async function refreshNativeBackgroundStatus(force=false){
   if(detail && state.completionSyncEnabled)detail.textContent+=` Paired-device sync checks about every 15 minutes, independently of background planning. Android may delay it.${state.completionSyncAt ? ` Last paired-device sync: ${new Date(state.completionSyncAt).toLocaleString()}.` : ' Waiting for the first background sync.'}${state.completionSyncError ? ` ${state.completionSyncError}` : ''}`;
   if(node)node.textContent=state.error ? `Refresh needs attention: ${state.error}` : state.enabled
     ? (window.TingsNative.platform === 'ios'
-      ? `Reminders follow the last saved agenda${state.exact===false && state.dropEstimated+state.dropConfirmed>0 ? ' · allow exact timing for drop alerts' : ''}`
+      ? `iOS schedules refreshes · ${state.background && sortSettings?.locationOptIn ? 'place detection on' : 'uses saved place'}${state.plannedAt ? ' · updated '+new Date(state.plannedAt).toLocaleString() : ''}`
       : `Updates about every 15–30 min · ${state.background ? 'background location allowed' : 'uses saved place'}${state.exact===false && state.dropEstimated+state.dropConfirmed>0 ? ' · allow exact timing for drop alerts' : ''}`)
     : 'Off · reminders use the last saved agenda.';
   const liveLocationOptIn=Boolean((sortSettings || {}).locationOptIn);
@@ -1234,7 +1271,9 @@ async function renderNativeReminderStatus(){
     const toggle=document.getElementById('native-lock-screen-toggle');
     toggle?.setAttribute('aria-pressed',String(state.enabled));
     const detail=document.getElementById('native-lock-screen-status');
-    if(detail)detail.textContent=!state.enabled ? 'Off.' : !state.available
+    if(detail)detail.textContent=state.unsupported ? 'Requires iOS 17 or later.' : !state.enabled ? 'Off.'
+      : window.TingsNative.platform==='ios' ? (state.available ? 'Live Activity on. Updates when Tings refreshes.' : 'Allow Live Activities for Tings in iPhone Settings.')
+      : !state.available
       ? 'Allow Current & next item in Android notification settings, including lock-screen notifications.'
       : `Lock-screen agenda on.${state.exact===false ? ' Android may delay updates without exact timing access.' : ''}`;
   }
@@ -1246,7 +1285,7 @@ async function renderNativeReminderStatus(){
   const alarms = window.TingsNative.alarms ? await window.TingsNative.alarms.status() : null;
   const detail=document.getElementById('native-reminder-detail');
   if(detail)detail.textContent = `${exact.exact_alarm === 'granted' ? 'Exact timing allowed' : 'Timing may be delayed'}${updated ? ` · updated ${new Date(updated).toLocaleString()}` : ''}. Reminders follow the latest saved agenda.`;
-  node.textContent = `${permission.display === 'granted' ? `${count} notifications${alarms ? ` · ${alarms.pending} alarms` : ''} scheduled` : 'Notification permission needed'}${exact.exact_alarm !== 'granted' ? ' · allow exact timing' : ''}${alarms && !alarms.fullScreen ? ' · allow full-screen alarms for lock-screen controls' : ''}${window.TingsNative.background && nativeAgendaChannelEnabled===false ? ' · agenda notifications are off in Android settings' : ''}`;
+  node.textContent = `${permission.display === 'granted' ? `${count} notifications${alarms ? ` · ${alarms.pending} alarms` : ''} scheduled` : 'Notification permission needed'}${exact.exact_alarm !== 'granted' ? ' · allow exact timing' : ''}${alarms && !alarms.fullScreen ? ' · allow full-screen alarms for lock-screen controls' : ''}${alarms && alarms.channelEnabled === false ? ' · ringing alarms are off in Android settings' : ''}${window.TingsNative.background && nativeAgendaChannelEnabled===false ? ' · agenda notifications are off in Android settings' : ''}`;
 }
 function openBackgroundLocationDisclosure(){
   const copy = document.getElementById('background-location-disclosure-copy');
@@ -1259,6 +1298,7 @@ function closeBackgroundLocationDisclosure(){
 async function requestBackgroundLocationFromUser(){
   const api = window.TingsNative && window.TingsNative.background;
   if(!api || !api.requestLocation)return;
+  if(!sortSettings?.locationOptIn){showToast('Turn on live location first.');return;}
   try{
     const state = typeof api.status === 'function' ? await api.status() : {};
     if(state.background){
@@ -1278,6 +1318,14 @@ async function confirmBackgroundLocationDisclosure(){
   try{
     const state = await api.requestLocation();
     closeBackgroundLocationDisclosure();
+    if(window.TingsNative.platform==='ios'){
+      if(state.openSettings){
+        showToast('In Settings → Location, choose Always and enable Precise Location.');
+        await api.openLocationSettings();
+      }else if(!state.background)showToast('Choose Always for background updates. You can also change this in Settings → Location.');
+      await refreshNativeBackgroundStatus(true);
+      return;
+    }
     if(!state.fine){showToast('Allow precise location to use saved-place detection.');return;}
     if(state.background){
       showToast('Background location is already allowed.');
@@ -1353,6 +1401,119 @@ function nativeNotificationSoundControls(){
   queueMicrotask(()=>void refresh());
   return host;
 }
+// Seed ordinary, editable choices once, after save has assigned stable IDs.
+// Imported calendars, duplicates, edits and restores keep their own choices.
+// Earlier versions stored boolean switches. A numeric zero means at start.
+function nativeDefaultLead(defaults,key){
+  const value = defaults?.[key];
+  if(value === false)return 'off';
+  const options = key === 'events' ? NATIVE_EVENT_REMINDER_LEADS : NATIVE_START_REMINDER_LEADS;
+  if(options.some(([minutes])=>minutes===value))return value;
+  return key === 'events' ? 15 : 0;
+}
+
+function nativeNewItemReminder(h,defaults){
+  const event = isLocalAppointment(h);
+  if(!event && (h.type === 'zero' || (h.priority !== 0 && h.priority !== 1)))return null;
+  const key = event ? 'events' : h.type === 'task' ? 'tasks' : 'habits';
+  const lead = nativeDefaultLead(defaults,key);
+  if(lead === 'off')return null;
+  if(key === 'tasks' && Number.isFinite(h.dueDate) && !Number.isFinite(h.eventTime)){
+    // Avoid an immediate burst for a batch saved after 9 AM.
+    const morning = new Date(h.dueDate).setHours(9,0,0,0);
+    if(morning > Date.now())return {due:'notification',dueDaysBefore:0,dueMinute:540};
+  }
+  return lead ? {start:'notification',startLeadMinutes:lead} : {start:'notification'};
+}
+
+async function nativeApplyNewItemReminders(items){
+  const api = window.TingsNative?.notifications;
+  if(!window.TingsNative?.isNative || !api)return;
+  try{
+    let prefs = nativeReminderPreferences();
+    if(!prefs.enabled && prefs.firstReminderPrompt !== 'available')return;
+    const additions = new Map();
+    for(const h of items){
+      const owner = `item:${h.hid}`;
+      if(!h.hid || prefs.items[owner])continue;
+      const choice = nativeNewItemReminder(h,prefs.newItemDefaults);
+      if(choice)additions.set(owner,choice);
+    }
+    if(!additions.size)return;
+    const ask = !prefs.enabled;
+    if(ask){
+      // Consume the first prompt before leaving the app. Neither a denial
+      // nor an interrupted request should prompt on every subsequent save.
+      prefs.firstReminderPrompt = 'requested';
+      localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(prefs));
+      let permission = await api.permissions();
+      if(permission.display === 'prompt' || permission.display === 'prompt-with-rationale'){
+        permission = await api.requestPermissions();
+      }
+      if(permission.display !== 'granted'){
+        showToast('Phone reminders are off. You can enable them in Settings → Reminders.',5000);
+        return;
+      }
+      // Merge with any edits made while Android had control, including a
+      // manual change to the master switch.
+      prefs = nativeReminderPreferences();
+      if(prefs.firstReminderPrompt !== 'requested' && !prefs.enabled)return;
+      prefs.enabled = true;
+    }
+    for(const [owner,choice] of additions){
+      if(!prefs.items[owner])prefs.items[owner] = choice;
+    }
+    delete prefs.firstReminderPrompt;
+    localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(prefs));
+    if(ask){
+      document.querySelector('#native-reminder-controls [aria-label="enable phone reminders"]')?.setAttribute('aria-pressed','true');
+      const select = document.querySelector('#detail-native-reminders [data-reminder-owner]');
+      if(select && additions.has(select.dataset.reminderOwner)){
+        select.closest('.habit-options-block')?.dispatchEvent(new Event('reminder-defaults-applied'));
+      }
+      renderHomePresentationOnly();
+    }
+    queueNativeReminders();
+  }catch(_){
+    showToast('Item saved. Check phone reminders in Settings.',5000);
+  }
+}
+
+function initNativeReminderDefaults(){
+  const host = document.getElementById('settings-defaults-body');
+  if(!host || document.getElementById('native-reminder-defaults'))return;
+  document.querySelector('#settings-defaults-head .settings-label').textContent = 'new item defaults';
+  const group = document.createElement('div');
+  group.id = 'native-reminder-defaults';
+  group.className = 'settings-grid';
+  group.innerHTML = '<span class="settings-sublabel">notifications on this phone</span>';
+  const defaults = nativeReminderPreferences().newItemDefaults;
+  for(const [key,label] of [['events','events'],['tasks','P0 and P1 tasks'],['habits','P0 and P1 habits']]){
+    const row = document.createElement('div');
+    row.className = 'native-default-timing';
+    const title = document.createElement('label');
+    title.className = 'settings-sublabel';
+    title.textContent = label;
+    const select = document.createElement('select');
+    select.id = title.htmlFor = 'default-reminder-'+key;
+    select.className = 'settings-select';
+    select.add(new Option('off','off'));
+    const options = key === 'events' ? NATIVE_EVENT_REMINDER_LEADS : NATIVE_START_REMINDER_LEADS;
+    for(const [minutes,text] of options)select.add(new Option(text,String(minutes)));
+    select.value = String(nativeDefaultLead(defaults,key));
+    select.addEventListener('change',()=>{
+      const prefs = nativeReminderPreferences();
+      const value = select.value === 'off' ? false : Number(select.value);
+      prefs.newItemDefaults = {...prefs.newItemDefaults,[key]:value};
+      localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify(prefs));
+    });
+    row.append(title,select);
+    group.append(row);
+  }
+  group.insertAdjacentHTML('beforeend','<p class="field-hint">Tasks with only a due date use 9 AM that day if it’s still ahead. You can change reminders on each item.</p>');
+  host.querySelector('.field-hint').after(group);
+}
+
 function initNativeReminders(){
   if(!window.TingsNative?.isNative)return;
   // The reminders section ships hidden so the PWA (no phone reminders) never
@@ -1360,6 +1521,7 @@ function initNativeReminders(){
   document.getElementById('settings-reminders')?.removeAttribute('hidden');
   const host = document.getElementById('settings-reminders-body');
   if(!host)return;
+  initNativeReminderDefaults();
   const panel = document.createElement('div');
   panel.id = 'native-reminder-controls';
   const prefs = nativeReminderPreferences();
@@ -1379,12 +1541,12 @@ function initNativeReminders(){
           return;
         }
       }
-      localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify({...current,enabled}));
+      localStorage.setItem(NATIVE_REMINDERS_KEY,JSON.stringify({...current,enabled,firstReminderPrompt:undefined}));
       input.setAttribute('aria-pressed',String(enabled));nativeReminderLastSignature = '';await reconcileNativeReminders();
       showToast(enabled ? 'phone reminders on' : 'phone reminders off');
     }catch(error){showToast(error.message,5000);}finally{input.disabled = false;}
   });toggle.append(input);
-  toggle.insertAdjacentHTML('beforeend',uiSettingsHelpButtonHtml('native-reminders-help','phone reminders')+'<div class="settings-help-body" id="native-reminders-help" hidden><p>Choose reminders in each habit or task’s schedule settings — events: date & time, phone-calendar items: name & type — or under each busy time. New items start with reminders off. These choices stay on this phone.</p><p id="native-reminder-detail"></p></div>');
+  toggle.insertAdjacentHTML('beforeend',uiSettingsHelpButtonHtml('native-reminders-help','phone reminders')+'<div class="settings-help-body" id="native-reminders-help" hidden><p>Choose reminders in each habit or task’s schedule settings — events: date & time, phone-calendar items: name & type — or under each busy time. Choose which new items get notifications under new item defaults. These choices stay on this phone.</p><p id="native-reminder-detail"></p></div>');
   panel.append(toggle);
   const sounds=nativeNotificationSoundControls();if(sounds)panel.append(sounds);
   const help=toggle.querySelector('#native-reminders-help');
@@ -1392,15 +1554,17 @@ function initNativeReminders(){
     const lock=document.createElement('button');lock.type='button';lock.id='native-lock-screen-toggle';
     lock.className='setting-toggle setting-switch compact-toggle';lock.disabled=true;
     lock.setAttribute('aria-pressed','false');lock.setAttribute('aria-label','show current or next item on lock screen');
+    const ios=window.TingsNative.platform==='ios';
     lock.innerHTML='<span><b>lock-screen agenda</b><small>Show your current or next item.</small></span><span class="switch-ui" aria-hidden="true"></span>';
     const detail=document.createElement('p');detail.id='native-lock-screen-status';detail.className='field-hint';detail.setAttribute('role','status');
     const privacy=document.createElement('p');privacy.className='field-hint';
-    privacy.textContent='A quiet card shows the current item, or the next item when you are free. Tap it to open Tings. Works even when item reminders are off. Item names and times can appear while your phone is locked. Android’s lock-screen notification settings control visibility. Updates follow the last saved agenda while Tings is closed.';
+    if(ios)lock.querySelector('b').textContent='Live Activity';
+    privacy.textContent=ios ? 'Your current or next item and its time can appear on the Lock Screen and Dynamic Island. Updates when Tings refreshes. Open Tings to start again after a session ends.' : 'A quiet card shows the current item, or the next item when you are free. Tap it to open Tings. Works even when item reminders are off. Item names and times can appear while your phone is locked. Android’s lock-screen notification settings control visibility. Updates follow the last saved agenda while Tings is closed.';
     lock.addEventListener('click',async()=>{
       lock.disabled=true;
       try{
         const enabled=lock.getAttribute('aria-pressed')!=='true';
-        if(enabled && (await window.TingsNative.notifications.requestPermissions()).display!=='granted'){
+        if(enabled && !ios && (await window.TingsNative.notifications.requestPermissions()).display!=='granted'){
           showToast('Allow notifications in Android settings to show the lock-screen agenda.',5000);return;
         }
         await window.TingsNative.lockScreen.configure(enabled);
@@ -1414,8 +1578,8 @@ function initNativeReminders(){
     lockRow.querySelector('.settings-help-body').append(privacy);
     panel.append(lockRow,detail);
     window.TingsNative.lockScreen.status().then(state=>{
-      lock.setAttribute('aria-pressed',String(state.enabled));lock.disabled=false;
-    }).catch(()=>{detail.textContent='Lock-screen agenda is unavailable. Update the Android app.';});
+      lock.setAttribute('aria-pressed',String(state.enabled));lock.disabled=!!state.unsupported;
+    }).catch(()=>{detail.textContent='Lock-screen agenda is unavailable. Update Tings.';});
   }
   const exact = document.createElement('button');exact.type = 'button';exact.className = 'mini-text-btn';exact.textContent = 'Allow exact timing';
   exact.addEventListener('click',async ()=>{
@@ -1450,7 +1614,13 @@ function initNativeReminders(){
     alarmTest.addEventListener('click',async ()=>{
       try{await window.TingsNative.notifications.requestPermissions();await window.TingsNative.alarms.test();showToast('Alarm will ring in 10 seconds. Snooze or stop to end it.');}
       catch(error){showToast(error.message);}
-    });help.append(hint);actions.append(fullScreen,alarmTest);
+    });help.append(hint);actions.append(fullScreen);
+    if(typeof window.TingsNative.alarms.openChannelSettings==='function'){
+      const alarmChannel=document.createElement('button');alarmChannel.type='button';alarmChannel.className='mini-text-btn';alarmChannel.textContent='Alarm notification settings';
+      alarmChannel.addEventListener('click',async ()=>{try{await window.TingsNative.alarms.openChannelSettings();}catch(error){showToast(error.message);}});
+      actions.append(alarmChannel);
+    }
+    actions.append(alarmTest);
   }
   if(window.TingsNative.background){
     const background=document.createElement('button');background.id='native-background-toggle';background.type='button';
@@ -1466,7 +1636,7 @@ function initNativeReminders(){
       }catch(error){showToast(error.message);await refreshNativeBackgroundStatus(true);}finally{background.disabled=false;}
     });
     const hint=document.createElement('p');hint.className='field-hint';
-    hint.textContent='Updates the agenda and your chosen reminders using time, saved data, and weather. One brief location check can update your place. No continuous GPS tracking. Turn on phone reminders and choose at least one item reminder to use this.';
+    hint.textContent='Updates the agenda and your chosen reminders using time, saved data, and weather. One brief location check can update your place. No continuous GPS tracking. Works even when reminders are off.';
     const location=document.createElement('button');location.id='native-background-location';location.type='button';location.className='mini-text-btn';location.textContent='Allow background location';
     location.addEventListener('click',()=>{void requestBackgroundLocationFromUser();});
     const backgroundStatus=document.createElement('p');backgroundStatus.id='native-background-status';backgroundStatus.className='field-hint';

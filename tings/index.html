@@ -83,7 +83,7 @@
       <span class="app-bar-title">Tings</span>
     </button>
     <div class="app-bar-search" id="app-bar-search" aria-hidden="true">
-      <input type="search" id="habit-search" aria-label="search habits" placeholder="search habits" autocomplete="off" autocorrect="off" spellcheck="false" />
+      <input type="search" id="habit-search" aria-label="Search Tings, places, weather profiles and busy times" placeholder="Search Tings & more" autocomplete="off" autocorrect="off" spellcheck="false" />
       <button class="icon-btn search-clear" id="clear-search" aria-label="clear search" type="button">
         <i class="ti ti-x" aria-hidden="true"></i>
       </button>
@@ -452,13 +452,15 @@
         <div class="detail-dots" role="tablist" aria-label="detail pages"></div>
       </div>
       <div id="detail-search-panel" class="detail-search-panel" hidden>
-        <button type="button" id="detail-search-ask" class="detail-search-assistant" hidden>
-          <i class="ti ti-sparkles" aria-hidden="true"></i>
-          <span><b id="detail-search-ask-label">Ask assistant</b><small>Review before saving</small></span>
-          <i class="ti ti-arrow-up-right" aria-hidden="true"></i>
-        </button>
         <p id="detail-search-status" class="field-hint" role="status" aria-live="polite"></p>
-        <div id="detail-search-results" class="detail-search-results" aria-label="matching detail settings"></div>
+        <div class="detail-search-results" id="detail-search-scroll">
+          <div id="detail-search-results" aria-label="matching detail settings"></div>
+          <button type="button" id="detail-search-ask" class="detail-search-assistant" hidden>
+            <i class="ti ti-sparkles" aria-hidden="true"></i>
+            <span><b id="detail-search-ask-label">Ask assistant</b><small>Review before saving</small></span>
+            <i class="ti ti-arrow-up-right" aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
       <div class="detail-pager" aria-label="habit details">
         <section class="detail-page detail-section tune-section detail-summary-page" data-detail-nav="summary">
@@ -939,8 +941,11 @@
               <button type="button" class="assistant-mention-remove" id="detail-ask-tag-remove" aria-label="Remove setting"><i class="ti ti-x" aria-hidden="true"></i></button>
             </span>
             <textarea id="detail-ask-input" rows="1" maxlength="12000" placeholder="Ask assistant" autocomplete="off" enterkeyhint="send"></textarea>
-            <button type="button" id="detail-ask-send" class="detail-ask-send" aria-label="send to assistant" disabled><span>Send</span><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
-            <button type="button" id="detail-ask-stop" class="detail-ask-send detail-ask-stop" aria-label="stop assistant" hidden><span>Stop</span><i class="ti ti-player-stop" aria-hidden="true"></i></button>
+            <span class="detail-ask-actions">
+              <button type="button" id="detail-ask-voice" class="detail-ask-voice" aria-label="voice type" aria-pressed="false" title="Voice type" hidden><i class="ti ti-microphone detail-ask-voice-icon" aria-hidden="true"></i><b class="detail-ask-wave" aria-hidden="true"><i></i><i></i><i></i></b><span class="detail-ask-voice-label">Speak</span></button>
+              <button type="button" id="detail-ask-send" class="detail-ask-send" aria-label="send to assistant" disabled><span>Send</span><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
+              <button type="button" id="detail-ask-stop" class="detail-ask-send detail-ask-stop" aria-label="stop assistant" hidden><span>Stop</span><i class="ti ti-player-stop" aria-hidden="true"></i></button>
+            </span>
           </div>
           <button type="button" class="detail-head-btn" id="detail-cool" aria-label="close details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
@@ -1614,10 +1619,14 @@
                 <button class="setting-toggle setting-switch" type="button" id="setting-local-llm-fallback" aria-pressed="false">
                   <span>
                     <b>on-device Q&amp;A &amp; fallback model</b>
-                    <small>Answers questions this chat cannot yet, and rescues edits it misreads, with a tiny model on this phone. Writes still preview before anything is saved.</small>
+                    <small>Answers questions this chat cannot yet, and rescues edits it misreads, using Android system AI when available or a local model on this phone. Writes still preview before anything is saved.</small>
                   </span>
                   <span class="switch-ui" aria-hidden="true"></span>
                 </button>
+                <div data-local-llm-model-row hidden>
+                  <label class="settings-sublabel" for="setting-local-llm-model">on-device engine</label>
+                  <select class="mini-select" id="setting-local-llm-model"></select>
+                </div>
                 <p class="field-hint" data-local-llm-status role="status" aria-live="polite"></p>
                 <progress max="100" value="0" aria-label="fallback model download" hidden></progress>
                 <div class="btn-row" style="flex-wrap:wrap">
@@ -1677,6 +1686,22 @@
             </div>
             <p class="field-hint" id="android-assistant-status" role="status" aria-live="polite">Unlock your phone to use these tools.</p>
             <button class="btn" type="button" id="android-assistant-review" hidden>review pending request</button>
+          </div>
+        </section>
+        <!-- Siri & Shortcuts are iOS-only: the native iOS wrapper reveals this
+             section so PWA and Android never show iOS-only controls. -->
+        <section id="settings-siri" class="settings-block settings-collapsible" hidden>
+          <button type="button" class="settings-collapse-head" id="settings-siri-head" data-collapse-target="settings-siri-body" aria-expanded="false" aria-controls="settings-siri-body">
+            <span class="settings-label">Siri &amp; Shortcuts</span><i class="ti ti-chevron-down" aria-hidden="true"></i>
+          </button>
+          <div class="settings-collapse-body" id="settings-siri-body" hidden>
+            <p class="field-hint">Use Siri even while Tings Planner is closed. Try “Capture a task in Tings Planner”, “New habit in Tings Planner”, “Schedule an event in Tings Planner”, “Plan with Tings Planner”, or “Morning briefing in Tings Planner”.</p>
+            <p class="field-hint">For shorter triggers without the app name, set up personal shortcuts (“Plan Task”, “Plan Habit”, “Plan Event”, “Plan Edit”), train Vocal Shortcuts, or add Tings Planner controls to your Lock Screen, Control Center, or Action Button.</p>
+            <div class="btn-row">
+              <button class="btn primary" type="button" id="siri-open-setup">open Siri &amp; voice setup</button>
+              <button class="btn" type="button" id="siri-needle-download" hidden>download Needle 3 for Siri · 35 MB</button>
+            </div>
+            <p class="field-hint" id="siri-needle-status" role="status" aria-live="polite"></p>
           </div>
         </section>
         <section class="settings-block settings-collapsible settings-full-only">
@@ -2737,6 +2762,7 @@
 <script src="./js/detail-view-pages.js" defer></script>
 <script src="./js/item-field-catalog.js" defer></script>
 <script src="./js/detail-view-search.js" defer></script>
+<script src="./js/detail-view-voice.js" defer></script>
 <script src="./js/detail-view-summary.js" defer></script>
 <script src="./js/overview-view.js" defer></script>
 <script src="./js/overview-week.js" defer></script>

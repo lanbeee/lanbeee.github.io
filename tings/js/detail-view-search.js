@@ -438,15 +438,33 @@ function renderDetailSearch(){
     const frag = document.createDocumentFragment();
     ranked.forEach(row=>frag.append(searchResultButton(row,entry=>revealDetailSearchEntry(entry))));
     results.replaceChildren(frag);
+    $('detail-search-scroll').scrollTop = 0;
   }
   syncDetailSearchAssistant();
   const assistant = detailAssistantAvailable();
-  $('detail-search-status').textContent = !tokens.length
-    ? (assistant ? 'Find a setting or describe a change.' : 'Browse settings, or search by name.')
+  const name = $('detail-name').textContent.trim();
+  const hint = assistant ? 'Find a setting or describe a change' : 'Find a setting';
+  const status = !tokens.length
+    ? hint
     : ranked.length ? `${ranked.length} ${ranked.length === 1 ? 'match' : 'matches'}`
-    : assistant ? 'No matching settings. Try another word or ask the assistant.'
-    : 'No matching settings. Try “duration”, “weather”, “reminder” or “days”.';
+    : 'No matching settings';
+  const line = $('detail-search-status');
+  const item = document.createElement('strong');
+  item.textContent = name;
+  line.replaceChildren(item,name ? ' · ' + status : status);
   $('detail-search-clear').hidden = !input.value;
+}
+
+// Focus must stay inside the tap. Give the field a paint before hydrating
+// hidden sections and indexing them. An early keystroke renders immediately.
+function paintSearchFieldFirst(id,renderResults){
+  const panel = $(id+'-search-panel');
+  const results = $(id+'-search-results');
+  results.replaceChildren();
+  $(id+'-search-status').textContent = '';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(!panel.hidden && !results.childElementCount)renderResults();
+  }));
 }
 
 let detailSearchReturnNav = null;
@@ -455,8 +473,12 @@ function setDetailSearchOpen(open,focus = true){
   open = Boolean(open && !getSheetInner('detail-sheet')?.classList.contains('tune-dirty'));
   const inner = getSheetInner('detail-sheet');
   if(!inner)return;
-  if(open && typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
+  // Applying minimal mode during hydration closes search. Finish that work
+  // before opening its panel and warm the visibility cache before typing.
+  const minimal = detailIsSingleView();
+  if(open && minimal)ensureDetailHydrated('all');
   const wasOpen = inner.classList.contains('detail-search-open');
+  if(open !== wasOpen)syncSearchDockExit(inner.querySelector('.sheet-search-dock'),open);
   if(open && !wasOpen){
     const pager = inner.querySelector('.detail-pager');
     const pages = visibleDetailPages(pager);
@@ -479,15 +501,22 @@ function setDetailSearchOpen(open,focus = true){
     }
   }
   if(open){
-    if(!wasOpen)invalidateDetailSearchCache();
-    renderDetailSearch();
-    updateKeyboardLift();
+    if(!wasOpen){
+      invalidateDetailSearchCache();
+      $('detail-search-ask').hidden = true;
+    }
+    // Settle the bar width before focusing the field, without blurring the
+    // assistant composer first (which would dip the iOS keyboard session).
+    syncDetailSummaryDock({keepFocus:Boolean(focus)});
     if(focus)$('detail-search-input').focus({preventScroll:true});
+    updateKeyboardLift();
+    if(focus && !wasOpen && !minimal)paintSearchFieldFirst('detail',renderDetailSearch);
+    else renderDetailSearch();
   }else if(focus){
     $('detail-search-input').blur();
     toggle.focus({preventScroll:true});
   }
-  if(typeof syncDetailSummaryDock === 'function')syncDetailSummaryDock();
+  if(!open)syncDetailSummaryDock();
 }
 
 let detailSearchHitTarget = null;
@@ -583,15 +612,16 @@ function syncDetailEditingChrome(){
   const editing = inner.contains(active) && active.closest('.detail-page')
     && active.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]),textarea,[contenteditable="true"]')
     && !active.readOnly && !active.disabled;
+  const asking = active === $('detail-ask-input');
   // Blurring the field on pointerdown must not move the intended button
-  // before pointerup/click reaches it.
-  if(!editing && detailEditingPointerDown)return;
+  // before pointerup/click reaches it. Focusing the composer itself should
+  // settle its typing layout immediately inside the tap.
+  if(!editing && !asking && detailEditingPointerDown)return;
   // Blur precedes the IME's closing resize. Keep the editing chrome until
   // that resize finishes, otherwise Search/X briefly appears above the
-  // keyboard and then jumps to the bottom. Android already resizes the
+  // keyboard and then jumps to the bottom. The native app already resizes the
   // layout, so its zero keyboard-lift is not evidence that the IME closed.
-  const nativeResized = window.TingsNative?.isNative && window.TingsNative.platform === 'android'
-    && Math.abs((window.visualViewport?.scale || 1) - 1) < 0.01;
+  const nativeResized = keyboardResizesWebView();
   const keyboardVisible = nativeResized
     ? nativeKeyboardRestHeight - document.documentElement.clientHeight > 2 : keyboardSpace > 2;
   const closing = !inner.classList.contains('detail-search-open')
@@ -613,7 +643,7 @@ document.addEventListener('pointerdown',event=>{
 ['pointerup','pointercancel'].forEach(type=>document.addEventListener(type,()=>{
   if(!detailEditingPointerDown)return;
   detailEditingPointerDown = false;
-  setTimeout(syncDetailEditingChrome,250);
+  requestAnimationFrame(syncDetailEditingChrome);
 },true));
 document.addEventListener('focusin',syncDetailEditingChrome);
 document.addEventListener('focusout',()=>requestAnimationFrame(syncDetailEditingChrome));
@@ -636,9 +666,9 @@ $('detail-search-ask').addEventListener('click',()=>void openDetailAssistant($('
 $('detail-search-clear').addEventListener('click',()=>{
   $('detail-search-input').value='';renderDetailSearch();$('detail-search-input').focus();
 });
-$('detail-search-results').addEventListener('keydown',event=>{
+$('detail-search-scroll').addEventListener('keydown',event=>{
   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
-  const buttons = [...$('detail-search-results').querySelectorAll('button')];
+  const buttons = [...$('detail-search-scroll').querySelectorAll('button:not([hidden])')];
   const index = buttons.indexOf(document.activeElement);
   const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : Math.max(0,Math.min(buttons.length - 1,index + (event.key === 'ArrowDown' ? 1 : -1)));
   event.preventDefault();buttons[next]?.focus();

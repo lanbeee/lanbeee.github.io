@@ -1,3 +1,74 @@
+// Shared by Home and native snapshots. Send only changes in the card's
+// symbol so a watch can advance without running the planner.
+function agendaStatusChanges(row,h){
+  const chunkMinutes = h?.breakable && row.chunkIndex != null && Number.isFinite(row.chunkMinutes)
+    ? Math.round(row.chunkMinutes) : null;
+  const dropAt = Number(row.dropAt);
+  const warningMin = typeof AGENDA_DROP_WARNING_MINUTES === 'number' ? AGENDA_DROP_WARNING_MINUTES : 15;
+  const warning = dropAt - warningMin * 60000;
+  const points = [0];
+  if(Number.isFinite(dropAt) && dropAt > 0)points.push(warning,dropAt);
+  let win = null;
+  if(h && typeof hasTimeWindow === 'function' && hasTimeWindow(h)){
+    const dayBase = typeof dayStart === 'function' ? dayStart(row.start) : row.start;
+    win = typeof fillTimeWindow === 'function' ? fillTimeWindow(h,dayBase) : null;
+    if(typeof hasHabitScheduleOptions === 'function' && hasHabitScheduleOptions(h)
+      && typeof fillDayWindows === 'function'){
+      const windows = fillDayWindows(h,dayBase) || [];
+      win = windows.find(item=>row.start >= item.start && row.start < item.end)
+        || windows.find(item=>item.start >= row.start)
+        || null;
+    }
+  }
+  const sessionMin = chunkMinutes != null
+    ? chunkMinutes
+    : (typeof clampDuration === 'function' ? clampDuration(h?.durationMinutes) : Math.max(1,Number(h?.durationMinutes) || 30));
+  const sessionMs = Math.max(0,sessionMin) * 60000;
+  const closingMs = Math.max(sessionMs,45 * 60000);
+  if(win)points.push(win.start,Math.max(win.start,win.end-closingMs));
+  const changes = [];
+  for(const at of points.sort((a,b)=>a-b)){
+    const state = at >= warning && at < dropAt ? 'dropping'
+      : !win ? 'anytime' : at < win.start ? 'later'
+      : at >= win.end-closingMs ? 'closing' : 'suggested';
+    if(changes.at(-1)?.state !== state)changes.push({at,state});
+  }
+  return {changes,opens:win?.start};
+}
+
+// Project the existing home forecast. Keep coordinates, saved places and
+// planner IDs out of the widget and Watch payload.
+function nativeForecast(settings,days,now){
+  const context=settings?._weatherContext;
+  if(!context?.weeklyFetchedAt || typeof weatherDaySummary!=='function')return [];
+  const fahrenheit=weatherUsesFahrenheit(settings);
+  const temp=c=>Math.round(fahrenheit ? c*1.8+32 : c);
+  const result=[],date=new Date(now);
+  date.setHours(0,0,0,0);
+  for(let i=0;i<7;i++){
+    const start=date.getTime();
+    date.setDate(date.getDate()+1);
+    const end=date.getTime(),summary=weatherDaySummary(context,start,settings,now);
+    if(!summary || !Number.isFinite(summary.low) || !Number.isFinite(summary.high))continue;
+    const day=days.find(d=>d.start===start && d.ready);
+    const hours=[];
+    if(i<2)for(const s of context.samples || []){
+      if(!(s.ts>=start && s.ts<end) || !Number.isFinite(s.temperature_2m))continue;
+      if(hours.length && s.ts-hours.at(-1).at<3600000)continue;
+      const condition=Number.isFinite(s.weather_code)?weatherCodePresentation(s.weather_code):summary.condition;
+      hours.push({at:s.ts,temp:temp(s.temperature_2m),tone:condition.tone,label:condition.label,
+        chance:Number.isFinite(s.precipitation_probability)?Math.round(s.precipitation_probability):null});
+    }
+    result.push({start,end,expires:summary.fetchedAt+WEATHER_FORECAST_MAX_AGE_MS,
+      city:summary.cityName.slice(0,40),low:temp(summary.low),high:temp(summary.high),
+      tone:summary.condition.tone,label:summary.condition.label,hours,
+      chance:Number.isFinite(summary.precipitationChance)?Math.round(summary.precipitationChance):null,
+      tasks:day ? day.progress.total-day.progress.done : null,
+      trips:day ? day.rows.filter(row=>row.kind==='travel').length : null});
+  }
+  return result;
+}
+
 // Read-only home-screen projections. The Android shell renders these without
 // starting a WebView; both foreground and closed refresh use this same code.
 function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
@@ -41,6 +112,7 @@ function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
           hid:['fill','scheduled'].includes(row.kind) ? h?.hid || '' : '',
           title:clean(row.kind === 'travel' ? `Travel${row.toName ? ` to ${row.toName}` : ''}`
             : row.kind === 'blocked' ? row.label || 'Busy' : h?.name || 'Ting')};
+        if(row.kind === 'fill')result.statuses = agendaStatusChanges(row,h).changes;
         if(h && h.type !== 'zero' && !isEventItem(h) && ['fill','scheduled'].includes(row.kind)){
           result.actionKey = JSON.stringify([h.hid,key,row.occurrenceKey || '',row.start,row.end]);
           result.completion = {hid:h.hid,dayKey:key,occurrenceKey:row.occurrenceKey || '',scheduleOptionId:row.scheduleOptionId || '',
@@ -86,7 +158,7 @@ function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
         missed:missed.length,hidden:hidden.length,missedItems:missed.slice(0,100)}};
   });
   const appliedOperations=data.flatMap(h=>normalizeLogs(h.logs)).filter(log=>log?.operationId && logTime(log)>=now-8*86400000).map(log=>log.operationId).slice(-2000);
-  return {version:1,updatedAt:now,appliedOperations,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,days};
+  return {version:1,updatedAt:now,forecast:nativeForecast(settings,days,now),appliedOperations,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,days};
 }
 
 // Completion stays in the canonical app so its normal persistence, value
@@ -136,7 +208,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         closeSearch();
         if(request.kind === 'add'){
           document.getElementById('open-add').click();
-          document.querySelector('#type-seg [data-v="task"]').click();
+          const target = ['keepup','task','event'].includes(request.itemType) ? request.itemType : 'task';
+          document.querySelector(`#type-seg [data-v="${target}"]`)?.click();
           document.getElementById('ting-message').focus({preventScroll:true});
         }else if(request.kind === 'done'){
           completeNativeWidgetItem(request.completion);
