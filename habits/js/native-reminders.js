@@ -732,6 +732,7 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
     events.set(key,nativeReminderWithSound({key,at,agendaAt:desiredAt,owner,dayKey,title:h.name || 'Task',
       body:`Due ${new Date(h.dueDate).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}`,
       reminderEdge:'due',delivery:choices.due,upNext:false,notificationGroup:key,
+      ...(!h.breakable ? {completion:{hid:h.hid,dayKey,occurrenceKey:'',scheduleOptionId:'',minutes:0}} : {}),
       expiresAt:Math.max(at,desiredAt)+15*60000},choices));
   }
   if(!week || !Array.isArray(week.days))return [...events.values()].sort((a,b)=>a.at-b.at || a.key.localeCompare(b.key));

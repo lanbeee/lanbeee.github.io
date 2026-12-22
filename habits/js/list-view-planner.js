@@ -2288,6 +2288,7 @@ function tickHomeAgendaWhileOpen(){
     const data = typeof load === 'function' ? load() : [];
     if(typeof saveHomeAgendaCache === 'function')saveHomeAgendaCache(data,week);
     _homeListFingerprint = homeListFingerprint();
+    if(typeof queueNativeReminders === 'function')queueNativeReminders();
     maybeScheduleHomeAgendaRefinement(week);
     return true;
   }
