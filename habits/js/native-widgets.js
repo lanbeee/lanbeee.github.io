@@ -208,7 +208,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         closeSearch();
         if(request.kind === 'add'){
           document.getElementById('open-add').click();
-          document.querySelector('#type-seg [data-v="task"]').click();
+          const target = ['keepup','task','event'].includes(request.itemType) ? request.itemType : 'task';
+          document.querySelector(`#type-seg [data-v="${target}"]`)?.click();
           document.getElementById('ting-message').focus({preventScroll:true});
         }else if(request.kind === 'done'){
           completeNativeWidgetItem(request.completion);

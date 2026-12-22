@@ -1270,15 +1270,22 @@ function assistantFocusWrite(record, change, session, scratch, data){
     // its fixed session would remain on the old day despite the new review.
     if(record.eventTime != null){
       const clock = new Date(record.eventTime);
-      record.eventTime = record.dueDate == null ? null : parseTaskWhen(dateKey(record.dueDate), assistantClockLabel(clock.getHours()*60+clock.getMinutes()));
+      const label = assistantClockLabel(clock.getHours()*60+clock.getMinutes());
+      const ts = record.dueDate == null ? null : (typeof parseTaskWhen === 'function'
+        ? parseTaskWhen(dateKey(record.dueDate), label)
+        : new Date(`${dateKey(record.dueDate)}T${label}`).getTime());
+      record.eventTime = Number.isFinite(ts) ? ts : null;
     }
   }
   else if(change.field === 'dueTime'){
     if(op === 'clear' || record.dueDate == null)record.eventTime = null;
-    else if(typeof parseTaskWhen === 'function'){
+    else {
       const key = typeof dateKey === 'function' ? dateKey(record.dueDate) : '';
       const label = typeof assistantClockLabel === 'function' ? assistantClockLabel(value) : value;
-      record.eventTime = parseTaskWhen(key, label);
+      const ts = typeof parseTaskWhen === 'function'
+        ? parseTaskWhen(key, label)
+        : (key && label ? new Date(`${key}T${label}`).getTime() : NaN);
+      record.eventTime = Number.isFinite(ts) ? ts : null;
     }
   }else if(change.field === 'hardDue'){
     record.hardDue = value === true;
@@ -1387,7 +1394,14 @@ function assistantFocusWrite(record, change, session, scratch, data){
     record.showOnSharedDisplay = value !== 'hidden';
     record.allowSharedDisplayCompletion = value === 'complete';
   }else if(change.field === 'links')record.links = op === 'clear' ? [] : value.slice();
-  else if(change.field === 'appointmentRepeat' && record.appointment)record.appointment.repeat = value;
+  else if(change.field === 'appointmentRepeat' && record.appointment){
+    record.appointment.repeat = value;
+    if(value === 'weekly' && (!Array.isArray(record.appointment.weekdays) || !record.appointment.weekdays.length)
+      && record.appointment.startDate && !session.changes.some(c => c.field === 'appointmentWeekdays')){
+      const d = new Date(`${record.appointment.startDate}T12:00:00`);
+      if(!Number.isNaN(d.getTime()))record.appointment.weekdays = [d.getDay()];
+    }
+  }
   else if(change.field === 'appointmentStartDate' && record.appointment)record.appointment.startDate = value;
   else if(change.field === 'appointmentWeekdays' && record.appointment)record.appointment.weekdays = value.slice();
   else if(change.field === 'appointmentOrdinalWeekdays' && record.appointment)record.appointment.ordinalWeekdays = value.map(rule=>({...rule}));

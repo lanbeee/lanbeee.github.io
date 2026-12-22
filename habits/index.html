@@ -1685,6 +1685,22 @@
             <button class="btn" type="button" id="android-assistant-review" hidden>review pending request</button>
           </div>
         </section>
+        <!-- Siri & Shortcuts are iOS-only: the native iOS wrapper reveals this
+             section so PWA and Android never show iOS-only controls. -->
+        <section id="settings-siri" class="settings-block settings-collapsible" hidden>
+          <button type="button" class="settings-collapse-head" id="settings-siri-head" data-collapse-target="settings-siri-body" aria-expanded="false" aria-controls="settings-siri-body">
+            <span class="settings-label">Siri &amp; Shortcuts</span><i class="ti ti-chevron-down" aria-hidden="true"></i>
+          </button>
+          <div class="settings-collapse-body" id="settings-siri-body" hidden>
+            <p class="field-hint">Use Siri even while Tings Planner is closed. Try “Capture a task in Tings Planner”, “New habit in Tings Planner”, “Schedule an event in Tings Planner”, “Plan with Tings Planner”, or “Morning briefing in Tings Planner”.</p>
+            <p class="field-hint">For shorter triggers without the app name, set up personal shortcuts (“Plan Task”, “Plan Habit”, “Plan Event”, “Plan Edit”), train Vocal Shortcuts, or add Tings Planner controls to your Lock Screen, Control Center, or Action Button.</p>
+            <div class="btn-row">
+              <button class="btn primary" type="button" id="siri-open-setup">open Siri &amp; voice setup</button>
+              <button class="btn" type="button" id="siri-needle-download" hidden>download Needle 3 for Siri · 35 MB</button>
+            </div>
+            <p class="field-hint" id="siri-needle-status" role="status" aria-live="polite"></p>
+          </div>
+        </section>
         <section class="settings-block settings-collapsible settings-full-only">
           <div class="settings-collapse-row">
             <button type="button" class="settings-collapse-head" id="settings-agenda-head" data-collapse-target="settings-agenda-body" aria-expanded="false" aria-controls="settings-agenda-body">

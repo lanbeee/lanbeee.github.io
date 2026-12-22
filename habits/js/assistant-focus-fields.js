@@ -102,11 +102,11 @@ const ASSISTANT_FIELD_SIGNALS = {
   sharedDisplay:/\b(?:(?:shared[ -]|communal )(?:display|screen)|view only)\b/i,
   links:/https?:\/\/|www\.|\b(?:link|url|shortcut|whatsapp|facetime)\b/i,
   appointmentRepeat:/\b(?:repeat|weekly|monthly|once|every (?:week|month)|single (?:event|occurrence)|one[ -](?:time|off))\b/i,
-  appointmentStartDate:/\b(?:date|start day|today|tomorrow|\d{4}-\d{2}-\d{2}|(?:starts?|begins?)(?: repeating)? (?:on|from)|(?:begin|start) (?:the )?(?:event )?series (?:on|from)|start it from|series (?:should )?begin)\b/i,
+  appointmentStartDate:new RegExp(`\\b(?:date|start day|today|tomorrow|\\d{4}-\\d{2}-\\d{2}|(?:starts?|begins?)(?: repeating)? (?:on|from)|(?:begin|start) (?:the )?(?:event )?series (?:on|from)|start it from|series (?:should )?begin|(?:move|push|shift|postpone|reschedule|change)(?: (?:it|this|that|the (?:event|lesson|class|meeting)))?(?: back)? to\\s+(?:next\\s+)?(?:${ASSISTANT_WEEKDAY_TOKEN}))\\b`,'i'),
   appointmentWeekdays:new RegExp(`\\b(?:(?:${ASSISTANT_WEEKDAY_TOKEN})s?|weekdays?|weekends?)\\b`,'i'),
   appointmentOrdinalWeekdays:new RegExp(`\\b(?:${ASSISTANT_ORDINAL_WEEKDAY}|${assistantOrdinalCueSource()})`,'i'),
   appointmentUntil:/\b(?:until|through|end date|last date for repeats|recurrence cutoff date|end the (?:series|repeating schedule) on|series (?:should )?stop after)\b/i,
-  appointmentStartMinute:/\b(?:event start|move this date to|(?:move|change|push|shift) (?:it|this|that|the (?:event|lesson|class|meeting)) to\s+(?:\d{1,2}(?::\d{2})?\s*[ap]m|noon|midnight)|use [^,;]*\bstart|start (?:time|clock)|\d{1,2}\.\d{2}\s*[ap]m|\d{1,2}:\d{2}(?=\s+start\b)|(?:at|start|start to)\s+(?:\d{1,2}(?::\d{2})?\s*(?:[ap]m)?|noon|midnight|half past|quarter (?:past|to))|(?:occurrence|date)[^;]*\b(?:\d{1,2}(?::\d{2})?\s*[ap]m|half past|quarter (?:past|to)|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) in the (?:morning|afternoon|evening)))\b/i,
+  appointmentStartMinute:/\b(?:event start|move this date to|(?:move|change|push|shift|set|update) (?:it|this|that|the (?:event|lesson|class|meeting|time)|its time) to\s+(?:\d{1,2}(?::\d{2})?\s*[ap]m|noon|midnight)|use [^,;]*\bstart|start (?:time|clock)|\d{1,2}\.\d{2}\s*[ap]m|\d{1,2}:\d{2}(?=\s+start\b)|(?:at|start|start to)\s+(?:\d{1,2}(?::\d{2})?\s*(?:[ap]m)?|noon|midnight|half past|quarter (?:past|to))|(?:occurrence|date)[^;]*\b(?:\d{1,2}(?::\d{2})?\s*[ap]m|half past|quarter (?:past|to)|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) in the (?:morning|afternoon|evening)))\b/i,
   exceptionTime:/\b(?:at|time|start)\b/i, exceptionDuration:/\b(?:minutes?|hours?|duration|long)\b/i,
   exceptionEmoji:/\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\ufe0f?\u20e3|\bemoji\b/iu, exceptionColor:/\bcolou?r\b/i,
   exceptionCancelled:/\b(?:cancel\w*|skip|restore|uncancel|do not hold (?:this|the) occurrence)\b/i, exceptionReset:/\b(?:reset|usual values|back to the regular|follow the series again|(?:custom |special )?(?:override|settings) for this|inherit the series|series (?:settings|defaults)|series settings for this)\b/i,
@@ -2783,11 +2783,18 @@ function assistantFieldNormalize(def,text,session){
   }
   if(def.id==='name' && assistantFieldLiteralOwner(session?._fieldSource||'')?.id!=='name'
     && /\b(?:\d+\s*(?:minutes?|hours?)|every (?:day|week|other)|daily|weekly)\b/i.test(value))return {ok:false,error:'Please give just the item title.'};
+  if(def.id==='name' && session && session.operation==='edit' && !/^['"]/.test(text.trim())){
+    value=value.replace(/\s+instead$/i,'').trim();
+  }
   if(def.id==='name' && (!value || !ASSISTANT_FIELD_TEXT_INSTRUCTIONS.name.signal.test(instructionSource)
     && /^(?:create|add|(?:new\s+)?(?:habit|task|event|reminder)|rename|name|it)$/i.test(value)))return {ok:false,error:'Name the item.'};
   if(def.id==='priority'){
     value=value.replace(/^(set|change) just /i,'$1 ').replace(/\bpriorty\b/gi,'priority');
     if(/\b(?:not|never|don.t|without|or)\b/i.test(value))return {ok:false,error:'Which priority should I use?'};
+    if(/\band\b/i.test(value) && !/\b(?:priority|importance)\b.*\band\b/i.test(value)){
+      const parts=value.split(/\band\b/i).map(s=>s.trim()).filter(s=>/\b(?:p[0-5]|priority|urgent|critical|asap|high|important|medium|normal|low|someday)\b/i.test(s));
+      if(parts.length===1)value=parts[0];
+    }
     value=value.replace(/^bump it to\s+/i,'').replace(/^(?:(?:set|change|use)\s+)?(?:(?:the|its)\s+)?(?:priority|importance)(?:\s+level)?(?:\s+(?:to|is))?\s*:?\s*/i,'')
       .replace(/^this should have priority\s+/i,'');
     if(/^(?:top|highest|maximum) priority$/i.test(value))value='0';
@@ -2809,6 +2816,8 @@ function assistantFieldNormalize(def,text,session){
       const conventional=value;
       value=assistantFieldDialogue(text).text;
       value=assistantFieldStripPrefix(value,/^(?:(?:set|change|move)\s+)?(?:the\s+)?(?:(?:event\s+)?series\s+|recurrence\s+)?(?:start (?:date|day)|end date|cutoff date|first date of the series|last date for repeats)(?:\s+(?:to|is|should be))?\s+(?:now\s+)?/i);
+      value=assistantFieldStripPrefix(value,/^(?:move|push|shift|postpone|reschedule|change)(?:\s+(?:it|this|that|the\s+(?:event|lesson|class|meeting)))?(?:\s+back)?\s+to\s+/i);
+      value=value.replace(/\s+at\s+(?:\d{1,2}(?::\d{2})?\s*(?:[ap]m)?|noon|midnight)\b.*$/i,'').trim();
       value=assistantFieldStripPrefix(value,/^(?:(?:begin|start)(?:\s+repeating)?(?:\s+(?:the\s+)?(?:event\s+)?series)?\s+(?:on|from)|(?:the\s+)?series\s+(?:should\s+)?(?:begin\s+on|stop\s+after)|end\s+(?:the\s+)?(?:series|repeating schedule)\s+on)\s+/i);
       value=assistantFieldStripPrefix(value,/^(?:repeat\s+)?(?:until|through)\s+/i);
       value=value.replace(/^use\s+(.+?)\s+as\s+(?:the\s+)?series\s+(?:start|end)\s+date$/i,'$1');

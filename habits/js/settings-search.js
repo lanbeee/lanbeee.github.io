@@ -49,6 +49,7 @@ const SETTINGS_SEARCH_ALIASES = {
   'assistant-provider-seg':'assistant model source needle ollama lm studio server',
   'assistant-reasoning-seg':'thinking reasoning depth full low off',
   'settings-android-assistant-body':'gemini google hey voice appfunctions shortcuts',
+  'settings-siri-body':'siri voice shortcuts hey apple needle planner vocal control center action button lock screen',
   minimalMode:'simple basic easy essentials',
   'backup-export':'download save json',
   'backup-import':'restore upload recover json',
