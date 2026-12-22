@@ -1,4 +1,4 @@
-const CACHE = 'tings-v1107';
+const CACHE = 'tings-v1109';
 const MAPS_CACHE = 'tings-maps-v3';
 // Map tiles accumulate forever in a cache-first cache; this is the ceiling
 // where the oldest tiles get dropped (bounded, insertion-order eviction).
@@ -139,6 +139,7 @@ const PRECACHE = [
   './js/detail-view-pages.js',
   './js/item-field-catalog.js',
   './js/detail-view-search.js',
+  './js/detail-view-voice.js',
   './js/detail-view-summary.js',
   './js/overview-view.js',
   './js/overview-week.js',

@@ -1059,6 +1059,7 @@ function appBackPlan(){
       if($('detail-search-panel') && !$('detail-search-panel').hidden)return plan('detail-search', click($('detail-cool')));
       if(!$('detail-delete-confirm').hidden)return plan('detail-delete', click($('detail-delete-no')));
       if(detailEditActive())return plan('detail-edit', ()=>{restoreDetailTune();return true;});
+      if(typeof detailVoiceActive === 'function' && detailVoiceActive())return plan('detail-voice', ()=>{detailVoiceCancel();return true;});
       if(getSheetInner('detail-sheet')?.classList.contains('detail-ask-on') && detailSummaryDraft())return plan('detail-draft', ()=>detailSummaryClearDraft());
       return plan('detail:' + $(id)?.dataset.backSequence, ()=>{dismissDetail();return true;}, edgeBackSurface(id));
     }

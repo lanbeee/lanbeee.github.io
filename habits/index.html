@@ -941,8 +941,11 @@
               <button type="button" class="assistant-mention-remove" id="detail-ask-tag-remove" aria-label="Remove setting"><i class="ti ti-x" aria-hidden="true"></i></button>
             </span>
             <textarea id="detail-ask-input" rows="1" maxlength="12000" placeholder="Ask assistant" autocomplete="off" enterkeyhint="send"></textarea>
-            <button type="button" id="detail-ask-send" class="detail-ask-send" aria-label="send to assistant" disabled><span>Send</span><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
-            <button type="button" id="detail-ask-stop" class="detail-ask-send detail-ask-stop" aria-label="stop assistant" hidden><span>Stop</span><i class="ti ti-player-stop" aria-hidden="true"></i></button>
+            <span class="detail-ask-actions">
+              <button type="button" id="detail-ask-voice" class="detail-ask-voice" aria-label="voice type" aria-pressed="false" title="Voice type" hidden><i class="ti ti-microphone detail-ask-voice-icon" aria-hidden="true"></i><b class="detail-ask-wave" aria-hidden="true"><i></i><i></i><i></i></b><span class="detail-ask-voice-label">Speak</span></button>
+              <button type="button" id="detail-ask-send" class="detail-ask-send" aria-label="send to assistant" disabled><span>Send</span><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
+              <button type="button" id="detail-ask-stop" class="detail-ask-send detail-ask-stop" aria-label="stop assistant" hidden><span>Stop</span><i class="ti ti-player-stop" aria-hidden="true"></i></button>
+            </span>
           </div>
           <button type="button" class="detail-head-btn" id="detail-cool" aria-label="close details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
@@ -2759,6 +2762,7 @@
 <script src="./js/detail-view-pages.js" defer></script>
 <script src="./js/item-field-catalog.js" defer></script>
 <script src="./js/detail-view-search.js" defer></script>
+<script src="./js/detail-view-voice.js" defer></script>
 <script src="./js/detail-view-summary.js" defer></script>
 <script src="./js/overview-view.js" defer></script>
 <script src="./js/overview-week.js" defer></script>

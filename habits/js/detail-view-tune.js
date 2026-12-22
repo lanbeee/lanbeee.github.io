@@ -622,7 +622,7 @@ function closeDetail(){
   if(typeof bulkDraftEditActive === 'function' && bulkDraftEditActive())cancelBulkDraftEdit();
   const inner = getSheetInner('detail-sheet');
   if(inner?.contains(document.activeElement))document.activeElement.blur();
-  inner?.classList.remove('detail-editing','detail-field-editing','detail-keyboard-open','detail-ask-typing','tune-dirty');
+  inner?.classList.remove('detail-editing','detail-field-editing','detail-keyboard-open','detail-ask-typing','detail-ask-listening','detail-ask-draft','tune-dirty');
   if($('detail-save'))$('detail-save').disabled = true;
   setDetailSearchOpen(false,false);
   detailSummaryReset(null,true);

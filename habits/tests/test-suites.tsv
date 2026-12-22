@@ -153,6 +153,7 @@ detail-pager-test.js	ui	once
 appearance-settings-test.js	ui	once
 movable-deferral-test.js	planner	once
 assistant-summary-ui-test.js	assistant	once
+detail-voice-typing-test.js	assistant	once
 home-agenda-runtime-test.js	planner	once
 location-routing-and-travel-test.js	planner	once
 fast-graph-core-test.js	planner	once

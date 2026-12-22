@@ -907,6 +907,7 @@ function detailSummaryEnsureSession(){
 }
 
 function detailSummaryReset(hid = null,preserve = false){
+  if(typeof detailVoiceCancel === 'function')detailVoiceCancel();
   if(preserve && detailSummary.busy && detailSummary.session){
     const session = detailSummary.session;
     // Invalidate late replies before reopening can renew the session's epoch.
@@ -982,7 +983,8 @@ function detailSummaryResizeComposer(){
   const input = $('detail-ask-input');
   if(!input || detailComposerSizesToContent)return;
   input.style.height = 'auto';
-  const minHeight = getSheetInner('detail-sheet')?.classList.contains('detail-ask-typing') ? 36 : 44;
+  const expanded = Boolean(getSheetInner('detail-sheet')?.matches('.detail-ask-typing,.detail-ask-listening,.detail-ask-draft'));
+  const minHeight = expanded ? 36 : 44;
   input.style.height = `${Math.min(Math.max(input.scrollHeight,minHeight),108)}px`;
 }
 
@@ -1050,6 +1052,43 @@ function detailSummaryAbsorbTag(){
   detailSummaryResizeComposer();
 }
 
+function syncDetailSummaryVoiceUi(){
+  const ask = $('detail-ask');
+  const input = $('detail-ask-input');
+  const btn = $('detail-ask-voice');
+  if(!ask || !input || !btn)return;
+  const inner = getSheetInner('detail-sheet');
+  const dirty = Boolean(inner?.classList.contains('tune-dirty'));
+  const canSend = detailSummaryCanSend();
+  const available = typeof detailVoiceSupported === 'function' && detailVoiceSupported();
+  const listening = typeof detailVoiceActive === 'function' && detailVoiceActive();
+  const canUse = !ask.hidden && available && !detailSummary.busy && !dirty && canSend;
+  if(!canUse && listening && typeof detailVoiceCancel === 'function'){
+    detailVoiceCancel();
+    return;
+  }
+  const wasListening = Boolean(inner?.classList.contains('detail-ask-listening'));
+  btn.hidden = !canUse;
+  btn.disabled = !canUse;
+  btn.classList.toggle('is-listening',listening);
+  btn.setAttribute('aria-pressed',listening ? 'true' : 'false');
+  btn.setAttribute('aria-label',listening ? 'stop voice typing' : 'voice type');
+  btn.title = listening ? 'Stop voice typing' : 'Voice type';
+  const icon = btn.querySelector('.detail-ask-voice-icon');
+  if(icon)icon.className = `ti ${listening ? 'ti-player-stop-filled' : 'ti-microphone'} detail-ask-voice-icon`;
+  const label = btn.querySelector('.detail-ask-voice-label');
+  if(label)label.textContent = listening ? 'Stop' : 'Speak';
+  ask.classList.toggle('is-listening',listening);
+  inner?.classList.toggle('detail-ask-listening',listening);
+  if(wasListening !== listening)detailSummaryResizeComposer();
+  input.placeholder = detailSummary.busy ? detailSummaryBusyLabel()
+    : dirty ? 'Save or cancel first'
+    : !canSend ? 'Download the assistant first'
+    : listening ? 'Listening…'
+    : detailSummaryTagName() ? 'Type the new value'
+    : 'Ask assistant';
+}
+
 function syncDetailSummaryInputChrome(){
   const inner = getSheetInner('detail-sheet');
   const input = $('detail-ask-input');
@@ -1057,6 +1096,10 @@ function syncDetailSummaryInputChrome(){
   const draft = detailSummaryDraft();
   const hasText = Boolean(draft.trim());
   const show = inner.classList.contains('detail-ask-on');
+  const hasDraft = Boolean(show && (hasText || detailSummaryTagName()));
+  const wasDraft = inner.classList.contains('detail-ask-draft');
+  inner.classList.toggle('detail-ask-draft',hasDraft);
+  if(wasDraft !== hasDraft)detailSummaryResizeComposer();
   if(!inner.classList.contains('detail-search-open')){
     $('detail-cool').setAttribute('aria-label',show && draft ? 'clear change' : 'close details');
   }
@@ -1076,14 +1119,20 @@ function syncDetailSummaryDock(opts = {}){
   const ready = detailSummaryAskReady();
   const canSend = detailSummaryCanSend();
   const browsing = !inner.classList.contains('detail-search-open');
-  const show = ready && browsing && (canSend || Boolean(detailSummaryDraft()));
+  const draft = detailSummaryDraft();
+  const show = ready && browsing && (canSend || Boolean(draft));
   inner.classList.toggle('detail-ask-on',show);
+  const hasDraft = Boolean(show && (draft.trim() || detailSummaryTagName()));
+  const wasDraft = inner.classList.contains('detail-ask-draft');
+  inner.classList.toggle('detail-ask-draft',hasDraft);
   if(!show && inner.classList.contains('detail-ask-typing')){
     inner.classList.remove('detail-ask-typing');
     detailSummaryResizeComposer();
+  }else if(wasDraft !== hasDraft){
+    detailSummaryResizeComposer();
   }
   ask.hidden = !show;
-  if(!inner.classList.contains('detail-search-open'))$('detail-cool').setAttribute('aria-label',show && detailSummaryDraft() ? 'clear change' : 'close details');
+  if(!inner.classList.contains('detail-search-open'))$('detail-cool').setAttribute('aria-label',show && draft ? 'clear change' : 'close details');
   ask.classList.toggle('is-busy',detailSummary.busy);
   const input = $('detail-ask-input');
   const dirty = inner.classList.contains('tune-dirty');
@@ -1091,16 +1140,12 @@ function syncDetailSummaryDock(opts = {}){
   askEntry.hidden = !browsing || sortSettings.localAssistantProvider === 'needle' || !detailAssistantAvailable();
   askEntry.disabled = dirty;
   input.disabled = detailSummary.busy || dirty;
-  input.placeholder = detailSummary.busy ? detailSummaryBusyLabel()
-    : dirty ? 'Save or cancel first'
-    : !canSend ? 'Download the assistant first'
-    : detailSummaryTagName() ? 'Type the new value'
-    : 'Ask assistant';
   $('detail-ask-tag-remove').disabled = input.disabled;
   $('detail-ask-send').hidden = detailSummary.busy;
   $('detail-ask-send').disabled = input.disabled || !canSend || !detailSummaryDraft().trim();
   const stopBtn = $('detail-ask-stop');
   if(stopBtn)stopBtn.hidden = !detailSummary.busy;
+  syncDetailSummaryVoiceUi();
   if(!show && !opts.keepFocus && document.activeElement === input)input.blur();
   $('detail-summary-setup').hidden = !ready || canSend;
   const feedback = $('detail-summary-feedback');
@@ -1112,6 +1157,7 @@ function syncDetailSummaryDock(opts = {}){
 // X clears a message in progress. An empty composer leaves the normal
 // one-tap detail dismissal intact; prior conversation and proposals stay put.
 function detailSummaryClearDraft(){
+  if(typeof detailVoiceCancel === 'function')detailVoiceCancel();
   const inner = getSheetInner('detail-sheet');
   if(!inner?.classList.contains('detail-ask-on') || !detailSummaryDraft())return false;
   $('detail-ask-input').blur();
@@ -1240,6 +1286,7 @@ function detailSummaryGuidesHeight(inner,height){
 }
 
 function detailSummaryApplyGuide(button){
+  if(typeof detailVoiceCancel === 'function')detailVoiceCancel();
   const session = detailSummary.session;
   const input = $('detail-ask-input');
   if(!session || input.disabled || detailSummary.busy)return;
@@ -1256,6 +1303,7 @@ function detailSummaryApplyGuide(button){
 }
 
 function detailSummaryReviseLast(){
+  if(typeof detailVoiceCancel === 'function')detailVoiceCancel();
   const session = detailSummary.session;
   if(!session || detailSummary.busy || detailSummaryDraft().trim())return;
   const request = assistantGuideRevise(session);
@@ -1361,6 +1409,7 @@ async function detailSummaryRead(session,text,opts){
 }
 
 async function detailSummarySend(text){
+  if(typeof detailVoiceStop === 'function')detailVoiceStop({discardLate:true});
   const value = String(text || '').trim();
   if(!value || detailSummary.busy || !detailSummaryAskReady())return false;
   if(getSheetInner('detail-sheet')?.classList.contains('tune-dirty')){
@@ -1638,6 +1687,9 @@ $('detail-summary-clear').addEventListener('click',()=>{
 });
 $('detail-summary-feedback').addEventListener('click',detailSummaryOpenFeedback);
 $('detail-ask-input').addEventListener('input',()=>{
+  if(typeof detailVoice !== 'undefined' && !detailVoice.writing && typeof detailVoiceCancel === 'function' && detailVoiceActive()){
+    detailVoiceCancel();
+  }
   detailSummaryAbsorbTag();
   detailSummaryResizeComposer();
   syncDetailSummaryInputChrome();
@@ -1656,6 +1708,8 @@ $('detail-ask-input').addEventListener('keydown',event=>{
   event.preventDefault();
   void detailSummarySend(detailSummaryDraft());
 });
+$('detail-ask-voice')?.addEventListener('pointerdown',event=>{if(event.pointerType !== 'touch')event.preventDefault();});
+$('detail-ask-voice')?.addEventListener('click',()=>void detailVoiceToggle());
 $('detail-ask-send').addEventListener('pointerdown',event=>{if(event.pointerType !== 'touch')event.preventDefault();});
 $('detail-ask-send').addEventListener('click',()=>void detailSummarySend(detailSummaryDraft()));
 $('detail-ask-stop')?.addEventListener('pointerdown',event=>{if(event.pointerType !== 'touch')event.preventDefault();});
