@@ -183,7 +183,7 @@ function assistantDurationNumberSource(){
 function assistantSpokenQuantitySource(){
   const unit = '(?:hours?|hrs?|h|minutes?|mins?|m)';
   const number = `(?:${assistantDurationNumberSource()}|(?:\\d+\\s*)?[½¼¾⅓⅔⅛])`;
-  return `(?:${number}[\\s-]*${unit}(?:\\s+and\\s+a\\s+(?:half|quarter))?|(?:an?|one)?\\s*hour\\s+and\\s+a\\s+(?:half|quarter)|(?:${assistantIntegerSource()}|a)\\s+(?:thirds?|quarters?|fourths?|eighths?)(?:\\s+of)?\\s+an?\\s+hour|half\\s+an?\\s+hour|a\\s+half\\s+hour|(?:a\\s+)?quarter(?:\\s+of)?(?:\\s+an?)?\\s+hour|an?\\s+hour)`;
+  return `(?:\\d{1,2}h\\d{1,2}|${number}[\\s-]*${unit}(?:\\s+and\\s+a\\s+(?:half|quarter))?|(?:an?|one)?\\s*hour\\s+and\\s+a\\s+(?:half|quarter)|(?:${assistantIntegerSource()}|a)\\s+(?:thirds?|quarters?|fourths?|eighths?)(?:\\s+of)?\\s+an?\\s+hour|half\\s+an?\\s+hour|(?:a\\s+)?half\\s+hour|(?:a\\s+)?quarter(?:\\s+of)?(?:\\s+an?)?\\s+hour|an?\\s+hour)`;
 }
 
 function assistantNormalizeDurationText(value){
@@ -193,7 +193,7 @@ function assistantNormalizeDurationText(value){
     .replace(/⅓/g, ' 1/3 ').replace(/⅔/g, ' 2/3 ').replace(/⅛/g, ' 1/8 ');
   s = s.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\s*-\s*(one|two|three|four|five|six|seven|eight|nine)\b/g, '$1 $2');
   s = s.replace(new RegExp(`\\b(${assistantDurationNumberSource()})\\s*-\\s*(hours?|hrs?|minutes?|mins?)\\b`, 'g'), '$1 $2');
-  s = s.replace(/\b(\d+(?:\.\d+)?)h\s*(\d+(?:\.\d+)?)m\b/g, '$1 hours $2 minutes');
+  s = s.replace(/\b(\d+(?:\.\d+)?)h\s*(\d+(?:\.\d+)?)m?\b/g, '$1 hours $2 minutes');
   s = s.replace(/\s+/g, ' ').trim();
   const unit = '(?:hours?|hrs?|h|minutes?|mins?|m)';
   // Normalize the complete quantity before standalone fractions. Otherwise
@@ -207,7 +207,7 @@ function assistantNormalizeDurationText(value){
     return `${num + (fraction === 'half' ? 0.5 : 0.25)} ${u}`;
   });
   s = s.replace(/\bhalf\s+an?\s+hour\b/g, '30 minutes');
-  s = s.replace(/\ba\s+half\s+hour\b/g, '30 minutes');
+  s = s.replace(/\b(?:a\s+)?half\s+hour\b/g, '30 minutes');
   s = s.replace(new RegExp(`\\b(${assistantIntegerSource()}|a)\\s+(thirds?|quarters?|fourths?|eighths?)(?:\\s+of)?\\s+an?\\s+hour\\b`,'g'),(whole,raw,part)=>{
     const count=raw==='a'?1:assistantParseNumberPhrase(raw),den=part.startsWith('third')?3:part.startsWith('eighth')?8:4;
     return count==null?whole:`${count/den} hours`;
@@ -301,6 +301,7 @@ function assistantParsePriority(value){
     return typeof clampPriority === 'function' ? clampPriority(value) : Math.max(0, Math.min(5, Math.round(value)));
   }
   const s = assistantNormText(value);
+  if(/\b(?:not|never)\s+(?:very\s+)?(?:critical|urgent|asap|important|high)\b/.test(s))return null;
   if(/p0|critical|urgent|asap/.test(s))return 0;
   if(/p1|important|high/.test(s))return 1;
   if(/p2|normal|medium/.test(s))return 2;
@@ -476,13 +477,17 @@ function assistantParseWeekdaySet(text){
   };
   // "Don't change weekdays" is preservation, not an exclusion.
   if(/\b(?:clear|remove|reset|keep|unchanged|prefer|next|month)\b/.test(s))return null;
-  const negative=/^(?:(?:do not|don't|never)\s+(?:(?:schedule|plan|run|do|allow)\s+)?(?:(?:it|this|that)\s+)?(?:on\s+)?|(?:skip|avoid)\s+(?:on\s+)?)(.+)$/.exec(s);
+  const negative=/^(?:(?:do not|don't|never)\s+(?:(?:schedule|plan|run|do|allow)\s+)?(?:(?:it|this|that)\s+)?(?:on\s+)?|(?:skip|avoid)\s+(?:on\s+)?|no\s+(?:on\s+)?)(.+)$/.exec(s);
   let base,excluded;
   if(negative){base=[0,1,2,3,4,5,6];excluded=group(negative[1]);if(!excluded)return null;}
   else{
     const parts=s.split(/\b(?:except(?: for)?|excluding|apart from|other than|but not|without)\b/);
     if(parts.length>2)return null;
-    base=group(parts[0]);
+    if(parts.length===2&&!parts[0].replace(/\b(?:please|only|on|the|allow|allowed|use|schedule|scheduled|do|it|this|that|can|should|be|for|days)\b/g,'').replace(/[\s,]+/g,'')){
+      base=[0,1,2,3,4,5,6];
+    }else{
+      base=group(parts[0]);
+    }
     if(!base)return null;
     if(parts.length===2){excluded=group(parts[1]);if(!excluded)return null;}
   }
@@ -1018,7 +1023,7 @@ function assistantParseBreakable(value){
   const s = assistantNormText(value);
   const bool = assistantParseBool(s);
   if(bool != null)return {breakable:bool};
-  if(/\b(?:unbreakable|one session|don'?t split|do not split|no split)\b/.test(s)){
+  if(/\b(?:unbreakable|one (?:session|go|sitting|pass)|in a single (?:session|go|sitting)|all at once|non[ -]?stop|don'?t split|do not split|no split|without splitting)\b/.test(s)){
     return {breakable:false};
   }
   if(/\b(?:split|breakable|chunks?)\b/.test(s)){
@@ -1304,16 +1309,17 @@ function assistantParseRhythm(text){
   };
   const period=(raw,unit)=>{
     const n=raw==='other'?2:raw?assistantParseExactCount(raw,1,183,true):1;
-    const days=n==null?null:n*(unit.startsWith('week')?7:1);
+    const mult=unit.startsWith('fortnight')?14:unit.startsWith('week')?7:1;
+    const days=n==null?null:n*mult;
     return days!=null&&days<=183?days:null;
   };
   // Consume a coupled count and period before looking for a bare interval.
   // Otherwise "twice every three weeks" could silently become once / 21d.
-  add(new RegExp(`\\b(${count})\\s*(?:x|times?|sessions?|occurrences?|repetitions?)?\\s+(?:a|per|in\\s+(?:every|each)|in|every|each)\\s+(?:(${interval})\\s+)?(days?|weeks?)\\b`,'g'),m=>({times:assistantParseExactCount(m[1],1,30),days:period(m[2],m[3])}));
+  add(new RegExp(`\\b(${count})\\s*(?:x|times?|sessions?|occurrences?|repetitions?)?\\s+(?:a|per|in\\s+(?:every|each)|in|every|each)\\s+(?:(${interval})\\s+)?(days?|weeks?|fortnights?)\\b`,'g'),m=>({times:assistantParseExactCount(m[1],1,30),days:period(m[2],m[3])}));
   add(new RegExp(`\\b(daily|weekly)\\s+frequency\\s+(?:(?:to|is|of|should be)\\s+)?(${count})\\b`,'g'),m=>({times:assistantParseExactCount(m[2],1,30),days:m[1]==='daily'?1:7}));
-  add(new RegExp(`\\b(?:every|each)\\s+(?:(${interval})\\s+)?(days?|weeks?)\\b`,'g'),m=>({times:1,days:period(m[1],m[2])}));
-  add(new RegExp(`\\b(${count})\\s*(?:x|times?|sessions?)?\\s+(daily|weekly)\\b`,'g'),m=>({times:assistantParseExactCount(m[1],1,30),days:m[2]==='daily'?1:7}));
-  add(/\b(?:daily|weekly|every (?:morning|night|evening))\b/g,m=>({times:1,days:m[0]==='weekly'?7:1}));
+  add(new RegExp(`\\b(?:every|each)\\s+(?:(${interval})\\s+)?(days?|weeks?|fortnights?)\\b`,'g'),m=>({times:1,days:period(m[1],m[2])}));
+  add(new RegExp(`\\b(${count})\\s*(?:x|times?|sessions?)?\\s+(daily|weekly|fortnightly|biweekly)\\b`,'g'),m=>({times:assistantParseExactCount(m[1],1,30),days:m[2]==='daily'?1:m[2]==='weekly'?7:14}));
+  add(/\b(?:daily|weekly|fortnightly|biweekly|every (?:morning|night|evening))\b/g,m=>({times:1,days:m[0]==='weekly'?7:(m[0]==='fortnightly'||m[0]==='biweekly')?14:1}));
   if(hits.some(hit=>hit.times==null||hit.days==null))return null;
   const distinct=new Set(hits.map(hit=>`${hit.times}/${hit.days}`));
   if(distinct.size>1)return null;
@@ -1405,6 +1411,27 @@ function assistantParseDue(value, now, current){
   if(s === 'tomorrow' || s === 'tommorow' || s === 'tmrw')return assistantAddCalendarDays(base, 1);
   if(s === 'day after tomorrow' || s === 'day after tommorow' || s === 'day after tmrw')return assistantAddCalendarDays(base, 2);
   if(s === 'next week')return assistantAddCalendarDays(base, 7);
+  if(s === 'next month'){
+    const date = new Date(base);
+    const day = date.getDate();
+    date.setMonth(date.getMonth() + 1, 1);
+    const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    date.setDate(Math.min(day, last));
+    return date.getTime();
+  }
+  if(s === 'this weekend')return assistantUpcomingWeekday(6, ts, false);
+  if(/^end of (?:the |this )?week$/.test(s)){
+    const dow = new Date(base).getDay();
+    return assistantAddCalendarDays(base, dow === 0 ? 0 : 7 - dow);
+  }
+  if(s === 'end of next week'){
+    const dow = new Date(base).getDay();
+    return assistantAddCalendarDays(base, (dow === 0 ? 0 : 7 - dow) + 7);
+  }
+  if(/^end of (?:the |this )?month$/.test(s)){
+    const date = new Date(base);
+    return assistantDayBase(new Date(date.getFullYear(), date.getMonth() + 1, 0).getTime());
+  }
   if(/^\d{4}-\d{2}-\d{2}$/.test(s)){
     const [year, month, day] = s.split('-').map(Number);
     return calendarDate(year, month - 1, day);
@@ -1488,11 +1515,29 @@ function assistantParseActionDate(value, now, mode){
   return parsed;
 }
 
+function assistantParseActionDates(value, now, mode){
+  const ts = now != null ? Number(now) : Date.now();
+  const base = assistantDayBase(ts);
+  const s = assistantNormText(value).replace(/^(?:on|for)\s+/, '');
+  const pastRange = s.match(new RegExp(`^(?:the\\s+)?(?:past|last)\\s+(${assistantIntegerSource()})\\s+days?$`, 'i'));
+  if(pastRange){
+    if(mode === 'plan')return [];
+    const n = assistantParseExactCount(pastRange[1], 1, 7);
+    if(n == null)return [];
+    const days = [];
+    for(let i = n - 1; i >= 0; i -= 1)days.push(assistantAddCalendarDays(base, -i));
+    return days;
+  }
+  const single = assistantParseActionDate(value, ts, mode);
+  return single != null ? [single] : [];
+}
+
 function assistantActionDatePhrases(text){
   const source = String(text || '');
   const monthWords = Object.keys(ASSISTANT_MONTH_NAMES).join('|');
   const re = new RegExp([
     '(?:the\\s+)?day after (?:tomorrow|tommorow|tmrw)\\b',
+    `(?:the\\s+)?(?:past|last)\\s+(?:${assistantIntegerSource()})\\s+days?\\b`,
     `(?:in\\s+)?(?:a|an|${assistantIntegerSource()})\\s+(?:days?|weeks?)\\s+(?:from now|from today|from tomorrow|in the future|later|ahead|out|away)\\b`,
     `in\\s+(?:a|an|${assistantIntegerSource()})\\s+(?:days?|weeks?)\\b`,
     'the day before yesterday',
@@ -2244,6 +2289,12 @@ function assistantParseWindowFromText(text, strict=false){
   }
   if(/^(?:(?:in|during)\s+(?:the\s+)?)?overnight$/.test(s) || (!strict && /\bovernight\b/.test(s))){
     return assistantWindowFromClocks(22 * 60, 6 * 60);
+  }
+  if(/^(?:(?:this|in the|during the|in|on)\s+)?late\s+evenings?$/.test(s) || (!strict && /\blate\s+evenings?\b/.test(s))){
+    return assistantWindowFromClocks(20 * 60, 0);
+  }
+  if(/^(?:(?:this|in the|during the|every|in|on)\s+)?early\s+mornings?$/.test(s) || (!strict && /\bearly\s+mornings?\b/.test(s))){
+    return assistantWindowFromClocks(5 * 60, 9 * 60);
   }
   if(/^(?:(?:at|in|during|on)\s+(?:the\s+)?)?night(?:time|s)?$/.test(s) || (!strict && /\b(?:at|in the|during the)\s+night(?:time|s)?\b/.test(s))){
     return assistantWindowFromClocks(20 * 60, 0);

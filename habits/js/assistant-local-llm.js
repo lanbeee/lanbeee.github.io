@@ -698,7 +698,8 @@ function assistantLocalLlmFieldHints(state,session){
   const hints=[];
   const catalog=assistantFieldCatalog().filter(def=>assistantFieldApplicable(def,session));
   for(const [index,span] of state.spans.entries()){
-    if(ASSISTANT_LOCAL_LLM_NEGATION.test(span.text)||ASSISTANT_LOCAL_LLM_PRESERVE.test(span.text)
+    const remOff = typeof assistantReminderOffPolarity === 'function' && assistantReminderOffPolarity(span.text);
+    if((!remOff && ASSISTANT_LOCAL_LLM_NEGATION.test(span.text))||ASSISTANT_LOCAL_LLM_PRESERVE.test(span.text)
       ||assistantActionCue(span.text))continue;
     for(const def of catalog){
       if(state.accepted.has(def.id)||!assistantFieldMentioned(def,span.text))continue;
@@ -741,7 +742,11 @@ function assistantLocalLlmHasEvidence(def,text,session){
     case 'earlyWindowDays':case 'delayAllowanceDays':case 'allowedWeekdays':
     case 'preferredWeekdays':case 'appointmentWeekdays':
       return false;
-    default:return true;
+    default:
+      if(typeof ASSISTANT_FOCUS_REMINDER_EDGES !== 'undefined' && ASSISTANT_FOCUS_REMINDER_EDGES[def.id]){
+        return /\b(?:off|notif\w*|alarm\w*|alert\w*|remind\w*|warn\w*|heads[ -]?up|drop\w*|missed|silent|mute|quiet)\b/i.test(text);
+      }
+      return true;
   }
 }
 
@@ -790,11 +795,21 @@ function assistantLocalLlmVerifyPatch(call, state, session){
       result.errors.push(`${effective.label} is unavailable for this item.`);
       continue;
     }
+    const reminderOff = typeof ASSISTANT_FOCUS_REMINDER_EDGES !== 'undefined'
+      && Boolean(ASSISTANT_FOCUS_REMINDER_EDGES[effective.id])
+      && typeof assistantReminderOffPolarity === 'function'
+      && assistantReminderOffPolarity(spanText);
+    const modes = reminderOff && assistantReminderOffCommand(spanText);
+    if(modes?.length === 1 && !assistantReminderModeFields(session,modes,spanText).includes(effective.id)){
+      result.errors.push('That reminder uses a different delivery mode.');
+      continue;
+    }
     const allowNegativePolarity = (effective.id === 'breakable'
       && ASSISTANT_LOCAL_LLM_DONT_SPLIT.test(spanText)
       && !/\b(?:change|edit|touch|modify|keep|preserve)\b/i.test(spanText))
       || effective.id === 'reminderDnd'
-      || effective.id === 'exceptionCancelled';
+      || effective.id === 'exceptionCancelled'
+      || reminderOff;
     if((!allowNegativePolarity && ASSISTANT_LOCAL_LLM_NEGATION.test(spanText)) || ASSISTANT_LOCAL_LLM_PRESERVE.test(spanText)){
       result.errors.push(`“${spanText}” keeps the current setting, so no change was staged. Do not call a write tool for it.`);
       continue;
@@ -842,6 +857,10 @@ function assistantLocalLlmVerifyPatch(call, state, session){
       const candParsed = assistantFieldNormalize(effective, candidate, context);
       if(candParsed && candParsed.ok){
         const firstChange = candParsed.changes && candParsed.changes[0];
+        if(reminderOff && firstChange && firstChange.value !== 'off'){
+          result.errors.push(`${effective.label}: "${spanText}" asks to turn reminders off, not to "${firstChange.value}".`);
+          continue;
+        }
         if((isLengthField || isQuantityField) && firstChange && firstChange.op === 'set'){
           const hasQuantityCue = /\d|[½¼¾]|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|half|quarter|couple|double|twice|triple|minute|minutes|min|mins|hour|hours|hr|hrs|day|days|week|weeks|meter|meters|metre|metres|km|kilometer|kilometers|kilometre|kilometres|pomodoro)\b/i.test(spanText);
           if(!hasQuantityCue){

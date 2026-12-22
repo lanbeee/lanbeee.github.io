@@ -774,15 +774,18 @@ function assistantFocusNormalize(fieldId, raw, session){
     return id ? {ok:true, op:'set', value:id} : {ok:true, op:'clear', value:null};
   }
   if(ASSISTANT_FOCUS_REMINDER_EDGES[fieldId]){
-    const allOff=typeof assistantFieldAllRemindersOff==='function'&&assistantFieldAllRemindersOff(text);
-    if(!allOff&&!/\bno reminders?\b/i.test(text)&&/\b(?:not|never|don.t|without)\b/i.test(text))return fail('Choose off, notification, or ringing alarm.');
+    const offPolarity = (typeof assistantReminderOffPolarity === 'function' && assistantReminderOffPolarity(text))
+      || (typeof assistantFieldAllRemindersOff === 'function' && assistantFieldAllRemindersOff(text));
+    if(offPolarity)return {ok:true, op:'set', value:'off'};
+    if(!/\bno reminders?\b/i.test(text)&&/\b(?:not|never|don.t|without)\b/i.test(text))return fail('Choose off, notification, or ringing alarm.');
     const modeText=text.replace(/^.*\b(?:should be|change[^,;]*? to)\s+/i,'')
-      .replace(/^make\s+.+?\s+(?:an?\s+)?(?=ringing alarm\b)/i,'');
-    const choices=ASSISTANT_FOCUS_REMINDER_MODES.filter(item=>new RegExp(`\\b${item==='notification'?'notif\\w*':item}\\b`,'i').test(modeText));
+      .replace(/^make\s+.+?\s+(?:an?\s+)?(?=ringing alarms?\b)/i,'');
+    const modeRe = item => new RegExp(`\\b${item==='notification'?'notif\\w*':item==='alarm'?'alarms?':item}\\b`,'i');
+    const choices=ASSISTANT_FOCUS_REMINDER_MODES.filter(item=>modeRe(item).test(modeText));
     if(choices.length>1)return fail('Choose one delivery mode: off, notification, or ringing alarm.');
-    const mode = /\bno reminders?\b/i.test(text)||allOff?'off':ASSISTANT_FOCUS_REMINDER_MODES.find(item => new RegExp(`\\b${item === 'notification' ? 'notif\\w*' : item}\\b`,'i').test(modeText))
+    const mode = /\bno reminders?\b/i.test(text)?'off':ASSISTANT_FOCUS_REMINDER_MODES.find(item => modeRe(item).test(modeText))
       ||(/\bring(?:ing)?\b/i.test(text)?'alarm':null)
-      || (/\b(?:remind|warn|alert|notify)\b/i.test(text)?'notification':null);
+      || (/\b(?:remind|warn|alert|notify|heads[ -]?up|tell)\b/i.test(text)?'notification':null);
     if(!mode)return fail('Choose off, notification, or ringing alarm.');
     return {ok:true, op:'set', value:mode};
   }
@@ -1092,6 +1095,23 @@ function assistantFocusChoose(session, fieldId, value, fromPicker = false){
   const choice = question && question.choices.find(row => (typeof row === 'string' ? row : row.id) === value);
   if(!choice && !fromPicker)return {ok:false, error:'That choice is no longer available.'};
   if(fieldId === 'guidance')return assistantFocusApplyGuidance(session, question, value);
+  if(value === 'silent-reminders-off' || value === 'silent-sound'){
+    session.unresolved = session.unresolved.filter(item => item !== question);
+    if(value === 'silent-sound'){
+      assistantFocusStage(session, {field:'reminderSound', op:'set', value:'silent', origin:'correction', source:'choice'});
+    }else{
+      const state = assistantFocusState(session, assistantFocusMaterialize(session));
+      for(const id of Object.keys(ASSISTANT_FOCUS_REMINDER_EDGES)){
+        if(assistantFocusFieldApplies(id, state)){
+          assistantFocusStage(session, {field:id, op:'set', value:'off', origin:'correction', source:'choice'});
+        }
+      }
+    }
+    session.interpretationApproved = null;
+    session.savedFingerprint = '';
+    session.correctionError = '';
+    return {ok:true};
+  }
   if(fieldId === 'weatherRules' && ['use-profile','use-rules'].includes(value)
     || fieldId === 'hardDue' && ['hard-deadline','allow-delay'].includes(value)){
     const drop = value === 'use-profile' ? 'weatherRules' : value === 'use-rules' ? 'weatherProfile'
@@ -1133,7 +1153,8 @@ function assistantFocusApplyGuidance(session, question, value){
       ? assistantFocusBuildAction(session, value.slice(7), phrase) : null;
     if(built){
       session.itemActions = session.itemActions || [];
-      session.itemActions.push(built);
+      if(Array.isArray(built))session.itemActions.push(...built);
+      else session.itemActions.push(built);
     }
     session.interpretationApproved = null;
     session.savedFingerprint = '';

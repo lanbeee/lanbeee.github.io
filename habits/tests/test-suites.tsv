@@ -107,6 +107,7 @@ assistant-needle-workflow-test.js	assistant	once
 assistant-focus-regressions-test.js	assistant	once
 assistant-field-jobs-test.js	assistant	once
 assistant-everyday-test.js	assistant	once
+assistant-needle-everyday-test.js	assistant	once
 assistant-value-picker-test.js	assistant	once
 assistant-field-coverage-test.js	assistant	once
 assistant-guide-test.js	assistant	once
