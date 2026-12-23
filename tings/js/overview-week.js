@@ -2300,7 +2300,7 @@ function weekViewOpenAdd(dayKey,minute){
     $('ting-due-time').value = `${String(Math.floor(rounded / 60)).padStart(2,'0')}:${String(rounded % 60).padStart(2,'0')}`;
   }
   syncTaskDueUi();
-  openSheet('add-sheet');
+  openSheet('add-sheet',{skipEntryMotion:true});
   $('ting-message')?.focus({preventScroll:true});
 }
 

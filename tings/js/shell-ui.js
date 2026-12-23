@@ -276,10 +276,19 @@ function syncDetailSnoozeAction(h){
   if(icon)icon.className = snoozed ? 'ti ti-moon-off' : 'ti ti-moon';
   if(title)title.textContent = snoozed ? 'show' : 'snooze';
   if(sub){
-    if(snoozed)sub.textContent = 'Bring it back, or hide longer';
-    else if(upcoming.length === 1)sub.textContent = `Snoozed on ${snoozeDateLabel(upcoming[0])}`;
-    else if(upcoming.length > 1)sub.textContent = `Snoozed on ${upcoming.length} upcoming days`;
-    else sub.textContent = 'Hide for a few hours or days';
+    if(snoozed){
+      sub.hidden = false;
+      sub.textContent = 'Bring it back, or hide longer';
+    }else if(upcoming.length === 1){
+      sub.hidden = false;
+      sub.textContent = `Snoozed on ${snoozeDateLabel(upcoming[0])}`;
+    }else if(upcoming.length > 1){
+      sub.hidden = false;
+      sub.textContent = `Snoozed on ${upcoming.length} upcoming days`;
+    }else{
+      sub.hidden = true;
+      sub.textContent = '';
+    }
   }
 }
 
@@ -301,13 +310,16 @@ function openSnooze(i){
   const sub = $('snooze-sub');
   if(sub){
     if(snoozed){
-      sub.textContent = 'Show this habit now, or hide it longer.';
+      sub.hidden = false;
+      sub.textContent = 'Currently hidden. Show now or extend below.';
     }else if(upcomingDates.length){
+      sub.hidden = false;
       sub.textContent = upcomingDates.length === 1
-        ? `Snoozed on ${snoozeDateLabel(upcomingDates[0],now)}. Edit days below or hide now.`
-        : `Snoozed on ${upcomingDates.length} upcoming days. Edit days below or hide now.`;
+        ? `Snoozed on ${snoozeDateLabel(upcomingDates[0],now)}.`
+        : `Snoozed on ${upcomingDates.length} upcoming days.`;
     }else{
-      sub.textContent = 'Choose how long to hide this habit.';
+      sub.hidden = true;
+      sub.textContent = '';
     }
   }
   document.querySelectorAll('[data-snooze-repetitions]').forEach(btn=>{
@@ -778,7 +790,7 @@ function updateKeyboardLift(){
     || $('busy-manager-sheet')?.classList.contains('open');
   const searchOpen = document.querySelector('.bottom-nav')?.classList.contains('search-open');
   const feedbackOpen = $('feedback-sheet')?.classList.contains('open');
-  const compactSheetOpen = ['bulk-edit-sheet','bulk-batch-sheet','value-log-sheet'].some(id=>$(id)?.classList.contains('open'));
+  const compactSheetOpen = ['home-filter-sheet','calendar-filter-sheet','presence-picker-sheet','bulk-edit-sheet','bulk-batch-sheet','value-log-sheet'].some(id=>$(id)?.classList.contains('open'));
   const snoozeOpen = $('snooze-sheet')?.classList.contains('open');
   const picker = $('location-picker-sheet');
   const pickerOpen = picker?.classList.contains('open');
@@ -1029,7 +1041,7 @@ function ensureSheetExit(id){
 let sheetOpenSequence = 0;
 const EDGE_BACK_ZONE = 28;
 const EDGE_BACK_SLOP = 8;
-const EDGE_BACK_IGNORE = 'button, a, input, textarea, select, [role="slider"], [contenteditable="true"], .leaflet-container, .free-day-track';
+const EDGE_BACK_IGNORE = 'button, a, input, textarea, select, [role="slider"], [contenteditable="true"], .leaflet-container, .free-day-track, .free-day-chips';
 
 function edgeBackSurface(id){
   const pane = getPane();
@@ -1667,8 +1679,8 @@ function openSheet(id,opts = {}){
       // destination content (never a blank backdrop flash) and rasterizes
       // tiles on the first commit instead of stalling mid-slide.
       const anim = inner.animate([
-        {transform:'translate3d(24%,0,0)'},{transform:'translate3d(0,0,0)'}
-      ],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});
+        {transform:'translate3d(16%,0,0)'},{transform:'translate3d(0,0,0)'}
+      ],{duration:210,easing:'cubic-bezier(.22,1,.36,1)'});
       const finishEntry = ()=>{
         if(sheetEnterMotions.get(wrap) === anim){
           inner.style.willChange = '';
@@ -1754,11 +1766,16 @@ function closeSheet(id){
     returningSearchDock.classList.remove('waiting-for-keyboard');
     returningSearchDock = null;
   }
+  $(id).querySelectorAll('[data-settings-help-target]').forEach(button=>{
+    button.setAttribute('aria-expanded','false');
+    const body = $(button.dataset.settingsHelpTarget);
+    if(body)body.hidden = true;
+  });
   $(id).classList.remove('open','sheet-entering');
   $(id).style.zIndex = '';
   updateFullPageState();
   if(isFullPageSheet(id))suppressBottomNav(450);
-  if(id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
+  if(id === 'presence-picker-sheet' || id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
 }
 
 // HYBRID: opens a day drill-down item in detail without leaving the day sheet
@@ -1778,9 +1795,12 @@ function openDetailFromDayLogs(idx){
   openDetail(idx);
 }
 
-// PURE: checks if a sheet id is full-page
 function isFullPageSheet(id){
-  return id === 'detail-sheet' || id === 'about-sheet' || id === 'privacy-sheet' || id === 'overview-sheet' || id === 'week-sheet' || id === 'settings-sheet' || id === 'sample-habits-sheet' || id === 'assistant-sheet' || id === 'feedback-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet';
+  return $(id)?.classList.contains('home-page') || [
+    'detail-sheet','privacy-sheet','overview-sheet','week-sheet','settings-sheet',
+    'sample-habits-sheet','assistant-sheet','feedback-sheet','locations-manager-sheet',
+    'weather-manager-sheet','busy-manager-sheet'
+  ].includes(id);
 }
 
 // PURE: checks if a sheet id mounts into the pane
@@ -1817,8 +1837,9 @@ function syncDetailIOSPageLock(detailOpen,modalOpen){
 // RENDER: toggles full-page chrome and locks every modal's background scroll.
 function updateFullPageState(){
   syncBrowserBack();
-  const fullPageOpen = ['detail-sheet','about-sheet','privacy-sheet','overview-sheet','week-sheet','settings-sheet','sample-habits-sheet','assistant-sheet','feedback-sheet','home-filter-sheet','calendar-filter-sheet','locations-manager-sheet','weather-manager-sheet','busy-manager-sheet'].some(id=>$(id)?.classList.contains('open'));
-  const modalOpen = Boolean(document.querySelector('.sheet-wrap.open'));
+  const openSheets = document.querySelectorAll('.sheet-wrap.open');
+  const fullPageOpen = Array.from(openSheets).some(sheet=>isFullPageSheet(sheet.id));
+  const modalOpen = openSheets.length > 0;
   document.documentElement.classList.toggle('modal-open',modalOpen);
   document.body.classList.toggle('fullpage-open',fullPageOpen);
   if(!paneTierActive() && $('detail-sheet')?.classList.contains('open')){
@@ -2154,7 +2175,7 @@ function forgivingButtonTarget(target, clientX, clientY){
   const HIT_SLOP = 16;
   let best = null;
   let bestDist = Infinity;
-  header.querySelectorAll('.weather-day-button,.free-pill,.dropped-pill').forEach(pill=>{
+  header.querySelectorAll('.weather-day-button,.free-pill,.dropped-pill,.unplaced-pill').forEach(pill=>{
     const r = pill.getBoundingClientRect();
     if(clientX < r.left - HIT_SLOP || clientX > r.right + HIT_SLOP)return;
     if(clientY < r.top - HIT_SLOP || clientY > r.bottom + HIT_SLOP)return;
@@ -2445,7 +2466,7 @@ document.addEventListener('pointerup',e=>{
   }
   if(Date.now() - time >= 1200)return;
 
-  const headerPill = btn.matches('.weather-day-button,.free-pill,.dropped-pill');
+  const headerPill = btn.matches('.weather-day-button,.free-pill,.dropped-pill,.unplaced-pill');
   // Recover touch taps when sticky repositioning swallows the native click.
   // An exact mouse press already produces a click. Deferring it would let
   // unrelated scrolling after release cancel a completed click.

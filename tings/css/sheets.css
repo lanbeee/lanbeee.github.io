@@ -24,11 +24,6 @@ body[data-pane-count="1"]:not(.modal-open) #overview-sheet:not(.open){
   visibility:hidden;
   content-visibility:visible;
 }
-/* Skip live backdrop blur while a full-page sheet slides in so Android Vulkan
-   doesn't run a per-frame blur pass during the 220ms entry motion. */
-.sheet-wrap.sheet-entering .sheet-search-dock{
-  -webkit-backdrop-filter:none;backdrop-filter:none;
-}
 /* Desktop modals cover the columns, not the wordmark / search / add bar. */
 body:is([data-pane-count="2"],[data-pane-count="3"]) .sheet-wrap{
   top:var(--desktop-chrome-top,calc(var(--content-safe-top) + var(--bar-height)));
@@ -123,7 +118,7 @@ body[data-pane-count="3"] #weather-manager-sheet{
   min-height:0;height:min(100dvh,var(--add-viewport-height,100dvh));
   padding:0;
 }
-body.native-ios[data-pane-count="1"] #add-sheet{background:var(--bg);}
+body[data-pane-count="1"] #add-sheet{background:var(--bg);}
 @media (prefers-reduced-motion:no-preference){
   body.native-ios[data-pane-count="1"] .add-sheet{
     transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
@@ -132,7 +127,7 @@ body.native-ios[data-pane-count="1"] #add-sheet{background:var(--bg);}
 .add-content{
   flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
   overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
-  padding:calc(22px + var(--content-safe-top)) 18px 10px;
+  padding:calc(16px + var(--content-safe-top)) 18px 24px;
 }
 .about-sheet,.privacy-sheet,.overview-sheet,.sample-habits-sheet{
   /* These pages all provide their own top close control or an end-of-page
@@ -178,10 +173,6 @@ body.native-ios[data-pane-count="1"] #add-sheet{background:var(--bg);}
 .sheet-wrap.open .assistant-sheet,
 .sheet-wrap.open .home-filter-sheet{transform:none;opacity:1;}
 
-body[data-pane-count="2"] .sheet-wrap,
-body[data-pane-count="3"] .sheet-wrap{
-  /* The ID-specific rules above handle align-items etc. */
-}
 body[data-pane-count="2"] .sheet,
 body[data-pane-count="3"] .sheet{
   width:min(var(--sheet-max-width),calc(100vw - 48px));
@@ -231,18 +222,18 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .add-content{
 .add-sheet .add-actions{
   flex:0 0 auto;position:relative;
   margin:0 18px calc(14px + var(--add-footer-safe-bottom,max(0px,calc(var(--content-safe-bottom) - var(--keyboard-lift,0px)))));
-  padding:8px;
+  padding:10px 0 0;
   background:var(--bg);
-  border-radius:calc(var(--radius-sm) + 4px);
+  border-radius:0;
   box-shadow:none;
   z-index:1;
 }
 body[data-pane-count="2"] .add-sheet .add-actions,
 body[data-pane-count="3"] .add-sheet .add-actions{
   margin:0 24px calc(24px + var(--add-footer-safe-bottom,max(0px,calc(var(--content-safe-bottom) - var(--keyboard-lift,0px)))));
-  padding:0;
-  background:transparent;border:0;border-radius:0;
-  box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  padding:12px 0 0;
+  background:var(--bg);border:0;border-radius:0;
+  box-shadow:none;
 }
 
 .about-sheet .about-actions,.detail-sheet .detail-actions,.overview-sheet .overview-actions,.settings-sheet .settings-actions,.sample-habits-sheet .sample-habits-actions{
@@ -257,8 +248,6 @@ body[data-pane-count="3"] .add-sheet .add-actions{
   border:0;
   border-radius:0;
   box-shadow:none;
-  backdrop-filter:none;
-  -webkit-backdrop-filter:none;
   z-index:160;
 }
 body[data-pane-count="2"] .about-sheet .about-actions,
@@ -274,7 +263,6 @@ body[data-pane-count="3"] .sample-habits-sheet .sample-habits-actions{
   position:static;left:auto;bottom:auto;transform:none;
   width:auto;margin-top:12px;padding:0;background:transparent;
   border:0;border-radius:0;box-shadow:none;
-  backdrop-filter:none;-webkit-backdrop-filter:none;
 }
 /* Long, scrollable page sheets must not share the floating mobile action
    treatment used by the compact detail/add flows. */
@@ -285,7 +273,6 @@ body[data-pane-count="3"] .sample-habits-sheet .sample-habits-actions{
   position:static;left:auto;bottom:auto;transform:none;
   width:auto;flex:0 0 auto;margin-top:10px;padding:0;
   background:transparent;border:0;border-radius:0;box-shadow:none;
-  backdrop-filter:none;-webkit-backdrop-filter:none;
 }
 .detail-sheet .tune-actions{display:none;}
 .detail-sheet.tune-dirty .tune-actions{display:flex;}
@@ -320,6 +307,9 @@ body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#overview-s
   content:'';position:absolute;top:0;left:0;right:0;
   height:calc(22px + var(--content-safe-top));
   background:var(--bg);z-index:64;pointer-events:none;
+}
+body[data-pane-count="1"] #add-sheet.open::before{
+  height:calc(16px + var(--content-safe-top));
 }
 
 /* Scoped day details already have a pinned close control in their header. */
@@ -423,11 +413,11 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .feedback-body{padding:8px 
 body:is([data-pane-count="2"],[data-pane-count="3"]) .feedback-actions{padding:8px 0 0;}
 
 /* Short dialogs need their own visible bounds even when opened over Home. */
-body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet){
+body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet,#presence-picker-sheet,#home-filter-sheet,#calendar-filter-sheet){
   top:var(--compact-sheet-top,0px);bottom:auto;
   height:calc(var(--keyboard-viewport-bottom,100dvh) - var(--compact-sheet-top,0px));
 }
-body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet) > .sheet{
+body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet,#presence-picker-sheet) > .sheet{
   max-height:100%;padding-block:8px;
 }
 body.keyboard-visible[data-pane-count="1"] .settings-sheet{padding-top:calc(6px + var(--content-safe-top));}
@@ -435,5 +425,3 @@ body.keyboard-visible[data-pane-count="1"] .settings-page-head{margin-bottom:4px
 body.keyboard-visible[data-pane-count="1"] :is(.feedback-head,.manager-head){
   padding-block:calc(4px + var(--content-safe-top)) 4px;
 }
-body.keyboard-visible[data-pane-count="1"] .add-content{padding-top:calc(6px + var(--content-safe-top));}
-body.keyboard-visible[data-pane-count="1"] .add-sheet-head{margin-bottom:6px;}

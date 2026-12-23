@@ -13,7 +13,7 @@ function uiSettingsHelpHtml({id,title,body,labelClass = 'settings-sublabel',titl
 
 function uiToggleHtml({key, title, hint, help, extraClass = '', pressed = false}){
   const cls = extraClass ? ` ${extraClass}` : '';
-  const toggle = `<button class="setting-toggle setting-switch${cls}" type="button" data-setting-toggle="${key}" aria-pressed="${pressed ? 'true' : 'false'}"><span><b>${title}</b><small>${hint}</small></span><span class="switch-ui" aria-hidden="true"></span></button>`;
+  const toggle = `<button class="setting-toggle setting-switch${cls}" type="button" data-setting-toggle="${key}" aria-pressed="${pressed ? 'true' : 'false'}"><span><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</span><span class="switch-ui" aria-hidden="true"></span></button>`;
   if(!help)return toggle;
   const id = `setting-${key}-help`;
   return `<div class="settings-toggle-row${cls}">${toggle}${uiSettingsHelpButtonHtml(id,title)}<div class="settings-help-body" id="${id}" hidden>${escapeHtml(help)}</div></div>`;
@@ -45,7 +45,9 @@ function uiFilterSheetHtml({wrapId, extraClass, titleId, title, summaryId, close
   // The Home filters sheet carries the bulk-edit entry; the calendar twin does not.
   // Both links share one centered row so bulk edit costs no extra vertical space.
   const bulkBtn = bulkEdit ? `<button type="button" class="filter-settings-link bulk-edit-link" data-open-bulk-edit><i class="ti ti-checks" aria-hidden="true"></i><span>bulk edit</span></button>` : '';
-  return `<div class="sheet-wrap" id="${wrapId}"><div class="sheet home-filter-sheet${sheetCls}" role="dialog" aria-modal="true" aria-labelledby="${titleId}"><div class="home-filter-sheet-head"><div><p class="sheet-title" id="${titleId}">${title}</p><p class="about-copy" id="${summaryId}">Select one or more in any group to narrow items.</p></div><button type="button" class="icon-btn home-filter-close" id="${closeId}" aria-label="${closeAria}"><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="home-filter-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" id="${prefix}-search" placeholder="Search filters, topics, places…" autocomplete="off" spellcheck="false" aria-label="search filters" /><button type="button" class="home-filter-search-clear" id="${prefix}-search-clear" aria-label="clear filter search" hidden><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="home-filter-sheet-active" id="${prefix}-active" aria-label="active filters" hidden></div><div class="home-filter-groups" id="${groupsId}"></div><div class="btn-row home-filter-sheet-actions"><button class="btn" type="button" id="${resetId}">Reset</button><button class="btn primary" type="button" id="${doneId}">Show results</button></div><div class="filter-links-row">${bulkBtn}<button type="button" class="filter-settings-link" data-filter-settings><i class="ti ti-settings" aria-hidden="true"></i><span>app settings</span></button></div></div></div>`;
+  return `<div class="sheet-wrap home-page" id="${wrapId}"><div class="sheet home-filter-sheet${sheetCls}" role="dialog" aria-modal="true" aria-labelledby="${titleId}"><div class="home-filter-sheet-head"><i class="ti ti-filter" aria-hidden="true"></i><div><p class="sheet-title" id="${titleId}">${title}</p><p class="about-copy" id="${summaryId}" aria-live="polite"></p></div>
+    <select class="filter-jump" id="${prefix}-jump" aria-label="Jump to filter group" hidden></select>
+    <button type="button" class="icon-btn home-filter-close" id="${closeId}" aria-label="${closeAria}"><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="home-filter-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" id="${prefix}-search" placeholder="Search filters, topics, places…" autocomplete="off" spellcheck="false" aria-label="search filters" /><button type="button" class="home-filter-search-clear" id="${prefix}-search-clear" aria-label="clear filter search" hidden><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="home-filter-sheet-active" id="${prefix}-active" aria-label="active filters" hidden></div><div class="home-filter-groups" id="${groupsId}"></div><div class="btn-row home-filter-sheet-actions"><button class="btn" type="button" id="${resetId}">Reset</button><button class="btn primary" type="button" id="${doneId}">Show results</button></div><div class="filter-links-row">${bulkBtn}<button type="button" class="filter-settings-link" data-filter-settings><i class="ti ti-settings" aria-hidden="true"></i><span>app settings</span></button></div></div></div>`;
 }
 
 // PURE: plain-language word for an offset direction. The button keeps
@@ -112,7 +114,7 @@ function timeResolvedDayLabel(minutes){
 // appears when it adds information beyond the visible controls, and the whole
 // pill collapses when there is nothing to show.
 function uiTimeDynamicHtml(prefix, {expr = uiTimeExprHtml(prefix,false), expr2 = uiTimeExprHtml(prefix,true), day = uiTimeDayHtml(prefix,false), combine = '', combineAttrs = '', resolved = '', resolvedDay = '', needsCity = false, open = false} = {}){
-  return `<div class="time-expr">${expr}</div><div class="time-rule-preview" aria-live="polite" hidden><span class="time-resolved" data-day-label="${resolvedDay}">${resolved}</span><span class="time-rule-summary"></span><button type="button" class="mini-text-btn time-set-city"${needsCity ? '' : ' hidden'}>set home city</button></div><details class="time-advanced"${open ? ' open' : ''}><summary>More options</summary><div class="time-advanced-body"><p class="field-hint">For overnight windows, use the event on the following day.</p>${day}<label class="time-compare-label">compare two times<select class="time-combine mini-select"${combineAttrs} aria-label="${prefix} combine">${uiTimeCombineOptions(combine)}</select></label><div class="time-expr time-expr2"${combine ? '' : ' hidden'}>${expr2}</div><p class="field-hint time-comparison-hint"${combine ? '' : ' hidden'}>This boundary uses whichever time is ${combine === 'earlier' ? 'earlier' : 'later'}.</p></div></details>`;
+  return `<div class="time-expr">${expr}</div><div class="time-rule-preview" aria-live="polite" hidden><span class="time-resolved" data-day-label="${resolvedDay}">${resolved}</span><span class="time-rule-summary"></span><button type="button" class="mini-text-btn time-set-city"${needsCity ? '' : ' hidden'}>set home city</button></div><details class="time-advanced"${open ? ' open' : ''}><summary>More options</summary><div class="time-advanced-body">${day}<label class="time-compare-label">compare two times<select class="time-combine mini-select"${combineAttrs} aria-label="${prefix} combine">${uiTimeCombineOptions(combine)}</select></label><div class="time-expr time-expr2"${combine ? '' : ' hidden'}>${expr2}</div></div></details>`;
 }
 
 // RENDER: collapse the rule-preview pill when nothing in it is showing —
@@ -184,11 +186,6 @@ function syncTimeRuleSummary(endpoint){
     const nextDay = endpoint.querySelector('.time-day-next')?.getAttribute('aria-pressed') === 'true';
     node.textContent = anchor === 'habit' || nextDay ? expression(false) : '';
   }
-  const hint = endpoint.querySelector('.time-comparison-hint');
-  if(hint){
-    hint.hidden = !combine;
-    hint.textContent = `This boundary uses whichever time is ${combine === 'earlier' ? 'earlier' : 'later'}.`;
-  }
   syncTimeRulePreviewVisibility(endpoint);
 }
 
@@ -221,37 +218,37 @@ const UI_SETTING_TOGGLES = {
   ],
   weather:[
     {key:'showWeatherTemperatureRanges', title:'day temperature ranges', hint:'Feels-like low and high on Home and Calendar.', extraClass:'settings-full-only'},
-    {key:'showWeatherOnBusyTimes', title:'weather on busy times', hint:'Conditions and feels-like temperature.', extraClass:'settings-full-only'},
-    {key:'showWeatherOnTravel', title:'weather on travel', hint:'Conditions and feels-like temperature.', extraClass:'settings-full-only'}
+    {key:'showWeatherOnBusyTimes', title:'weather on busy times', extraClass:'settings-full-only'},
+    {key:'showWeatherOnTravel', title:'weather on travel', extraClass:'settings-full-only'}
   ],
   cardDetails:[
-    {key:'showPinnedOnCards', title:'show pinned', hint:'Show a pin mark on pinned items.', extraClass:'settings-full-only'},
-    {key:'showTaskDateOnCards', title:'show task dates', hint:'Show due / someday / fixed-time marks on tasks.', extraClass:'settings-full-only'},
-    {key:'showPlansOnCards', title:'show planned', hint:'Show when something is planned next.', extraClass:'settings-full-only'},
-    {key:'showDayScheduleOnCards', title:'show which days', hint:'Show which weekdays or month days it runs.', extraClass:'settings-full-only'},
-    {key:'showTimeWindowOnCards', title:'show time of day', hint:'Show the hours it’s allowed.', extraClass:'settings-full-only'},
+    {key:'showPinnedOnCards', title:'show pinned', extraClass:'settings-full-only'},
+    {key:'showTaskDateOnCards', title:'show task dates', extraClass:'settings-full-only'},
+    {key:'showPlansOnCards', title:'show next planned time', extraClass:'settings-full-only'},
+    {key:'showDayScheduleOnCards', title:'show scheduled days', extraClass:'settings-full-only'},
+    {key:'showTimeWindowOnCards', title:'show allowed hours', extraClass:'settings-full-only'},
     {key:'showSnoozedUntilOnCards', title:'show snooze label', hint:'Show when hidden items return.', extraClass:'settings-full-only'},
-    {key:'showDurationOnCards', title:'show duration', hint:'Keep duration visible on the home list.', extraClass:'settings-full-only'},
-    {key:'showRepetitionOnCards', title:'show how often', hint:'Show every N days or stop.', extraClass:'settings-full-only'},
+    {key:'showDurationOnCards', title:'show duration', extraClass:'settings-full-only'},
+    {key:'showRepetitionOnCards', title:'show how often', extraClass:'settings-full-only'},
     {key:'showFlexibilityOnCards', title:'show scheduling windows', hint:'Show how many days early or late it may be planned.', extraClass:'settings-full-only'},
-    {key:'showTopicsOnCards', title:'show topics', hint:'Show topic labels on the home list.', extraClass:'settings-full-only'},
-    {key:'showLocationOnCards', title:'show place', hint:'Show the place on each item.', extraClass:'settings-full-only'},
+    {key:'showTopicsOnCards', title:'show topics', extraClass:'settings-full-only'},
+    {key:'showLocationOnCards', title:'show place', extraClass:'settings-full-only'},
     {key:'showRemindersOnCards', title:'show reminder mark', hint:'A bell for phone reminders; tap it to turn them off.', extraClass:'settings-full-only', nativeOnly:true},
-    {key:'showStatusOnCards', title:'show progress', hint:'Show done / almost / behind (or new).', extraClass:'settings-full-only'},
+    {key:'showStatusOnCards', title:'show progress', extraClass:'settings-full-only'},
     {key:'showEarlyOnCards', title:'show early', hint:'Show early when it helps a packed day.', extraClass:'settings-full-only'},
     {key:'showCueOnCards', title:'show status line', hint:'Show the one-line status like due today or on track.', pressed:true},
     {key:'showOrderPillsOnCards', title:'show agenda order marks', hint:'Show before / after, doing-now, and linked marks.', extraClass:'settings-full-only'}
   ],
   cards:[
-    {key:'showSnoozed', title:'show hidden habits', hint:'Show habits you’ve hidden, faded on home.'}
+    {key:'showSnoozed', title:'show hidden habits', hint:'Faded on home.'}
   ],
   cardsAfterTime:[
-    {key:'showTrailOnCards', title:'show activity dots', hint:'Recent history and upcoming plans.', help:'Filled dots are logged days; hollow dots are plans. The rightmost dot is today. The left bar summarizes the previous week.', extraClass:'settings-full-only'}
+    {key:'showTrailOnCards', title:'show activity dots', help:'Filled dots are logged days; hollow dots are plans. The rightmost dot is today. The left bar summarizes the previous week.', extraClass:'settings-full-only'}
   ],
   appearanceCards:[
-    {key:'minimalShowAgendaTimeOnCards', title:'show the time', hint:'The scheduled time on each item.'},
+    {key:'minimalShowAgendaTimeOnCards', title:'show the time'},
     {key:'minimalShowCueOnCards', title:'show status line', hint:'Due today, on track, and the like.', pressed:true},
-    {key:'minimalShowTrailOnCards', title:'show activity dots', hint:'Recent history and upcoming plans.', help:'Filled dots are logged days; hollow dots are plans. The rightmost dot is today. The left bar summarizes the previous week.'}
+    {key:'minimalShowTrailOnCards', title:'show activity dots', help:'Filled dots are logged days; hollow dots are plans. The rightmost dot is today. The left bar summarizes the previous week.'}
   ],
   defaults:[
     {key:'defaultBreakable', title:'allow splitting', hint:'New habits can be split across sessions.'}
@@ -394,13 +391,13 @@ function mountUiKit(){
   const filterHost = document.querySelector('[data-ui-filter-sheets]');
   if(filterHost){
     filterHost.outerHTML = uiFilterSheetHtml({
-      wrapId:'home-filter-sheet', titleId:'home-filter-title', title:'filter home',
+      wrapId:'home-filter-sheet', titleId:'home-filter-title', title:'Filters',
       summaryId:'home-filter-summary', closeId:'home-filter-close', closeAria:'close filters',
       groupsId:'home-filter-groups', resetId:'home-filter-reset', doneId:'home-filter-done',
       bulkEdit:true
     }) + uiFilterSheetHtml({
       wrapId:'calendar-filter-sheet', extraClass:'calendar-filter-sheet',
-      titleId:'calendar-filter-title', title:'filter calendar',
+      titleId:'calendar-filter-title', title:'Calendar filters',
       summaryId:'calendar-filter-summary', closeId:'calendar-filter-close', closeAria:'close calendar filters',
       groupsId:'calendar-filter-groups', resetId:'calendar-filter-reset', doneId:'calendar-filter-done'
     });

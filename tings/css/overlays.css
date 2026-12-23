@@ -8,7 +8,7 @@
   margin:0;color:var(--text);font-size:24px;font-weight:760;letter-spacing:-0.03em;line-height:1.1;
 }
 .overview-page-close{
-  width:40px;height:40px;flex:0 0 40px;border-color:var(--border);background:color-mix(in srgb,var(--bg2) 80%,transparent);
+  width:40px;height:40px;flex:0 0 40px;border-color:var(--border);background:var(--bg2);
 }
 .overview-toolbar{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;}
 .overview-range-seg{
@@ -32,7 +32,16 @@
 .overview-active-filters::-webkit-scrollbar{display:none;}
 .overview-active-filters > span{padding-left:3px;color:var(--text3);font-size:11.5px;font-weight:650;white-space:nowrap;}
 .overview-active-filters .home-active-filter{height:34px;}
-.overview-filter-summary-row .home-filter-trigger{height:36px;}
+.overview-filter-summary-row .home-filter-trigger{
+  width:44px;min-width:44px;height:44px;padding:0;border:0;border-radius:15px;
+  justify-content:center;box-shadow:none;background:var(--home-btn-bg,var(--bg2));
+}
+.overview-filter-summary-row .home-filter-trigger > i{font-size:20px;color:var(--teal-icon);}
+.overview-filter-summary-row .home-filter-trigger.has-active{
+  width:auto;padding:0 11px;gap:5px;background:var(--teal-icon);color:var(--bg);
+}
+.overview-filter-summary-row .home-filter-trigger.has-active > i{color:var(--bg);}
+.overview-filter-summary-row .home-filter-trigger.has-active > b{background:var(--bg);color:var(--teal-icon);}
 .overview-insight{margin:0 0 10px;padding:12px 13px;border:0;border-radius:18px;background:var(--bg2);box-shadow:none;}
 .overview-insight-head{gap:3px;margin-bottom:10px;}
 .overview-insight-stat{font-size:14.5px;letter-spacing:-0.01em;}
@@ -103,7 +112,7 @@
   max-height:none;margin:0 0 9px;padding:3px;border:0;border-radius:13px;background:var(--bg);
 }
 .overview-pane-row .overview-pane{
-  min-width:0;max-width:none;padding:9px 5px;border:0;border-radius:10px;background:transparent;text-overflow:ellipsis;
+  min-width:0;max-width:none;min-height:40px;padding:6px 4px;white-space:normal;line-height:1.3;border:0;border-radius:10px;background:transparent;text-overflow:ellipsis;
 }
 /* Selected pane uses the app's accent selection (same as .seg-opt.on) instead
    of the old inverted --text pill, so one selection language spans the screen. */
@@ -114,15 +123,25 @@
   background:color-mix(in srgb,var(--teal-text) 16%,transparent);
   color:var(--teal-text);
 }
-.overview-list{gap:7px;padding-bottom:0;}
+.overview-list{container-type:inline-size;gap:7px;padding-bottom:0;}
 .overview-list .overview-section-title{padding:0 2px;margin:2px 0 1px;}
 .overview-item{min-height:48px;border-radius:13px;background:var(--bg);padding:10px 11px;}
 .overview-link-row{width:100%;font:inherit;text-align:left;cursor:pointer;color:inherit;}
 .overview-link-row > .ti-chevron-right{flex:0 0 auto;color:var(--text3);font-size:15px;}
 .overview-link-row .overview-meta{max-width:48%;overflow:hidden;text-overflow:ellipsis;}
+/* Keep names and dates readable in narrow calendar panes and day logs. */
+@container (max-width:440px){
+  .overview-list .overview-link-row{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;
+    align-items:center;text-align:left;
+  }
+  .overview-link-row .overview-name{white-space:normal;overflow-wrap:anywhere;font-weight:600;font-size:14px;}
+  .overview-link-row .overview-meta{grid-column:1;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+  .overview-link-row > .ti-chevron-right{grid-column:2;grid-row:1 / 3;}
+}
 .overview-more-btn{
   width:100%;min-height:38px;padding:6px 12px;border:0.5px dashed var(--border);border-radius:11px;
-  background:color-mix(in srgb,var(--bg) 65%,transparent);color:var(--text2);
+  background:var(--bg);color:var(--text2);
   font:inherit;font-size:12px;font-weight:650;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
 .overview-more-btn:active{background:var(--bg);}
@@ -177,7 +196,7 @@
 .day-log-row{min-height:56px;}
 .day-empty-state{
   display:flex;flex-direction:column;align-items:center;text-align:center;margin:4px 0 16px;padding:22px 18px;
-  border:0.5px dashed var(--border2);border-radius:18px;background:color-mix(in srgb,var(--bg2) 62%,transparent);
+  border:0.5px dashed var(--border2);border-radius:18px;background:var(--bg2);
 }
 .day-empty-icon{width:42px;height:42px;display:grid;place-items:center;margin-bottom:10px;border-radius:14px;background:var(--purple-bg);color:var(--purple-icon);}
 .day-empty-icon i{font-size:21px;}
@@ -259,8 +278,10 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
   mask:center/13px 13px no-repeat url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4 4L19 6'/%3E%3C/svg%3E");
 }
 .ting-card.is-done .pulse-btn::before{display:none;}
-/* Events retain the priority circle, without implying a completion action. */
-.ting-card.event-card .pulse-btn::before{display:none;}
+/* Events show the calendar-time icon instead of completion controls — on
+   cards and in the detail head (which shares the event-card class). */
+.ting-card.event-card .pulse-btn::before,
+body:not(.home-select-mode) .ting-card.event-card .pulse-btn::after{display:none;}
 .ting-card.is-done .pulse-btn::after{
   content:"✓";display:grid;place-items:center;
   border:0;border-radius:999px;
@@ -310,43 +331,98 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 .blocked-group-detail{padding-left:10px;border-left:1px solid color-mix(in srgb,var(--amber-icon) 30%,var(--border));}
 
 .presence-filter{
-  min-width:0;max-width:190px;height:42px;padding:5px 8px 5px 6px !important;
-  display:grid;grid-template-columns:31px minmax(0,1fr) 13px;align-items:center;gap:7px;
+  min-width:0;max-width:196px;height:42px;padding:5px 12px 5px 6px !important;
+  display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:8px;
   border:0.5px solid color-mix(in srgb,var(--teal-icon) 36%,var(--border));border-radius:14px;
   background:color-mix(in srgb,var(--teal-bg) 48%,var(--bg));color:var(--text);text-align:left;box-shadow:none;
 }
-.presence-icon{position:relative;width:31px;height:31px;display:grid;place-items:center;border-radius:10px;background:var(--teal-bg);color:var(--teal-icon);}
-.presence-icon > .ti{font-size:16px;}
-.presence-signal{position:absolute;right:1px;bottom:1px;width:8px;height:8px;border:2px solid var(--bg);border-radius:50%;background:var(--text3);}
-.presence-filter.at .presence-signal,.presence-filter.gps-matched .presence-signal{background:var(--teal-icon);}
-.presence-filter.near .presence-signal{background:var(--amber-icon);}
-.presence-copy{min-width:0;display:flex;flex-direction:column;gap:0;line-height:1.1;}
-.presence-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text3);font-size:8px;font-weight:720;letter-spacing:0.05em;text-transform:uppercase;}
-.presence-copy b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:11px;font-weight:720;}
-.presence-chevron{color:var(--text3);font-size:12px;}
+.presence-icon{
+  position:relative;width:34px;height:34px;display:grid;place-items:center;border-radius:11px;
+  background:var(--teal-bg);color:var(--teal-icon);flex-shrink:0;
+}
+.presence-icon > .presence-glyph{font-size:17px;line-height:1;}
+.presence-filter.away .presence-icon,.presence-filter.gps-off:not(.at) .presence-icon{
+  background:var(--bg2);color:var(--text2);
+}
+.presence-filter.near .presence-icon{
+  background:color-mix(in srgb,var(--amber-bg,var(--bg2)) 75%,var(--bg));color:var(--amber-icon);
+}
+.presence-filter.gps-searching .presence-glyph{
+  animation:presence-radar-spin 2.4s linear infinite;
+}
+/* Bottom-right live GPS beacon: solid + subtle rare pulse when live, amber when
+   searching, hollow muted ring when live location is off. */
+.presence-signal{
+  position:absolute;right:0;bottom:0;width:8px;height:8px;
+  border:2px solid var(--bg);border-radius:50%;
+  background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--text3);
+}
+.presence-filter.gps-live .presence-signal{
+  background:var(--teal-icon);box-shadow:none;
+}
+.presence-filter.gps-live .presence-signal::after{
+  content:"";position:absolute;inset:-2px;border-radius:50%;
+  border:1px solid var(--teal-icon);opacity:0;
+  animation:presence-live-pulse 9s ease-out infinite;
+}
+.presence-filter.gps-searching .presence-signal{
+  background:var(--amber-icon);box-shadow:none;
+  animation:presence-search-blink 1.2s ease-in-out infinite;
+}
+.presence-filter.gps-off .presence-signal{
+  background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--text3);
+}
+/* Top-right pin micro-badge when place is pinned manually. */
+.presence-pin-badge{
+  position:absolute;right:-3px;top:-3px;width:14px;height:14px;border-radius:50%;
+  display:grid;place-items:center;background:var(--text);color:var(--bg);
+  border:1.5px solid var(--bg);font-size:8px;line-height:1;
+}
+.presence-pin-badge.is-mismatch{
+  background:var(--amber-icon);color:var(--bg);
+}
+/* Top-left subtle background-updates indicator on native builds. */
+.presence-bg-badge{
+  position:absolute;left:3px;top:3px;width:4px;height:4px;border-radius:50%;
+  background:var(--teal-icon);opacity:0.75;
+}
+@keyframes presence-live-pulse{
+  0%{transform:scale(0.9);opacity:0.26;}
+  18%{transform:scale(1.42);opacity:0;}
+  100%{transform:scale(1.42);opacity:0;}
+}
+@keyframes presence-search-blink{
+  0%,100%{opacity:1;}
+  50%{opacity:0.35;}
+}
+@keyframes presence-radar-spin{
+  from{transform:rotate(0deg);}
+  to{transform:rotate(360deg);}
+}
+@media (prefers-reduced-motion:reduce){
+  .presence-filter.gps-live .presence-signal::after,
+  .presence-filter.gps-searching .presence-signal,
+  .presence-filter.gps-searching .presence-glyph{animation:none;}
+}
+.presence-copy{min-width:0;display:flex;flex-direction:column;gap:0;line-height:1.12;}
+.presence-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text3);font-size:8.5px;font-weight:720;letter-spacing:0.04em;text-transform:uppercase;}
+.presence-copy b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:11.5px;font-weight:720;}
 .presence-filter.gps-matched{box-shadow:none;border-color:color-mix(in srgb,var(--teal-icon) 52%,var(--border));}
 .presence-filter.away,.presence-filter.set,.presence-filter.near{background:color-mix(in srgb,var(--bg2) 70%,var(--bg));color:var(--text);}
 
 /* Narrow header: collapse based on the bar's own width (container query), not
-   the viewport. Graduated so the place name stays visible as long as possible —
-   the Filters label and wordmark date drop first (level 1), and only at very
-   narrow widths does the place pill collapse to its icon (level 2). The @media
-   fallback covers browsers without container-query support. */
-@container (max-width:384px){
-  .home-filter-trigger > span{ display:none; }
-  .wordmark-date{ display:none; }
+   the viewport. With the text wordmark gone, the place name stays visible on
+   small phones and only collapses to its multi-element icon at ultra-narrow widths. */
+@container (max-width:310px){
+  .presence-filter{grid-template-columns:30px minmax(0,1fr);gap:6px;padding:5px 10px 5px 5px !important;}
 }
-@container (max-width:340px){
-  .presence-filter{ grid-template-columns:31px; padding:5px !important; }
-  .presence-copy,.presence-chevron{ display:none; }
+@container (max-width:245px){
+  .presence-filter{ grid-template-columns:34px; padding:5px !important; }
+  .presence-copy{ display:none; }
 }
-@media (max-width:380px){
-  .home-filter-trigger > span{ display:none; }
-  .wordmark-date{ display:none; }
-}
-@media (max-width:340px){
-  .presence-filter{ grid-template-columns:31px; padding:5px !important; }
-  .presence-copy,.presence-chevron{ display:none; }
+@media (max-width:280px){
+  .presence-filter{ grid-template-columns:34px; padding:5px !important; }
+  .presence-copy{ display:none; }
 }
 
 .privacy-hero-icon{
@@ -375,7 +451,7 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 .about-hero{position:relative;display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:14px;margin:0 0 12px;padding:16px;border-radius:20px;background:color-mix(in srgb,var(--teal-bg) 44%,var(--bg2));border:0;}
 .about-hero img{width:64px;height:64px;border-radius:18px;box-shadow:none;}
 .about-hero > div{padding-right:24px;}
-.about-hero-close{position:absolute;right:8px;top:8px;width:40px;height:40px;background:color-mix(in srgb,var(--bg) 76%,transparent);border-color:color-mix(in srgb,var(--teal-icon) 20%,var(--border));}
+.about-hero-close{position:absolute;right:8px;top:8px;width:40px;height:40px;background:var(--bg);border-color:color-mix(in srgb,var(--teal-icon) 20%,var(--border));}
 .sheet-eyebrow{display:block;margin-bottom:3px;color:var(--teal-text);font-size:9px;font-weight:790;letter-spacing:0.095em;text-transform:uppercase;}
 .about-hero .sheet-title{margin:0 0 5px;font-size:25px;font-weight:760;letter-spacing:-0.035em;}
 .about-hero .about-copy{margin:0;font-size:12px;line-height:1.4;}
@@ -407,12 +483,6 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 .about-sheet .about-hub .about-hub-foot{
   padding:8px;background:var(--bg);border:0.5px solid var(--border);border-radius:18px;
 }
-.about-sheet .about-hub-group:has(#open-sample-habits) .about-actions{
-  grid-template-columns:repeat(2,minmax(0,1fr));
-}
-.about-sheet .about-hub-group .about-actions:has(#open-install-guide[hidden]){
-  grid-template-columns:minmax(0,1fr);
-}
 .about-sheet .about-actions .btn{min-width:0;min-height:44px;padding:7px 5px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:10.5px;white-space:nowrap;}
 .about-sheet .about-actions .btn i{font-size:14px;}
 .about-sheet .about-actions .about-feedback-row{
@@ -421,7 +491,6 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 }
 .about-sheet .about-actions .about-feedback-row[hidden]{display:none;}
 .about-sheet .about-actions .about-feedback-row .btn{flex:1;min-height:48px;font-size:12px;}
-.about-sheet .about-actions #open-feedback{--feedback-mark-fill:var(--bg3);}
 .about-sheet .about-actions #open-feedback .feedback-mark{width:16px;height:16px;}
 .about-sheet .about-actions .about-feedback-row .leave-btn{flex-shrink:0;z-index:1;}
 .about-sheet .about-actions .about-feedback-row > span{position:static;}
@@ -463,8 +532,6 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 .travel-edit-sheet .utility-sheet-actions #travel-edit-save{grid-column:1 / -1;}
 .travel-edit-sheet .utility-sheet-actions #travel-edit-cancel{grid-column:1 / -1;}
 .travel-edit-sheet .utility-sheet-actions .btn{min-width:0;white-space:normal;}
-.presence-picker-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:visible;max-height:none;margin:2px 0 14px;}
-.presence-picker-chips .location-chip{min-width:0;min-height:44px;justify-content:flex-start;border-radius:13px;overflow:hidden;text-overflow:ellipsis;}
 
 /* The calendar heading and both navigation arrows remain one stable row at
    compact widths; explanatory copy sits neatly centered below it. */
@@ -557,7 +624,6 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 .time-step-picker-panel{
   width:100%;max-width:100%;
   background:var(--glass-bg);
-  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
   border-top:0.5px solid var(--border);
   padding:0 0 var(--content-safe-bottom);
   transform:translateY(110%);

@@ -169,6 +169,7 @@ body[data-pane-count="3"] .week-view-sheet{
 .wv-nowrail{
   position:absolute;left:0;top:0;bottom:0;width:var(--wv-gutter,48px);z-index:6;
   pointer-events:none;
+  clip-path:inset(0 -999px 0 0);
 }
 .wv-nowrail .wv-nowtrack{position:absolute;left:0;top:0;width:100%;}
 .wv-corner-cover{
@@ -357,9 +358,9 @@ body[data-pane-count="3"] .week-view-sheet{
 }
 
 /* ── Not scheduled ────────────────────────────────────────────────────── */
-.wv-unplaced{flex:0 0 auto;max-height:104px;overflow:auto;padding:8px 2px 0;}
+.wv-unplaced{flex:0 0 auto;max-height:104px;overflow:auto;padding:0 2px;}
 .wv-unplaced-title{
-  position:sticky;top:0;z-index:1;margin:0 0 5px;padding-bottom:2px;
+  position:sticky;top:0;z-index:2;margin:0 -2px 5px;padding:8px 2px 3px;
   font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:var(--text3);
   background:var(--bg);
 }
@@ -615,7 +616,10 @@ body[data-pane-count="2"] .week-view-sheet,body[data-pane-count="3"] .week-view-
 .wv-title-label:focus-visible{outline:2px solid var(--teal-icon);outline-offset:2px;}
 .wv-head .wv-switch{flex:0 0 34px;width:34px;height:34px;min-height:34px;}
 @media (max-width:599px){.wv-title .wv-title-label{white-space:normal;overflow-wrap:anywhere;}}
-@media (max-width:360px){.wv-title .wv-title-label{font-size:16px;}}
+@media (max-width:360px){
+  .wv-head{gap:2px;}
+  .wv-title .wv-title-label{font-size:15px;text-wrap:balance;}
+}
 
 /* Horizontal day board. Sticky is constrained to an element's box, so the
    gutter and the date header are children of the full-width board rather
@@ -774,11 +778,17 @@ body[data-pane-count="2"] .week-view-sheet,body[data-pane-count="3"] .week-view-
   width:min(320px,calc(100% - 44px));box-sizing:border-box;
   display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;
   gap:20px;overflow-y:auto;overscroll-behavior:contain;
-  padding:calc(14px + var(--content-safe-top)) 16px calc(20px + var(--content-safe-bottom));
+  padding:0 16px calc(20px + var(--content-safe-bottom));
   border:0;border-right:1px solid var(--border);background:var(--bg);
   box-shadow:8px 0 32px #0002;scrollbar-width:thin;
 }
-.wv-options-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0;background:var(--bg);}
+.wv-options-head{
+  position:sticky;top:0;z-index:5;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0;
+  margin:0 -16px -6px;
+  padding:calc(14px + var(--content-safe-top)) 16px 10px;
+  background:var(--bg);
+}
 .wv-options-head h2{margin:0;font-size:18px;font-weight:650;color:var(--text);}
 .wv-options-head .icon-btn{flex:0 0 40px;width:40px;height:40px;min-height:40px;}
 .wv-option-section{display:flex;flex-direction:column;gap:8px;flex-shrink:0;}

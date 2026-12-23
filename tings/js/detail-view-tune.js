@@ -145,13 +145,10 @@ function syncBreakableUi(){
   // Keep the compact "min" unit; after/later belongs in the summary copy.
   if(unit)unit.textContent = 'min';
   if(summary){
-    summary.textContent = on
-      ? (autoOn
-        ? `Each placed chunk logs ${autoValue ? `${autoValue} min after` : 'when'} it ends. Manual taps count first.`
-        : 'Blank keeps chunk logging manual.')
-      : (autoOn
-        ? `Logs automatically ${autoValue ? `${autoValue} min after` : 'at'} its trigger.`
-        : 'Blank keeps this manual.');
+    summary.hidden = !autoOn;
+    summary.textContent = !autoOn ? '' : on
+      ? `Each chunk logs ${autoValue ? `${autoValue} min after` : 'when'} it ends.`
+      : `Logs ${autoValue ? `${autoValue} min after` : 'at'} its trigger.`;
   }
   if(inputWrap){
     inputWrap.setAttribute('aria-label',on
@@ -593,8 +590,8 @@ function syncDetailDueUi(){
 
 // HYBRID: switches allowed/preferred schedule section
 const SCHEDULE_VIEW_HINTS = {
-  allowed:'Hard limits — the planner only places this inside these days and hours.',
-  preferred:'Soft preference — the planner aims for these when there’s room.'
+  allowed:'Only these days and hours.',
+  preferred:'Other times are allowed if needed.'
 };
 
 function setScheduleView(view){

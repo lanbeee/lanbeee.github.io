@@ -76,16 +76,15 @@
   .free-day-name{font-size:7px;}
   .free-day-chip b{font-size:12px;}
   .free-day-wx small,.free-day-open{font-size:8px;}
-  .free-day-tick:nth-last-child(2){display:none;}
   .ting-main{gap:7px;}
   .ting-name{font-size:calc(14.5px * var(--font-scale));-webkit-line-clamp:3;line-height:1.18;}
   /* Below 341px the right-hand pill column makes both the status copy and
      cue too narrow. Put metadata on its own full-width row instead of
      clipping a third pill line or cutting place names against the edge. */
   .ting-info{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;}
-  .ting-cue{grid-column:1;grid-row:2;font-size:calc(11.5px * var(--font-scale));}
+  .ting-cue{font-size:calc(11.5px * var(--font-scale));}
   .ting-meta{
-    grid-column:1;grid-row:3;align-self:start;justify-content:flex-start;
+    align-self:start;justify-content:flex-start;
     flex-wrap:wrap;gap:4px;max-width:100%;max-height:none;overflow:visible;
   }
   .ting-info.no-trail{
@@ -101,6 +100,11 @@
   }
   .context-pill{font-size:calc(9px * var(--font-scale));padding:2px 4px;max-width:100%;}
   .plan-field-main{flex-wrap:wrap;}
+  /* Let the cue, tags and progress follow DOM order. Session and
+     breakable cards otherwise keep their desktop row assignments. */
+  .ting-card .ting-info > :is(.ting-cue,.ting-meta,.ting-visual){
+    grid-column:1;grid-row:auto;
+  }
   .ting-visual{margin-top:0;}
   .trail-week{margin-right:4px;}
   .sheet{padding-left:16px;padding-right:16px;}
@@ -121,12 +125,8 @@
   .location-add-actions{align-items:stretch;flex-direction:column;}
   .location-add-actions .btn{width:100%;}
   .location-add-actions .field-hint{text-align:left;}
-  .location-row{padding:11px;}
   .location-row-head{gap:6px;}
-  .location-row-icon{flex-basis:32px;width:32px;height:32px;}
-  .location-remove-btn span{display:none;}
-  .location-meta{align-items:stretch;flex-direction:column;}
-  .location-pin-btn{width:100%;justify-content:center;}
+  .location-row-icon{flex-basis:34px;width:34px;height:34px;}
 }
 
 @media (max-height:680px){

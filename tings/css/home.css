@@ -203,7 +203,7 @@ body[data-pane-count="3"] .home-agenda-progress{
 }
 .section-header.context-below.context-wrapped .day-header-context{flex-wrap:wrap;}
 /* Keep the missed pill's generous one-line hit pad out of the label row. */
-.section-header.context-below .dropped-pill::before{inset:-6px -8px -6px -4px;}
+.section-header.context-below :is(.dropped-pill,.unplaced-pill)::before{inset:-6px -8px -6px -4px;}
 /* Chips never shrink and never wrap internally: when the row is tight,
    fitDayHeaderChips degrades the weather cue before moving context below. */
 .day-header-context > button{flex:0 0 auto;}
@@ -240,6 +240,7 @@ body[data-pane-count="3"] .home-agenda-progress{
    strip, so while stuck they render as surface chips (bg + own border/text)
    — the same look pills have on cards. */
 .section-header.stuck .dropped-pill,
+.section-header.stuck .unplaced-pill,
 .section-header.stuck .free-pill{background:var(--bg);}
 .section-header.stuck .weather-day-button{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--bg) 38%,transparent);}
 /* Wider panes pad 20px; the bleed tracks it. Compensating padding keeps the
@@ -253,7 +254,7 @@ body[data-pane-count="3"] .section-header{
   touch-action:manipulation;user-select:none;-webkit-user-select:none;
   -webkit-tap-highlight-color:transparent;
 }
-.dropped-pill{
+.dropped-pill,.unplaced-pill{
   appearance:none;-webkit-appearance:none;border:0.5px solid color-mix(in srgb,var(--amber-icon) 32%,transparent);
   font:inherit;font-size:10px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;line-height:1;
   color:var(--amber-text);background:var(--amber-bg);
@@ -266,10 +267,10 @@ body[data-pane-count="3"] .section-header{
   -webkit-tap-highlight-color:transparent;touch-action:pan-y;
 }
 /* Invisible hit pad so near-misses on sticky day headers still land on the pill. */
-.dropped-pill::before{
+.dropped-pill::before,.unplaced-pill::before{
   content:"";position:absolute;inset:-12px -14px -12px -4px;
 }
-.dropped-pill:active{transform:scale(0.97);}
+.dropped-pill:active,.unplaced-pill:active{transform:scale(0.97);}
 .dropped-pill.is-quiet{
   width:32px;min-width:32px;padding:0;color:var(--text2);background:var(--bg3);
   border-color:color-mix(in srgb,var(--text) 12%,transparent);
@@ -352,7 +353,7 @@ body[data-pane-count="3"] .section-header{
 @media(max-width:430px){
   .section-header.has-context{gap:6px;}
   .day-header-context{gap:4px;}
-  .weather-day-button,.free-pill,.dropped-pill{padding-left:7px;padding-right:7px;}
+  .weather-day-button,.free-pill,.dropped-pill,.unplaced-pill{padding-left:7px;padding-right:7px;}
   .dropped-pill.is-quiet{padding:0;}
 }
 .free-panel{
@@ -700,6 +701,9 @@ body.compact-mode .ting-card:has(.ting-info.no-trail) .pulse-btn .ti{font-size:2
   grid-template-rows:auto minmax(20px,auto);
 }
 .ting-info.has-breakable-progress .ting-visual{grid-column:1 / -1;grid-row:2;}
+/* Linked items and reminders can add tags above the full-width slider. */
+.ting-info.has-breakable-progress > .ting-meta{grid-column:1 / -1;grid-row:2;max-width:100%;justify-content:flex-start;}
+.ting-info.has-breakable-progress > .ting-meta + .ting-visual{grid-row:3;}
 /* Session bar keeps cue/meta on row 2; full-width bar on its own row 3. */
 .ting-info.has-session-progress{
   grid-template-rows:auto minmax(20px,auto) auto;
@@ -886,6 +890,7 @@ body.compact-mode .ting-card:has(.ting-info.no-trail) .pulse-btn .ti{font-size:2
   background:var(--text3);flex:0 0 auto;
 }
 .trail-week{width:22px;margin-right:7px;}
+.ting-trail > :is(.trail-dot,.trail-week){flex-shrink:1;}
 .trail-dot.empty,.trail-week.empty{height:4px;background:var(--bg3);}
 .trail-dot.plan,.trail-week.plan{
   background:transparent;box-shadow:inset 0 0 0 1.5px var(--text3);

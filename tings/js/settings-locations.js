@@ -5,6 +5,7 @@
 
 const expandedLocationMores = new Set();
 const pendingLocationHoursEdit = new Set();
+const expandedPerDayCopy = new Map();
 function clearLocationHoursEditing(index){
   pendingLocationHoursEdit.delete(index);
 }
@@ -266,7 +267,7 @@ function renderLocationsBulkBar(){
   if(toggleBtn){
     toggleBtn.classList.toggle('on', locManagerState.bulkMode);
     toggleBtn.setAttribute('aria-pressed', String(locManagerState.bulkMode));
-    toggleBtn.textContent = locManagerState.bulkMode ? 'done' : 'select';
+    toggleBtn.textContent = locManagerState.bulkMode ? 'Done' : 'Select';
   }
   if(!bar)return;
   bar.hidden = !locManagerState.bulkMode;
@@ -279,7 +280,7 @@ function renderLocationsBulkBar(){
   const allBtn = $('locations-bulk-all');
   if(allBtn){
     const shown = (locManagerState.visibleIds || []).length;
-    allBtn.textContent = shown ? `select all (${shown})` : 'select all';
+    allBtn.textContent = shown ? `Select all (${shown})` : 'Select all';
     allBtn.disabled = shown === 0;
   }
   const applyBtn = $('locations-bulk-apply');
@@ -601,21 +602,25 @@ function locationRowMarkup(loc,i,usageMap = null){
       ${bulk ? `<label class="manager-row-check"><input type="checkbox" data-loc-select="${escapeHtml(loc.id)}" aria-label="select ${escapeHtml(loc.name)}"${selected ? ' checked' : ''} /></label>` : ''}
       <span class="location-row-icon" aria-hidden="true">${iconMark ? escapeHtml(iconMark) : '<i class="ti ti-map-pin"></i>'}</span>
       <input type="text" class="location-name" data-loc-name="${i}" aria-label="place name" maxlength="48" value="${escapeHtml(loc.name)}"${dis} />
-      <span class="location-usage-badge${totalUsed ? '' : ' is-unused'}" title="${escapeHtml(usedNames.slice(0,6).join(', ') || 'No items using this place')}">${escapeHtml(usageText)}</span>
-      <button class="mini-text-btn location-remove-btn" type="button" data-loc-remove="${i}" aria-label="remove ${escapeHtml(loc.name)}"${dis}><i class="ti ti-trash" aria-hidden="true"></i><span>remove</span></button>
+      <button class="mini-text-btn location-remove-btn" type="button" data-loc-remove="${i}" title="Remove ${escapeHtml(loc.name)}" aria-label="remove ${escapeHtml(loc.name)}"${dis}><i class="ti ti-trash" aria-hidden="true"></i></button>
     </div>
     ${loc.temporary ? `<div class="location-temp-strip">
       <span class="location-temp-badge"><i class="ti ti-clock-hour-4" aria-hidden="true"></i> One-off place</span>
-      <button class="mini-text-btn location-promote-btn" type="button" data-loc-promote="${i}"${dis}>save to places</button>
+      <button class="mini-text-btn location-promote-btn" type="button" data-loc-promote="${i}"${dis}>Save to places</button>
     </div>` : ''}
     <div class="location-meta">
-      <input type="text" class="location-address" data-loc-address="${i}" aria-label="address" maxlength="120" value="${escapeHtml(loc.address)}" placeholder="address (optional)"${dis} />
-      <button class="mini-text-btn location-pin-btn" type="button" data-loc-edit-pin="${i}" title="edit pin on map" aria-label="edit pin on map for ${escapeHtml(loc.name)}"${dis}>
-        <i class="ti ti-map-pin" aria-hidden="true"></i> edit map
-      </button>
-      <button class="mini-text-btn location-maps-btn" type="button" data-loc-maps="${i}" title="open directions in maps" aria-label="open directions to ${escapeHtml(loc.name)} in maps"${dis}>
-        <i class="ti ti-external-link" aria-hidden="true"></i>
-      </button>
+      <input type="text" class="location-address" data-loc-address="${i}" aria-label="address" maxlength="120" value="${escapeHtml(loc.address)}" placeholder="Address (optional)"${dis} />
+      <div class="location-meta-actions">
+        <span class="location-usage-badge${totalUsed ? '' : ' is-unused'}" title="${escapeHtml(usedNames.slice(0,6).join(', ') || 'No items using this place')}">${escapeHtml(usageText)}</span>
+        <div class="location-meta-btns">
+          <button class="mini-text-btn location-pin-btn" type="button" data-loc-edit-pin="${i}" title="Edit pin on map" aria-label="edit pin on map for ${escapeHtml(loc.name)}"${dis}>
+            <i class="ti ti-map-pin" aria-hidden="true"></i><span>Edit map</span>
+          </button>
+          <button class="mini-text-btn location-maps-btn" type="button" data-loc-maps="${i}" title="Open directions in maps" aria-label="open directions to ${escapeHtml(loc.name)} in maps"${dis}>
+            <i class="ti ti-external-link" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
     </div>
     <div class="location-categories">
       <label class="loc-cat-select-wrap">
@@ -628,19 +633,22 @@ function locationRowMarkup(loc,i,usageMap = null){
       </label>
     </div>
     <div class="location-hours">
-      <span class="loc-field-label">hours</span>
+      <div class="location-hours-head">
+        <span class="loc-field-label">hours</span>
+        <button type="button" class="loc-allday ${hoursOpenUI ? '' : 'on'}" data-loc-allday="${i}" aria-pressed="${hoursOpenUI ? 'false' : 'true'}"${dis}>All day</button>
+      </div>
       <span class="loc-hours-fields"${hoursOpenUI ? '' : ' hidden'}>
         <input type="time" step="300" data-loc-start="${i}" aria-label="open from" value="${startVal}" ${hoursOpenUI ? '' : 'disabled'}${dis} />
         <span class="loc-sep">–</span>
         <input type="time" step="300" data-loc-end="${i}" aria-label="open until" value="${endVal}" ${hoursOpenUI ? '' : 'disabled'}${dis} />
       </span>
-      <button type="button" class="loc-allday ${hoursOpenUI ? '' : 'on'}" data-loc-allday="${i}" aria-pressed="${hoursOpenUI ? 'false' : 'true'}"${dis}>All day</button>
     </div>
     <div class="location-radius">
       <span class="loc-field-label">nearby</span>
-      <input type="number" data-loc-radius="${i}" aria-label="how close in metres" min="10" max="2000" step="5" inputmode="numeric" value="${radius}"${dis} />
-      <span class="loc-unit">m</span>
-      <span class="loc-hint">how close means you’re here</span>
+      <div class="location-radius-control">
+        <input type="number" data-loc-radius="${i}" aria-label="how close in metres" min="10" max="2000" step="5" inputmode="numeric" value="${radius}"${dis} />
+        <span class="loc-unit">m</span>
+      </div>
     </div>
     <button class="mini-text-btn loc-more-toggle" type="button" data-loc-more="${i}" aria-expanded="${moreOpen}" data-more-summary="${escapeHtml(moreSummary)}"${dis}>${moreChevron}<span>more options${moreSummary ? ` · ${escapeHtml(moreSummary)}` : ''}</span></button>
     <div class="location-more" data-location-more="${i}" ${moreOpen ? '' : 'hidden'}>
@@ -648,37 +656,77 @@ function locationRowMarkup(loc,i,usageMap = null){
       <label class="loc-weather habit-option-field">
         <span class="loc-field-label">weather guidance</span>
         <select class="settings-select" data-loc-weather="${i}" aria-label="weather guidance for ${escapeHtml(loc.name)}"${dis}>${weatherOptions}</select>
-        <span class="field-hint">Applies automatically to items scheduled here unless an item or option overrides it.</span>
+        <span class="field-hint">Default for items here.</span>
       </label>
       <div class="location-days">
         <span class="loc-field-label">closed</span>
-        ${WEEKDAY_LABELS.map((label,day)=>{
-          const on = closedSet.has(day);
-          return `<button type="button" class="schedule-chip ${on ? 'on' : ''}" data-loc-closed-day="${day}" data-loc-index="${i}" aria-pressed="${on}"${dis}>${label}</button>`;
-        }).join('')}
+        <div class="location-days-grid">
+          ${WEEKDAY_LABELS.map((label,day)=>{
+            const on = closedSet.has(day);
+            return `<button type="button" class="schedule-chip ${on ? 'on' : ''}" data-loc-closed-day="${day}" data-loc-index="${i}" aria-pressed="${on}"${dis}>${label}</button>`;
+          }).join('')}
+        </div>
       </div>
       <div class="loc-pref">
-        <span class="loc-field-label">prefer</span>
-        <input type="time" step="300" data-loc-pref-start="${i}" aria-label="prefer from" value="${prefStart}"${dis} />
-        <span class="loc-sep">–</span>
-        <input type="time" step="300" data-loc-pref-end="${i}" aria-label="prefer until" value="${prefEnd}"${dis} />
-        <button class="mini-text-btn" type="button" data-loc-pref-clear="${i}"${dis}>clear</button>
+        <div class="loc-pref-head">
+          <span class="loc-field-label">prefer</span>
+          <button class="mini-text-btn" type="button" data-loc-pref-clear="${i}"${dis}>Clear</button>
+        </div>
+        <div class="loc-pref-fields">
+          <input type="time" step="300" data-loc-pref-start="${i}" aria-label="prefer from" value="${prefStart}"${dis} />
+          <span class="loc-sep">–</span>
+          <input type="time" step="300" data-loc-pref-end="${i}" aria-label="prefer until" value="${prefEnd}"${dis} />
+        </div>
       </div>
       <div class="loc-perday">
-        <span class="loc-field-label">by day</span>
-        ${WEEKDAY_LABELS.map((label,day)=>{
-          const hd = loc.hoursByDay && loc.hoursByDay[day];
-          const isClosed = hd === null;
-          const ds = hd && Number.isFinite(hd.start) ? minutesToTimeInput(hd.start) : '';
-          const de = hd && Number.isFinite(hd.end) ? minutesToTimeInput(hd.end) : '';
-          return `<div class="perday-row">
-            <span class="perday-label">${label}</span>
-            <input type="time" step="300" data-loc-day-start="${day}" data-loc-day-idx="${i}" value="${ds}" ${isClosed ? 'disabled' : ''}${dis} />
-            <span class="loc-sep">–</span>
-            <input type="time" step="300" data-loc-day-end="${day}" data-loc-day-idx="${i}" value="${de}" ${isClosed ? 'disabled' : ''}${dis} />
-            <label class="perday-closed"><input type="checkbox" data-loc-day-closed="${day}" data-loc-day-idx="${i}" ${isClosed ? 'checked' : ''}${dis} /> closed</label>
-          </div>`;
-        }).join('')}
+        <div class="loc-perday-head">
+          <div>
+            <span class="loc-field-label">by day</span>
+            <span class="loc-perday-hint">Blank days use Hours above.</span>
+          </div>
+          ${loc.hoursByDay && Object.keys(loc.hoursByDay).length ? `<button class="mini-text-btn" type="button" data-loc-perday-reset="${i}"${dis}>Reset</button>` : ''}
+        </div>
+        ${(()=>{
+          const openCopyDay = expandedPerDayCopy.has(loc.id) ? expandedPerDayCopy.get(loc.id) : null;
+          const capDay = d => { const s = WEEKDAY_LABELS[d] || ''; return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; };
+          let prevOpenDay = null;
+          return WEEKDAY_LABELS.map((label,day)=>{
+            const hd = loc.hoursByDay && loc.hoursByDay[day];
+            const isClosed = hd === null;
+            const hasDayHours = Boolean(hd && Number.isFinite(hd.start) && Number.isFinite(hd.end));
+            const ds = hasDayHours ? minutesToTimeInput(hd.start) : '';
+            const de = hasDayHours ? minutesToTimeInput(hd.end) : '';
+            const copyOpen = !isClosed && hasDayHours && openCopyDay === day;
+            let quickBtn = '';
+            if(!isClosed && hasDayHours){
+              quickBtn = `<button class="mini-text-btn perday-quick-btn${copyOpen ? ' on' : ''}" type="button" data-loc-day-copy-toggle="${day}" data-loc-day-idx="${i}" aria-expanded="${copyOpen}"${dis}><i class="ti ti-copy" aria-hidden="true"></i><span>Copy</span></button>`;
+            }else if(!isClosed && !hasDayHours){
+              if(prevOpenDay !== null){
+                quickBtn = `<button class="mini-text-btn perday-quick-btn" type="button" data-loc-day-same-prev="${day}" data-loc-day-src="${prevOpenDay}" data-loc-day-idx="${i}"${dis}>Same as ${capDay(prevOpenDay)}</button>`;
+              }else if(hoursSaved){
+                quickBtn = `<button class="mini-text-btn perday-quick-btn" type="button" data-loc-day-use-default="${day}" data-loc-day-idx="${i}"${dis}>From hours</button>`;
+              }
+            }
+            if(!isClosed && hasDayHours)prevOpenDay = day;
+            return `<div class="perday-row${isClosed ? ' is-closed' : ''}${copyOpen ? ' is-copy-open' : ''}">
+              <span class="perday-label">${label}</span>
+              <input type="time" step="300" data-loc-day-start="${day}" data-loc-day-idx="${i}" value="${ds}" ${isClosed ? 'disabled' : ''}${dis} />
+              <span class="loc-sep">–</span>
+              <input type="time" step="300" data-loc-day-end="${day}" data-loc-day-idx="${i}" value="${de}" ${isClosed ? 'disabled' : ''}${dis} />
+              <div class="perday-tools">
+                ${quickBtn}
+                <label class="perday-closed"><input type="checkbox" data-loc-day-closed="${day}" data-loc-day-idx="${i}" ${isClosed ? 'checked' : ''}${dis} /> closed</label>
+              </div>
+              ${copyOpen ? `<div class="perday-copy-bar">
+                <span class="perday-copy-label">Apply to</span>
+                <button class="mini-text-btn perday-copy-chip" type="button" data-loc-day-apply="weekdays" data-loc-day-src="${day}" data-loc-day-idx="${i}"${dis}>Weekdays</button>
+                <button class="mini-text-btn perday-copy-chip" type="button" data-loc-day-apply="weekend" data-loc-day-src="${day}" data-loc-day-idx="${i}"${dis}>Weekend</button>
+                <button class="mini-text-btn perday-copy-chip" type="button" data-loc-day-apply="all" data-loc-day-src="${day}" data-loc-day-idx="${i}"${dis}>All open</button>
+                <button class="mini-text-btn perday-copy-clear" type="button" data-loc-day-clear="${day}" data-loc-day-idx="${i}"${dis}>Clear</button>
+              </div>` : ''}
+            </div>`;
+          }).join('');
+        })()}
       </div>
     </div>
   </div>`;
@@ -818,19 +866,62 @@ function removeLocation(index){
 // HYBRID: update one location's hoursByDay[weekday] from the per-day editor.
 // closed=true → null (closed that day); both times set → {start,end}; otherwise
 // the override is dropped so the day falls back to the default window.
-function saveLocationDayPatch(index,weekday,{start,end,closed}){
+function saveLocationDayPatch(index,weekday,{start,end,closed,openCopyBar = false}){
   const locations = normalizeLocationRegistry(sortSettings.locations);
   const loc = locations[index];
   if(!loc)return;
   const hoursByDay = {...(loc.hoursByDay || {})};
   if(closed){
     hoursByDay[weekday] = null;
+    if(expandedPerDayCopy.get(loc.id) === weekday)expandedPerDayCopy.delete(loc.id);
   }else if(start !== null && end !== null){
     hoursByDay[weekday] = {start,end};
+    if(openCopyBar)expandedPerDayCopy.set(loc.id, weekday);
   }else{
     delete hoursByDay[weekday];
+    if(expandedPerDayCopy.get(loc.id) === weekday)expandedPerDayCopy.delete(loc.id);
   }
   saveLocationPatch(index,{hoursByDay});
+}
+
+// HYBRID: copy one day's open hours across weekdays, weekend, or all open days.
+// Preserves days already marked closed (via closedDays or per-day closed).
+function applyLocationDayHoursToGroup(index,srcDay,group){
+  const locations = normalizeLocationRegistry(sortSettings.locations);
+  const loc = locations[index];
+  const src = loc && loc.hoursByDay && loc.hoursByDay[srcDay];
+  if(!loc || !src || !Number.isFinite(src.start) || !Number.isFinite(src.end))return;
+  const targets = group === 'weekdays' ? [1,2,3,4,5]
+    : group === 'weekend' ? [0,6]
+    : [0,1,2,3,4,5,6];
+  const closedSet = new Set(Array.isArray(loc.closedDays) ? loc.closedDays : []);
+  const hoursByDay = {...(loc.hoursByDay || {})};
+  let applied = 0;
+  for(const d of targets){
+    if(d === srcDay)continue;
+    if(hoursByDay[d] === null || closedSet.has(d))continue;
+    hoursByDay[d] = {start:src.start,end:src.end};
+    applied += 1;
+  }
+  expandedPerDayCopy.delete(loc.id);
+  saveLocationPatch(index,{hoursByDay});
+  const rawDay = WEEKDAY_LABELS[srcDay] || 'day';
+  const dayLabel = rawDay.charAt(0).toUpperCase() + rawDay.slice(1);
+  const groupLabel = group === 'weekdays' ? 'weekdays'
+    : group === 'weekend' ? 'weekend'
+    : 'all open days';
+  if(typeof showToast === 'function'){
+    showToast(applied ? `Applied ${dayLabel} hours to ${groupLabel}` : 'No other open days to update');
+  }
+}
+
+function toggleLocationDayCopyBar(index,weekday){
+  const locations = normalizeLocationRegistry(sortSettings.locations);
+  const loc = locations[index];
+  if(!loc)return;
+  if(expandedPerDayCopy.get(loc.id) === weekday)expandedPerDayCopy.delete(loc.id);
+  else expandedPerDayCopy.set(loc.id, weekday);
+  rerenderLocationRow(index);
 }
 
 // HANDLER: toggle the "more" expander on a location row.
@@ -1218,16 +1309,21 @@ function syncPickerEnvButtons(){
   const selType = $('picker-place-type')?.value || '';
   const inferred = typeof inferredLocationEnvironment === 'function' ? inferredLocationEnvironment(selType) : '';
   const seg = $('picker-env-seg');
-  if(!seg)return;
-  seg.querySelectorAll('[data-picker-env]').forEach(btn=>{
-    const val = btn.dataset.pickerEnv;
-    const on = val === pickerEnvValue;
-    btn.classList.toggle('on', on);
-    btn.setAttribute('aria-pressed', String(on));
-    if(val === ''){
-      btn.textContent = inferred ? `Auto (${inferred === 'both' ? 'both' : inferred})` : 'Auto';
-    }
-  });
+  if(seg){
+    seg.querySelectorAll('[data-picker-env]').forEach(btn=>{
+      const val = btn.dataset.pickerEnv;
+      const on = val === pickerEnvValue;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      if(val === '')btn.textContent = 'Auto';
+    });
+  }
+  const inferredEl = $('picker-env-inferred');
+  if(inferredEl){
+    const show = pickerEnvValue === '' && Boolean(inferred);
+    inferredEl.hidden = !show;
+    inferredEl.textContent = show ? `· ${inferred === 'both' ? 'indoor & outdoor' : inferred}` : '';
+  }
 }
 
 function openLocationPicker(opts = {}){
@@ -1866,7 +1962,7 @@ function commitLocationDayHours(index,weekday){
   if(cEl && cEl.checked){ saveLocationDayPatch(index,weekday,{closed:true}); return; }
   const s = timeInputToMinutes(sEl ? sEl.value : '');
   const e = timeInputToMinutes(eEl ? eEl.value : '');
-  if(s !== null && e !== null)saveLocationDayPatch(index,weekday,{start:s,end:e,closed:false});
+  if(s !== null && e !== null)saveLocationDayPatch(index,weekday,{start:s,end:e,closed:false,openCopyBar:true});
   else if(s === null && e === null)saveLocationDayPatch(index,weekday,{closed:false});
 }
 

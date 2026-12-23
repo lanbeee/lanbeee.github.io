@@ -929,6 +929,15 @@ $('activity-calendar').addEventListener('click',()=>{
 $('activity-sheet').addEventListener('click',e=>{if(e.target === e.currentTarget){activityIdx = null;closeSheet('activity-sheet');}});
 
 $('day-capacity-close').addEventListener('click',()=>closeSheet('day-capacity-sheet'));
+$('day-capacity-planner-state')?.addEventListener('click',event=>{
+  event.preventDefault();
+  event.stopPropagation();
+  const live = typeof homePlannerRuntimeState === 'function' ? homePlannerRuntimeState() : null;
+  if(live && typeof applyHomePlannerStatusIndicator === 'function'){
+    applyHomePlannerStatusIndicator(event.currentTarget,live);
+  }
+  if(live?.detail && typeof showToast === 'function')showToast(live.detail);
+});
 $('day-capacity-copy')?.addEventListener('click',()=>{
   if(typeof copyWeekPlacements === 'function')copyWeekPlacements();
 });

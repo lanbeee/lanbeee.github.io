@@ -469,6 +469,14 @@ function normalize(items){
       h.earlyWindowDays=0;h.delayAllowanceDays=0;h.planByDate=null;
       h.allowedWeekdays=h.appointment.weekdays;h.allowedMonthDays=[];h.scheduleOptions=[];
       h.allowedTimeFixedStart=true;h.allowedTimeStart=h.appointment.startMinute;h.allowedTimeEnd=null;
+      h.allowedTimeStartAnchor=h.appointment.startAnchor || null;
+      h.allowedTimeStartOffsetMin=h.appointment.startOffsetMin || 0;
+      h.allowedTimeStartDayOffset=h.appointment.startDayOffset || 0;
+      h.allowedTimeStartCombine=h.appointment.startCombine || null;
+      h.allowedTimeStartAnchor2=h.appointment.startAnchor2 || null;
+      h.allowedTimeStartOffsetMin2=h.appointment.startOffsetMin2 || 0;
+      h.allowedTimeStartFixedMin2=h.appointment.startFixedMin2 ?? null;
+      h.allowedTimeStartDayOffset2=h.appointment.startDayOffset2 || 0;
       if(h.type==='task'){h.eventTime=appointmentOccurrence(h,h.appointment.startDate)?.start ?? null;h.dueDate=dayStart(new Date(`${h.appointment.startDate}T12:00:00`).getTime());}
       else {h.eventTime=null;h.dueDate=null;}
     }
@@ -605,27 +613,70 @@ function appointmentDateKey(value){
   const d=new Date(`${value}T12:00:00`);
   return Number.isFinite(d.getTime()) && dateKey(d.getTime())===value ? value : '';
 }
+const APPOINTMENT_TIME_FIELDS = ['startAnchor','startOffsetMin','startDayOffset','startCombine','startAnchor2','startOffsetMin2','startFixedMin2','startDayOffset2'];
+function normalizeAppointmentTimeFields(raw){
+  const cleanP = typeof cleanPrayerAnchor === 'function' ? cleanPrayerAnchor : (v=>{
+    const s = String(v || '').trim().toLowerCase();
+    if(s === 'sunset')return 'maghrib';
+    return typeof PRAYER_ANCHORS !== 'undefined' && PRAYER_ANCHORS.includes(s) ? s : null;
+  });
+  const normOff = typeof normalizePrayerOffset === 'function' ? normalizePrayerOffset : (v=>{
+    const n = parseInt(v,10);
+    return Number.isFinite(n) ? Math.max(-720, Math.min(720, n)) : 0;
+  });
+  const normDay = typeof normalizeAnchorDayOffset === 'function' ? normalizeAnchorDayOffset : (v=>parseInt(v,10) === 1 ? 1 : 0);
+  const cleanComb = typeof cleanTimeCombine === 'function' ? cleanTimeCombine : (v=>v === 'earlier' || v === 'later' ? v : null);
+  const cleanA2 = typeof cleanBlockedAnchor2 === 'function' ? cleanBlockedAnchor2 : (v=>v === 'fixed' ? 'fixed' : cleanP(v));
+  const startAnchor = cleanP(raw && raw.startAnchor);
+  if(!startAnchor){
+    return {
+      startAnchor:null, startOffsetMin:0, startDayOffset:0,
+      startCombine:null, startAnchor2:null, startOffsetMin2:0, startFixedMin2:null, startDayOffset2:0
+    };
+  }
+  const combine = cleanComb(raw && raw.startCombine);
+  const anchor2 = combine ? cleanA2(raw && raw.startAnchor2) : null;
+  const fixedMin2 = anchor2 === 'fixed' ? (normalizeTimeMinutes(raw && raw.startFixedMin2) ?? 1200) : null;
+  return {
+    startAnchor,
+    startOffsetMin:normOff(raw && raw.startOffsetMin),
+    startDayOffset:normDay(raw && raw.startDayOffset),
+    startCombine:combine && anchor2 ? combine : null,
+    startAnchor2:anchor2,
+    startOffsetMin2:anchor2 && anchor2 !== 'fixed' ? normOff(raw && raw.startOffsetMin2) : 0,
+    startFixedMin2:fixedMin2,
+    startDayOffset2:anchor2 && anchor2 !== 'fixed' ? normDay(raw && raw.startDayOffset2) : 0
+  };
+}
 function normalizeAppointment(raw){
   if(!raw || !['once','weekly','monthly'].includes(raw.repeat))return null;
   const startDate=appointmentDateKey(raw.startDate),until=appointmentDateKey(raw.until);
-  const minute=Number(raw.startMinute);
+  const timeRule=normalizeAppointmentTimeFields(raw);
+  const rawMinute=raw.startMinute==='' || raw.startMinute==null ? NaN : Number(raw.startMinute);
+  const hasClock=Number.isInteger(rawMinute) && rawMinute>=0 && rawMinute<=1439;
+  const minute=hasClock ? rawMinute : (timeRule.startAnchor ? 540 : NaN);
   // Keep all seven explicit: ordinary habit windows collapse that to an empty
   // unrestricted set, but an appointment needs at least one selected day.
   const weekdays=[...new Set((Array.isArray(raw.weekdays)?raw.weekdays:[]).map(Number).filter(d=>Number.isInteger(d) && d>=0 && d<=6))].sort((a,b)=>a-b);
-  if((raw.repeat==='monthly' && !normalizeOrdinalWeekdays(raw.ordinalWeekdays).length) || !startDate || (raw.until && !until) || raw.startMinute==='' || raw.startMinute==null || !Number.isInteger(minute) || minute<0 || minute>1439
+  if((raw.repeat==='monthly' && !normalizeOrdinalWeekdays(raw.ordinalWeekdays).length) || !startDate || (raw.until && !until) || (!timeRule.startAnchor && !hasClock)
     || (raw.repeat==='weekly' && !weekdays.length) || (until && until<startDate))return null;
   const exceptions={};
   for(const [key,patch] of Object.entries(raw.exceptions || {}).slice(0,1000)){
     if(!appointmentDateKey(key) || !patch || typeof patch!=='object')continue;
     const entry={};
     if(patch.cancelled===true)entry.cancelled=true;
-    if(Number.isInteger(patch.startMinute) && patch.startMinute>=0 && patch.startMinute<1440)entry.startMinute=patch.startMinute;
+    const patchTime=normalizeAppointmentTimeFields(patch);
+    if(patchTime.startAnchor){
+      Object.assign(entry, patchTime);
+    }else if(Number.isInteger(patch.startMinute) && patch.startMinute>=0 && patch.startMinute<1440){
+      entry.startMinute=patch.startMinute;
+    }
     if(Number.isFinite(patch.durationMinutes))entry.durationMinutes=clampDuration(patch.durationMinutes);
     if(typeof patch.emoji==='string')entry.emoji=cleanMark(patch.emoji);
     if(typeof patch.emojiBgColor==='string')entry.emojiBgColor=normalizeEmojiBgColor(patch.emojiBgColor);
     if(Object.keys(entry).length)exceptions[key]=entry;
   }
-  return {ordinalWeekdays:normalizeOrdinalWeekdays(raw.ordinalWeekdays),repeat:raw.repeat,startDate,until:until || '',weekdays,startMinute:minute,exceptions};
+  return {ordinalWeekdays:normalizeOrdinalWeekdays(raw.ordinalWeekdays),repeat:raw.repeat,startDate,until:until || '',weekdays,startMinute:minute,...timeRule,exceptions};
 }
 function isLocalAppointment(h){return Boolean(h && h.appointment);}
 // UI identity: a timed calendar meeting is an event; a manually timed task
@@ -641,9 +692,23 @@ function appointmentOccurrence(h,key){
   if(!appointmentOccursOn(h,key))return null;
   const patch=h.appointment.exceptions[key] || {};
   if(patch.cancelled)return null;
-  const minute=patch.startMinute ?? h.appointment.startMinute;
-  const clock=new Date(`${key}T00:00:00`);clock.setHours(Math.floor(minute/60),minute%60,0,0);
-  const start=clock.getTime(),durationMinutes=patch.durationMinutes ?? h.durationMinutes;
+  let start;
+  if(typeof resolveAppointmentStartMinute === 'function'){
+    const resolved = resolveAppointmentStartMinute(h, key, patch);
+    if(!resolved)return null;
+    if(resolved.dynamic){
+      start = dayStart(new Date(`${key}T12:00:00`).getTime()) + resolved.minute * 60000;
+    }else{
+      const clock=new Date(`${key}T00:00:00`);clock.setHours(Math.floor(resolved.minute/60),resolved.minute%60,0,0);
+      start = clock.getTime();
+    }
+  }else{
+    if(patch.startAnchor || (!Number.isInteger(patch.startMinute) && h.appointment.startAnchor))return null;
+    const minute=patch.startMinute ?? h.appointment.startMinute;
+    const clock=new Date(`${key}T00:00:00`);clock.setHours(Math.floor(minute/60),minute%60,0,0);
+    start = clock.getTime();
+  }
+  const durationMinutes=patch.durationMinutes ?? h.durationMinutes;
   return {start,end:start+durationMinutes*60000,durationMinutes,dayKey:key,
     occurrenceKey:`appointment:${h.hid}:${key}`,
     emoji:patch.emoji ?? h.emoji,emojiBgColor:patch.emojiBgColor ?? h.emojiBgColor};
@@ -653,6 +718,9 @@ function appointmentSummary(h){
   if(!a)return '';
   const clock=new Date(`${a.startDate}T12:00:00`);clock.setHours(Math.floor(a.startMinute/60),a.startMinute%60);
   const days=a.repeat==='once' ? clock.toLocaleDateString(undefined,{month:'short',day:'numeric'}) : a.repeat==='monthly' ? ordinalWeekdaySummary(a.ordinalWeekdays) : `every ${a.weekdays.map(d=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]).join(', ')}`;
+  const timeText = a.startAnchor && typeof appointmentStartLabel === 'function'
+    ? appointmentStartLabel(a)
+    : clock.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
   const duration=h.durationMinutes<60 ? `${h.durationMinutes}m` : `${Math.round(h.durationMinutes/6)/10}h`;
-  return `${days} · ${clock.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})} · ${duration}`;
+  return `${days} · ${timeText} · ${duration}`;
 }

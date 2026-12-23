@@ -147,8 +147,8 @@ function renderOverviewFilters(data,library,opts = {}){
         <div class="overview-active-filters" aria-label="active calendar filters">
           <span>Showing every item</span>
         </div>
-        <button type="button" class="home-filter-trigger" data-open-overview-filters="1" aria-label="open calendar filters">
-          <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i><span>Filters</span>
+        <button type="button" class="home-filter-trigger" data-open-overview-filters="1" aria-label="open calendar filters" title="Filters">
+          <i class="ti ti-filter" aria-hidden="true"></i>
         </button>
       </div>`;
     _overviewFilterCacheKey = cacheKey;
@@ -177,8 +177,8 @@ function renderOverviewFilters(data,library,opts = {}){
         ${view.chipsHtml}
         ${!activeCount ? '<span>Showing every item</span>' : ''}
       </div>
-      <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-overview-filters="1" aria-label="open calendar filters${activeCount ? `, ${activeCount} active` : ''}">
-        <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i><span>Filters</span>${activeCount ? `<b>${activeCount}</b>` : ''}
+      <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-overview-filters="1" aria-label="open calendar filters${activeCount ? `, ${activeCount} active` : ''}" title="Filters">
+        <i class="ti ti-filter" aria-hidden="true"></i>${activeCount ? `<b>${activeCount}</b>` : ''}
       </button>
     </div>` : ''}`;
 
@@ -1410,7 +1410,7 @@ function overviewDayWeatherBlockHtml(key,dayContext,data){
     ? presentation.label
     : [summary.cityName,range ? `feels like ${range}${weatherUsesFahrenheit() ? 'F' : 'C'}` : '',summary.precipitationChance==null?'':`${Math.round(summary.precipitationChance)}% precipitation`,summary.wind==null?'':`${Math.round(weatherWindConverted(summary.wind))} ${weatherWindUnitLabel()} wind`].filter(Boolean).join(' · ');
   return `<button type="button" class="day-weather-block ${escapeHtml(presentation.status)} weather-tone-${escapeHtml(presentation.tone || presentation.status)}" data-open-weather-context="${escapeHtml(key)}" aria-label="${escapeHtml(`${heading}, ${detail}. Open forecast details`)}">
-    <span class="day-weather-icon"><span class="weather-condition-emoji" aria-hidden="true">${escapeHtml(presentation.emoji || '☁️')}</span></span>
+    <span class="day-weather-icon">${typeof weatherGlyphSpanHtml==='function' ? weatherGlyphSpanHtml(presentation.glyph || summary?.condition) : `<span class="weather-condition-emoji" aria-hidden="true">${escapeHtml(presentation.emoji || '☁️')}</span>`}</span>
     <span><b>${escapeHtml(heading)}</b><small>${escapeHtml(detail)}</small></span>
     <i class="ti ti-chevron-right" aria-hidden="true"></i>
   </button>`;
@@ -1628,7 +1628,7 @@ function renderDayLogsItemStep(key){
         <span class="overview-meta">${escapeHtml(typeof isEventItem === 'function' && isEventItem(h) ? 'event' : habitTypeLabel(h.type))}</span>
       </div>
       <p class="day-item-cue">${escapeHtml(typeof cardCue === 'function' ? cardCue(h) : '')}</p>
-      ${dayLogsPlanDateEditable ? `<label class="field-label" for="day-entry-date">Date</label><input type="date" id="day-entry-date" class="plan-date-input" value="${key}" /><p class="field-hint">Choose a past day to log activity, or today or later to plan.</p>` : ''}
+      ${dayLogsPlanDateEditable ? `<label class="field-label" for="day-entry-date">Date</label><input type="date" id="day-entry-date" class="plan-date-input" value="${key}" /><p class="field-hint">Past logs it; today or later plans it.</p>` : ''}
       ${emptyNote}
       ${moveBlock}
       ${actions.length ? `<div class="day-item-actions">${actions.join('')}</div>` : ''}
@@ -1836,7 +1836,7 @@ function renderDayLogsAvailStep(key){
       <span>minutes</span>
       <button class="mini-text-btn" id="day-availability-clear" type="button" ${hasOverride ? '' : 'hidden'}>use default</button>
     </div>
-    <p class="field-hint" id="day-availability-help">This is the total planning room before busy times are applied. Use default removes the one-day override.</p>`;
+    <p class="field-hint" id="day-availability-help">Total room before busy times.</p>`;
 
   $('day-logs-footer').innerHTML = `
     <button class="btn" type="button" id="day-logs-back-list">back</button>
@@ -1901,7 +1901,7 @@ function openAddForCalendarDay(dayKey = ''){
     if(typeof syncTaskDueUi === 'function')syncTaskDueUi();
     if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
   }
-  if(typeof openSheet === 'function')openSheet('add-sheet');
+  if(typeof openSheet === 'function')openSheet('add-sheet',{skipEntryMotion:true});
   $('ting-message')?.focus({preventScroll:true});
 }
 

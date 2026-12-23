@@ -80,7 +80,6 @@
 .detail-sheet{
   --detail-pane-pad:16px;
   --detail-pane-gap:10px;
-  --detail-title-size:calc(13px * var(--font-scale));
   --detail-label-size:calc(13px * var(--font-scale));
   --detail-copy-size:calc(14px * var(--font-scale));
   --detail-value-size:calc(15px * var(--font-scale));
@@ -150,7 +149,8 @@
 .custom-app-editor[hidden]{display:none;}
 .custom-app-editor input{min-width:0;margin:0;height:34px;font-size:12px;padding:6px 8px;}
 .custom-app-editor #detail-custom-app-launch{grid-column:1/3;grid-row:2;}
-.custom-app-editor .custom-app-hint{grid-column:1/-1;grid-row:3;margin:0;font-size:10.5px;line-height:1.4;color:var(--text3);}
+.custom-app-editor .custom-app-help{grid-column:1/-1;margin:0;}
+.custom-app-editor .custom-app-hint{margin:0;font-size:11.5px;line-height:1.4;color:inherit;}
 .link-list{display:flex;flex-direction:column;gap:6px;}
 .link-list:empty{display:none;}
 .link-row{
@@ -218,8 +218,9 @@
 /* Page navigation stays beside the content it switches. The footer uses
    the same rounded, floating controls and bottom position as Home search. */
 .detail-page-nav{
+  --detail-nav-bg:var(--bg2);
   flex:0 0 auto;min-width:0;padding:3px;margin:0 0 8px;
-  background:var(--bg2);border-radius:var(--radius-sm);
+  background:var(--detail-nav-bg);border-radius:var(--radius-sm);
 }
 .detail-dots{
   min-width:0;display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;
@@ -237,10 +238,18 @@
 .detail-page-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .detail-page-tab.on{background:var(--bg3);color:var(--text);}
 .detail-page-tab[data-detail-pinned]{
-  position:sticky;left:0;z-index:1;background:var(--bg2);
-  box-shadow:2px 0 0 var(--bg2);
+  position:sticky;left:0;z-index:2;
+  border-radius:0;
+  background:var(--detail-nav-bg,var(--bg2));
+  box-shadow:-4px 0 0 4px var(--detail-nav-bg,var(--bg2)),3px 0 0 0 var(--detail-nav-bg,var(--bg2));
 }
-.detail-page-tab[data-detail-pinned].on{background:var(--bg3);}
+.detail-page-tab[data-detail-pinned].on{
+  background:var(--detail-nav-bg,var(--bg2));
+}
+.detail-page-tab[data-detail-pinned].on::before{
+  content:"";position:absolute;inset:0;z-index:-1;
+  border-radius:12px;background:var(--bg3);
+}
 .detail-page-tab:active{transform:scale(0.96);}
 .detail-page-nav:has(.detail-dots[hidden]){display:none;}
 /* Only the pager/search results scroll. Footer space belongs to the layout,
@@ -257,7 +266,6 @@ body :is(.detail-sheet,.settings-sheet) > .sheet-search-dock{
   flex:0 0 auto;align-self:center;min-width:0;max-width:100%;
   margin:10px 0 0;padding:8px;border-radius:28px;
   background:var(--glass-bg);box-shadow:var(--floating-shadow);
-  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
 }
 /* The right pane mounts detail in the page, outside a modal stacking context.
    A 160 layer there paints over the assistant and other sheets. */
@@ -415,9 +423,8 @@ body .minimal-detail .detail-full-only:not(.detail-field-revealed){display:none 
 }
 .detail-summary-page > *{flex-shrink:0;}
 .detail-summary-entry{display:grid;gap:6px;}
-.detail-summary-entry h3,.detail-summary-entry p{margin:0;}
-.detail-summary-entry h3{font-size:16px;}
-.detail-summary-entry p{font-size:13px;color:var(--text2);}
+.detail-summary-entry h3{margin:0;font-size:16px;}
+.detail-sheet .settings-help-body{scroll-margin-bottom:90px;}
 /* Keep the single search entry legible beside the composer on phones,
    but collapse to the loupe on narrow (<=360px) screens so the composer
    placeholder never wraps onto two lines. */
@@ -825,7 +832,6 @@ body[data-pane-count="1"] .detail-sheet.detail-ask-on > .sheet-search-dock{
   position:relative;inset:auto;transform:none;align-self:stretch;
   width:100%;max-width:none;margin:6px 0 0;padding:6px 0;
   border-radius:0;background:var(--bg);box-shadow:none;
-  -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing > .sheet-search-dock{
   margin:4px 0 0;padding:4px 0;

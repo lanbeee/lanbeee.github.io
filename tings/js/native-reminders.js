@@ -207,7 +207,6 @@ function renderNativeTravelEditorReminders(destination,dayKey){
   if(!owner)return;
   const name=destination.kind==='blocked' ? destination.label : (destination.h?.name || data[destination.i]?.name || 'destination');
   const controls=nativeCardReminderControls(owner,name,dayKey,{travelOnly:true});controls.id='travel-edit-reminders';
-  const hint=document.createElement('p');hint.className='field-hint';hint.textContent=`Departure and arrival reminders for ${name}.`;controls.querySelector('.utility-disclosure-body').prepend(hint);
   document.querySelector('#travel-edit-sheet .utility-sheet-actions')?.before(controls);
 }
 function nativeReminderFace(edge,meeting){
@@ -216,6 +215,7 @@ function nativeReminderFace(edge,meeting){
   return {start:'when it starts',end:'when it ends',due:'on the due date',travelStart:'when you leave',travelEnd:'when you arrive',missed:'if it may not fit'}[edge] || edge;
 }
 const nativeItemSoundRefreshers = new WeakMap();
+let _nativeItemSoundHelpSeq = 0;
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)document.querySelectorAll('.native-reminder-sound').forEach(host=>nativeItemSoundRefreshers.get(host)?.());
 });
@@ -223,14 +223,16 @@ function nativeItemSoundControl(owner,dayKey){
   const api=window.TingsNative?.sounds;
   if(!window.TingsNative?.isNative || !api || typeof api.status!=='function')return null;
   const host=document.createElement('div');host.className='native-reminder-sound';
-  const title=document.createElement('span');title.className='native-reminder-name';title.textContent='notification sound';
   const select=document.createElement('select');select.className='mini-select';select.dataset.reminderSound=owner;
   select.setAttribute('aria-label','notification sound');select.disabled=true;
-  const hint=document.createElement('p');hint.className='field-hint native-reminder-note';
   const sources = ['a built-in tone'];
   if(typeof api.addPick==='function')sources.push('a phone sound');
   if(typeof api.addFile==='function')sources.push('an audio file');
-  hint.textContent=`${dayKey ? 'For this date.' : 'For this item.'} Use the default or choose ${sources.join(', ')}. Ringing alarms keep the phone’s alarm tone.`;
+  const helpId = `native-item-sound-help-${++_nativeItemSoundHelpSeq}`;
+  const helpHtml = typeof uiSettingsHelpHtml === 'function'
+    ? uiSettingsHelpHtml({id:helpId,title:'notification sound',body:`<p>${dayKey ? 'For this date.' : 'For this item.'} Use the default or choose ${sources.join(', ')}. Ringing alarms keep the phone’s alarm tone.</p>`,labelClass:'native-reminder-name'})
+    : '<span class="native-reminder-name">notification sound</span>';
+  const headerWrap=document.createElement('div');headerWrap.innerHTML=helpHtml;
   const actions=document.createElement('div');actions.className='native-sound-actions';
   const preview=document.createElement('button');preview.type='button';preview.className='btn';preview.textContent='Preview';preview.disabled=true;
   const stop=document.createElement('button');stop.type='button';stop.className='btn';stop.textContent='Stop preview';
@@ -343,7 +345,7 @@ function nativeItemSoundControl(owner,dayKey){
   });
   stop.addEventListener('click',()=>{if(typeof api.stopPreview==='function')void api.stopPreview().catch(()=>{});});
   actions.append(preview,stop);
-  host.append(title,select,actions,hint);
+  host.append(...headerWrap.childNodes,select,actions);
   if(links.childElementCount)host.append(links);
   nativeItemSoundRefreshers.set(host,refresh);
   queueMicrotask(()=>void refresh());
@@ -524,11 +526,9 @@ function nativeItemReminderControls(owner,name,opts = {}){
     more.open=extra.some(edge=>(choices()[edge] || 'off')!=='off');
     list.append(more);
   }
-  const hint = document.createElement('p');hint.className = 'field-hint native-reminder-note';hint.textContent = 'Saved on this phone.';
   const sound = opts.travelOnly ? null : nativeItemSoundControl(owner,opts.dayKey);
   box.append(list);
   if(sound)box.append(sound);
-  box.append(hint);
   // The first permission dialog may finish after the editor has opened.
   box.addEventListener('reminder-defaults-applied',()=>{
     box.replaceWith(nativeItemReminderControls(owner,name,opts));
@@ -722,6 +722,45 @@ function nativeReminderOccurrence(row,data,day,dataById = null){
   const occurrenceDay=isLocalAppointment(h) ? dateKey(row.start) : dayKey;
   return `${h.hid}:${occurrenceDay}:${row.occurrenceKey || row.scheduleOptionId || 'main'}${h.breakable ? ':'+row.start : ''}`;
 }
+// No row exists to forecast for work that never fit. Use the last start
+// allowed by its own clock and venue, even when busy time covers the whole
+// window. This is a warning to intervene, never a reservation or a start.
+function nativeUnplacedDropWarning(h,day,settings,choices,now,session){
+  const base=day.dayBase,dayKey=dateKey(base),owner='item:'+h.hid;
+  const registry=settings.locations || [];
+  const ids=habitLocationIdsForDay(h,base,registry);
+  const places=registry.filter(loc=>ids.includes(loc.id));
+  if(!ids.length || habitHasAnywhereForDay(h,base,registry))places.push(null);
+  const minutes=h.breakable ? minViableSessionMinutes(h,base) : clampDuration(h.durationMinutes);
+  if(!(minutes>0))return null;
+  const windows=places.flatMap(loc=>effectiveLocationWindow(h,loc,new Date(base).getDay(),base));
+  const leadMinutes=nativeReminderMissedLeadMinutes(choices);
+  let agendaAt=0,at=0;
+  for(const window of windows){
+    if(window.end-window.start<minutes)continue;
+    const latest=h.allowedTimeFixedStart ? window.start : window.end-minutes;
+    // Use the planner's five-minute boundary unless the window opens later.
+    const cutoff=base+Math.max(window.start,Math.floor(latest/5)*5)*60000+1;
+    if(cutoff<=agendaAt)continue;
+    agendaAt=cutoff;
+    at=Math.max(now+2000,cutoff-leadMinutes*60000,base+(window.start-60)*60000);
+  }
+  if(!agendaAt || at>=agendaAt || at>now+7*86400000)return null;
+  const occurrenceKey=session.occurrenceKey || h.hid+':'+dayKey+':general';
+  const scheduleOptionId=session.scheduleOptionId || '';
+  const identity=h.breakable ? h.hid+':'+dayKey+':remaining'
+    : nativeReminderOccurrence({h,occurrenceKey,scheduleOptionId},[h],day);
+  const kind=h.type==='task' ? 'task' : 'habit';
+  const clock=new Date(agendaAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  return nativeReminderWithSound({
+    key:owner+':'+kind+':'+identity+':Missed',owner,dayKey,at,agendaAt,leadMinutes,
+    title:h.name || 'Ting',body:'Not placed · start by '+clock,
+    reminderEdge:'missed',delivery:choices.missed,estimated:true,upNext:false,
+    notificationGroup:owner+':'+dayKey+':missed',expiresAt:agendaAt+15*60000,
+    ...(!h.breakable ? {completion:{hid:h.hid,dayKey,occurrenceKey,scheduleOptionId,minutes:0}} : {})
+  },choices);
+}
+
 function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previousWeek = null,warningNow = now){
   prefs=nativeCalendarReminderPreferences(prefs,data);
   const events = new Map();
@@ -916,6 +955,42 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
         dayKey:dateKey(today),reminderEdge:'missed',delivery:choices.missed,upNext:false,slipped:true,expiresAt:missedAt,
         notificationGroup:`${owner}:${dateKey(today)}:missedDrop`,
         ...(!h.breakable ? {completion:{hid,dayKey:dateKey(today),minutes:0}} : {})},choices));
+    }
+  }
+  // Pre-arm independent daily windows overnight. Sparse work and tasks
+  // have one obligation, so never repeat their warning on every catch-up day.
+  const bounded=[];
+  for(const h of dataById.values()){
+    if(!prefs.items?.['item:'+h.hid] || isOpportunityHabit(h) || isFixedAppointment(h)
+      || !hasTimeWindow(h))continue;
+    bounded.push(h);
+  }
+  const covered=new Set();
+  for(const day of week.days){
+    if(!bounded.length)break;
+    const base=day.dayBase,dayKey=dateKey(base);
+    if(base<todayBase || base>=now+7*86400000)continue;
+    const rowsByHid=new Map();
+    for(const row of day.timeline || []){
+      if(row.kind!=='fill' && row.kind!=='scheduled')continue;
+      const hid=row.hid || row.h?.hid || data[row.i]?.hid;
+      if(!rowsByHid.has(hid))rowsByHid.set(hid,[]);
+      rowsByHid.get(hid).push(row);
+    }
+    for(const h of bounded){
+      const owner='item:'+h.hid;
+      if(covered.has(h.hid) && (h.type==='task' || (h.target>1 && !rhythmFillsEveryEligibleDay(h))))continue;
+      const rows=rowsByHid.get(h.hid) || [];
+      if(rows.length)covered.add(h.hid);
+      const choices=nativeReminderChoices(prefs,owner,dayKey);
+      if(!['notification','alarm'].includes(choices.missed) || events.has(owner+':Slipped:'+dayKey))continue;
+      const missing=unaccountedAgendaSessions(h,base,rows);
+      if(!missing.length || !agendaDayObligation(h,settings,base,now).due)continue;
+      covered.add(h.hid);
+      for(const session of missing){
+        const warning=nativeUnplacedDropWarning(session.subject || h,day,settings,choices,warningNow,session);
+        if(warning)events.set(warning.key,warning);
+      }
     }
   }
   // The future normal result also prepares ordinary edges beyond its clock.
@@ -1248,9 +1323,9 @@ async function reconcileNativeRemindersNow(){
           kind:row.kind,hid:row.hid || row.h?.hid,i:row.i,start:row.start,end:row.end,
           occurrenceKey:row.occurrenceKey,scheduleOptionId:row.scheduleOptionId,
           riskCheckedAt:row.riskCheckedAt,
-          warnedDropAt:events.find(e=>e.owner===`item:${row.hid || row.h?.hid}` && e.reminderEdge==='missed' && !e.slipped
+          warnedDropAt:events.find(e=>e.owner===`item:${row.hid || row.h?.hid}` && e.dayKey===(day.dayKey || dateKey(day.dayBase)) && e.reminderEdge==='missed' && !e.slipped
             && (e.completion?.scheduleOptionId || 'main')===(row.scheduleOptionId || 'main'))?.agendaAt,
-          riskAt:events.find(e=>e.owner===`item:${row.hid || row.h?.hid}` && e.reminderEdge==='missed' && !e.slipped
+          riskAt:events.find(e=>e.owner===`item:${row.hid || row.h?.hid}` && e.dayKey===(day.dayKey || dateKey(day.dayBase)) && e.reminderEdge==='missed' && !e.slipped
             && (e.completion?.scheduleOptionId || 'main')===(row.scheduleOptionId || 'main'))?.agendaAt ?? row.riskAt ?? row.dropAt
         }))}))};
       localStorage.setItem('tings_native_reminders_updated',String(Date.now()));
@@ -1343,10 +1418,11 @@ function nativeNotificationSoundControls(){
   const api=window.TingsNative?.sounds;
   if(!window.TingsNative?.isNative || !api)return null;
   const host=document.createElement('div');host.id='native-notification-sounds';
-  const label=document.createElement('label');label.className='settings-sublabel';label.htmlFor='native-notification-sound';label.textContent='default notification sound';
-  const select=document.createElement('select');select.id=label.htmlFor;select.disabled=true;
-  const hint=document.createElement('p');hint.className='field-hint';
-  hint.textContent='Calm is the default for habit, task, busy-time and travel notifications. The five prayer samples use Warm until you pick a sound on that item. Preview uses notification volume. Ringing alarms use your phone’s alarm tone.';
+  const select=document.createElement('select');select.id='native-notification-sound';select.disabled=true;
+  const soundHelpWrap=document.createElement('div');
+  soundHelpWrap.innerHTML=typeof uiSettingsHelpHtml === 'function'
+    ? uiSettingsHelpHtml({id:'native-notification-sound-help',title:'default notification sound',labelFor:'native-notification-sound',body:'<p>Calm is the default for habit, task, busy-time and travel notifications. The five prayer samples use Warm until you pick a sound on that item. Preview uses notification volume. Ringing alarms use your phone’s alarm tone.</p>'})
+    : '<label class="settings-sublabel" for="native-notification-sound">default notification sound</label>';
   const status=document.createElement('p');status.className='field-hint';status.setAttribute('role','status');
   const actions=document.createElement('div');actions.className='settings-actions';
   const preview=document.createElement('button');preview.type='button';preview.className='btn';preview.textContent='Preview';preview.disabled=true;
@@ -1394,7 +1470,7 @@ function nativeNotificationSoundControls(){
   if(typeof api.pick==='function')actions.append(phone);
   if(typeof api.pickFile==='function')actions.append(file);
   if(typeof api.openSettings==='function')actions.append(android);
-  host.append(label,select,primary,actions,hint,status);
+  host.append(...soundHelpWrap.childNodes,select,primary,actions,status);
   const resume=()=>{if(!document.hidden)void refresh();};
   document.addEventListener('visibilitychange',resume);
   document.getElementById('settings-reminders-head')?.addEventListener('click',()=>queueMicrotask(()=>void refresh()));
@@ -1486,7 +1562,9 @@ function initNativeReminderDefaults(){
   const group = document.createElement('div');
   group.id = 'native-reminder-defaults';
   group.className = 'settings-grid';
-  group.innerHTML = '<span class="settings-sublabel">notifications on this phone</span>';
+  group.innerHTML = typeof uiSettingsHelpHtml === 'function'
+    ? uiSettingsHelpHtml({id:'native-reminder-defaults-help',title:'notifications on this phone',body:'<p>Tasks with only a due date use 9 AM that day if it’s still ahead. You can change reminders on each item.</p>'})
+    : '<span class="settings-sublabel">notifications on this phone</span>';
   const defaults = nativeReminderPreferences().newItemDefaults;
   for(const [key,label] of [['events','events'],['tasks','P0 and P1 tasks'],['habits','P0 and P1 habits']]){
     const row = document.createElement('div');
@@ -1510,7 +1588,6 @@ function initNativeReminderDefaults(){
     row.append(title,select);
     group.append(row);
   }
-  group.insertAdjacentHTML('beforeend','<p class="field-hint">Tasks with only a due date use 9 AM that day if it’s still ahead. You can change reminders on each item.</p>');
   host.querySelector('.field-hint').after(group);
 }
 
@@ -1771,6 +1848,9 @@ function nativeDndControl(owner,name,dayKey=null){
 }
 function nativeCatchupControls(){
   const host=document.createElement('div');host.id='native-catchup-controls';
+  if(typeof uiSettingsHelpHtml === 'function'){
+    host.insertAdjacentHTML('beforeend',uiSettingsHelpHtml({id:'native-catchup-help',title:'daily & weekly check-ins',body:'<p>Daily opens today. Weekly opens the calendar. Separate from item reminders.</p>'}));
+  }
   const titles={daily:'Daily reminder',weekly:'Weekly review'};
   for(const kind of ['daily','weekly']){
     const weekly=kind==='weekly',rule=nativeCatchupRule(nativeReminderPreferences()[kind],weekly);
@@ -1794,7 +1874,7 @@ function nativeCatchupControls(){
     };
     toggle.addEventListener('change',save);time.addEventListener('change',save);day.addEventListener('change',save);
   }
-  const hint=document.createElement('p');hint.className='field-hint';hint.textContent='Daily opens today. Weekly opens the calendar. Separate from item reminders.';host.append(hint);return host;
+  return host;
 }
 async function nativeConsumeCatchupRoute(){
   const api=window.TingsNative?.quiet;if(!api?.consumeRoute)return;

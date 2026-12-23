@@ -59,11 +59,11 @@ body[data-pane-count="3"] .assistant-sheet{
   .assistant-head-icon{display:inline-block;font-size:18px;}
 }
 #assistant-debug-toggle[hidden],#assistant-feedback[hidden]{display:none;}
-#assistant-feedback{display:inline-flex;align-items:center;gap:6px;--feedback-mark-fill:var(--bg2);}
+#assistant-feedback{display:inline-flex;align-items:center;gap:6px;}
 #assistant-feedback .feedback-mark{width:16px;height:16px;}
 #assistant-debug-toggle.is-open,
 #assistant-feedback[aria-expanded="true"]{
-  background:var(--teal-bg);color:var(--teal-text);--feedback-mark-fill:var(--teal-bg);
+  background:var(--teal-bg);color:var(--teal-text);
 }
 @media (max-width:520px){
   #assistant-feedback{gap:0;}

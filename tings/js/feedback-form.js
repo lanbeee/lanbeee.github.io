@@ -152,8 +152,8 @@ function openFeedbackForm(opts){
   const lead = $('feedback-lead');
   if(lead){
     lead.textContent = opts.assistant
-      ? 'Includes this conversation. Add a note if you like.'
-      : 'Filled in from this device. A note is optional.';
+      ? 'Includes this conversation.'
+      : 'Auto-filled from this device.';
   }
   if(typeof openSheet === 'function')openSheet('feedback-sheet');
 }
@@ -180,12 +180,7 @@ async function sendFeedbackForm(){
   }
 }
 
-for(const id of ['open-feedback', 'home-open-feedback', 'bar-open-feedback']){
-  $(id)?.addEventListener('click', event => {
-    event.preventDefault();
-    openFeedbackForm();
-  });
-}
+$('open-feedback')?.addEventListener('click', () => openFeedbackForm());
 $('feedback-close')?.addEventListener('click', () => { if(typeof closeSheet === 'function')closeSheet('feedback-sheet'); });
 $('feedback-cancel')?.addEventListener('click', () => { if(typeof closeSheet === 'function')closeSheet('feedback-sheet'); });
 $('feedback-send')?.addEventListener('click', () => { void sendFeedbackForm(); });

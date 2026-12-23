@@ -1760,18 +1760,54 @@ function renderPresencePickerBody(){
     ? selectableLocationsForDisplay((sortSettings || loadSortSettings()).locations, current ? [current] : [])
     : locationsForDisplay((sortSettings || loadSortSettings()).locations);
   const presence = locationPresence(registry);
-  if(!registry.length){
-    wrap.innerHTML = '<p class="field-hint">Add places in settings first.</p>';
-    return;
+  const vm = presenceChipViewModel(presence,registry,current);
+  const liveOn = vm.gpsState !== 'off';
+  const hasGeo = Boolean(locationProvider() || nativeFusedLocationAvailable()) && locationContextAllowed();
+  $('presence-summary').innerHTML = `<span>${escapeHtml(vm.eyebrow)}</span><strong>${escapeHtml(vm.label)}</strong>`;
+  const detail = vm.pinMismatch ? `GPS sees ${vm.gpsDetectedLoc.name}`
+    : vm.gpsState === 'searching' ? 'Finding your location…'
+    : currentCoord && Number.isFinite(currentCoord.accuracy) ? `Accurate to ±${Math.round(currentCoord.accuracy)} m`
+    : !hasGeo && !liveOn ? 'Unavailable' : '';
+  const toggle = hasGeo || liveOn
+    ? `<button type="button" role="switch" aria-checked="${liveOn}" aria-label="Live location" data-presence-live-toggle="${liveOn ? 'off' : 'on'}"></button>` : '';
+  $('presence-controls').innerHTML = `<div class="presence-live-card">
+    <i class="ti ti-current-location" aria-hidden="true"></i>
+    <span class="presence-live-text">Live location${detail ? `<small>${escapeHtml(detail)}</small>` : ''}</span>${toggle}
+    </div>
+    <div class="presence-rule"><p class="field-hint">${vm.pinned
+      ? 'Pinned manually. Your agenda starts here.'
+      : 'Choose a place to pin it as your agenda’s starting point.'}</p>
+    ${vm.pinned ? '<button type="button" class="mini-text-btn" data-presence-unpin>Unpin</button>' : ''}</div>`;
+
+  // Keep the input mounted through GPS updates so typing and the keyboard survive.
+  $('presence-search').hidden = registry.length < 6 && !$('presence-query').value;
+  const places = registry.map(loc=>({loc, distance:currentCoord
+    ? haversineMetres(currentCoord.lat,currentCoord.lng,loc.lat,loc.lng) : null}));
+  if(currentCoord)places.sort((a,b)=>a.distance-b.distance);
+  $('presence-list-title').textContent = currentCoord ? 'Nearest first' : 'Saved places';
+  $('presence-list').innerHTML = places.map(({loc,distance})=>{
+    const selected = presence.kind === 'at' && presence.id === loc.id;
+    const address = loc.address && loc.address !== loc.name ? loc.address : '';
+    return `<button type="button" class="presence-row" data-presence-pick="${escapeHtml(loc.id)}" aria-pressed="${Boolean(vm.pinned && selected)}">
+      <i class="ti ${presencePlaceIcon(loc)}" aria-hidden="true"></i>
+      <span>${escapeHtml(loc.name)} ${address ? `<small>${escapeHtml(address)}</small>` : ''}</span>
+      ${selected ? `<em>${vm.pinned ? 'Pinned' : presence.gps ? 'Here' : 'Last known'}</em>`
+        : distance != null ? `<em>${presenceFormatDistance(distance)}</em>` : ''}
+    </button>`;
+  }).join('');
+  filterPresencePlaces();
+}
+
+function filterPresencePlaces(){
+  const query = $('presence-query').value.trim().toLocaleLowerCase();
+  const rows = $('presence-list').children;
+  let count = 0;
+  for(const row of rows){
+    row.hidden = !row.querySelector('span').textContent.toLocaleLowerCase().includes(query);
+    if(!row.hidden)count++;
   }
-  const pinnedNote = presence.pinned
-    ? '<p class="field-hint" style="flex-basis:100%;margin-top:4px;">Pinned manually — tap “use my location” to auto-update.</p>'
-    : '';
-  wrap.innerHTML = registry.map(loc=>{
-    const on = current === loc.id;
-    const gpsAt = presence.gps && presence.kind === 'at' && presence.id === loc.id;
-    return `<button type="button" class="topic-chip location-chip ${on ? 'on' : ''} ${gpsAt ? 'gps-matched' : ''}" data-presence-pick="${escapeHtml(loc.id)}"><i class="ti ti-map-pin" aria-hidden="true"></i>${escapeHtml(loc.name)}</button>`;
-  }).join('') + `<button type="button" class="topic-chip location-chip" data-presence-gps="1"><i class="ti ti-current-location" aria-hidden="true"></i>use my location</button>` + pinnedNote;
+  $('presence-empty').textContent = rows.length ? 'No matching places' : 'Add a place in Manage places.';
+  $('presence-empty').hidden = count > 0;
 }
 
 // ── Travel-time editor sheet ─────────────────────────────────────────────
@@ -1932,6 +1968,8 @@ async function resetTravelEditFromSheet(){
 }
 
 function openPresencePicker(){
+  $('presence-query').value = '';
   renderPresencePickerBody();
   openSheet('presence-picker-sheet');
+  $('presence-picker-chips').parentElement.scrollTop = 0;
 }

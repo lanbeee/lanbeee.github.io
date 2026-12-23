@@ -81,10 +81,13 @@ const handleOpenAbout = ()=>{
 };
 if(typeof bindTap === 'function')bindTap($('open-about'),handleOpenAbout,{immediateTouch:true});
 else $('open-about').addEventListener('click',handleOpenAbout);
-$('settings-open-about')?.addEventListener('click',()=>{
+function openHelpPage(){
   resetAboutSheetState();
   openSheet('about-sheet');
-});
+}
+for(const id of ['settings-open-about','home-open-help','bar-open-help']){
+  $(id)?.addEventListener('click', openHelpPage);
+}
 $('about-close').addEventListener('click',()=>closeSheet('about-sheet'));
 $('about-head-close')?.addEventListener('click',()=>closeSheet('about-sheet'));
 $('about-sheet').addEventListener('click',e=>{if(e.target === e.currentTarget)closeSheet('about-sheet');});
@@ -243,8 +246,8 @@ function syncFeedbackLink(){
     row.hidden = !on;
     row.setAttribute('aria-hidden', on ? 'false' : 'true');
   }
-  for(const link of [$('open-feedback'), $('home-open-feedback'), $('bar-open-feedback')]){
-    if(!link)continue;
+  const link = $('open-feedback');
+  if(link){
     link.hidden = !on;
     link.setAttribute('aria-hidden', on ? 'false' : 'true');
   }
@@ -406,6 +409,7 @@ document.addEventListener('click',e=>{
   if(!body)return;
   body.hidden = !body.hidden;
   button.setAttribute('aria-expanded',String(!body.hidden));
+  if(!body.hidden && body.closest('#detail-sheet'))body.scrollIntoView({block:'nearest'});
 });
 document.addEventListener('keydown',e=>{
   if(e.key !== 'Escape')return;
@@ -904,6 +908,56 @@ $('location-list')?.addEventListener('click',e=>{
     saveLocationPatch(idx,{closedDays:[...set].sort((a,b)=>a-b)});
     return;
   }
+  const copyToggle = e.target.closest('[data-loc-day-copy-toggle]');
+  if(copyToggle){
+    toggleLocationDayCopyBar(parseInt(copyToggle.dataset.locDayIdx,10),parseInt(copyToggle.dataset.locDayCopyToggle,10));
+    return;
+  }
+  const samePrev = e.target.closest('[data-loc-day-same-prev]');
+  if(samePrev){
+    const idx = parseInt(samePrev.dataset.locDayIdx,10);
+    const targetDay = parseInt(samePrev.dataset.locDaySamePrev,10);
+    const srcDay = parseInt(samePrev.dataset.locDaySrc,10);
+    const loc = normalizeLocationRegistry(sortSettings.locations)[idx];
+    const src = loc && loc.hoursByDay && loc.hoursByDay[srcDay];
+    if(src && Number.isFinite(src.start) && Number.isFinite(src.end)){
+      saveLocationDayPatch(idx,targetDay,{start:src.start,end:src.end,closed:false});
+    }
+    return;
+  }
+  const useDefault = e.target.closest('[data-loc-day-use-default]');
+  if(useDefault){
+    const idx = parseInt(useDefault.dataset.locDayIdx,10);
+    const targetDay = parseInt(useDefault.dataset.locDayUseDefault,10);
+    const loc = normalizeLocationRegistry(sortSettings.locations)[idx];
+    if(loc && Number.isFinite(loc.allowedTimeStart) && Number.isFinite(loc.allowedTimeEnd)){
+      saveLocationDayPatch(idx,targetDay,{start:loc.allowedTimeStart,end:loc.allowedTimeEnd,closed:false});
+    }
+    return;
+  }
+  const applyGroup = e.target.closest('[data-loc-day-apply]');
+  if(applyGroup){
+    applyLocationDayHoursToGroup(
+      parseInt(applyGroup.dataset.locDayIdx,10),
+      parseInt(applyGroup.dataset.locDaySrc,10),
+      applyGroup.dataset.locDayApply
+    );
+    return;
+  }
+  const clearDay = e.target.closest('[data-loc-day-clear]');
+  if(clearDay){
+    saveLocationDayPatch(parseInt(clearDay.dataset.locDayIdx,10),parseInt(clearDay.dataset.locDayClear,10),{start:null,end:null,closed:false});
+    return;
+  }
+  const resetPerDay = e.target.closest('[data-loc-perday-reset]');
+  if(resetPerDay){
+    const idx = parseInt(resetPerDay.dataset.locPerdayReset,10);
+    const loc = normalizeLocationRegistry(sortSettings.locations)[idx];
+    if(loc)expandedPerDayCopy.delete(loc.id);
+    saveLocationPatch(idx,{hoursByDay:{}});
+    if(typeof showToast === 'function')showToast('Reset daily overrides');
+    return;
+  }
 });
 for(const [name,key,suffix] of [['duration','durationMinutes','m'],['early-window','earlyWindowDays','d'],['delay-allowance','delayAllowanceDays','d'],['min-chunk','minChunkMinutes','m']]){
   $('setting-default-' + name).addEventListener('change',e=>{
@@ -1385,14 +1439,12 @@ document.querySelectorAll('[data-filter-settings]').forEach(button=>{
     if(typeof openSettingsSheet === 'function')openSettingsSheet();
   });
 });
+$('presence-query')?.addEventListener('input',filterPresencePlaces);
 $('presence-picker-chips')?.addEventListener('click',async e=>{
-  const gps = e.target.closest('[data-presence-gps]');
-  if(gps){
-    // "use GPS" = abandon any manual pin and let auto detection take over.
-    if(typeof clearPinnedLocation === 'function')clearPinnedLocation();
-    const s = sortSettings || loadSortSettings();
-    if(s.locationOptIn || currentCoord){
-      await requestLocationAccess({quiet:false});
+  const liveToggle = e.target.closest('[data-presence-live-toggle]');
+  if(liveToggle){
+    if(liveToggle.dataset.presenceLiveToggle === 'off'){
+      if(typeof disableLocationAccess === 'function')disableLocationAccess();
     }else if(typeof enableLocationFromUserGesture === 'function'){
       await enableLocationFromUserGesture();
     }else if(typeof requestLocationAccess === 'function'){
@@ -1403,8 +1455,12 @@ $('presence-picker-chips')?.addEventListener('click',async e=>{
     return;
   }
   const btn = e.target.closest('[data-presence-pick]');
-  if(!btn)return;
-  setManualLocationId(btn.dataset.presencePick);
+  if(e.target.closest('[data-presence-unpin]'))clearPinnedLocation();
+  else if(btn)setManualLocationId(btn.dataset.presencePick);
+  else return;
+  $('presence-query').blur();
+  $('presence-query').value = '';
+  $('presence-picker-chips').parentElement.scrollTop = 0;
   renderPresencePickerBody();
   render();
 });

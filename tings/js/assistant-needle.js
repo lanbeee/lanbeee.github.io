@@ -405,11 +405,12 @@ async function assistantNeedleFocusRequest(payload, type = 'focus'){
       });
     }else{
       const tools = Array.isArray(payload && payload.tools) ? payload.tools.slice(0, 16) : [];
+      const maxNewTokens = Math.max(16, Math.min(768, Number(payload && payload.maxNewTokens) || 768));
       raw = await bridge.focus({
         system:String(payload && payload.system || ''),
         tools,
         request:String(payload && payload.request || ''),
-        maxNewTokens:768
+        maxNewTokens
       });
     }
     if(epoch !== _assistantNeedlePoolEpoch)throw new DOMException('Cancelled', 'AbortError');

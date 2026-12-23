@@ -1412,7 +1412,7 @@ function syncFilterSheetChrome({prefix, view, surfaceLabel}){
     if(view.activeCount){
       summary.textContent = `${view.activeCount} active · ${view.matchedCount} of ${view.totalCount} ${view.totalCount === 1 ? 'item' : 'items'}`;
     }else{
-      summary.textContent = `${view.totalCount} ${view.totalCount === 1 ? 'item' : 'items'} · select multiple in any group`;
+      summary.textContent = `${view.totalCount} ${view.totalCount === 1 ? 'item' : 'items'} available`;
     }
   }
   if(activeBar){
@@ -1436,6 +1436,19 @@ function syncFilterSheetChrome({prefix, view, surfaceLabel}){
     const prevScroll = groups.scrollTop;
     groups.innerHTML = view.groupsHtml;
     groups.scrollTop = prevScroll;
+    const jump = $(`${prefix}-jump`);
+    if(jump){
+      const headings = [...groups.querySelectorAll('.home-filter-group-head > span')];
+      jump.hidden = headings.length < 3 || Boolean(query.trim());
+      jump.replaceChildren(new Option('Jump to…',''), ...headings.map(el=>new Option(el.textContent,el.id)));
+      jump.onchange = ()=>{
+        const section = $(jump.value)?.closest('.home-filter-group');
+        jump.selectedIndex = 0;
+        if(!section)return;
+        groups.scrollTop += section.getBoundingClientRect().top - groups.getBoundingClientRect().top;
+        section.querySelector('button')?.focus({preventScroll:true});
+      };
+    }
   }
 }
 
@@ -1515,10 +1528,16 @@ function renderHomeTagFilter(data,precomputedIndices = null){
   const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0;
   let raw;
   try{ raw = localStorage.getItem(KEY); }catch(_){}
+  const liveOptIn = Boolean(sortSettings?.locationOptIn);
+  const hasLiveCoord = Boolean(typeof currentCoord !== 'undefined' && currentCoord);
+  const gpsMatchedId = hasLiveCoord && typeof matchLocationId === 'function'
+    ? matchLocationId(currentCoord.lat, currentCoord.lng, registry) : null;
+  const nativeBgOn = Boolean(typeof nativeBackgroundLastState !== 'undefined' && nativeBackgroundLastState?.background);
   const cacheKey = JSON.stringify([
     rev,data.length,Math.floor(Date.now() / 60000),selection,query,sortSettings?.showSnoozed,
     sortSettings?.calendarIgnores,sortSettings?.pinnedLocationId,anchor,
-    presence && [presence.kind,presence.name,presence.gps,Boolean(presence.pinned)],
+    liveOptIn,hasLiveCoord,gpsMatchedId,nativeBgOn,
+    presence && [presence.kind,presence.name,presence.gps,Boolean(presence.pinned),presence.metres != null ? Math.round(presence.metres / 50) : null],
     registry.map(l=>[l.id,l.name,l.placeType]),sortSettings?.topics
   ]);
   if(raw !== undefined && raw === _homeTagFilterRenderedRaw && cacheKey === _homeTagFilterRenderedKey
@@ -1567,21 +1586,10 @@ function renderHomeTagFilter(data,precomputedIndices = null){
   wrap.hidden = false;
   let statusHtml = '';
   if(hasPresence && presence){
-    const anchorLoc = anchor ? locationById(anchor,registry) : null;
-    let label = 'set place';
-    let kind = presence.kind || 'away';
-    if(presence.kind === 'at')label = `at ${presence.name}`;
-    else if(presence.kind === 'near')label = `near ${presence.name}`;
-    else if(anchorLoc){ label = `at ${anchorLoc.name}`; kind = 'at'; }
-    const gpsClass = presence.gps && presence.kind === 'at' ? 'gps-matched' : '';
-    const pinnedClass = presence.pinned ? 'is-pinned' : '';
-    const chipTitle = presence.pinned
-      ? 'Pinned manually — tap to change or resume auto-location'
-      : 'change today’s starting place';
-    statusHtml = `<button type="button" class="topic-filter presence-filter ${kind} ${gpsClass} ${pinnedClass}" data-home-presence="1" title="${chipTitle}">
-      <span class="presence-icon"><i class="ti ${presence.pinned ? 'ti-pin' : 'ti-current-location'}" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
-      <span class="presence-copy"><small>${presence.pinned ? 'Pinned Place' : 'Current Place'}</small><b>${escapeHtml(label)}</b></span>
-      <i class="ti ti-chevron-down presence-chevron" aria-hidden="true"></i>
+    const vm = presenceChipViewModel(presence, registry, anchor);
+    statusHtml = `<button type="button" class="topic-filter presence-filter ${vm.classes}" data-home-presence="1" aria-haspopup="dialog" aria-controls="presence-picker-sheet" data-gps-state="${vm.gpsState}" title="${escapeHtml(vm.title)}" aria-label="${escapeHtml(vm.ariaLabel)}">
+      ${presenceChipIconHtml(vm)}
+      <span class="presence-copy"><small>${escapeHtml(vm.eyebrow)}</small><b>${escapeHtml(vm.label)}</b></span>
     </button>`;
   }
   const activeCount = view.activeCount;
@@ -1592,9 +1600,8 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     <div class="home-filter-selections" ${activeCount ? '' : 'hidden'} aria-label="selected filters">
       ${view.chipsHtml}
     </div>
-    <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-home-filters="1" aria-label="open filters${activeCount ? `, ${activeCount} active` : ''}">
-      <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
-      <span>Filters</span>
+    <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-home-filters="1" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters${activeCount ? `, ${activeCount} active` : ''}" title="Filters">
+      <i class="ti ti-filter" aria-hidden="true"></i>
       ${activeCount ? `<b>${activeCount}</b>` : ''}
     </button>`;
 
@@ -1637,17 +1644,111 @@ function syncAppBarChrome(dataOverride = null){
   }
   const presence = locationPresence(registry);
   const anchor = typeof currentLocationId === 'function' ? currentLocationId() : null;
-  const anchorLoc = anchor ? locationById(anchor,registry) : null;
-  let label = 'set place';
-  let kind = presence.kind || 'away';
-  if(presence.kind === 'at')label = `at ${presence.name}`;
-  else if(presence.kind === 'near')label = `near ${presence.name}`;
-  else if(anchorLoc){ label = `at ${anchorLoc.name}`; kind = 'at'; }
-  const gpsClass = presence.gps && presence.kind === 'at' ? 'gps-matched' : '';
+  const vm = presenceChipViewModel(presence, registry, anchor);
   placeBtn.hidden = false;
-  placeBtn.className = `topic-filter presence-filter app-bar-place ${kind} ${gpsClass}`.trim();
+  placeBtn.className = `topic-filter presence-filter app-bar-place ${vm.classes}`.trim();
+  placeBtn.dataset.gpsState = vm.gpsState;
+  placeBtn.title = vm.title;
+  placeBtn.setAttribute('aria-label', vm.ariaLabel);
+  const icon = document.getElementById('app-bar-place-icon');
+  if(icon)icon.outerHTML = presenceChipIconHtml(vm, 'app-bar-place-icon');
+  const eyebrow = document.getElementById('app-bar-place-eyebrow');
+  if(eyebrow)eyebrow.textContent = vm.eyebrow;
   const name = document.getElementById('app-bar-place-name');
-  if(name)name.textContent = label;
+  if(name)name.textContent = vm.label;
+}
+
+// PURE: short human distance for the presence chip eyebrow/tooltip.
+function presenceFormatDistance(metres){
+  const m = Number(metres);
+  if(!Number.isFinite(m) || m < 0)return '';
+  if(m < 1000)return `${Math.max(10, Math.round(m / 10) * 10)}m`;
+  const km = m / 1000;
+  return km < 10 ? `${km.toFixed(1)}km` : `${Math.round(km)}km`;
+}
+
+// PURE: pick a context-aware Tabler icon for a saved place from its placeType or name.
+function presencePlaceIcon(loc, kind){
+  const type = String(loc?.placeType || '').toLowerCase();
+  const name = String(loc?.name || '').toLowerCase();
+  const hint = `${type} ${name}`;
+  if(/\b(home|house|apartment|flat|dorm|residence)\b/.test(hint))return 'ti-home';
+  if(/\b(work|office|hq|studio|cowork|desk)\b/.test(hint))return 'ti-briefcase';
+  if(/\b(gym|fitness|crossfit|climb|yoga|pool|swim|sport|athletic)\b/.test(hint))return 'ti-barbell';
+  if(/\b(school|university|college|campus|class|library|academy)\b/.test(hint))return 'ti-school';
+  if(/\b(cafe|coffee|bakery|tea|espresso)\b/.test(hint))return 'ti-coffee';
+  if(/\b(restaurant|diner|kitchen|food|eat|lunch|bistro)\b/.test(hint))return 'ti-tools-kitchen-2';
+  if(/\b(store|shop|market|grocery|supermarket|mall|pharmacy|errand)\b/.test(hint))return 'ti-shopping-cart';
+  if(/\b(mosque|masjid|musalla)\b/.test(hint))return 'ti-building-mosque';
+  if(/\b(church|chapel|cathedral|temple|synagogue)\b/.test(hint))return 'ti-building';
+  if(/\b(hospital|clinic|doctor|dentist|medical|health|physio)\b/.test(hint))return 'ti-stethoscope';
+  if(/\b(park|trail|beach|garden|forest|nature|outdoor|lake)\b/.test(hint))return 'ti-trees';
+  if(/\b(airport|station|transit|train|bus)\b/.test(hint))return 'ti-plane';
+  return kind === 'near' ? 'ti-compass' : 'ti-map-pin-filled';
+}
+
+// PURE: build the shared multi-element view model for both the phone topbar
+// and wide-layout app-bar presence button.
+function presenceChipViewModel(presence, registry, anchor){
+  const s = sortSettings || {};
+  const liveOptIn = Boolean(s.locationOptIn);
+  const coord = typeof currentCoord !== 'undefined' ? currentCoord : null;
+  const hasCoord = Boolean(coord);
+  const anchorLoc = anchor ? locationById(anchor, registry) : null;
+  const activeLoc = (presence?.id ? locationById(presence.id, registry) : null) || anchorLoc;
+  let label = 'Set place';
+  let kind = presence?.kind || 'away';
+  if(presence?.kind === 'at')label = presence.name;
+  else if(presence?.kind === 'near')label = `near ${presence.name}`;
+  else if(anchorLoc){ label = anchorLoc.name; kind = 'at'; }
+  const gpsState = hasCoord ? 'live' : (liveOptIn ? 'searching' : 'off');
+  const pinned = Boolean(presence?.pinned);
+  const gpsDetectedId = hasCoord && typeof matchLocationId === 'function'
+    ? matchLocationId(coord.lat, coord.lng, registry) : null;
+  const gpsDetectedLoc = gpsDetectedId ? locationById(gpsDetectedId, registry) : null;
+  const pinMismatch = Boolean(pinned && gpsDetectedLoc && gpsDetectedLoc.id !== activeLoc?.id);
+  const bgActive = Boolean(typeof nativeBackgroundLastState !== 'undefined' && nativeBackgroundLastState?.background && (liveOptIn || hasCoord));
+  const distText = presence?.kind === 'near' && presence.metres != null ? presenceFormatDistance(presence.metres) : '';
+  let eyebrow = activeLoc ? 'Last known' : 'Location';
+  if(pinned)eyebrow = 'Pinned';
+  else if(distText)eyebrow = distText + ' away';
+  else if(presence?.gps)eyebrow = 'Live';
+  else if(gpsState === 'searching' && !activeLoc)eyebrow = 'Locating…';
+  let glyph = 'ti-map-pin-off';
+  if(gpsState === 'searching' && !activeLoc)glyph = 'ti-radar-2';
+  else if(activeLoc)glyph = presencePlaceIcon(activeLoc, kind);
+  else if(hasCoord)glyph = 'ti-navigation';
+  const gpsClass = presence?.gps && kind === 'at' ? 'gps-matched' : '';
+  const classes = [
+    kind,
+    gpsClass,
+    pinned ? 'is-pinned' : '',
+    `gps-${gpsState}`,
+    pinMismatch ? 'pin-mismatch' : '',
+    bgActive ? 'bg-live' : ''
+  ].filter(Boolean).join(' ');
+  const gpsSummary = gpsState === 'live'
+    ? (bgActive ? 'Live & background location on' : 'Live location on')
+    : gpsState === 'searching'
+      ? 'Live location searching'
+      : 'Live location off';
+  const source = pinMismatch ? `Pinned · GPS sees ${gpsDetectedLoc.name}` : eyebrow;
+  const ariaLabel = `Change place, ${label}, ${source}, ${gpsSummary}`;
+  const title = ariaLabel;
+  return {label, kind, eyebrow, glyph, gpsState, pinned, pinMismatch, gpsDetectedLoc, bgActive, classes, title, ariaLabel};
+}
+
+// PURE: render the multi-element location symbol (place glyph + live GPS
+// beacon + optional manual pin badge + optional background beacon).
+function presenceChipIconHtml(vm, id = ''){
+  const idAttr = id ? ` id="${id}"` : '';
+  const pinBadge = vm.pinned
+    ? `<span class="presence-pin-badge${vm.pinMismatch ? ' is-mismatch' : ''}" aria-hidden="true"><i class="ti ti-pin-filled"></i></span>`
+    : '';
+  const bgBadge = vm.bgActive
+    ? '<span class="presence-bg-badge" aria-hidden="true"></span>'
+    : '';
+  return `<span class="presence-icon"${idAttr}><i class="ti ${vm.glyph} presence-glyph" aria-hidden="true"></i>${bgBadge}${pinBadge}<i class="presence-signal" aria-hidden="true"></i></span>`;
 }
 
 // PURE: build weekday and month-day chips
@@ -2759,11 +2860,9 @@ function updateHomeSessionProgress(now = Date.now()){
 // Travel/wait rows are excluded here — home inserts thin travel cards itself.
 let _homeClassicAgendaDay = null;
 function homeAgendaRows(data){
-  _homeClassicAgendaDay = null;
   if(data.some(habitHasMultipleDailyOccurrences)){
     const week = buildWeekAgenda(data,sortSettings || loadSortSettings(),1);
-    _homeClassicAgendaDay = week.days[0] || null;
-    return (_homeClassicAgendaDay?.timeline || []).filter(row=>row.kind === 'fill' || row.kind === 'scheduled');
+    return (week.days[0]?.timeline || []).filter(row=>row.kind === 'fill' || row.kind === 'scheduled');
   }
   if(typeof buildTodayAgenda !== 'function' || typeof buildTodayTimeline !== 'function')return [];
   return buildTodayTimeline(buildTodayAgenda(data,sortSettings || loadSortSettings()))
@@ -3337,7 +3436,34 @@ let _dayCapacityReport = null;
 let _dayCapacityTitle = '';
 let _dayCapacitySub = '';
 
-// PURE: plain-text dump of a day capacity scorecard (for clipboard / .txt export).
+// The gap count alone cannot say whether every obligation was placed.
+function capacityAuditSummary(report){
+  const auditHeadline = report.criticalMissCount > 0
+    ? `${report.criticalMissCount} critical placement miss${report.criticalMissCount === 1 ? '' : 'es'}`
+    : report.missedOpportunityCount > 0
+    ? `${report.missedOpportunityCount} usable gap${report.missedOpportunityCount === 1 ? '' : 's'} missed`
+    : report.unplacedItems.length > report.intentionalDeferralCount
+    ? report.unplacedItems.length+' item'+(report.unplacedItems.length===1 ? '' : 's')+' not fully placed'
+    : report.intentionalDeferralCount > 0
+    ? `no misses · ${report.intentionalDeferralCount} intentional weather deferral${report.intentionalDeferralCount === 1 ? '' : 's'}`
+    : 'no unexplained placement gaps';
+  const auditDetail = report.criticalMissCount > 0
+    ? 'due or linked work can be inserted today without moving any committed row'
+    : report.missedOpportunityCount > 0
+    ? 'eligible work still fits under the scheduler\'s current constraints'
+    : (report.budgetCappedGapCount > 0
+      ? `${report.budgetCappedGapCount} open gap${report.budgetCappedGapCount === 1 ? '' : 's'} left by the agenda budget cap`
+      : (report.intentionalDeferralCount > 0
+        ? 'the open gap is usable, but the rolling weekly plan chose a better forecast while preserving the rhythm quota'
+        : report.unplacedItems.length ? 'See unplaced items for closed windows and other constraints' : 'All eligible work is on the agenda'));
+  return {auditHeadline,auditDetail};
+}
+
+function capacityCoverageLabel(report){
+  const pct = Math.round((report.eligibleCoverage || 0)*100);
+  return (report.unplacedItems.length ? Math.min(99,pct) : pct)+'%';
+}
+
 function formatDayCapacityScorecardText(report,title = '',sub = ''){
   if(!report)return '';
   const lines = [];
@@ -3361,7 +3487,7 @@ function formatDayCapacityScorecardText(report,title = '',sub = ''){
   push(`${report.eligibleCount} candidate${report.eligibleCount === 1 ? '' : 's'}`);
   push('WORK PLACED');
   push(capacityMinutesLabel(report.placedLoadMinutes));
-  push(`${pct(report.eligibleCoverage)} of eligible work`);
+  push(`${capacityCoverageLabel(report)} of eligible work`);
   push(report.plannerIsPreview ? 'BUDGET USED / PREVIEW' : 'BUDGET USED');
   push(pct(report.budgetUtilization));
   push(`${capacityMinutesLabel(report.agendaUsedMinutes)} of ${capacityMinutesLabel(report.agendaBudgetMinutes)}`);
@@ -3369,22 +3495,9 @@ function formatDayCapacityScorecardText(report,title = '',sub = ''){
   push(String(report.missedOpportunityCount));
   push(`${capacityMinutesLabel(report.largestGapMinutes)} largest open gap`);
   push('PLACEMENT AUDIT');
-  push(report.criticalMissCount > 0
-    ? `${report.criticalMissCount} critical placement miss${report.criticalMissCount === 1 ? '' : 'es'}`
-    : report.missedOpportunityCount > 0
-    ? `${report.missedOpportunityCount} usable gap${report.missedOpportunityCount === 1 ? '' : 's'} missed`
-    : (report.intentionalDeferralCount > 0
-      ? `no misses · ${report.intentionalDeferralCount} intentional weather deferral${report.intentionalDeferralCount === 1 ? '' : 's'}`
-      : 'no unexplained placement gaps'));
-  push(report.criticalMissCount > 0
-    ? 'due or linked work can be inserted today without moving any committed row'
-    : report.missedOpportunityCount > 0
-    ? 'eligible work still fits under the scheduler\'s current constraints'
-    : (report.budgetCappedGapCount > 0
-      ? `${report.budgetCappedGapCount} open gap${report.budgetCappedGapCount === 1 ? '' : 's'} left by the agenda budget cap`
-      : (report.intentionalDeferralCount > 0
-        ? 'the open gap is usable, but the rolling weekly plan chose a better forecast while preserving the rhythm quota'
-        : 'remaining gaps cannot take the outstanding candidates')));
+  const {auditHeadline,auditDetail} = capacityAuditSummary(report);
+  push(auditHeadline);
+  push(auditDetail);
   push('');
   push(`open scheduler time\n${capacityMinutesLabel(report.schedulerOpenMinutes)}`);
   push(`budget remaining\n${capacityMinutesLabel(report.placementBudgetRemaining)}`);
@@ -3680,24 +3793,9 @@ function renderDayCapacityScorecard(report){
     <div class="capacity-metric${tone ? ` ${tone}` : ''}">
       <span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b>${detail ? `<small>${escapeHtml(detail)}</small>` : ''}
     </div>`;
-  const coverage = `${Math.round((Number(report.eligibleCoverage) || 0) * 100)}%`;
+  const coverage = capacityCoverageLabel(report);
   const budgetUse = `${Math.round((Number(report.budgetUtilization) || 0) * 100)}%`;
-  const auditHeadline = report.criticalMissCount > 0
-    ? `${report.criticalMissCount} critical placement miss${report.criticalMissCount === 1 ? '' : 'es'}`
-    : report.missedOpportunityCount > 0
-    ? `${report.missedOpportunityCount} usable gap${report.missedOpportunityCount === 1 ? '' : 's'} missed`
-    : report.intentionalDeferralCount > 0
-    ? `no misses · ${report.intentionalDeferralCount} intentional weather deferral${report.intentionalDeferralCount === 1 ? '' : 's'}`
-    : 'no unexplained placement gaps';
-  const auditDetail = report.criticalMissCount > 0
-    ? 'due or linked work can be inserted today without moving any committed row'
-    : report.missedOpportunityCount > 0
-    ? 'eligible work still fits under the scheduler\'s current constraints'
-    : (report.budgetCappedGapCount > 0
-      ? `${report.budgetCappedGapCount} open gap${report.budgetCappedGapCount === 1 ? '' : 's'} left by the agenda budget cap`
-      : (report.intentionalDeferralCount > 0
-        ? 'the open gap is usable, but the rolling weekly plan chose a better forecast while preserving the rhythm quota'
-        : 'remaining gaps cannot take the outstanding candidates'));
+  const {auditHeadline,auditDetail} = capacityAuditSummary(report);
   const agendaRows = report.agendaRows.length
     ? report.agendaRows.map(row=>`
       <div class="capacity-agenda-row ${escapeHtml(row.kind)}">
@@ -3789,7 +3887,7 @@ function renderDayCapacityScorecard(report){
       ${metric(report.plannerIsPreview ? 'budget used · preview' : 'budget used',budgetUse,`${capacityMinutesLabel(report.agendaUsedMinutes)} of ${capacityMinutesLabel(report.agendaBudgetMinutes)}`)}
       ${metric('missed gaps',String(report.missedOpportunityCount),`${capacityMinutesLabel(report.largestGapMinutes)} largest open gap`,report.missedOpportunityCount ? 'warning' : '')}
     </div>
-    <div class="capacity-balance ${report.missedOpportunityCount ? 'deficit' : 'surplus'}">
+    <div class="capacity-balance ${report.missedOpportunityCount || report.unplacedItems.length>report.intentionalDeferralCount ? 'deficit' : 'surplus'}">
       <div><span>placement audit</span><b>${escapeHtml(auditHeadline)}</b></div>
       <strong>${escapeHtml(auditDetail)}</strong>
     </div>
@@ -3839,6 +3937,10 @@ function renderDayCapacityScorecard(report){
     <section class="capacity-section">
       <div class="capacity-section-head"><h3>unplaced items</h3><span>${report.unplacedItems.length}</span></div>
       <div class="capacity-unplaced">${unplaced}</div>
+      ${report.excludedItems?.length ? `<details class="capacity-trace-item">
+        <summary>Outside today’s workload (${report.excludedItems.length})</summary>
+        ${report.excludedItems.map(item=>`<p>${escapeHtml(item.name)} · ${escapeHtml(item.reason)}</p>`).join('')}
+      </details>` : ''}
     </section>`;
 }
 
@@ -3863,6 +3965,12 @@ function openDayCapacityScorecard(dayBase,weekMode = false){
   if(title)title.textContent = titleText;
   if(sub)sub.textContent = subText;
   if(sheet)sheet.dataset.dayKey = report.dayKey;
+  const stateBtn = $('day-capacity-planner-state');
+  if(stateBtn && typeof applyHomePlannerStatusIndicator === 'function'){
+    const liveState = typeof homePlannerRuntimeState === 'function'
+      ? homePlannerRuntimeState(_homeRenderedWeek) : null;
+    applyHomePlannerStatusIndicator(stateBtn,liveState);
+  }
   _dayCapacityReport = report;
   _dayCapacityTitle = titleText;
   _dayCapacitySub = subText;

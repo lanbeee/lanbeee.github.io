@@ -166,6 +166,9 @@ function applyHomePlannerStatusIndicator(button,state = homePlannerRuntimeState(
   button.dataset.plannerState = state.state;
   button.title = state.detail;
   button.setAttribute('aria-label',`agenda ${state.label}: ${state.detail}`);
+  if(button.classList.contains('capacity-planner-state')){
+    button.textContent = state.label;
+  }
 }
 
 function syncHomePlannerStatusIndicators(){

@@ -39,10 +39,21 @@
 .tag-row > .topic-chip.on{order:-1;}
 .tag-row .topic-chip-add{order:1;}
 .tag-picker-toggle{order:-3;display:inline-flex;align-items:center;gap:6px;flex-shrink:0;min-height:44px;padding:9px 11px;border:0.5px solid var(--border);border-radius:999px;background:var(--bg);color:var(--text2);font:inherit;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer;}
-.tag-row:not(.is-expanded) > .tag-picker-toggle{position:sticky;left:0;z-index:1;}
-/* Cover the full pinned area, including the pill's corners and trailing gap. */
-.tag-row:not(.is-expanded) > .tag-picker-toggle::before{content:"";position:absolute;inset:-2px -7px -2px -1px;background:var(--bg);z-index:-1;pointer-events:none;}
-.tag-row:not(.is-expanded) > .tag-picker-toggle::after{content:"";position:absolute;inset:-0.5px;border:0.5px solid var(--border);border-radius:inherit;pointer-events:none;}
+.tag-row:not(.is-expanded) > .tag-picker-toggle{
+  position:sticky;left:0;z-index:2;
+  background:transparent;border-color:transparent;
+}
+/* Cover the full pinned area, including the pill's corners and trailing gap,
+   matching the parent card's solid surface so scrolling chips never bleed through. */
+.tag-row:not(.is-expanded) > .tag-picker-toggle::before{
+  content:"";position:absolute;inset:-4px -7px -4px -4px;
+  background:var(--tag-row-surface,var(--bg));z-index:-2;pointer-events:none;
+}
+.tag-row:not(.is-expanded) > .tag-picker-toggle::after{
+  content:"";position:absolute;inset:0;
+  border:0.5px solid var(--border);border-radius:inherit;
+  background:var(--bg);z-index:-1;pointer-events:none;
+}
 .tag-picker-action{display:none;margin-left:auto;color:var(--text);}
 .tag-selection-count{color:var(--text3);font-weight:400;}
 .tag-row.is-expanded{
@@ -452,6 +463,14 @@ body.minimal-mode #pane-detail .minimal-detail.opportunity-mode #detail-weather-
 .local-appointment #detail-mode-field { display:none!important; }
 
 .appointment-editor input[type="time"] { min-width:150px; }
+.appointment-editor .appointment-time-field { width:100%; }
+.appointment-editor .appointment-time-label { color:var(--text2); font-size:12px; font-weight:600; }
+.appointment-editor .appointment-time-field .time-endpoint { width:100%; flex-direction:column; align-items:stretch; gap:10px; }
+.appointment-time-field .time-mode-toggle { order:-1; }
+.appointment-time-field .time-mode-opt { flex:1; min-height:36px; font-size:12px; }
+.appointment-time-field .time-mode-opt::after { inset:-4px 0; }
+.appointment-time-field .time-fixed { width:100%; }
+.appointment-editor .appointment-time-field .time-endpoint.is-dynamic .time-dynamic { width:100%; }
 .local-appointment .priority-field { display:none!important; }
 
 .event-detail #detail-snooze,.event-detail #detail-share-item,.event-detail #detail-share-item + *,

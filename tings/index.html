@@ -78,9 +78,8 @@
 <div class="app" inert>
 
   <header class="app-bar" id="app-bar" aria-label="app actions" hidden>
-        <button class="app-bar-logo" id="bar-open-about" aria-label="settings">
+    <button class="app-bar-logo" id="bar-open-about" aria-label="Tings settings" title="Tings settings">
       <img data-header-brand src="./icons/tings-app-icon.svg" alt="" aria-hidden="true" />
-      <span class="app-bar-title">Tings</span>
     </button>
     <div class="app-bar-search" id="app-bar-search" aria-hidden="true">
       <input type="search" id="habit-search" aria-label="Search Tings, places, weather profiles and busy times" placeholder="Search Tings & more" autocomplete="off" autocorrect="off" spellcheck="false" />
@@ -89,20 +88,18 @@
       </button>
     </div>
     <div class="app-bar-actions">
-      <button type="button" class="topic-filter presence-filter app-bar-place" id="app-bar-place" aria-label="change today’s starting place" hidden>
-        <span class="presence-icon"><i class="ti ti-current-location" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
-        <span class="presence-copy"><small>Current Place</small><b id="app-bar-place-name">set place</b></span>
-        <i class="ti ti-chevron-down presence-chevron" aria-hidden="true"></i>
+      <button type="button" class="topic-filter presence-filter app-bar-place" id="app-bar-place" aria-haspopup="dialog" aria-controls="presence-picker-sheet" aria-label="change today’s starting place" hidden>
+        <span class="presence-icon" id="app-bar-place-icon"><i class="ti ti-map-pin-off presence-glyph" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
+        <span class="presence-copy"><small id="app-bar-place-eyebrow">Currently</small><b id="app-bar-place-name">set place</b></span>
       </button>
-      <button type="button" class="home-filter-trigger app-bar-filters" id="app-bar-filters" aria-label="open filters" hidden>
-        <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
-        <span>Filters</span>
+      <button type="button" class="home-filter-trigger app-bar-filters" id="app-bar-filters" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters" title="Filters" hidden>
+        <i class="ti ti-filter" aria-hidden="true"></i>
         <b hidden>0</b>
       </button>
       <button class="icon-btn" id="bar-open-overview" aria-label="calendar">
         <i class="ti ti-calendar-month" aria-hidden="true"></i>
       </button>
-      <button type="button" class="icon-btn" id="bar-open-feedback" hidden aria-label="send feedback"><svg class="feedback-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-feedback"/></svg></button>
+      <button type="button" class="icon-btn home-help" id="bar-open-help" aria-label="Help, samples, and privacy" aria-haspopup="dialog" aria-controls="about-sheet"><i class="ti ti-question-mark" aria-hidden="true"></i></button>
       <button class="icon-btn assistant-launch" id="bar-open-assistant" type="button" hidden aria-label="ask Tings">
         <i class="ti ti-message-circle" aria-hidden="true"></i>
       </button>
@@ -120,15 +117,11 @@
         <span class="home-agenda-progress-track"><span class="home-agenda-progress-bar"></span></span>
       </div>
       <div class="topbar">
-        <button class="wordmark" id="open-about" aria-label="settings">
+        <button class="wordmark" id="open-about" aria-label="Tings settings" title="Tings settings">
       <img data-header-brand src="./icons/tings-app-icon.svg" alt="" aria-hidden="true" />
-      <span class="wordmark-copy">
-        <span>Tings</span>
-        <small class="wordmark-date" id="home-date" aria-hidden="true"></small>
-      </span>
     </button>
     <div id="home-tag-filter" class="home-filter-bar" aria-label="home filters"></div>
-    <button type="button" class="home-feedback" id="home-open-feedback" hidden aria-label="send feedback"><svg class="feedback-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-feedback"/></svg></button>
+    <button type="button" class="icon-btn home-help" id="home-open-help" aria-label="Help, samples, and privacy" aria-haspopup="dialog" aria-controls="about-sheet"><i class="ti ti-question-mark" aria-hidden="true"></i></button>
     <button class="assistant-launch home-filter-trigger" id="open-assistant" type="button" hidden aria-label="ask Tings">
       <i class="ti ti-message-circle" aria-hidden="true"></i>
     </button>
@@ -137,7 +130,7 @@
       <div id="reminder-banner" class="reminder-banner" hidden></div>
       <div id="list"><div class="home-loading" role="status" aria-label="loading agenda"><span></span><span></span><span></span></div></div>
       <div id="home-week-plan" class="home-week-plan" hidden></div>
-      <p id="empty" style="display:none">habits, tasks, and planning<br><span class="empty-sub">Saved on this device. Tap Tings for settings, + to add, or tap anywhere to try samples.</span></p>
+      <p id="empty" style="display:none">Tap + to get started<br><span class="empty-sub">Or tap here to try samples.</span></p>
       <div class="home-select-bar" id="home-select-bar" role="toolbar" aria-label="bulk selection actions" hidden>
         <button type="button" class="icon-btn home-select-cancel" id="home-select-cancel" aria-label="exit selection">
           <i class="ti ti-x" aria-hidden="true"></i>
@@ -182,15 +175,15 @@
         <button class="mini-text-btn add-batch-exit" id="add-batch-exit" type="button" hidden>single item</button>
       </div>
       <div class="seg add-kind-seg" id="type-seg" role="group" aria-label="What would you like to add?" aria-describedby="add-type-help">
-        <button type="button" class="seg-opt on" data-v="keepup" aria-pressed="true"><span>habit<i class="ti ti-rotate-clockwise" aria-hidden="true"></i></span><small>done regularly</small></button>
-        <button type="button" class="seg-opt" data-v="task" aria-pressed="false"><span>task<i class="ti ti-circle-number-1-filled" aria-hidden="true"></i></span><small>one-time</small></button>
-        <button type="button" class="seg-opt" id="add-appointment-shortcut" data-v="event" aria-pressed="false"><span>event<i class="ti ti-clock-hour-3" aria-hidden="true"></i></span><small>at a set time</small></button>
+        <button type="button" class="seg-opt on" data-v="keepup" aria-pressed="true"><span>habit<i class="ti ti-rotate-clockwise" aria-hidden="true"></i></span></button>
+        <button type="button" class="seg-opt" data-v="task" aria-pressed="false"><span>task<i class="ti ti-circle-number-1-filled" aria-hidden="true"></i></span></button>
+        <button type="button" class="seg-opt" id="add-appointment-shortcut" data-v="event" aria-pressed="false"><span>event<i class="ti ti-clock-hour-3" aria-hidden="true"></i></span></button>
       </div>
       <p class="field-hint" id="add-type-help" hidden>Keep up a habit, finish a task, or reserve time for an event.</p>
       <label class="add-field-label" for="ting-message">What would you like to do?</label>
       <div class="name-icon-row">
         <input type="text" id="ting-message" name="message" maxlength="60" placeholder="e.g. Read a book" autocomplete="new-password" aria-autocomplete="none" data-form-type="other" data-lpignore="true" autocapitalize="sentences" autocorrect="on" spellcheck="true" enterkeyhint="done" />
-        <button type="button" class="ting-emoji-preview" id="ting-emoji-preview" aria-label="choose an icon (optional)" title="Choose an icon (optional)"></button>
+        <button type="button" class="ting-emoji-preview" id="ting-emoji-preview" aria-label="choose an icon (optional)" title="Choose an icon (optional)" aria-expanded="false" aria-controls="ting-emoji-edit"></button>
       </div>
       <div class="ting-emoji-edit" id="ting-emoji-edit" hidden>
         <div class="generic-emoji-wrap">
@@ -248,6 +241,12 @@
       </section>
       <div class="planning-grid planning-grid-single add-effort" id="add-minimal-effort">
         <div class="planning-field"><label for="ting-duration" id="add-duration-label">Time for each session</label><label class="range-value"><input type="number" id="ting-duration" min="1" max="720" inputmode="numeric" aria-labelledby="add-duration-label" /><span>min</span></label></div>
+        <div class="add-presets add-duration-presets" role="group" aria-label="Common session lengths">
+          <button type="button" data-add-duration="15" aria-pressed="false">15m</button>
+          <button type="button" data-add-duration="30" aria-pressed="false">30m</button>
+          <button type="button" data-add-duration="45" aria-pressed="false">45m</button>
+          <button type="button" data-add-duration="60" aria-pressed="false">1h</button>
+        </div>
       </div>
       <p class="add-conflict-note" id="add-conflict-note" role="status" aria-live="polite" hidden></p>
 
@@ -268,7 +267,6 @@
         <p class="field-hint" id="add-defaults-summary"></p>
         <div class="add-room-check">
           <button type="button" class="mini-text-btn" id="add-check-room">preview schedule</button>
-          <p class="field-hint">See how this fits with your next 7 days.</p>
           <p class="field-hint" id="add-room-result" role="status" aria-live="polite" hidden></p>
         </div>
         </section>
@@ -285,11 +283,11 @@
             </label>
           </div>
         </div>
-        <p class="field-hint" id="add-completion-hint">Mark it yourself when you finish.</p>
+        <p class="field-hint" id="add-completion-hint"></p>
         </section>
         <section class="add-option-group add-topics-section" id="add-topics-section" aria-labelledby="add-places-label">
           <h3 id="add-places-label">Topics &amp; places</h3>
-          <p class="field-hint">Group this item by topic and choose where it can happen.</p>
+          <p class="field-hint"></p>
           <div class="topic-chip-row" id="ting-tag-chips"></div>
         </section>
         <details class="add-option-group add-weather-options"><summary>Weather <span class="field-optional">(optional)</span></summary>
@@ -299,7 +297,6 @@
         <div id="ting-weather-location-wrap" class="weather-habit-location" hidden>
           <label class="field-label" for="ting-weather-location">check the weather at</label>
           <select id="ting-weather-location" class="settings-select"><option value="">home city</option></select>
-          <p class="field-hint">For when this isn’t tied to one place. A chosen place uses that place’s weather.</p>
         </div>
         <button type="button" class="mini-text-btn" id="ting-weather-profiles">edit saved weather</button>
         <button type="button" class="mini-text-btn time-set-city" id="ting-weather-city" hidden>set your city</button>
@@ -324,7 +321,6 @@
         </div>
       </div>
       <button type="button" class="minimal-mode-note" id="add-regular-mode" aria-label="open minimal mode in settings">More options in <span>settings</span></button>
-      <p class="field-hint add-next-step">You can adjust days, hours and other details after adding.</p>
       <div class="reset-confirm" id="add-batch-confirm" hidden>
         <p id="add-batch-confirm-label">Discard queued items?</p>
         <div class="btn-row">
@@ -466,7 +462,6 @@
         <section class="detail-page detail-section tune-section detail-summary-page" data-detail-nav="summary">
           <div class="detail-summary-entry">
             <h3>Item settings</h3>
-            <p>Tap a value to edit it.</p>
           </div>
           <div class="detail-summary" id="detail-summary"></div>
           <div id="detail-summary-setup" hidden>
@@ -599,7 +594,7 @@
             <button class="seg-opt on" data-schedule-view="allowed" aria-label="allowed — hard limits">allowed</button>
             <button class="seg-opt" data-schedule-view="preferred" aria-label="preferred — soft preference">preferred</button>
           </div>
-          <p class="field-hint schedule-view-hint" id="detail-schedule-view-hint">Hard limits — the planner only places this inside these days and hours.</p>
+          <p class="field-hint schedule-view-hint" id="detail-schedule-view-hint">Only these days and hours.</p>
           <div id="detail-schedule-allowed">
             <div id="detail-simple-allowed-fields">
               <span class="settings-sublabel">days</span>
@@ -618,9 +613,9 @@
                   <button type="button" class="mini-text-btn schedule-time-clear" id="detail-time-clear" hidden>clear</button>
                 </div>
                 <select class="settings-select" id="detail-time-kind" aria-label="allowed time type"><option value="window">time window</option><option value="fixed">fixed start</option></select>
-                <p class="field-hint schedule-time-lead">Choose the earliest start and latest finish. Use relative for times such as dawn, sunrise, or sunset.</p>
+                <p class="field-hint schedule-time-lead">Earliest start and latest finish.</p>
                 <div class="time-endpoints detail-time-endpoints" id="detail-allowed-time-row" data-field-prefix="allowed"></div>
-                <p class="field-hint time-empty-hint" id="detail-time-empty-hint">Leave blank for any time of day.</p>
+                <p class="field-hint time-empty-hint" id="detail-time-empty-hint">Any time if blank.</p>
               </div>
             </div>
           </div>
@@ -640,20 +635,22 @@
                 <span class="settings-sublabel compact-label">best time</span>
                 <button type="button" class="mini-text-btn schedule-time-clear" id="detail-preferred-time-clear" hidden>clear</button>
               </div>
-              <p class="field-hint schedule-time-lead">Soft hours the planner aims for when there's room. Use relative for times such as dawn, sunrise, or sunset.</p>
+              <p class="field-hint schedule-time-lead">Preferred start and finish.</p>
               <div class="time-endpoints detail-time-endpoints" id="detail-preferred-time-row" data-field-prefix="preferred"></div>
-              <p class="field-hint time-empty-hint" id="detail-preferred-time-empty-hint">Leave blank for any time of day.</p>
+              <p class="field-hint time-empty-hint" id="detail-preferred-time-empty-hint">Any time if blank.</p>
             </div>
           </div>
           <div class="detail-schedule-places detail-full-only">
             <span class="settings-sublabel" id="detail-places-label">places</span>
             <p class="field-hint" id="detail-places-hint">These places use the time window above.</p>
             <div class="topic-chip-row" id="detail-place-chips" data-tag-content="places"></div>
-            <label class="setting-toggle compact-toggle" id="detail-visit-row">
-              <span>mark done when visiting an allowed place</span>
-              <button class="setting-switch" id="detail-auto-visit" type="button" aria-pressed="false"><span class="switch-ui" aria-hidden="true"></span></button>
-            </label>
-            <p class="field-hint" id="detail-visit-help">An accurate location fix at a saved allowed place can check this off during its allowed hours and early window. Enable location in Settings. Browser detection works while Tings is open. Check-off tasks and build habits only, with splitting and value tracking off.</p>
+            <div class="settings-toggle-row" id="detail-visit-row">
+              <button class="setting-toggle setting-switch compact-toggle" id="detail-auto-visit" type="button" aria-pressed="false">
+                <span>mark done on arrival</span><span class="switch-ui" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="info-btn settings-info-btn" data-settings-help-target="detail-visit-help" aria-label="about marking done on arrival" aria-controls="detail-visit-help" aria-expanded="false"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
+              <div class="settings-help-body" id="detail-visit-help" hidden></div>
+            </div>
           </div>
           </details>
           <details class="detail-disclosure detail-full-only" id="detail-options-disclosure">
@@ -665,7 +662,7 @@
                 <span class="info-tooltip" id="detail-habit-options-help" role="tooltip" hidden>Add a row for a specific day, time, place, or weather rule. Fixed start uses the item's duration; a time window allows any start that fits. Row preferences and weather override the defaults.</span>
               </span>
             </div>
-            <p class="field-hint" id="detail-habit-options-hint">Optional. Add a row for a specific time or place.</p>
+            <p class="field-hint" id="detail-habit-options-hint" hidden></p>
             <div class="habit-option-list" id="detail-habit-option-list"></div>
             <button type="button" class="mini-text-btn habit-option-add" id="detail-habit-option-add">add option</button>
           </div>
@@ -696,12 +693,10 @@
             </label>
             <p class="field-hint" id="detail-show-weather-location-hint" hidden>Off uses your city’s weather.</p>
             <button type="button" class="mini-text-btn time-set-city" id="detail-weather-city" hidden>set your city</button>
-            <p class="field-hint" id="detail-weather-venue-hint">If you choose a place, Tings checks the weather there.</p>
           </details>
         </section>
         <section class="detail-page detail-section tune-section" data-detail-nav="effort">
           <details class="detail-disclosure" id="detail-duration-disclosure" open data-detail-essential="true"><summary>duration &amp; chunks</summary>
-          <p class="field-hint">How long this takes, and whether it can split into sessions.</p>
           <div class="planning-grid planning-grid-single" id="detail-effort-duration-grid">
             <div class="planning-field" id="detail-duration-field">
               <span>duration</span>
@@ -770,7 +765,7 @@
             <div class="planning-field">
               <span><span id="detail-auto-mark-label">auto mark done</span> <button type="button" class="info-btn" data-tip="detail-auto-mark-help" aria-label="about automatic logging"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
                 <div class="info-tooltip" id="detail-auto-mark-help" role="tooltip" hidden>Blank keeps scheduled completion manual. For breakable items, each planned agenda chunk is credited after it ends. This setting never completes a manual session.</div></span>
-              <small id="detail-auto-mark-summary">Blank keeps this manual.</small>
+              <small id="detail-auto-mark-summary" hidden></small>
               <label class="range-value" aria-label="auto mark done minutes, blank = manual">
                 <input type="text" id="detail-auto-mark" inputmode="numeric" maxlength="4" placeholder="—" />
                 <span id="detail-auto-mark-unit">min</span>
@@ -845,7 +840,15 @@
                 <button type="button" class="link-row-btn custom-app-confirm" id="detail-custom-app-confirm" aria-label="add custom app"><i class="ti ti-check" aria-hidden="true"></i></button>
                 <button type="button" class="link-row-btn custom-app-cancel" id="detail-custom-app-cancel" aria-label="cancel custom app"><i class="ti ti-x" aria-hidden="true"></i></button>
                 <input type="url" id="detail-custom-app-launch" placeholder="opens the app directly — optional, e.g. spotify://" aria-label="custom app direct open link" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
-                <p class="custom-app-hint">how to find it: try the app's name as a link (spotify://), search "app name" URL scheme, or paste a link shared from inside the app — a wrong one just opens the page above</p>
+                <div class="settings-help custom-app-help">
+                  <div class="settings-help-head">
+                    <span class="settings-sublabel">direct open link</span>
+                    <button type="button" class="info-btn settings-info-btn" data-settings-help-target="detail-custom-app-help" aria-label="about direct open links" aria-expanded="false" aria-controls="detail-custom-app-help"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
+                  </div>
+                  <div class="settings-help-body" id="detail-custom-app-help" hidden>
+                    <p class="custom-app-hint">Try the app's name as a link (spotify://), search "app name" URL scheme, or paste a link shared from inside the app — a wrong one just opens the page above.</p>
+                  </div>
+                </div>
               </div>
             </div>
             <div class="link-list" id="detail-link-list"></div>
@@ -864,7 +867,7 @@
           <details class="detail-disclosure" id="detail-actions-disclosure" open data-detail-essential="true"><summary>item actions</summary>
           <div class="habit-actions">
             <div class="detail-shared-display-control detail-full-only">
-              <span><b>shared display</b><small id="detail-shared-display-help">Choose what this display may do with this item</small></span>
+              <span><b>shared display</b><small id="detail-shared-display-help" hidden></small></span>
               <div class="seg detail-shared-display-seg" id="detail-shared-display" role="radiogroup" aria-label="Shared display access">
                 <button type="button" class="seg-opt" data-shared-display-mode="hidden" role="radio" aria-checked="false" tabindex="-1">hidden</button>
                 <button type="button" class="seg-opt" data-shared-display-mode="view" role="radio" aria-checked="false" tabindex="-1">view only</button>
@@ -890,19 +893,19 @@
             </div>
             <button class="habit-action detail-full-only" id="detail-ask-ai" type="button">
               <i class="ti ti-sparkles" aria-hidden="true"></i>
-              <span><b>change with AI</b><small>Ask the local assistant to edit this item</small></span>
+              <span><b>change with AI</b></span>
             </button>
             <button class="habit-action detail-full-only" id="detail-snooze" type="button">
               <i class="ti ti-moon" aria-hidden="true"></i>
-              <span><b>snooze</b><small>Hide for a few hours or days</small></span>
+              <span><b>snooze</b><small hidden></small></span>
             </button>
             <label class="setting-toggle habit-toggle"><span><b>start with a tap</b><small>Tap again to log it.</small></span><button class="setting-switch" id="detail-tap-session" type="button" aria-pressed="false"><span class="switch-ui" aria-hidden="true"></span></button></label>
             <button class="habit-action" id="detail-ignore-occurrence" type="button" hidden><i class="ti ti-eye-off" aria-hidden="true"></i><span><b>ignore this date</b><small>Hidden in Tings</small></span></button>
             <button class="habit-action" id="detail-ignore-series" type="button" hidden><i class="ti ti-eye-off" aria-hidden="true"></i><span><b>ignore all dates</b><small>Hidden in Tings</small></span></button>
-            <button class="habit-action" id="detail-duplicate" type="button"><i class="ti ti-copy" aria-hidden="true"></i><span><b>duplicate</b><small>Opens a copy to edit</small></span></button>
+            <button class="habit-action" id="detail-duplicate" type="button"><i class="ti ti-copy" aria-hidden="true"></i><span><b>duplicate</b></span></button>
             <button class="habit-action danger" id="detail-delete" type="button">
               <i class="ti ti-trash" aria-hidden="true"></i>
-              <span><b>remove</b><small>Undo appears for a few seconds</small></span>
+              <span><b>remove</b></span>
             </button>
             <div class="reset-confirm" id="detail-delete-confirm" hidden>
               <p id="detail-delete-question">Remove this habit?</p>
@@ -1056,40 +1059,40 @@
   </div>
 
   <!-- about sheet -->
-  <div class="sheet-wrap" id="about-sheet">
-    <div class="sheet about-sheet">
+  <div class="sheet-wrap home-page" id="about-sheet">
+    <div class="sheet about-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <div class="about-hero">
         <img src="./favicon.svg" alt="" aria-hidden="true" />
         <div>
-          <span class="sheet-eyebrow">your days, in rhythm</span>
-          <p class="sheet-title">Tings</p>
-          <p class="about-copy">Habits, tasks, and a plan that adapts to your routine. Private by default.</p>
+          <span class="sheet-eyebrow">Tings</span>
+          <p class="sheet-title" id="help-title">Help &amp; support</p>
+          <p class="about-copy">Guides, sample routines, and feedback. Private by default.</p>
         </div>
-        <button type="button" class="icon-btn about-hero-close" id="about-head-close" aria-label="close about Tings"><i class="ti ti-x" aria-hidden="true"></i></button>
+        <button type="button" class="icon-btn about-hero-close" id="about-head-close" aria-label="Close help"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
       <div class="about-hub">
         <section class="about-hub-group">
-          <span class="about-hub-label">help</span>
+          <span class="about-hub-label">Learn Tings</span>
           <div class="btn-row about-actions">
-            <button class="btn" id="start-essentials-coach" type="button"><i class="ti ti-route" aria-hidden="true"></i> quick start</button>
-            <button class="btn" id="start-advanced-coach" type="button"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> advanced coach</button>
+            <button class="btn" id="start-essentials-coach" type="button"><i class="ti ti-route" aria-hidden="true"></i> Quick start</button>
+            <button class="btn" id="start-advanced-coach" type="button"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> Advanced coach</button>
             <!-- real anchor + target=_blank so installed PWAs hand the docs to the actual browser instead of keeping them in the standalone window -->
-            <a class="btn" id="open-docs" href="https://aretefoundry.github.io/tings/" target="_blank" rel="noopener"><i class="ti ti-book-2" aria-hidden="true"></i> help &amp; docs</a>
+            <a class="btn" id="open-docs" href="https://aretefoundry.github.io/tings/" target="_blank" rel="noopener"><i class="ti ti-book-2" aria-hidden="true"></i> Help &amp; docs</a>
           </div>
         </section>
         <section class="about-hub-group">
-          <span class="about-hub-label">this device</span>
+          <span class="about-hub-label">On this device</span>
           <div class="btn-row about-actions">
-            <button class="btn" id="open-install-guide" type="button"><i class="ti ti-download" aria-hidden="true"></i> install app</button>
-            <button class="btn" id="open-sample-habits"><i class="ti ti-sparkles" aria-hidden="true"></i> samples</button>
+            <button class="btn" id="open-install-guide" type="button"><i class="ti ti-download" aria-hidden="true"></i> Install app</button>
+            <button class="btn" id="open-sample-habits"><i class="ti ti-sparkles" aria-hidden="true"></i> Sample routines</button>
           </div>
         </section>
         <div class="btn-row about-actions about-hub-foot">
           <div class="about-feedback-row" id="about-feedback-row" hidden>
-            <button type="button" class="btn" id="open-feedback" hidden><svg class="feedback-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-feedback"/></svg> send feedback</button>
+            <button type="button" class="btn" id="open-feedback" hidden><svg class="feedback-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-feedback"/></svg> Send feedback</button>
             <span data-ui-leave="feedback"></span>
           </div>
-          <button class="btn" id="open-privacy" type="button"><i class="ti ti-shield-lock" aria-hidden="true"></i> privacy</button>
+          <button class="btn" id="open-privacy" type="button"><i class="ti ti-shield-lock" aria-hidden="true"></i> Privacy</button>
           <button class="btn primary" id="about-close"><i class="ti ti-check" aria-hidden="true"></i> done</button>
         </div>
       </div>
@@ -1101,9 +1104,8 @@
     <div class="sheet feedback-sheet" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
       <div class="feedback-head">
         <div>
-          <span class="sheet-eyebrow">optional</span>
           <p class="sheet-title" id="feedback-title">Feedback</p>
-          <p class="about-copy" id="feedback-lead">Filled in from this device. A note is optional.</p>
+          <p class="about-copy" id="feedback-lead">Auto-filled from this device.</p>
         </div>
         <button type="button" class="icon-btn" id="feedback-close" aria-label="close feedback"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
@@ -1141,7 +1143,7 @@
         <div>
           <span class="sheet-eyebrow">stays on this device</span>
           <p class="sheet-title">Privacy</p>
-          <p class="about-copy">Tings is open source, with no account. Your list stays in this browser. The cloud-up mark is on the few features that contact a service, each for a stated job.</p>
+          <p class="about-copy">Open source, no account. Your data stays on this device.</p>
         </div>
         <button type="button" class="icon-btn about-hero-close" id="privacy-head-close" aria-label="close privacy"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
@@ -1161,7 +1163,7 @@
         <p class="sheet-title">samples</p>
         <button type="button" class="icon-btn" id="sample-habits-close" aria-label="close samples"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
-      <p class="about-copy">A habit repeats; a task is one-off. Add one to make it yours, or try all and keep what you like.</p>
+      <p class="about-copy">Add one to make it yours, or try all five.</p>
       <div class="sample-habits-stack">
         <div class="sample-habits-list" id="sample-habits-preview" aria-label="starter habits and tasks"></div>
         <div class="btn-row sample-habits-add-row">
@@ -1173,7 +1175,7 @@
             <i class="ti ti-chevron-down" aria-hidden="true"></i>
           </button>
           <div class="settings-collapse-body" id="sample-blocks-body" hidden>
-            <p class="field-hint">Sun-based sleep on your busy-time schedule: combines a night-time start with the next sunrise, and ends 40m before sunrise. Needs your city (Settings → Locations).</p>
+            <div data-settings-help-title="sun-based sleep" data-settings-help-id="sample-blocks-help"><p class="field-hint">Combines a night-time start with the next sunrise and ends 40m before sunrise. Set your city under Settings → Locations first.</p></div>
             <div class="sample-habits-list" id="sample-blocks-preview" aria-label="sample busy time demos"></div>
           </div>
         </section>
@@ -1183,7 +1185,7 @@
             <i class="ti ti-chevron-down" aria-hidden="true"></i>
           </button>
           <div class="settings-collapse-body" id="sample-prayers-body" hidden>
-            <p class="field-hint">Optional Fajr–Isha demos with prayer-time windows from your city (Settings → Locations). Set a city first, then add one prayer or all five. Isha ends at Islamic midnight, halfway between sunset and the next dawn.</p>
+            <div data-settings-help-title="Fajr–Isha windows" data-settings-help-id="sample-prayers-help"><p class="field-hint">Prayer-time windows from your city (Settings → Locations). Set a city first, then add one prayer or all five. Isha ends at Islamic midnight, halfway between sunset and the next dawn.</p></div>
             <div class="sample-habits-list" id="sample-prayers-preview" aria-label="daily prayer demos"></div>
             <div class="btn-row sample-habits-add-row">
               <button type="button" class="btn" id="sample-prayers-add">add all prayers</button>
@@ -1275,7 +1277,6 @@
               <button type="button" class="seg-opt" data-seg-value="icon">symbol only</button>
               <button type="button" class="seg-opt" data-seg-value="hide">hide</button>
             </div>
-            <p class="field-hint settings-full-only">Choose how the agenda time appears on each item.</p>
             <div class="settings-grid" data-ui-toggles="cardsAfterTime"></div>
           </div>
         </section>
@@ -1287,7 +1288,6 @@
             <i class="ti ti-chevron-down" aria-hidden="true"></i>
           </button>
           <div class="settings-collapse-body" id="settings-reminders-body" hidden>
-            <p class="field-hint">Heads-ups for dated tasks and events.</p>
             <div class="settings-grid" data-ui-toggles="reminders"></div>
             <div data-settings-help-title="notification delivery &amp; privacy" data-settings-help-id="settings-notifications-help"><p class="field-hint">The in-app banner works without notification permission. System alerts are best effort and may use the encrypted push relay when available. Detailed text is optional; leave it off to keep system alerts generic.</p></div>
           </div>
@@ -1301,8 +1301,7 @@
           <div class="settings-collapse-body" id="settings-calendar-body" hidden>
             <button type="button" class="btn" id="refresh-agenda" data-refresh-agenda>Refresh</button>
             <div id="calendar-device-controls" hidden></div>
-            <p class="field-hint">Import a Google, Apple or Outlook calendar export (.ics), or a calendar PDF. Choose the .ics file inside Google's export ZIP.</p>
-            <p class="field-hint">ICS import dates (including recurring events). Times appear in this device's time zone. Imported copies stay on this device; re-import to add or update meetings.</p>
+            <div data-settings-help-title="import ICS or PDF" data-settings-help-id="settings-calendar-import-help"><p class="field-hint">Import a Google, Apple or Outlook calendar export (.ics), or a calendar PDF. Choose the .ics file inside Google's export ZIP.</p><p class="field-hint">ICS import dates include recurring events. Times appear in this device's time zone. Imported copies stay on this device; re-import to add or update meetings.</p></div>
             <label class="settings-sublabel" for="calendar-ics-from">ICS from</label>
             <input type="date" id="calendar-ics-from" class="settings-select" />
             <label class="settings-sublabel" for="calendar-ics-to">ICS through</label>
@@ -1314,17 +1313,16 @@
             </div>
             <!-- Not [hidden]: iOS Safari ignores programmatic .click() on display:none / hidden file inputs. -->
             <input type="file" id="calendar-pdf-input" class="file-input-native" accept="text/calendar,.ics,application/pdf,.pdf" />
-            <div data-settings-help-title="count meeting time toward" data-settings-help-for="calendar-credit-habit" data-settings-help-id="settings-calendar-credit-help"><p>Choose a build or limit habit with daily hours, such as Work. Overlapping meetings count once. The habit is allowed to split across sessions so it can fit around meetings.</p></div>
+            <div data-settings-help-title="count meeting time toward" data-settings-help-for="calendar-credit-habit" data-settings-help-id="settings-calendar-credit-help"><p>Choose a build or limit habit with daily hours, such as Work. Overlapping meetings count once. The habit is allowed to split across sessions so it can fit around meetings.</p><p>Phone, ICS and PDF meetings count. Events you add in Tings and all-day tasks do not.</p></div>
             <select id="calendar-credit-habit" class="settings-select">
               <option value="">none</option>
             </select>
-            <p class="field-hint" id="calendar-credit-hint">Phone, ICS and PDF meetings count. Events you add in Tings do not.</p>
+            <p class="field-hint" id="calendar-credit-hint" hidden></p>
             <label class="settings-sublabel" for="calendar-allday-mode">all-day events</label>
             <select id="calendar-allday-mode" class="settings-select">
               <option value="skip">skip</option>
               <option value="tasks">show as a task on that day</option>
             </select>
-            <p class="field-hint">All-day tasks don’t count toward meeting time.</p>
             <div id="calendar-pdf-preview" class="calendar-pdf-preview" hidden></div>
             <div class="btn-row" id="calendar-pdf-actions" hidden>
               <button class="btn primary" id="calendar-pdf-import" type="button">import meetings</button>
@@ -1360,7 +1358,7 @@
             <span data-ui-leave="weather"></span>
           </div>
           <div class="settings-collapse-body" id="settings-weather-body" hidden>
-            <p class="field-hint">Save up to 10 weather profiles, then choose one on a habit or place.</p>
+            <p class="field-hint">Up to 10 profiles for items and places.</p>
             <div data-settings-help-title="weather profiles" data-settings-help-id="settings-weather-help"><p class="field-hint">Save up to ten kinds of weather, such as dry or mild, then choose one on a habit. Rules combine into one 0–100 score. Set each rule's relative priority to low, medium, or high. Prefer lower/higher is ranked against the actual seven-day forecast for that place, so the baseline changes with the week and season. Limits can use fixed values or 0–100 forecast percentiles; hard rejects flexible times outside them. Each rule shows its metric's scale in your display unit (°F/°C, in/mm, mph/km/h — see the unit settings below); a rule with no preference and no bounds stays inactive until you set one.</p></div>
             <div class="settings-manager-card" id="weather-settings-summary-card">
               <div class="settings-manager-card-top">
@@ -1418,7 +1416,6 @@
             <div id="settings-prayer-calculation" hidden>
               <span class="settings-sublabel">calculation method</span>
               <select id="setting-prayer-method" class="mini-select"></select>
-              <p class="field-hint">For prayer tracking, choose the calculation convention you follow.</p>
               <span class="settings-sublabel">Asr school (madhab)</span>
               <div class="seg compact-seg" id="prayer-madhab-seg" role="group" aria-label="madhab">
                 <button type="button" class="seg-opt" data-prayer-madhab="shafi">Shafi (standard)</button>
@@ -1443,7 +1440,7 @@
             <i class="ti ti-chevron-down" aria-hidden="true"></i>
           </button>
           <div class="settings-collapse-body" id="settings-topics-body" hidden>
-            <p class="field-hint">Labels for search and history. They don’t change what’s due today.</p>
+            <p class="field-hint">For search and history only.</p>
             <div class="topic-manage-row">
               <input type="text" id="topic-name" placeholder="new topic" maxlength="32" autocomplete="off" />
               <button class="btn primary" id="topic-add" type="button">add</button>
@@ -1460,7 +1457,6 @@
             <span data-ui-leave="geocode"></span>
           </div>
           <div class="settings-collapse-body" id="settings-locations-body" hidden>
-            <p class="field-hint">Save places, categorize them by type and indoor/outdoor setting, and use them on habits and tasks.</p>
             <div class="settings-manager-card" id="location-settings-summary-card">
               <div class="settings-manager-card-top">
                 <div class="settings-manager-card-meta">
@@ -1483,7 +1479,7 @@
             </div>
             <div data-settings-help-title="location &amp; privacy" data-settings-help-id="settings-location-privacy-help"><p class="field-hint">GPS is used on this phone for presence. Driving route estimates send GPS coordinates to OSRM, an open routing service, including from here. If city below is still empty, the first fix sends a coarse location once to Photon or Nominatim to name the city — it does not follow you to other cities.</p></div>
             <span class="settings-sublabel">city <span data-ui-leave="geocode"></span></span>
-            <p class="field-hint">Used for weather and relative times; filled from your first location.</p>
+            <p class="field-hint">For weather and relative times.</p>
             <div class="home-city-row">
               <input type="text" id="home-city-input" class="settings-text-input" placeholder="city name (e.g. New York)" autocomplete="off" />
               <button class="btn primary" id="home-city-set" type="button">set</button>
@@ -1508,7 +1504,7 @@
             <i class="ti ti-chevron-down" aria-hidden="true"></i>
           </button>
           <div class="settings-collapse-body" id="settings-defaults-body" hidden>
-            <p class="field-hint">Starting choices for new items; existing items stay the same.</p>
+            <p class="field-hint">Applies to new items only.</p>
             <span class="settings-sublabel">start the add page with</span>
             <div class="seg compact-seg" id="default-type-seg">
               <button class="seg-opt" data-default-type="keepup">build</button>
@@ -1519,7 +1515,7 @@
             <span class="settings-sublabel">defaults for</span>
             <div class="seg compact-seg" id="default-profile-seg" role="group" aria-label="defaults for"><button type="button" class="seg-opt" data-default-profile="habit">habits</button><button type="button" class="seg-opt" data-default-profile="task">tasks</button></div>
             <div id="default-rhythm-row"><span class="settings-sublabel">how often</span><div class="range-row"><label class="range-value"><input type="number" id="setting-default-times" min="1" max="183" aria-label="default times per period" /><span>×</span></label><span class="rhythm-in">in</span><label class="range-value"><input type="number" id="setting-default-days" min="1" max="183" aria-label="default period days" /><span>d</span></label></div></div>
-            <div id="default-due-row" hidden><label class="settings-sublabel" for="setting-default-due">due date</label><select class="settings-select" id="setting-default-due"><option value="today">today</option><option value="tomorrow">tomorrow</option><option value="none">no date · someday</option></select><p class="field-hint">Uses the day you create the task. Set a start time on the add page.</p></div>
+            <div id="default-due-row" hidden><label class="settings-sublabel" for="setting-default-due">due date</label><select class="settings-select" id="setting-default-due"><option value="today">today</option><option value="tomorrow">tomorrow</option><option value="none">no date · someday</option></select><p class="field-hint">Dates are relative to the day you add the task.</p></div>
             <span class="settings-sublabel">importance</span>
             <div class="seg compact-seg" id="default-priority-seg" role="group" aria-label="importance">
               <button type="button" class="seg-opt" data-default-priority="0" title="critical">P0</button>
@@ -1553,8 +1549,8 @@
               <input type="number" inputmode="numeric" id="setting-default-min-chunk" min="15" max="720" step="1" />
               <output id="setting-default-min-chunk-label"></output>
             </label>
-            <span class="settings-sublabel">allowed days</span><div class="schedule-chip-row" id="default-weekdays" role="group" aria-label="default allowed weekdays"></div><p class="field-hint">No selected days means every day is allowed.</p>
-            <span class="settings-sublabel">allowed time</span><div class="plan-field-row"><input type="time" class="plan-time-input" id="setting-default-time-start" step="300" aria-label="default allowed start time" /><span>to</span><input type="time" class="plan-time-input" id="setting-default-time-end" step="300" aria-label="default allowed end time" /><button type="button" class="mini-text-btn" id="default-time-clear">clear</button></div><p class="field-hint">Blank leaves the day open. Busy times still apply.</p>
+            <span class="settings-sublabel">allowed days</span><div class="schedule-chip-row" id="default-weekdays" role="group" aria-label="default allowed weekdays"></div><p class="field-hint">Blank = every day.</p>
+            <span class="settings-sublabel">allowed time</span><div class="plan-field-row"><input type="time" class="plan-time-input" id="setting-default-time-start" step="300" aria-label="default allowed start time" /><span>to</span><input type="time" class="plan-time-input" id="setting-default-time-end" step="300" aria-label="default allowed end time" /><button type="button" class="mini-text-btn" id="default-time-clear">clear</button></div><p class="field-hint">Any time if blank.</p>
             <span class="settings-sublabel">allowed places</span><div class="topic-chip-row" id="default-places-chips" data-tag-content="places"></div>
             <span class="settings-sublabel">default topics</span>
             <div class="topic-chip-row" id="default-topics-chips"></div>
@@ -1576,7 +1572,7 @@
                 <span class="switch-ui" aria-hidden="true"></span>
               </button>
               <button type="button" class="info-btn settings-info-btn" data-settings-help-target="settings-local-assistant-help" aria-label="about the local assistant" aria-expanded="false" aria-controls="settings-local-assistant-help"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
-              <div class="settings-help-body" id="settings-local-assistant-help" hidden><p>Download the assistant once to use it on this device, including offline. No account or server is needed. Downloads start only when you choose download. With Needle 3, your requests stay on this device. You review proposed changes before applying them. You can also use your existing Ollama or LM Studio server.</p><p>Every request is interpreted by the local model, Needle 3 (Apache License 2.0). Tings then validates tool arguments and reads or changes app data deterministically.</p></div>
+              <div class="settings-help-body" id="settings-local-assistant-help" hidden><p>Download the assistant once to use it on this device, including offline. No account or server is needed. Downloads start only when you choose download. With Needle 3, your requests stay on this device. You review proposed changes before applying them. You can also use your existing Ollama or LM Studio server.</p><p>Saved in this browser or app; if device storage is cleared, you can download again. Works best with short requests; complex requests may need a larger model. Every request is interpreted by Needle 3 (Apache License 2.0), and Tings validates tool arguments before changing data.</p></div>
             </div>
             <details class="settings-disclosure" id="assistant-setup-guide">
               <summary>setup instructions</summary>
@@ -1613,16 +1609,19 @@
                   <button type="button" class="btn" data-needle-cancel hidden>cancel download</button>
                   <button type="button" class="btn" data-needle-remove hidden>remove download</button>
                 </div>
-                <p class="field-hint">Saved in this browser or app. If device storage is cleared, you can download again. The assistant works best with short requests; complex requests may need a larger model.</p>
               </div>
               <div class="assistant-needle-panel" data-local-llm-panel hidden>
-                <button class="setting-toggle setting-switch" type="button" id="setting-local-llm-fallback" aria-pressed="false">
-                  <span>
-                    <b>on-device Q&amp;A &amp; fallback model</b>
-                    <small>Answers questions this chat cannot yet, and rescues edits it misreads, using Android system AI when available or a local model on this phone. Writes still preview before anything is saved.</small>
-                  </span>
-                  <span class="switch-ui" aria-hidden="true"></span>
-                </button>
+                <div class="settings-toggle-row">
+                  <button class="setting-toggle setting-switch" type="button" id="setting-local-llm-fallback" aria-pressed="false">
+                    <span>
+                      <b>on-device Q&amp;A &amp; fallback model</b>
+                      <small>Extra questions and fallback edits locally.</small>
+                    </span>
+                    <span class="switch-ui" aria-hidden="true"></span>
+                  </button>
+                  <button type="button" class="info-btn settings-info-btn" data-settings-help-target="settings-local-llm-help" aria-label="about on-device fallback model" aria-expanded="false" aria-controls="settings-local-llm-help"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
+                  <div class="settings-help-body" id="settings-local-llm-help" hidden><p>Answers questions this chat cannot yet, and rescues edits it misreads, using Android system AI when available or a local model on this phone. Writes still preview before anything is saved.</p></div>
+                </div>
                 <div data-local-llm-model-row hidden>
                   <label class="settings-sublabel" for="setting-local-llm-model">on-device engine</label>
                   <select class="mini-select" id="setting-local-llm-model"></select>
@@ -1660,7 +1659,7 @@
                 <button class="setting-toggle setting-switch" type="button" id="setting-local-assistant-debug" aria-pressed="false">
                   <span>
                     <b>show assistant debug</b>
-                    <small>In the chat, print parse, model routing, every tool call and result, thinking, and context use. Also logs to this browser’s console. Stays on this device.</small>
+                    <small>Show parse, routing, and tool trace in chat.</small>
                   </span>
                   <span class="switch-ui" aria-hidden="true"></span>
                 </button>
@@ -1695,8 +1694,7 @@
             <span class="settings-label">Siri &amp; Shortcuts</span><i class="ti ti-chevron-down" aria-hidden="true"></i>
           </button>
           <div class="settings-collapse-body" id="settings-siri-body" hidden>
-            <p class="field-hint">Use Siri even while Tings Planner is closed. Try “Capture a task in Tings Planner”, “New habit in Tings Planner”, “Schedule an event in Tings Planner”, “Plan with Tings Planner”, or “Morning briefing in Tings Planner”.</p>
-            <p class="field-hint">For shorter triggers without the app name, set up personal shortcuts (“Plan Task”, “Plan Habit”, “Plan Event”, “Plan Edit”), train Vocal Shortcuts, or add Tings Planner controls to your Lock Screen, Control Center, or Action Button.</p>
+            <div data-settings-help-title="Siri phrases &amp; shortcuts" data-settings-help-id="settings-siri-help"><p class="field-hint">Use Siri even while Tings Planner is closed. Try “Capture a task in Tings Planner”, “New habit in Tings Planner”, “Schedule an event in Tings Planner”, “Plan with Tings Planner”, or “Morning briefing in Tings Planner”.</p><p class="field-hint">For shorter triggers without the app name, set up personal shortcuts (“Plan Task”, “Plan Habit”, “Plan Event”, “Plan Edit”), train Vocal Shortcuts, or add Tings Planner controls to your Lock Screen, Control Center, or Action Button.</p></div>
             <div class="btn-row">
               <button class="btn primary" type="button" id="siri-open-setup">open Siri &amp; voice setup</button>
               <button class="btn" type="button" id="siri-needle-download" hidden>download Needle 3 for Siri · 35 MB</button>
@@ -1713,9 +1711,8 @@
             <span data-ui-leave="agenda"></span>
           </div>
           <div class="settings-collapse-body" id="settings-agenda-body" hidden>
-            <p class="field-hint">Connect a personal clone or a glance display.</p>
-            <p class="field-hint">To use this device as your personal clone, <a id="settings-agenda-join" href="./agenda-display.html">pair this device</a>. Scan its QR from your main device. Existing items here are replaced by the paired library; export a backup first if needed.</p>
-            <div data-settings-help-title="pairing &amp; sync" data-settings-help-id="settings-sharing-help"><p class="field-hint">Pair at most two screens: one full-app display (personal clone or shared items) and one glance display. Personal clone copies every task and habit so either device can add, edit, complete, or remove them. Shared items only copies items allowed from their detail pages. Glance display shows a read-across-the-room agenda it can mark done, which is the right choice for an older or slower frame. Pairing is QR-only: scan the display from this app, type its separate 8-digit code, and explicitly approve it. Approving a second screen does not sign the other out.</p></div>
+            <p class="field-hint"><a id="settings-agenda-join" href="./agenda-display.html">Pair this device</a> as a personal clone. Replaces items here — export a backup first.</p>
+            <div data-settings-help-title="pairing &amp; sync" data-settings-help-id="settings-sharing-help"><p class="field-hint">Connect a personal clone or a glance display. Pair at most two screens: one full-app display (personal clone or shared items) and one glance display. Personal clone copies every task and habit so either device can add, edit, complete, or remove them. Shared items only copies items allowed from their detail pages. Glance display shows a read-across-the-room agenda it can mark done, which is the right choice for an older or slower frame. Pairing is QR-only: scan the display from this app, type its separate 8-digit code, and explicitly approve it. Approving a second screen does not sign the other out. Scan a new QR when display access expires.</p></div>
             <div id="settings-agenda-empty">
               <button type="button" class="btn primary" id="settings-agenda-create">create display feed</button>
             </div>
@@ -1735,7 +1732,6 @@
                 <option value="30">every 30 days</option>
                 <option value="7">every 7 days</option>
               </select>
-              <p class="field-hint">Scan a new QR when display access expires.</p>
               <span class="settings-sublabel" id="settings-agenda-scope-label">glance-view compatibility</span>
               <div class="btn-row">
                 <select id="settings-agenda-scope-mode" class="mini-select">
@@ -1744,7 +1740,7 @@
                 </select>
                 <input id="settings-agenda-scope-value" class="settings-text-input" type="number" min="1" max="50" step="1" value="20" aria-label="agenda publish scope value" />
               </div>
-              <p class="field-hint" id="settings-agenda-scope-hint">Older display builds receive at most 50 upcoming rows, never beyond tomorrow.</p>
+              <p class="field-hint" id="settings-agenda-scope-hint">Up to 50 upcoming rows, through tomorrow.</p>
               <span class="settings-sublabel">signed-in displays</span>
               <div id="settings-agenda-devices"></div>
               <p class="field-hint" id="settings-agenda-devices-empty">No display is signed in yet. Scan a QR to add one.</p>
@@ -1799,7 +1795,7 @@
               <button type="button" class="seg-opt" data-seg-value="60">60</button>
               <button type="button" class="seg-opt" data-seg-value="0">off</button>
             </div>
-            <p class="field-hint">Entries kept per habit; off keeps all history.</p>
+            <p class="field-hint">Per habit; off keeps all.</p>
             <div class="btn-row">
               <button class="btn" id="retention-clean-now" type="button">clean now</button>
             </div>
@@ -1853,7 +1849,7 @@
   <div class="sheet-wrap" id="snooze-sheet">
     <div class="sheet snooze-sheet">
       <p class="sheet-name" id="snooze-name"></p>
-      <p class="sheet-sub" id="snooze-sub">Choose how long to hide this habit.</p>
+      <p class="sheet-sub" id="snooze-sub" hidden></p>
       <button class="btn primary" id="snooze-show-now" type="button" hidden>show now</button>
       <div class="snooze-options snooze-options-hours">
         <button class="btn" data-snooze-hours="1">1h</button>
@@ -1919,7 +1915,7 @@
         <span class="utility-sheet-icon amber"><i class="ti ti-bell" aria-hidden="true"></i></span>
         <div class="utility-sheet-copy">
           <p class="sheet-title" id="reminder-quick-name"></p>
-          <p class="sheet-sub" id="reminder-quick-sub">Phone reminders are saved on this phone.</p>
+          <p class="sheet-sub" id="reminder-quick-sub" hidden>Phone reminders are saved on this phone.</p>
         </div>
         <button class="icon-btn utility-sheet-close" type="button" id="reminder-quick-close" aria-label="close reminders"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
@@ -1952,7 +1948,10 @@
     <div class="sheet day-capacity-sheet">
       <div class="capacity-sheet-head">
         <div>
-          <p class="sheet-name" id="day-capacity-title">day agenda audit</p>
+          <div class="capacity-sheet-title-row">
+            <p class="sheet-name" id="day-capacity-title">day agenda audit</p>
+            <button type="button" class="planner-state-indicator capacity-planner-state" id="day-capacity-planner-state" hidden></button>
+          </div>
           <p class="sheet-sub" id="day-capacity-sub"></p>
         </div>
         <div class="capacity-sheet-actions">
@@ -1972,14 +1971,14 @@
   </div>
 
   <!-- slipped habits sheet -->
-  <div class="sheet-wrap" id="slipped-sheet" role="dialog" aria-modal="true" aria-labelledby="slipped-title">
+  <div class="sheet-wrap home-page" id="slipped-sheet" role="dialog" aria-modal="true" aria-labelledby="slipped-title">
     <div class="sheet context-sheet slipped-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon missed"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></span>
         <div class="context-sheet-copy">
-          <span class="sheet-eyebrow">needs a next step</span>
+          <span class="sheet-eyebrow">Today’s review</span>
           <p class="sheet-name" id="slipped-title">missed</p>
-          <p class="sheet-sub">Log it, hide it until tonight, or open it to reschedule.</p>
+          <p class="sheet-sub" hidden></p>
         </div>
         <button class="mini-nav" id="slipped-close" type="button" aria-label="close missed list">
           <i class="ti ti-x" aria-hidden="true"></i>
@@ -1990,14 +1989,14 @@
   </div>
 
   <!-- compact forecast context opened from Home and Calendar -->
-  <div class="sheet-wrap" id="weather-context-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-context-title">
+  <div class="sheet-wrap home-page" id="weather-context-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-context-title">
     <div class="sheet context-sheet weather-context-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon weather" id="weather-context-icon"><i class="ti ti-cloud" aria-hidden="true"></i></span>
         <div class="context-sheet-copy">
-          <span class="sheet-eyebrow" id="weather-context-eyebrow">forecast context</span>
+          <span class="sheet-eyebrow" id="weather-context-eyebrow">Forecast</span>
           <p class="sheet-name" id="weather-context-title">weather</p>
-          <p class="sheet-sub" id="weather-context-sub">Switch days, then overlay hourly graphs on the same clock.</p>
+          <p class="sheet-sub" id="weather-context-sub"></p>
         </div>
         <button class="mini-nav" id="weather-context-close" type="button" aria-label="close weather context">
           <i class="ti ti-x" aria-hidden="true"></i>
@@ -2005,14 +2004,14 @@
       </div>
       <div id="weather-context-content"></div>
       <div class="btn-row weather-context-actions">
-        <button class="btn" id="weather-context-settings" type="button">weather settings</button>
+        <button class="btn" id="weather-context-settings" type="button"><i class="ti ti-settings" aria-hidden="true"></i> Weather settings</button>
         <button class="btn primary" id="weather-context-done" type="button">done</button>
       </div>
     </div>
   </div>
 
   <!-- weather metric drill-down sheet (hourly detail for one summary card) -->
-  <div class="sheet-wrap" id="weather-metric-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-metric-title">
+  <div class="sheet-wrap home-page" id="weather-metric-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-metric-title">
     <div class="sheet context-sheet weather-metric-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon weather" id="weather-metric-icon"><i class="ti ti-temperature" aria-hidden="true"></i></span>
@@ -2034,7 +2033,7 @@
   </div>
 
   <!-- full-height agenda/weather comparison opened from an hourly metric -->
-  <div class="sheet-wrap" id="weather-agenda-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-agenda-title">
+  <div class="sheet-wrap home-page" id="weather-agenda-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-agenda-title">
     <div class="sheet context-sheet weather-agenda-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon weather" id="weather-agenda-icon"><i class="ti ti-calendar-time" aria-hidden="true"></i></span>
@@ -2057,14 +2056,13 @@
   </div>
 
   <!-- free time sheet -->
-  <div class="sheet-wrap" id="free-time-sheet" role="dialog" aria-modal="true" aria-labelledby="free-time-title">
+  <div class="sheet-wrap home-page" id="free-time-sheet" role="dialog" aria-modal="true" aria-labelledby="free-time-title">
     <div class="sheet context-sheet free-time-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon open"><i class="ti ti-clock-hour-4" aria-hidden="true"></i></span>
         <div class="context-sheet-copy">
-          <span class="sheet-eyebrow">room in your day</span>
+          <span class="sheet-eyebrow">Availability</span>
           <p class="sheet-name" id="free-time-title">open time</p>
-          <p class="sheet-sub">See the stretches that can still hold a habit or task. Switch days to compare the same time.</p>
         </div>
         <button class="mini-nav" id="free-time-weather" type="button" hidden aria-expanded="false" aria-label="add weather context">
           <i class="ti ti-cloud-plus" aria-hidden="true"></i>
@@ -2100,8 +2098,14 @@
   <!-- temporary agenda order / doing-now -->
   <div class="sheet-wrap" id="order-link-sheet" role="dialog" aria-modal="true" aria-labelledby="order-link-title">
     <div class="sheet order-link-sheet">
-      <p class="sheet-name" id="order-link-title">Reorder?</p>
-      <p class="sheet-sub" id="order-link-sub">Just for today. Clears when done.</p>
+      <div class="settings-help">
+        <div class="settings-help-head">
+          <p class="sheet-name" id="order-link-title">Reorder?</p>
+          <button type="button" class="info-btn settings-info-btn" data-settings-help-target="order-link-help" aria-label="about keeping position" aria-expanded="false" aria-controls="order-link-help"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
+        </div>
+        <div class="settings-help-body" id="order-link-help" hidden><p>Choose above or below for this day. “Every time” repeats until removed.</p></div>
+      </div>
+      <p class="sheet-sub" id="order-link-sub">For today</p>
       <p class="order-link-summary" id="order-link-summary"></p>
       <div class="order-link-rows" id="order-link-rows"></div>
       <div class="seg order-link-repeat" id="order-link-repeat" role="group" aria-label="how long this order lasts">
@@ -2208,7 +2212,7 @@
           <input type="text" id="picker-name" maxlength="48" placeholder="e.g. Gym" autocomplete="off" />
           <label class="picker-temp-row" id="picker-temp-row" hidden>
             <input type="checkbox" id="picker-temporary" />
-            <span><strong>One-off place</strong><small>Only for this item — won’t show in place lists for other items.</small></span>
+            <span><strong>One-off place</strong><small>Only for this item.</small></span>
           </label>
           <div class="picker-categorize-row">
             <label class="picker-cat-field">
@@ -2216,7 +2220,7 @@
               <select id="picker-place-type" class="settings-select" aria-label="place type"></select>
             </label>
             <div class="picker-cat-field">
-              <span class="field-label" id="picker-env-label">setting</span>
+              <span class="field-label picker-env-label-row" id="picker-env-label"><span>setting</span><small class="picker-env-inferred" id="picker-env-inferred" hidden></small></span>
               <div class="seg compact-seg picker-env-seg" id="picker-env-seg" role="group" aria-labelledby="picker-env-label">
                 <button type="button" class="seg-opt on" data-picker-env="" aria-pressed="true">Auto</button>
                 <button type="button" class="seg-opt" data-picker-env="indoor" aria-pressed="false">Indoor</button>
@@ -2270,7 +2274,7 @@
       </div>
       <div class="manager-filters" id="busy-manager-filters" role="group" aria-label="filter busy times"></div>
       <div class="manager-body" id="busy-manager-body">
-        <p class="field-hint">Recurring reservations for sleep, work, meals, and travel. Changes save automatically. To change just one date, open its busy-time card on Home.</p>
+        <p class="field-hint">Changes save automatically. Edit a single date from Home.</p>
         <div class="blocked-time-list" id="blocked-time-list"></div>
         <p class="field-hint" id="busy-manager-empty" hidden></p>
       </div>
@@ -2305,8 +2309,8 @@
           <p class="sheet-title" id="locations-manager-title">Places</p>
           <span class="manager-head-sub" id="locations-manager-count" aria-live="polite">0 places</span>
         </div>
-        <button class="btn manager-select-btn" type="button" id="locations-bulk-toggle" aria-pressed="false">select</button>
-        <button class="btn primary manager-add-btn" type="button" id="locations-manager-add"><i class="ti ti-plus" aria-hidden="true"></i><span>add</span></button>
+        <button class="btn manager-select-btn" type="button" id="locations-bulk-toggle" aria-pressed="false">Select</button>
+        <button class="btn primary manager-add-btn" type="button" id="locations-manager-add"><i class="ti ti-plus" aria-hidden="true"></i><span>Add</span></button>
       </div>
       <div class="manager-toolbar">
         <div class="manager-search-row">
@@ -2325,18 +2329,18 @@
       <div class="manager-filters" id="locations-manager-filters" role="group" aria-label="filter places"></div>
       <div class="manager-cleanup-bar" id="locations-temp-cleanup-bar" hidden>
         <span id="locations-temp-cleanup-text"></span>
-        <button class="mini-text-btn" type="button" id="locations-temp-cleanup-btn">clean up</button>
+        <button class="mini-text-btn" type="button" id="locations-temp-cleanup-btn">Clean up</button>
       </div>
       <div class="manager-body" id="locations-manager-body">
         <div class="location-list" id="location-list"></div>
-        <p class="field-hint location-empty-hint" id="location-empty-hint" hidden>No places yet. Add a place to plan travel, hours, and weather — habits without a place can be done anywhere.</p>
+        <p class="field-hint location-empty-hint" id="location-empty-hint" hidden>No saved places yet.</p>
       </div>
       <div class="manager-bulk-bar" id="locations-bulk-bar" hidden>
         <div class="manager-bulk-top">
           <span class="manager-bulk-count" id="locations-bulk-count">0 selected</span>
           <div class="manager-bulk-top-actions">
-            <button class="mini-text-btn" type="button" id="locations-bulk-all">select all</button>
-            <button class="mini-text-btn" type="button" id="locations-bulk-clear">clear</button>
+            <button class="mini-text-btn" type="button" id="locations-bulk-all">Select all</button>
+            <button class="mini-text-btn" type="button" id="locations-bulk-clear">Clear</button>
           </div>
         </div>
         <div class="manager-bulk-controls">
@@ -2351,7 +2355,7 @@
             <option value="delete">Remove · keeps in-use</option>
           </select>
           <div class="manager-bulk-value" id="locations-bulk-value"></div>
-          <button class="btn primary" type="button" id="locations-bulk-apply">apply</button>
+          <button class="btn primary" type="button" id="locations-bulk-apply">Apply</button>
         </div>
       </div>
     </div>
@@ -2383,7 +2387,7 @@
       </div>
       <div class="manager-body" id="weather-manager-body">
         <div id="weather-profile-list" class="weather-profile-list"></div>
-        <p class="field-hint weather-empty-hint" id="weather-empty-hint" hidden>No weather profiles yet. Pick a quick start above or tap add profile (up to 10).</p>
+        <p class="field-hint weather-empty-hint" id="weather-empty-hint" hidden>No weather profiles yet.</p>
       </div>
       <div class="manager-bulk-bar" id="weather-bulk-bar" hidden>
         <div class="manager-bulk-top">
@@ -2416,20 +2420,40 @@
   <div data-ui-filter-sheets></div>
 
   <!-- presence / I-am-at from home -->
-  <div class="sheet-wrap" id="presence-picker-sheet">
-    <div class="sheet presence-picker-sheet">
-      <div class="utility-sheet-head">
-        <span class="utility-sheet-icon teal"><i class="ti ti-map-pin" aria-hidden="true"></i></span>
-        <div class="utility-sheet-copy">
-          <span class="sheet-eyebrow">Current Place</span>
-          <p class="sheet-title">where are you?</p>
-          <p class="about-copy">This also sets today’s starting place.</p>
-        </div>
+  <div class="sheet-wrap home-page" id="presence-picker-sheet">
+    <div class="sheet presence-picker-sheet" role="dialog" aria-modal="true" aria-labelledby="presence-title">
+      <div class="utility-sheet-head presence-heading">
+        <h2 id="presence-title">Where are you?</h2>
         <button class="icon-btn utility-sheet-close" type="button" id="presence-picker-close" aria-label="close current place"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
-      <div class="topic-chip-row presence-picker-chips" id="presence-picker-chips"></div>
-      <div class="presence-picker-footer">
-        <button class="mini-text-btn" type="button" id="presence-manage-places"><i class="ti ti-map-pins" aria-hidden="true"></i> manage places</button>
+      <div id="presence-picker-chips">
+        <div class="presence-scene">
+          <svg viewBox="0 0 144 96" aria-hidden="true" focusable="false">
+            <circle cx="99" cy="31" r="16" fill="#f6bd50"/>
+            <path d="M0 96Q36 53 72 57T144 35V96H0" fill="currentColor" opacity=".18"/>
+            <path d="M20 96Q65 54 144 69V96" fill="currentColor" opacity=".32"/>
+            <path d="M52 96Q91 75 144 81V96" fill="currentColor" opacity=".5"/>
+            <path d="M122 79V50M45 83V68" stroke="currentColor" stroke-width="2.5"/>
+            <ellipse cx="122" cy="54" rx="8" ry="17" fill="currentColor"/>
+            <ellipse cx="45" cy="68" rx="5" ry="10" fill="currentColor"/>
+            <g transform="translate(79 56)" fill="currentColor">
+              <path d="M0 20C-4 14-15 7-15-3a15 15 0 1 1 30 0C15 7 4 14 0 20Z"/>
+              <circle cy="-3" r="6" fill="var(--bg)"/>
+            </g>
+          </svg>
+          <div id="presence-summary"></div>
+        </div>
+        <div id="presence-controls"></div>
+        <div class="presence-heading">
+          <h3 id="presence-list-title">Saved places</h3>
+          <button class="mini-text-btn" type="button" id="presence-manage-places">Manage places</button>
+        </div>
+        <label id="presence-search" hidden>
+          <i class="ti ti-search" aria-hidden="true"></i>
+          <input type="search" id="presence-query" placeholder="Find a place or address" aria-label="Find a place or address" autocomplete="off">
+        </label>
+        <div id="presence-list" aria-labelledby="presence-list-title" role="group"></div>
+        <p id="presence-empty" role="status" hidden>No matching places</p>
       </div>
     </div>
   </div>
@@ -2457,7 +2481,6 @@
           <button type="button" class="icon-btn" id="travel-edit-plus" aria-label="more minutes"><i class="ti ti-plus" aria-hidden="true"></i></button>
         </div>
         <div class="travel-edit-note">
-          <p class="field-hint">For trips between these places.</p>
           <button class="mini-text-btn" type="button" id="travel-edit-reset">reset to estimate</button>
         </div>
       </div>
@@ -2599,7 +2622,7 @@
           <div id="bulk-edit-rows"></div>
           <div id="bulk-ai-panel" class="bulk-ai-panel" hidden>
             <div class="detail-summary-setup bulk-ai-setup" id="bulk-ai-setup" hidden>
-              <p class="field-hint">Download the on-device assistant to edit multiple items with natural language.</p>
+              <p class="field-hint">Download the local assistant to use Ask AI.</p>
               <button type="button" class="mini-text-btn" id="bulk-ai-setup-btn">open assistant settings</button>
             </div>
             <div class="bulk-ai-chat-head" id="bulk-ai-chat-head" hidden>
@@ -2607,7 +2630,7 @@
               <button type="button" class="mini-text-btn" id="bulk-ai-feedback" hidden>feedback</button>
             </div>
             <div class="bulk-ai-empty" id="bulk-ai-empty">
-              <p class="field-hint">Ask for setting edits, logging, planning, or questions across all selected items. Nothing changes until you save.</p>
+              <p class="field-hint">Nothing changes until you save.</p>
               <div class="assistant-suggestions bulk-ai-examples">
                 <button type="button" class="assistant-suggest" data-bulk-ai-example="Make them 30 minutes">30 minutes</button>
                 <button type="button" class="assistant-suggest" data-bulk-ai-example="Set priority to high">High priority</button>
@@ -2629,7 +2652,7 @@
         </div>
       </div>
       <div class="bulk-search-dock" id="bulk-search-dock">
-        <p class="field-hint" id="bulk-step-hint">1 of 3 · Select the items to edit together.</p>
+        <p class="field-hint" id="bulk-step-hint">Step 1 of 3</p>
         <input type="search" id="bulk-search" class="bulk-search-input" placeholder="Search items" aria-label="Search items" autocomplete="off" enterkeyhint="done" />
         <input type="search" id="bulk-settings-search" class="bulk-search-input" placeholder="Search settings" aria-label="Search settings" autocomplete="off" enterkeyhint="done" hidden />
       </div>
@@ -2665,7 +2688,7 @@
 <div class="agenda-pair-approval agenda-pair-scanner" id="agenda-pair-scanner" role="dialog" aria-modal="true" aria-labelledby="agenda-pair-scanner-title" hidden>
   <div class="agenda-pair-approval-card">
     <h2 id="agenda-pair-scanner-title">Scan the display QR</h2>
-    <p>Point this phone at the QR on the shared display. Tings reads it locally; the camera is turned off as soon as it is read or you cancel.</p>
+    <p>Read locally; camera turns off right away.</p>
     <div class="agenda-pair-camera-frame">
       <video id="agenda-pair-scanner-video" autoplay muted playsinline aria-label="Camera preview for scanning the display QR"></video>
       <span aria-hidden="true"></span>
@@ -2681,7 +2704,7 @@
 <div class="agenda-pair-approval" id="agenda-pair-approval" role="dialog" aria-modal="true" aria-labelledby="agenda-pair-approval-title" hidden>
   <div class="agenda-pair-approval-card">
     <h2 id="agenda-pair-approval-title">Authorize shared display</h2>
-    <p>This adds a signed-in screen. Any other display already paired stays connected. Only continue while you can see the display you just scanned.</p>
+    <p>Adds a signed-in screen without signing others out. Continue only while you can see the display.</p>
     <label for="agenda-pair-approval-code">8-digit code shown on display</label>
     <input id="agenda-pair-approval-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="1234-5678" />
     <p id="agenda-pair-approval-status" role="status"></p>

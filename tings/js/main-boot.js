@@ -154,8 +154,8 @@ function syncAddTypeUi(type){
   $('add-duration-label').textContent = isTask ? 'Time needed' : 'Time for each session';
   $('add-minimal-effort').hidden = type === 'zero' || type === 'reduce';
   if(isTask)syncTaskDueUi();
-  if(typeof updateEmojiPreview === 'function')updateEmojiPreview();
   syncAppointmentShortcut();
+  if(typeof updateEmojiPreview === 'function')updateEmojiPreview();
 }
 
 var _addConditionHomes;
@@ -179,9 +179,8 @@ function syncAddConditionsLayout(optional){
     }
   }
   $('add-places-label').textContent = optional ? 'Places' : 'Topics & places';
-  places.querySelector('.field-hint').textContent = optional
-    ? 'Where can this happen?' : 'Group this item by topic and choose where it can happen.';
-  places.querySelector('.field-hint').hidden = false;
+  places.querySelector('.field-hint').hidden = !optional;
+  places.querySelector('.field-hint').textContent = 'Where can this happen?';
   const weatherOptional = weather.querySelector('summary .field-optional');
   if(weatherOptional)weatherOptional.hidden = optional;
   if(optional)weather.open = true;
@@ -353,6 +352,24 @@ document.querySelectorAll('[data-add-due]').forEach(button=>button.addEventListe
   syncTaskDueUi();
   if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
 }));
+
+function syncAddDurationPresets(){
+  const val = parseInt($('ting-duration')?.value,10);
+  document.querySelectorAll('[data-add-duration]').forEach(button=>{
+    const mins = Number(button.dataset.addDuration);
+    button.setAttribute('aria-pressed',String(Number.isFinite(val) && val === mins));
+  });
+}
+document.querySelectorAll('[data-add-duration]').forEach(button=>button.addEventListener('click',()=>{
+  const input = $('ting-duration');
+  if(!input)return;
+  input.value = button.dataset.addDuration;
+  syncAddDurationPresets();
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
+}));
+$('ting-duration')?.addEventListener('input',syncAddDurationPresets);
+$('ting-duration')?.addEventListener('change',syncAddDurationPresets);
 
 function openAddSheetFromChrome(name){
   closeSearch();
@@ -576,7 +593,7 @@ $('do-save').addEventListener('click',()=>{
     if(typeof showToast === 'function')showToast('Names stop at 60 characters.');
     return;
   }
-  if(typeof applyAutoEmoji === 'function')applyAutoEmoji();
+  if(typeof applyAutoEmoji === 'function')applyAutoEmoji({immediate:true});
   const data = load();
   if(data.length >= MAX_TINGS){alert(`${MAX_TINGS} habits max`);return;}
   if(addAppointmentMode && !validateAppointmentFields('add-appt'))return;
@@ -720,9 +737,12 @@ function setDetailTypeUi(type){
     }
   }
   const sharedHelp = $('detail-shared-display-help');
-  if(sharedHelp)sharedHelp.textContent = type === 'zero'
-    ? 'Stop items may be shown, but cannot be marked done'
-    : 'Choose what this display may do with this item';
+  if(sharedHelp){
+    sharedHelp.hidden = type !== 'zero';
+    sharedHelp.textContent = type === 'zero'
+      ? 'Stop items can’t be marked done here.'
+      : '';
+  }
   if(typeof syncDetailDueUi === 'function')syncDetailDueUi();
   syncDetailRepeatModeUi(type);
 }
@@ -1626,6 +1646,8 @@ document.addEventListener('click',e=>{
     setDetailDirty();
     if(endpoint.closest('.habit-option-row') && typeof refreshHabitScheduleOptionEndpoint === 'function'){
       refreshHabitScheduleOptionEndpoint(endpoint);
+    }else if(endpoint.closest('#detail-appointment-editor') && typeof refreshAppointmentTimeEndpoint === 'function'){
+      refreshAppointmentTimeEndpoint(endpoint);
     }else{
       refreshTimeResolvedFor(endpoint);
     }
