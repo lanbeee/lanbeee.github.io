@@ -34,9 +34,9 @@ function detailSummaryPill(chip,session){
   const label = String(chip.label || '');
   const value = String(chip.text || '');
   // Compact rows show the value; the group label gives it context and the
-  // accessible name keeps "Label: value". Only bare words that would read
-  // ambiguous alone ("on") bring the label back visually.
-  const ambiguous = /^(?:on|off|yes|no|none|enabled|disabled)$/i.test(value.trim());
+  // accessible name keeps "Label: value". A timer target and a scheduled
+  // duration can both read "20 min" in the same row.
+  const ambiguous = chip.id === 'timerAutoStopMinutes' || /^(?:on|off|yes|no|none|enabled|disabled)$/i.test(value.trim());
   const text = !value ? (label || 'setting') : ambiguous && label ? `${label} · ${value}` : value;
   const body = `<span class="focus-field-text">${escapeHtml(text)}</span>`;
   if(!detailSummaryFieldSelector(chip.id,session))return `<span class="assistant-chip">${body}</span>`;

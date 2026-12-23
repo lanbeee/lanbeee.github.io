@@ -63,7 +63,7 @@
 /* The visible row is now 32px; a small invisible pad completes the touch area
    without letting adjacent collapsed sections overlap one another. */
 .settings-collapse-head::after{content:"";position:absolute;inset:-6px 0;}
-.settings-collapse-head .settings-label{margin-bottom:0;}
+.settings-collapse-head .settings-label{margin-bottom:0;font-size:calc(14px * var(--font-scale));line-height:1.35;text-align:left;overflow-wrap:anywhere;}
 .settings-collapse-head i{font-size:14px;color:var(--text3);flex-shrink:0;transition:transform var(--dur-fast) ease;}
 .settings-collapse-head:hover{opacity:0.75;}
 .settings-collapse-head:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:4px;}

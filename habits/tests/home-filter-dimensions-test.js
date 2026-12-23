@@ -291,6 +291,32 @@ const {chromium} = require('playwright');
     await page.locator('#calendar-filter-done').click();
     await page.locator('#overview-head-close').click();
 
+    // A fixed-size icon button used to keep its label between breakpoints.
+    for(const width of [320, 375, 390, 393, 414, 430]){
+      await page.setViewportSize({width,height:844});
+      const fit = await page.evaluate(()=>{
+        closeSearch();clearSharedFilters();render();
+        const trigger = document.querySelector('[data-open-home-filters]');
+        const box = trigger.getBoundingClientRect();
+        const contents = [...trigger.children].filter(el=>el.getClientRects().length);
+        const cards = [...document.querySelectorAll('#list .ting-info')].filter(info=>
+          info.querySelector('.ting-trail') && info.querySelector('.ting-meta:not(:empty)'));
+        return {
+          contained:contents.every(el=>{
+            const r = el.getBoundingClientRect();
+            return r.left >= box.left - 1 && r.right <= box.right + 1;
+          }),
+          target:box.width >= 44 && box.height >= 44,
+          tracks:cards.every(info=>{
+            const tags = info.querySelector('.ting-meta').getBoundingClientRect();
+            const trail = info.querySelector('.ting-trail').getBoundingClientRect();
+            return tags.bottom <= trail.top || tags.left >= trail.right || trail.bottom <= tags.top;
+          })
+        };
+      });
+      assert.deepEqual(fit,{contained:true,target:true,tracks:true},`Home controls and activity marks fit at ${width}px`);
+    }
+
     // Narrow-header layout (320px / 260px, with & without assistant button) and Settings-shortcut filter retention.
     for(const width of [320, 260]){
       await page.setViewportSize({width, height:844});

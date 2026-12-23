@@ -83,9 +83,9 @@
      cue too narrow. Put metadata on its own full-width row instead of
      clipping a third pill line or cutting place names against the edge. */
   .ting-info{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;}
-  .ting-cue{grid-column:1;grid-row:2;font-size:calc(11.5px * var(--font-scale));}
+  .ting-cue{font-size:calc(11.5px * var(--font-scale));}
   .ting-meta{
-    grid-column:1;grid-row:3;align-self:start;justify-content:flex-start;
+    align-self:start;justify-content:flex-start;
     flex-wrap:wrap;gap:4px;max-width:100%;max-height:none;overflow:visible;
   }
   .ting-info.no-trail{
@@ -101,6 +101,11 @@
   }
   .context-pill{font-size:calc(9px * var(--font-scale));padding:2px 4px;max-width:100%;}
   .plan-field-main{flex-wrap:wrap;}
+  /* Let the cue, tags and progress follow DOM order. Session and
+     breakable cards otherwise keep their desktop row assignments. */
+  .ting-card .ting-info > :is(.ting-cue,.ting-meta,.ting-visual){
+    grid-column:1;grid-row:auto;
+  }
   .ting-visual{margin-top:0;}
   .trail-week{margin-right:4px;}
   .sheet{padding-left:16px;padding-right:16px;}

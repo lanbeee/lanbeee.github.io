@@ -50,6 +50,12 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       assert.equal(await page.locator('#detail-search-panel').getAttribute('hidden'),'');
       assert.ok(await page.locator('#detail-sheet.open').count(),'Back dismisses detail search first');
       await page.evaluate(()=>{window.__tingsForceTimePicker=true;openTimePicker(document.querySelector('#detail-allowed-time-row input[type=time]'));});
+      // Opening and closing an unchanged picker creates no draft to cancel.
+      await page.waitForFunction(()=>_timePickerReady);
+      await page.evaluate(()=>{
+        const col = document.querySelector('#time-step-picker [data-col="minute"]');
+        timePickerItems(col)[timePickerCenteredIndex(col)+1].click();
+      });
       await back();
       assert.equal(await page.locator('#time-step-picker').evaluate(el=>el.classList.contains('open')),false);
       assert.ok(await page.locator('#detail-sheet.open').count(),'time picker dismissal leaves details open');

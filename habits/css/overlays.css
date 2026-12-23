@@ -32,7 +32,7 @@
 .overview-active-filters::-webkit-scrollbar{display:none;}
 .overview-active-filters > span{padding-left:3px;color:var(--text3);font-size:11.5px;font-weight:650;white-space:nowrap;}
 .overview-active-filters .home-active-filter{height:34px;}
-.overview-filter-summary-row .home-filter-trigger{height:36px;}
+.overview-filter-summary-row .home-filter-trigger{height:44px;min-width:44px;justify-content:center;}
 .overview-insight{margin:0 0 10px;padding:12px 13px;border:0;border-radius:18px;background:var(--bg2);box-shadow:none;}
 .overview-insight-head{gap:3px;margin-bottom:10px;}
 .overview-insight-stat{font-size:14.5px;letter-spacing:-0.01em;}
@@ -103,7 +103,7 @@
   max-height:none;margin:0 0 9px;padding:3px;border:0;border-radius:13px;background:var(--bg);
 }
 .overview-pane-row .overview-pane{
-  min-width:0;max-width:none;padding:9px 5px;border:0;border-radius:10px;background:transparent;text-overflow:ellipsis;
+  min-width:0;max-width:none;min-height:40px;padding:6px 4px;white-space:normal;line-height:1.3;border:0;border-radius:10px;background:transparent;text-overflow:ellipsis;
 }
 /* Selected pane uses the app's accent selection (same as .seg-opt.on) instead
    of the old inverted --text pill, so one selection language spans the screen. */
@@ -114,12 +114,22 @@
   background:color-mix(in srgb,var(--teal-text) 16%,transparent);
   color:var(--teal-text);
 }
-.overview-list{gap:7px;padding-bottom:0;}
+.overview-list{container-type:inline-size;gap:7px;padding-bottom:0;}
 .overview-list .overview-section-title{padding:0 2px;margin:2px 0 1px;}
 .overview-item{min-height:48px;border-radius:13px;background:var(--bg);padding:10px 11px;}
 .overview-link-row{width:100%;font:inherit;text-align:left;cursor:pointer;color:inherit;}
 .overview-link-row > .ti-chevron-right{flex:0 0 auto;color:var(--text3);font-size:15px;}
 .overview-link-row .overview-meta{max-width:48%;overflow:hidden;text-overflow:ellipsis;}
+/* Keep names and dates readable in narrow calendar panes and day logs. */
+@container (max-width:440px){
+  .overview-list .overview-link-row{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;
+    align-items:center;text-align:left;
+  }
+  .overview-link-row .overview-name{white-space:normal;overflow-wrap:anywhere;font-weight:600;font-size:14px;}
+  .overview-link-row .overview-meta{grid-column:1;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+  .overview-link-row > .ti-chevron-right{grid-column:2;grid-row:1 / 3;}
+}
 .overview-more-btn{
   width:100%;min-height:38px;padding:6px 12px;border:0.5px dashed var(--border);border-radius:11px;
   background:color-mix(in srgb,var(--bg) 65%,transparent);color:var(--text2);
@@ -394,9 +404,6 @@ body:not(.home-select-mode) .ting-card.event-card .pulse-btn::after{display:none
 /* Narrow header: collapse based on the bar's own width (container query), not
    the viewport. With the text wordmark gone, the place name stays visible on
    small phones and only collapses to its multi-element icon at ultra-narrow widths. */
-@container (max-width:340px){
-  .home-filter-trigger > span{ display:none; }
-}
 @container (max-width:310px){
   .presence-filter{grid-template-columns:34px minmax(0,1fr);gap:6px;padding:5px 0 !important;}
   .presence-chevron{display:none;}
@@ -406,7 +413,7 @@ body:not(.home-select-mode) .ting-card.event-card .pulse-btn::after{display:none
   .presence-copy,.presence-chevron{ display:none; }
 }
 @media (max-width:340px){
-  .home-filter-trigger > span{ display:none; }
+  .overview-filter-summary-row .home-filter-trigger > span{display:none;}
 }
 @media (max-width:280px){
   .presence-filter{ grid-template-columns:34px; padding:5px !important; }

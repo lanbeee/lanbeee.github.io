@@ -615,7 +615,10 @@ body[data-pane-count="2"] .week-view-sheet,body[data-pane-count="3"] .week-view-
 .wv-title-label:focus-visible{outline:2px solid var(--teal-icon);outline-offset:2px;}
 .wv-head .wv-switch{flex:0 0 34px;width:34px;height:34px;min-height:34px;}
 @media (max-width:599px){.wv-title .wv-title-label{white-space:normal;overflow-wrap:anywhere;}}
-@media (max-width:360px){.wv-title .wv-title-label{font-size:16px;}}
+@media (max-width:360px){
+  .wv-head{gap:2px;}
+  .wv-title .wv-title-label{font-size:15px;text-wrap:balance;}
+}
 
 /* Horizontal day board. Sticky is constrained to an element's box, so the
    gutter and the date header are children of the full-width board rather

@@ -544,10 +544,10 @@ async function rAF2(page){
         assert.ok(await page.locator('#detail-summary [data-summary-field="allowedWeekdays"]').count());
         for(const width of [320,390]){
           await page.setViewportSize({width,height:844});
-          assert.equal(await page.locator('.detail-summary-entry p').evaluate(el=>{
+          assert.equal(await page.locator('.detail-summary-entry h3').evaluate(el=>{
             const range = document.createRange();range.selectNodeContents(el);
             return range.getClientRects().length;
-          }),1,`Summary hint fits one line at ${width}px`);
+          }),1,`Summary heading fits one line at ${width}px`);
         }
 
         for(const mode of ['pwa','android-browser','android-app']){
@@ -568,7 +568,7 @@ async function rAF2(page){
             },minimal);
             const gestures = await page.evaluate(()=>{
               const thread = detailSummaryThread();
-              thread.replaceChildren(...Array.from({length:16},()=>{
+              thread.replaceChildren(...Array.from({length:48},()=>{
                 const p = document.createElement('p');p.textContent = 'A previous change in this conversation.';return p;
               }));
               $('detail-summary-chat').hidden = false;
