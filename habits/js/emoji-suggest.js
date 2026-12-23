@@ -2136,10 +2136,16 @@ function setupEmojiSuggestion(){
       updateEmojiPreview();
     });
   }
-  // the tile is the single emoji affordance — tap it to open the editor
+  // the tile is the single emoji affordance — tap it to toggle the editor
   if(preview){
     preview.addEventListener('click',()=>{
+      if(editArea && !editArea.hidden){
+        editArea.hidden = true;
+        preview.setAttribute('aria-expanded','false');
+        return;
+      }
       if(editArea)editArea.hidden = false;
+      preview.setAttribute('aria-expanded','true');
       openEmojiPicker('ting-emoji');
     });
   }
@@ -2152,9 +2158,6 @@ function setupEmojiSuggestion(){
   }
   setupDetailMarkMenu();
   setupDetailNameEdit();
-  if(typeSeg){
-    typeSeg.addEventListener('click',()=>setTimeout(updateEmojiPreview,0));
-  }
   // Compact pickers start with common emoji and load the catalog on demand.
   renderGenericEmojiRow('ting-generic-emoji','ting-emoji');
   renderGenericEmojiRow('detail-generic-emoji','detail-emoji');
@@ -2346,6 +2349,7 @@ function clearEmojiSuggestion(){
   _autoEmojiState.clear();
   const editArea = document.getElementById('ting-emoji-edit');
   if(editArea)editArea.hidden = true;
+  document.getElementById('ting-emoji-preview')?.setAttribute('aria-expanded','false');
   updateEmojiPreview();
 }
 

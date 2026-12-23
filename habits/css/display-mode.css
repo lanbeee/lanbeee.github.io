@@ -25,7 +25,7 @@ body.replica-display-mode[data-pane-count="3"] .app{
   min-height:48px;
   padding:8px max(14px,var(--content-safe-right)) 8px max(14px,var(--content-safe-left));
   padding-top:max(8px,var(--content-safe-top));
-  background:color-mix(in srgb,var(--bg) 92%,transparent);
+  background:var(--bg);
   border-bottom:1px solid var(--border);
   color:var(--text);
 }

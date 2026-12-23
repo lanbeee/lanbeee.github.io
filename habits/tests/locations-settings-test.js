@@ -281,6 +281,50 @@ const EMPTY_TILE_PNG = Buffer.from(
   const wedOff = await page.evaluate(() => loadSortSettings().locations[0].hoursByDay[3]);
   assert(wedOff === undefined, 'Wednesday override dropped after uncheck');
 
+  // ── F2. Per-day quick-fill helpers (Same as prev, Apply to Weekdays, Clear, Reset) ──
+  console.log('\n[F2] per-day quick-fill helpers');
+  await page.locator('[data-loc-day-start="1"][data-loc-day-idx="0"]').fill('08:00');
+  await page.locator('[data-loc-day-end="1"][data-loc-day-idx="0"]').fill('19:00');
+  await page.locator('[data-loc-day-end="1"][data-loc-day-idx="0"]').blur();
+  await page.waitForSelector('[data-loc-day-apply="weekdays"][data-loc-day-src="1"][data-loc-day-idx="0"]');
+  // Mark Wednesday closed so we verify Apply to Weekdays preserves closed days.
+  await page.evaluate(() => saveLocationDayPatch(0, 3, { closed:true }));
+  await page.locator('[data-loc-day-same-prev="2"][data-loc-day-idx="0"]').click();
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.hoursByDay?.[2]?.start === 480);
+  assert(await page.evaluate(() => loadSortSettings().locations[0].hoursByDay[2].end === 1140),
+    'Same as Mon copies Monday hours to Tuesday');
+  await page.locator('[data-loc-day-apply="weekdays"][data-loc-day-src="1"][data-loc-day-idx="0"]').click();
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.hoursByDay?.[5]?.end === 1140);
+  const weekFill = await page.evaluate(() => {
+    const h = loadSortSettings().locations[0].hoursByDay;
+    return { mon:h[1], tue:h[2], wed:h[3], thu:h[4], fri:h[5], sat:h[6] };
+  });
+  assert(weekFill.thu?.start === 480 && weekFill.fri?.end === 1140 && weekFill.wed === null && weekFill.sat?.start === 720,
+    'Apply to Weekdays fills open weekdays without overwriting closed days or Saturday');
+  await page.locator('[data-loc-day-copy-toggle="5"][data-loc-day-idx="0"]').click();
+  await page.locator('[data-loc-day-clear="5"][data-loc-day-idx="0"]').click();
+  await page.waitForFunction(() => loadSortSettings().locations[0]?.hoursByDay?.[5] === undefined);
+  assert(await page.evaluate(() => loadSortSettings().locations[0].hoursByDay[5] === undefined),
+    'Clear drops a single day override');
+  await page.locator('[data-loc-perday-reset="0"]').click();
+  await page.waitForFunction(() => Object.keys(loadSortSettings().locations[0]?.hoursByDay || {}).length === 0);
+  assert(await page.evaluate(() => Object.keys(loadSortSettings().locations[0].hoursByDay || {}).length === 0),
+    'Reset clears all per-day overrides');
+  // Restore Saturday override so downstream assertions stay consistent.
+  await page.evaluate(() => saveLocationDayPatch(0, 6, { start:720, end:900, closed:false }));
+
+  // ── F3. No vertically clipped selects in Manage Places ──
+  const selectClipped = await page.evaluate(() => {
+    const sels = [...document.querySelectorAll('#locations-manager-sheet select')];
+    return sels.filter(el => {
+      if(el.offsetParent === null)return false;
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return (r.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) < parseFloat(cs.fontSize) * 1.15;
+    }).length;
+  });
+  assert(selectClipped === 0, 'no selects are vertically clipped in Manage Places');
+
   // ── G. All day toggle clears / restores a window ──
   console.log('\n[G] All day toggle');
   await page.locator('[data-loc-allday="0"]').click(); // turn on all day

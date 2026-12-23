@@ -2170,17 +2170,31 @@ function weatherChartDayTarget(direction,page){
 function weatherChartDayStep(direction,page){
   const next=weatherChartDayTarget(direction,page);
   if(!next)return;
+  const selector=page ? '#weather-overlay-host svg.weather-overlay-chart' : '#weather-metric-content svg.weather-metric-chart';
+  const prevChart=document.querySelector(selector);
+  const prevTop=prevChart ? prevChart.getBoundingClientRect().top : null;
+  const panel=prevChart?.closest('.context-sheet') || null;
   switchWeatherContextDay(next);
-  const chart=document.querySelector(page ? '#weather-overlay-host svg.weather-overlay-chart' : '#weather-metric-content svg.weather-metric-chart');
+  const chart=document.querySelector(selector);
   if(!chart)return;
+  if(panel && prevTop!=null){
+    const delta=chart.getBoundingClientRect().top-prevTop;
+    if(Math.abs(delta)>0.5)panel.scrollTop=Math.max(0,panel.scrollTop+delta);
+  }
   chart.focus({preventScroll:true});
   const rect=chart.getBoundingClientRect();
   const head=chart.closest('.context-sheet')?.querySelector('.context-sheet-head');
-  if(rect.bottom>window.innerHeight || rect.top<(head?.getBoundingClientRect().bottom || 0)){
+  const headBottom=head?.getBoundingClientRect().bottom || 0;
+  // Only adjust scroll if the chart is actually clipped off-screen (e.g. keyboard navigation).
+  if(rect.bottom<headBottom+24 || rect.top>window.innerHeight-24){
     chart.scrollIntoView({block:'nearest',behavior:'instant'});
   }
   if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-    chart.animate?.([{opacity:.5,transform:`translateX(${direction*36}px)`},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'});
+    const stage=chart.querySelector('.weather-chart-stage') || chart;
+    stage.animate?.([
+      {opacity:.72,transform:`translateX(${direction*16}px)`},
+      {opacity:1,transform:'none'}
+    ],{duration:190,easing:'cubic-bezier(.22,1,.36,1)'});
   }
 }
 
@@ -2292,9 +2306,43 @@ function weatherBindChart(meta,svg,readout,page){
       stage.style.opacity='';
     }
   };
+  const scrollHost=svg.closest('.sheet') || document.scrollingElement;
+  let scrollLocked=false;
+  const preventTouchScroll=e=>{
+    if(!gesture || gesture.mode==='scroll')return;
+    if(gesture.mode==='scrub' || gesture.mode==='swipe'){
+      if(e.cancelable)e.preventDefault();
+      return;
+    }
+    if(gesture.mode==='pending' && e.touches?.length===1){
+      const t=e.touches[0];
+      const dx=t.clientX-gesture.x,dy=t.clientY-gesture.y;
+      if(Math.hypot(dx,dy)>=6 && Math.abs(dx)>=Math.abs(dy)*1.15){
+        if(e.cancelable)e.preventDefault();
+      }
+    }
+  };
+  const lockVerticalScroll=()=>{
+    if(!gesture || (gesture.mode!=='scrub' && gesture.mode!=='swipe'))return;
+    if(scrollHost && Number.isFinite(gesture.scrollTop) && scrollHost.scrollTop!==gesture.scrollTop){
+      scrollHost.scrollTop=gesture.scrollTop;
+    }
+  };
+  const engageScrollLock=()=>{
+    if(scrollLocked || !scrollHost)return;
+    scrollLocked=true;
+    scrollHost.addEventListener('scroll',lockVerticalScroll,{passive:true});
+  };
+  const releaseScrollLock=()=>{
+    if(!scrollLocked || !scrollHost)return;
+    scrollLocked=false;
+    scrollHost.removeEventListener('scroll',lockVerticalScroll);
+  };
+  svg.addEventListener('touchmove',preventTouchScroll,{passive:false});
   const endGesture=(g,animateReset)=>{
     if(!g)return;
     clearTimeout(g.holdTimer);
+    releaseScrollLock();
     svg.classList.remove('is-scrubbing');
     clearVisualSwipe(animateReset);
   };
@@ -2304,19 +2352,23 @@ function weatherBindChart(meta,svg,readout,page){
     const g={
       id:e.pointerId,pointerType:e.pointerType,x:e.clientX,y:e.clientY,
       svgX:svgXFrom(e),start:e.timeStamp,mode:isTouch ? 'pending' : 'scrub',
+      scrollTop:scrollHost ? scrollHost.scrollTop : 0,
       maxAbsDx:0,pulledBack:false,lastEvent:e,holdTimer:0
     };
     gesture=g;
     try{svg.setPointerCapture(e.pointerId);}catch{ /* synthetic pointer */ }
     if(!isTouch){
       svg.classList.add('is-scrubbing');
+      engageScrollLock();
       if(g.svgX!=null)show(g.svgX);
       return;
     }
     g.holdTimer=setTimeout(()=>{
       if(gesture!==g || g.mode!=='pending')return;
       g.mode='scrub';
+      g.scrollTop=scrollHost ? scrollHost.scrollTop : 0;
       svg.classList.add('is-scrubbing');
+      engageScrollLock();
       try{navigator.vibrate?.(8);}catch{ /* unsupported */ }
       if(g.svgX!=null)show(g.svgX);
       else inspect(g.lastEvent);
@@ -2342,7 +2394,9 @@ function weatherBindChart(meta,svg,readout,page){
       clearTimeout(gesture.holdTimer);
       if(Math.abs(dx)>=Math.abs(dy)*1.35){
         gesture.mode='swipe';
+        gesture.scrollTop=scrollHost ? scrollHost.scrollTop : 0;
         svg.classList.add('is-swiping');
+        engageScrollLock();
         stage.style.transition='none';
       }else{
         gesture.mode='scroll';
@@ -2361,9 +2415,9 @@ function weatherBindChart(meta,svg,readout,page){
       if(!reducedMotion()){
         const dir=dx<0 ? 1 : -1;
         const canMove=Boolean(weatherChartDayTarget(dir,page));
-        const visualDx=canMove ? Math.max(-110,Math.min(110,dx*0.55)) : Math.max(-28,Math.min(28,dx*0.2));
+        const visualDx=canMove ? Math.max(-56,Math.min(56,dx*0.38)) : Math.max(-18,Math.min(18,dx*0.16));
         stage.style.transform=`translateX(${visualDx.toFixed(1)}px)`;
-        stage.style.opacity=canMove ? String(Math.max(0.68,1-Math.abs(visualDx)/340)) : '1';
+        stage.style.opacity=canMove ? String(Math.max(0.76,1-Math.abs(visualDx)/280)) : '1';
       }
     }
   });
@@ -2390,8 +2444,14 @@ function weatherBindChart(meta,svg,readout,page){
         && Math.abs(dx)>=Math.abs(dy)*1.35
         && (Math.abs(dx)>=SWIPE_COMMIT_PX || (Math.abs(dx)>=SWIPE_FLICK_PX && vel>=SWIPE_FLICK_VEL))
         && Boolean(weatherChartDayTarget(dir,page));
-      endGesture(g,!committed);
-      if(committed)weatherChartDayStep(dir,page);
+      if(committed){
+        clearTimeout(g.holdTimer);
+        releaseScrollLock();
+        svg.classList.remove('is-scrubbing','is-swiping');
+        weatherChartDayStep(dir,page);
+      }else{
+        endGesture(g,true);
+      }
       return;
     }
     endGesture(g,false);
@@ -2612,6 +2672,52 @@ function plannerDaySwitchReveal(root){
     scroller.scrollLeft=Math.max(0,anchor.offsetLeft);
   };
   align();
+}
+
+// Update an already-mounted day switcher in place so switching days never
+// destroys the strip or teleports scrollLeft back to 0. If the selected chip
+// is already visible inside the scroller, keep the strip completely still.
+function plannerDaySwitchSync(existingSwitch,dayKey,attrName,freshHtml){
+  if(!existingSwitch || !freshHtml)return false;
+  const tpl=document.createElement('template');
+  tpl.innerHTML=freshHtml.trim();
+  const nextSwitch=tpl.content.firstElementChild;
+  if(!nextSwitch)return false;
+  const curChips=[...existingSwitch.querySelectorAll(`[${attrName}]`)];
+  const nextChips=[...nextSwitch.querySelectorAll(`[${attrName}]`)];
+  if(!curChips.length || curChips.length!==nextChips.length)return false;
+  for(let i=0;i<curChips.length;i++){
+    if(curChips[i].getAttribute(attrName)!==nextChips[i].getAttribute(attrName))return false;
+  }
+  let selectedEl=null;
+  for(let i=0;i<curChips.length;i++){
+    const cur=curChips[i],next=nextChips[i];
+    const on=next.classList.contains('on');
+    cur.className=next.className;
+    cur.setAttribute('aria-pressed',on ? 'true' : 'false');
+    if(on){
+      cur.setAttribute('aria-current','date');
+      selectedEl=cur;
+    }else{
+      cur.removeAttribute('aria-current');
+    }
+    const label=next.getAttribute('aria-label');
+    if(label!=null && cur.getAttribute('aria-label')!==label)cur.setAttribute('aria-label',label);
+    if(cur.innerHTML!==next.innerHTML)cur.innerHTML=next.innerHTML;
+  }
+  const scroller=existingSwitch.querySelector('.free-day-chips');
+  if(selectedEl && scroller && scroller.scrollWidth>scroller.clientWidth+1){
+    const viewLeft=scroller.scrollLeft;
+    const viewRight=viewLeft+scroller.clientWidth;
+    const chipLeft=selectedEl.offsetLeft;
+    const chipRight=chipLeft+selectedEl.offsetWidth;
+    if(chipLeft<viewLeft || chipRight>viewRight){
+      const target=chipLeft<viewLeft ? chipLeft : Math.max(0,chipRight-scroller.clientWidth);
+      const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      scroller.scrollTo?.({left:target,behavior:reduced ? 'instant' : 'smooth'});
+    }
+  }
+  return true;
 }
 
 function weatherDayContextFor(dayBase){
@@ -2888,15 +2994,28 @@ function renderWeatherContextSheet(model){
   const eyebrow=document.getElementById('weather-context-eyebrow');
   const icon=document.getElementById('weather-context-icon');
   const content=document.getElementById('weather-context-content');
+  const panel=content?.closest('.context-sheet') || null;
+  const prevScroll=panel ? panel.scrollTop : 0;
   const switchHtml=plannerDaySwitchHtml(dayKey,'data-weather-day','see this forecast on another day','weather');
   if(eyebrow)eyebrow.textContent=summary?.cityName || 'Forecast';
   if(icon)icon.closest('.context-sheet-head').dataset.sky=summary?.condition.tone || 'cloud';
+  const mountBody=(bodyHtml)=>{
+    if(!content)return;
+    const existingSwitch=content.querySelector(':scope > .free-day-switch');
+    const existingBody=content.querySelector(':scope > .weather-day-body');
+    if(existingSwitch && existingBody && plannerDaySwitchSync(existingSwitch,dayKey,'data-weather-day',switchHtml)){
+      existingBody.innerHTML=bodyHtml;
+    }else{
+      content.innerHTML=`${switchHtml}<div class="weather-day-body">${bodyHtml}</div>`;
+      plannerDaySwitchReveal(content);
+    }
+    if(panel && prevScroll>0)panel.scrollTop=prevScroll;
+  };
   if(!summary){
     if(title)title.textContent='weather';
     if(sub)sub.textContent=`${date} · forecast unavailable`;
     if(icon)icon.innerHTML='<i class="ti ti-cloud-off" aria-hidden="true"></i>';
-    if(content)content.innerHTML=`${switchHtml}<p class="weather-context-empty">No forecast is available for this day.</p>`;
-    if(content)plannerDaySwitchReveal(content);
+    mountBody('<p class="weather-context-empty">No forecast is available for this day.</p>');
     return true;
   }
   if(title)title.textContent=summary.condition.label;
@@ -2924,12 +3043,14 @@ function renderWeatherContextSheet(model){
       weatherMetricCard('ti-sun-high', 'UV', summary.uv==null?'':String(Math.round(summary.uv)), hasHourly(WEATHER_METRIC_DETAILS.uv.primary)?'uv':null)
     ].filter(Boolean).join('');
     const itemHtml=items.map(item=>weatherContextItemHtml(item,focusHid)).join('');
-    content.innerHTML=`${switchHtml}${weatherPrecipHighlight(model)}<div class="weather-context-metrics">${metrics}</div>
+    // Place the optional precipitation callout below the hourly chart so
+    // switching between dry and wet days never shifts the metric cards or chart.
+    mountBody(`<div class="weather-context-metrics">${metrics}</div>
       <section class="weather-overlay-panel" id="weather-overlay-host" aria-label="hourly overlay"></section>
-      ${itemHtml?`<section class="weather-context-items"><p class="overview-section-title">weather-guided plan</p>${itemHtml}</section>`:''}`;
+      ${weatherPrecipHighlight(model)}
+      ${itemHtml?`<section class="weather-context-items"><p class="overview-section-title">weather-guided plan</p>${itemHtml}</section>`:''}`);
     if(!summary.saved)weatherFillOverlayHost(model);
   }
-  if(content)plannerDaySwitchReveal(content);
   return true;
 }
 
@@ -3203,6 +3324,8 @@ function renderWeatherMetricSheet(metricKey){
   const date=new Date(summary.dayBase).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
   if(sub)sub.textContent=`${date} · ${summary.cityName} · ${weatherFreshnessText(summary.fetchedAt)}`;
   if(content){
+    const panel=content.closest('.context-sheet');
+    const prevScroll=panel ? panel.scrollTop : 0;
     if(!rows.length){
       content.innerHTML='<p class="weather-context-empty">No hourly forecast is available for this day.</p>';
     }else{
@@ -3225,6 +3348,7 @@ function renderWeatherMetricSheet(metricKey){
       content.innerHTML=`${stats}${picker}<div class="weather-metric-readout" id="weather-metric-readout"></div>${chart || '<p class="weather-context-empty">Not enough hourly data to chart this day.</p>'}${legend}${overlayLegend}`;
       weatherBindMetricChartScrub();
     }
+    if(panel && prevScroll>0)panel.scrollTop=prevScroll;
   }
   syncWeatherAgendaCompareButton();
   return true;

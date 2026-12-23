@@ -1,28 +1,24 @@
 body[data-tier="mobile-landscape"]{
   --sheet-max-width:520px;
   --sheet-radius:18px;
-  --detail-mode:tabs;
   --bar-height:52px;
   --cal-cell-h:36px;
 }
 body[data-tier="tablet-portrait"]{
   --sheet-max-width:600px;
   --sheet-radius:18px;
-  --detail-mode:tabs;
   --bar-height:56px;
   --cal-cell-h:42px;
 }
 body[data-tier="tablet-landscape"]{
   --sheet-max-width:640px;
   --sheet-radius:18px;
-  --detail-mode:tabs;
   --bar-height:56px;
   --cal-cell-h:46px;
 }
 body[data-tier="desktop"]{
   --sheet-max-width:760px;
   --sheet-radius:20px;
-  --detail-mode:tabs;
   --bar-height:60px;
   --cal-cell-h:48px;
 }
@@ -184,14 +180,6 @@ body[data-pane-count="2"] #bar-open-overview,
 body[data-pane-count="3"] #bar-open-overview{
   display:none;
 }
-/* In 2+ panes the overview lives in a fixed-width (480px) pane. Allow the
-   stats row to wrap onto a second line so nothing gets clipped. */
-/* body[data-pane-count="2"] .overview-stats,
-body[data-pane-count="3"] .overview-stats{
-  flex-wrap:wrap;
-  overflow-x:visible;
-} */
-
 /* On 2+ panes the overview lives inside .pane-overview instead of as a modal. */
 body[data-pane-count="2"] #overview-sheet,
 body[data-pane-count="3"] #overview-sheet{
@@ -233,7 +221,7 @@ body[data-pane-count="3"] .pane-overview .overview-actions{
   position:static;left:auto;bottom:auto;transform:none;
   width:auto;margin-top:14px;padding:0;
   background:transparent;border:0;border-radius:0;
-  box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  box-shadow:none;
 }
 
 /* Sheets that live permanently in a pane should fill the pane width and not

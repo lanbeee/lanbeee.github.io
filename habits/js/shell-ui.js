@@ -1041,7 +1041,7 @@ function ensureSheetExit(id){
 let sheetOpenSequence = 0;
 const EDGE_BACK_ZONE = 28;
 const EDGE_BACK_SLOP = 8;
-const EDGE_BACK_IGNORE = 'button, a, input, textarea, select, [role="slider"], [contenteditable="true"], .leaflet-container, .free-day-track';
+const EDGE_BACK_IGNORE = 'button, a, input, textarea, select, [role="slider"], [contenteditable="true"], .leaflet-container, .free-day-track, .free-day-chips';
 
 function edgeBackSurface(id){
   const pane = getPane();
@@ -1679,8 +1679,8 @@ function openSheet(id,opts = {}){
       // destination content (never a blank backdrop flash) and rasterizes
       // tiles on the first commit instead of stalling mid-slide.
       const anim = inner.animate([
-        {transform:'translate3d(24%,0,0)'},{transform:'translate3d(0,0,0)'}
-      ],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});
+        {transform:'translate3d(16%,0,0)'},{transform:'translate3d(0,0,0)'}
+      ],{duration:210,easing:'cubic-bezier(.22,1,.36,1)'});
       const finishEntry = ()=>{
         if(sheetEnterMotions.get(wrap) === anim){
           inner.style.willChange = '';
@@ -2175,7 +2175,7 @@ function forgivingButtonTarget(target, clientX, clientY){
   const HIT_SLOP = 16;
   let best = null;
   let bestDist = Infinity;
-  header.querySelectorAll('.weather-day-button,.free-pill,.dropped-pill').forEach(pill=>{
+  header.querySelectorAll('.weather-day-button,.free-pill,.dropped-pill,.unplaced-pill').forEach(pill=>{
     const r = pill.getBoundingClientRect();
     if(clientX < r.left - HIT_SLOP || clientX > r.right + HIT_SLOP)return;
     if(clientY < r.top - HIT_SLOP || clientY > r.bottom + HIT_SLOP)return;
@@ -2466,7 +2466,7 @@ document.addEventListener('pointerup',e=>{
   }
   if(Date.now() - time >= 1200)return;
 
-  const headerPill = btn.matches('.weather-day-button,.free-pill,.dropped-pill');
+  const headerPill = btn.matches('.weather-day-button,.free-pill,.dropped-pill,.unplaced-pill');
   // Recover touch taps when sticky repositioning swallows the native click.
   // An exact mouse press already produces a click. Deferring it would let
   // unrelated scrolling after release cancel a completed click.

@@ -1590,7 +1590,6 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     statusHtml = `<button type="button" class="topic-filter presence-filter ${vm.classes}" data-home-presence="1" aria-haspopup="dialog" aria-controls="presence-picker-sheet" data-gps-state="${vm.gpsState}" title="${escapeHtml(vm.title)}" aria-label="${escapeHtml(vm.ariaLabel)}">
       ${presenceChipIconHtml(vm)}
       <span class="presence-copy"><small>${escapeHtml(vm.eyebrow)}</small><b>${escapeHtml(vm.label)}</b></span>
-      <i class="ti ti-chevron-down presence-chevron" aria-hidden="true"></i>
     </button>`;
   }
   const activeCount = view.activeCount;
@@ -1601,9 +1600,8 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     <div class="home-filter-selections" ${activeCount ? '' : 'hidden'} aria-label="selected filters">
       ${view.chipsHtml}
     </div>
-    <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-home-filters="1" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters${activeCount ? `, ${activeCount} active` : ''}">
-      <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
-      <span>Filters</span>
+    <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-home-filters="1" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters${activeCount ? `, ${activeCount} active` : ''}" title="Filters">
+      <i class="ti ti-filter" aria-hidden="true"></i>
       ${activeCount ? `<b>${activeCount}</b>` : ''}
     </button>`;
 

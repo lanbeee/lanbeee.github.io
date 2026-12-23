@@ -42,9 +42,12 @@ function appendSectionHeader(list,label,dayContext = null,todayHids = null){
     setupDayCapacityHeader(header,dayStart(Date.now()),false);
   }
   // The missed pill also renders in minimal mode; minimal only trims the
-  // capacity/free chrome and per-card pills.
+  // capacity/free chrome and per-card pills. Tomorrow shows unplaced work so
+  // users checking ahead can see if anything due tomorrow failed to fit.
   if(label === 'today' && todayHids){
     attachDroppedIndicator(header,list,todayHids);
+  }else if(dayContext && !dayContext.isToday && dayContext.dayBase != null && !minimal){
+    attachFutureUnplacedIndicator(header,dayContext);
   }
   list.appendChild(header);
   fitDayHeaderChips(header);
@@ -222,7 +225,7 @@ function attachWeatherIndicator(header,day){
     button.type='button';
     bindDayHeaderPill(button,()=>openWeatherContextSheet(day.dayBase,day));
     const host=dayHeaderContextHost(header);
-    host.insertBefore(button,host.querySelector('.dropped-pill,.planner-state-indicator'));
+    host.insertBefore(button,host.querySelector('.dropped-pill,.unplaced-pill,.planner-state-indicator'));
   }
   button.className='weather-day-button';
   button.innerHTML=cue;
@@ -612,6 +615,7 @@ function collectDroppedItems(data, settings, todayHids, now = Date.now(), opts =
 }
 
 let _slippedSheetDayLabel = 'today';
+let _slippedSheetDayBase = null;
 let _slippedTodayHids = [];
 
 
@@ -681,6 +685,96 @@ function collectUnplacedAgendaItems(data, settings, missedRows, now = Date.now()
   }
   items.sort((a,b)=>(a.priority - b.priority) || String(a.name || '').localeCompare(String(b.name || '')));
   return items;
+}
+
+// Reconcile a future mounted agenda day (e.g. tomorrow) against items due or
+// planned on that day, skipping one-off/sparse work already placed earlier.
+function collectUnplacedAgendaItemsForDay(data, settings, dayBase, now = Date.now()){
+  data = Array.isArray(data) ? data : load();
+  settings = settings || sortSettings || {};
+  const todayBase = dayStart(now);
+  const targetBase = dayStart(dayBase);
+  if(targetBase <= todayBase)return collectUnplacedAgendaItems(data, settings, [], now);
+  const week = mountedAgendaWeek(now);
+  if(!week)return [];
+  const day = week.days.find(d=>dayStart(d.dayBase) === targetBase);
+  if(!day)return [];
+  const currentHids = new Set(data.map(h=>h?.hid));
+  const rowHid = row=>{
+    const hid = row.hid || row.h?.hid;
+    return currentHids.has(hid) ? hid : data[row.i]?.hid;
+  };
+  const accounted = new Map();
+  for(const row of day.homeDisplayedTimeline || day.timeline || []){
+    if(row.kind !== 'fill' && row.kind !== 'scheduled')continue;
+    const hid = rowHid(row);
+    if(!hid)continue;
+    if(!accounted.has(hid))accounted.set(hid,[]);
+    accounted.get(hid).push(row);
+  }
+  const priorPlacedHids = new Set();
+  const laterPlacementLabelByHid = new Map();
+  for(const other of week.days){
+    const otherBase = dayStart(other.dayBase);
+    if(otherBase === targetBase)continue;
+    for(const row of other.homeDisplayedTimeline || other.timeline || []){
+      if(row.kind !== 'fill' && row.kind !== 'scheduled')continue;
+      const hid = rowHid(row);
+      if(!hid)continue;
+      if(otherBase < targetBase){
+        priorPlacedHids.add(hid);
+      }else if(!laterPlacementLabelByHid.has(hid)){
+        const label = new Date(otherBase).toLocaleDateString(undefined,{weekday:'short'});
+        laterPlacementLabelByHid.set(hid,label);
+      }
+    }
+  }
+  const items = [];
+  for(let i = 0;i < data.length;i += 1){
+    const h = data[i];
+    if(!h || !h.hid)continue;
+    const missing = unaccountedAgendaSessions(h,targetBase,accounted.get(h.hid) || []);
+    if(!missing.length || !agendaDayObligation(h,settings,targetBase,now).due)continue;
+    const plannedTarget = hasPlannedForDay(h,targetBase);
+    const daily = h.type !== 'task' && rhythmFillsEveryEligibleDay(h);
+    if(!plannedTarget && !daily && priorPlacedHids.has(h.hid))continue;
+    if(!plannedTarget && !daily && h.type !== 'task' && h.lastLog == null
+      && habitPlanByDate(h) == null && laterPlacementLabelByHid.has(h.hid))continue;
+    for(const session of missing){
+      const subject = session.subject || h;
+      const laterLabel = laterPlacementLabelByHid.get(h.hid) || '';
+      const reason = unplacedLinkReason(week,h.hid,targetBase)
+        || agendaUnplacedWindowReason(subject,targetBase,targetBase,settings)
+        || (laterLabel ? `Placed ${laterLabel}` : '');
+      const window = session.scheduleOptionId ? timeWindowSummary(subject) : '';
+      items.push({
+        hid:h.hid,name:h.name,emoji:h.emoji,idx:i,first:targetBase,
+        expectedDay:dateKey(targetBase),priority:effectivePriority(h),
+        occurrenceKey:session.occurrenceKey,scheduleOptionId:session.scheduleOptionId,scheduledDay:dateKey(targetBase),
+        reason:reason || window || (session.count>1 ? session.count+' sessions not placed' : 'No room on the agenda'),
+        unplaced:true,future:true
+      });
+    }
+  }
+  items.sort((a,b)=>(a.priority - b.priority) || String(a.name || '').localeCompare(String(b.name || '')));
+  return items;
+}
+
+function attachFutureUnplacedIndicator(header,dayContext){
+  if(!header || !dayContext || dayContext.dayBase == null)return;
+  const data = load();
+  const unplaced = collectUnplacedAgendaItemsForDay(data,sortSettings,dayContext.dayBase);
+  if(!unplaced.length)return;
+  header.classList.add('has-dropped');
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.className = 'unplaced-pill';
+  pill.dataset.kind = 'unplaced';
+  pill.innerHTML = `<i class="ti ti-calendar-off" aria-hidden="true"></i>${unplaced.length} not placed`;
+  const dayLabel = header.dataset.label || 'tomorrow';
+  pill.setAttribute('aria-label',`${unplaced.length} not placed on ${dayLabel}`);
+  bindDayHeaderPill(pill,()=>openSlippedSheet(null,dayLabel,dayContext.dayBase));
+  dayHeaderContextHost(header)?.appendChild(pill);
 }
 
 function attachDroppedIndicator(header,list,todayHids){
@@ -768,9 +862,13 @@ function renderDroppedPanel(items,opts = {}){
       ? emojiBgInlineStyle(h,c.bg,c.icon)
       : `background:${c.bg};color:${c.icon};`;
     const logInner = h ? iconHtml(h,c) : '<i class="ti ti-circle-dashed" aria-hidden="true"></i>';
+    const future = Boolean(opts.future || item.future);
     const hideHtml = unplaced ? '' : `<button type="button" class="${hideClass}" aria-label="${hideLabel}"><i class="ti ${hideIcon}" aria-hidden="true"></i></button>`;
+    const markHtml = future
+      ? `<span class="dropped-mark${h && h.emoji ? ' emoji-pulse' : ''}" aria-hidden="true" style="${logStyle}">${logInner}</span>`
+      : `<button type="button" class="dropped-mark dropped-log${h && h.emoji ? ' emoji-pulse' : ''}" aria-label="${h && h.type === 'task' ? 'complete' : 'log'} ${escapeHtml(item.name)}" style="${logStyle}">${logInner}</button>`;
     row.innerHTML =
-      `<button type="button" class="dropped-mark dropped-log${h && h.emoji ? ' emoji-pulse' : ''}" aria-label="${h && h.type === 'task' ? 'complete' : 'log'} ${escapeHtml(item.name)}" style="${logStyle}">${logInner}</button>`
+      markHtml
       + `<span class="dropped-copy"><span class="dropped-name">${escapeHtml(item.name)}</span><small>${timeCue}${escapeHtml(cue)}</small></span>`
       + `${tagHtml}${hideHtml}`;
 
@@ -795,7 +893,8 @@ function renderDroppedPanel(items,opts = {}){
       if(typeof refreshOpenViews === 'function')refreshOpenViews();
       if(typeof renderHomePresentationOnly === 'function')renderHomePresentationOnly();
     };
-    row.querySelector('.dropped-log').addEventListener('click',e=>{
+    const logBtn = row.querySelector('.dropped-log');
+    if(logBtn)logBtn.addEventListener('click',e=>{
       e.stopPropagation();
       if(!load()[item.idx])return;
       const logOpts = item.occurrenceKey ? {occurrenceKey:item.occurrenceKey,
@@ -832,12 +931,16 @@ function fillSlippedSheet(){
   const content = document.getElementById('slipped-content');
   if(!content)return {visible:[], hidden:[], unplaced:[]};
   const dayLabel = _slippedSheetDayLabel || 'today';
+  const todayBase = dayStart(Date.now());
+  const isFuture = _slippedSheetDayBase != null && dayStart(_slippedSheetDayBase) > todayBase;
   const data = load();
-  const dropped = typeof collectDroppedItems === 'function'
+  const dropped = !isFuture && typeof collectDroppedItems === 'function'
     ? collectDroppedItems(data, sortSettings, _slippedTodayHids)
     : [];
-  const {visible, hidden} = partitionDroppedItems(dropped);
-  const unplaced = collectUnplacedAgendaItems(data, sortSettings, dropped);
+  const {visible, hidden} = isFuture ? {visible:[], hidden:[]} : partitionDroppedItems(dropped);
+  const unplaced = isFuture
+    ? collectUnplacedAgendaItemsForDay(data, sortSettings, _slippedSheetDayBase)
+    : collectUnplacedAgendaItems(data, sortSettings, dropped);
   const title = document.getElementById('slipped-title');
   const sub = document.querySelector('#slipped-sheet .sheet-sub');
   const hasMissed = visible.length || hidden.length;
@@ -845,12 +948,14 @@ function fillSlippedSheet(){
   if(count)count.textContent = [
     visible.length && `${visible.length} to review`,
     hidden.length && `${hidden.length} hidden`,
-    unplaced.length && `${unplaced.length} unplaced`
+    unplaced.length && `${unplaced.length} ${isFuture ? 'not placed' : 'unplaced'}`
   ].filter(Boolean).join(' · ');
   if(title)title.textContent = hasMissed ? `missed · ${dayLabel}` : `not placed · ${dayLabel}`;
+  const headIcon = document.querySelector('#slipped-sheet .context-sheet-icon i');
+  if(headIcon)headIcon.className = `ti ${hasMissed ? 'ti-arrow-back-up' : 'ti-calendar-off'}`;
   if(sub){
     sub.hidden = Boolean(hasMissed);
-    sub.textContent = hasMissed ? '' : 'Due today — didn’t fit.';
+    sub.textContent = hasMissed ? '' : (isFuture ? `Expected ${dayLabel} — didn’t fit on the agenda.` : 'Due today — didn’t fit.');
   }
   content.innerHTML = '';
   if(visible.length){
@@ -877,7 +982,7 @@ function fillSlippedSheet(){
     head3.textContent = 'not placed';
     head3.hidden = !hasMissed;
     content.appendChild(head3);
-    content.appendChild(renderDroppedPanel(unplaced,{unplaced:true}));
+    content.appendChild(renderDroppedPanel(unplaced,{unplaced:true,future:isFuture}));
   }
   return {visible, hidden, unplaced};
 }
@@ -909,8 +1014,9 @@ function toggleMissedHide(item, hide){
   if(typeof renderHomePresentationOnly === 'function')renderHomePresentationOnly();
 }
 
-function openSlippedSheet(items,dayLabel){
+function openSlippedSheet(items,dayLabel,dayBase = null){
   _slippedSheetDayLabel = dayLabel || (typeof items === 'string' ? items : 'today');
+  _slippedSheetDayBase = dayBase != null ? dayStart(dayBase) : null;
   fillSlippedSheet();
   openSheet('slipped-sheet');
 }
@@ -949,7 +1055,7 @@ function freeDayTickMarks(windowStart,windowEnd){
   if(!(windowEnd > windowStart))return [];
   const spanMs = windowEnd - windowStart;
   const spanHours = spanMs / 3600000;
-  const stepHours = spanHours <= 8 ? 1 : spanHours <= 14 ? 2 : 3;
+  const stepHours = spanHours <= 5 ? 1 : spanHours <= 10 ? 2 : spanHours <= 16 ? 3 : 4;
   const ticks = [{ts:windowStart,edge:'start'}];
   const cursor = new Date(windowStart);
   cursor.setSeconds(0,0);
@@ -958,13 +1064,44 @@ function freeDayTickMarks(windowStart,windowEnd){
   while(cursor.getTime() < windowEnd){
     const ts = cursor.getTime();
     const pct = (ts - windowStart) / spanMs;
-    if(pct > 0.08 && pct < 0.92 && cursor.getHours() % stepHours === 0){
+    if(pct > 0.14 && pct < 0.86 && cursor.getHours() % stepHours === 0){
       ticks.push({ts,edge:null});
     }
     cursor.setHours(cursor.getHours() + 1);
   }
   ticks.push({ts:windowEnd,edge:'end'});
   return ticks;
+}
+
+const _freeDayTicksObserver = typeof ResizeObserver !== 'undefined'
+  ? new ResizeObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.target.isConnected){ _freeDayTicksObserver.unobserve(entry.target); continue; }
+      pruneOverlappingFreeDayTicks(entry.target);
+    }
+  })
+  : null;
+
+// Hide any interior tick whose rendered box would crowd an endpoint or an
+// earlier kept tick. Endpoints stay visible so the window bounds always read.
+function pruneOverlappingFreeDayTicks(ticksEl){
+  if(!ticksEl || !ticksEl.isConnected || !(ticksEl.clientWidth > 0))return;
+  const marks = [...ticksEl.querySelectorAll('.free-day-tick')];
+  if(marks.length <= 2)return;
+  const GAP = 8;
+  marks.forEach(m=>{ m.hidden = false; });
+  const startMark = marks[0];
+  const endMark = marks[marks.length - 1];
+  let prevRight = startMark.getBoundingClientRect().right;
+  const endLeft = endMark.getBoundingClientRect().left;
+  for(let i = 1;i < marks.length - 1;i++){
+    const rect = marks[i].getBoundingClientRect();
+    if(rect.left < prevRight + GAP || rect.right + GAP > endLeft){
+      marks[i].hidden = true;
+    }else{
+      prevRight = rect.right;
+    }
+  }
 }
 
 function renderFreeDayStrip(info,onPick){
@@ -1038,6 +1175,8 @@ function renderFreeDayStrip(info,onPick){
     ticks.appendChild(mark);
   });
   wrap.appendChild(ticks);
+  if(_freeDayTicksObserver)_freeDayTicksObserver.observe(ticks);
+  requestAnimationFrame(()=>pruneOverlappingFreeDayTicks(ticks));
 
   const legend = document.createElement('div');
   legend.className = 'free-day-legend';
@@ -1469,14 +1608,15 @@ function renderFreeWindowChecker(info,onRangeChange,view){
   const endInput = checker.querySelector('.free-fit-end');
   const run = checker.querySelector('.free-fit-run');
   const result = checker.querySelector('.free-fit-result');
-  const setExpanded = expanded=>{
+  const setExpanded = (expanded,animate = false)=>{
     checker.classList.toggle('is-expanded',expanded);
     toggle.setAttribute('aria-expanded',String(expanded));
+    body.classList.toggle('is-revealing',Boolean(expanded && animate));
     body.hidden = !expanded;
     const chevron = toggle.querySelector('.free-fit-chevron');
     if(chevron)chevron.className = `ti ${expanded ? 'ti-chevron-up' : 'ti-chevron-down'} free-fit-chevron`;
   };
-  toggle.addEventListener('click',()=>setExpanded(toggle.getAttribute('aria-expanded') !== 'true'));
+  toggle.addEventListener('click',()=>setExpanded(toggle.getAttribute('aria-expanded') !== 'true',true));
   let request = 0;
   const selectedRange = ()=>{
     const start = freeWindowTimestamp(info,startInput.value);
@@ -1573,21 +1713,16 @@ function preciseOpenDuration(minutes){
   return hours+'h'+(total%60 ? ' '+total%60+'m' : '');
 }
 
-function renderFreePanel(info,view){
-  const panel = document.createElement('div');
-  panel.className = 'free-panel';
-  const dayKey = view?.dayKey || (info?.windowStart != null ? dateKey(dayStart(info.windowStart)) : null);
-  if(dayKey){
-    panel.dataset.dayKey = dayKey;
-    panel.appendChild(renderFreeDaySwitch(dayKey));
-  }
+function renderFreePanelBody(info,view){
+  const body = document.createElement('div');
+  body.className = 'free-day-body';
   const summary = document.createElement('div');
   summary.className = 'free-panel-row free-panel-hero';
   const longest = info.gaps.reduce((best,g)=>!best || g.end-g.start > best.end-best.start ? g : best,null);
   const range = longest ? `${freeDayClockLabel(longest.start)} – ${freeDayClockLabel(longest.end)}` : 'None';
   summary.innerHTML = `<span class="free-panel-metric"><small>Total open time</small><b>${preciseOpenDuration(info.totalFreeMinutes)}</b></span>
     <span class="free-panel-metric"><small>biggest stretch${longest && info.largestGapMinutes !== info.totalFreeMinutes ? ` · ${preciseOpenDuration(info.largestGapMinutes)}` : ''}</small><b>${escapeHtml(range)}</b></span>`;
-  panel.appendChild(summary);
+  body.appendChild(summary);
   let strip = null;
   let weather = null;
   const syncRange = (start,end,tone)=>{
@@ -1596,19 +1731,19 @@ function renderFreePanel(info,view){
   };
   const checker = renderFreeWindowChecker(info,syncRange,view);
   strip = renderFreeDayStrip(info,(start,end)=>checker.pickWindow(start,end));
-  panel.appendChild(strip);
+  body.appendChild(strip);
   if(typeof renderFreeTimeWeatherContext === 'function'){
     weather = renderFreeTimeWeatherContext(info,view);
-    if(weather)panel.appendChild(weather);
+    if(weather)body.appendChild(weather);
   }
-  panel.appendChild(checker);
+  body.appendChild(checker);
   const bigGaps = info.gaps.filter(g=>Math.round((g.end - g.start) / 60000) >= 30);
   const shortMinutes = info.totalFreeMinutes - bigGaps.reduce((s,g)=>s + Math.round((g.end - g.start) / 60000),0);
   if(bigGaps.length){
     const heading = document.createElement('h3');
     heading.className = 'free-gaps-title';
     heading.textContent = 'Open windows · 30 min or more';
-    panel.appendChild(heading);
+    body.appendChild(heading);
   }
   bigGaps.forEach(g=>{
     const mins = Math.round((g.end - g.start) / 60000);
@@ -1623,15 +1758,27 @@ function renderFreePanel(info,view){
     row.innerHTML = `<span class="free-gap-icon"><i class="ti ${icon}" aria-hidden="true"></i></span><span class="free-gap-copy"><b>${escapeHtml(startLabel)} – ${escapeHtml(endLabel)}</b></span><span class="free-panel-value">${preciseOpenDuration(mins)}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>`;
     row.setAttribute('aria-label',`check ${startLabel} to ${endLabel}, ${preciseOpenDuration(mins)} open`);
     row.addEventListener('click',()=>checker.pickWindow(g.start,g.end));
-    panel.appendChild(row);
+    body.appendChild(row);
   });
   if(shortMinutes >= 10){
     const note = document.createElement('div');
     note.className = 'free-panel-note';
     note.textContent = `+ ${preciseOpenDuration(shortMinutes)} in shorter stretches`;
-    panel.appendChild(note);
+    body.appendChild(note);
   }
   if(view)checker.applyView(view);
+  return body;
+}
+
+function renderFreePanel(info,view){
+  const panel = document.createElement('div');
+  panel.className = 'free-panel';
+  const dayKey = view?.dayKey || (info?.windowStart != null ? dateKey(dayStart(info.windowStart)) : null);
+  if(dayKey){
+    panel.dataset.dayKey = dayKey;
+    panel.appendChild(renderFreeDaySwitch(dayKey));
+  }
+  panel.appendChild(renderFreePanelBody(info,view));
   return panel;
 }
 
@@ -1687,9 +1834,32 @@ function renderFreeTimeContent(info,dayLabel,view){
   const title = document.getElementById('free-time-title');
   if(!content)return;
   if(title)title.textContent = `open time ${dayLabel}`;
+  const sheet = content.closest('.context-sheet');
+  const prevScroll = sheet ? sheet.scrollTop : 0;
+  const dayKey = view?.dayKey || (info?.windowStart != null ? dateKey(dayStart(info.windowStart)) : null);
+  const existingPanel = content.querySelector(':scope > .free-panel');
+  const existingSwitch = existingPanel?.querySelector(':scope > .free-day-switch');
+  const existingBody = existingPanel?.querySelector(':scope > .free-day-body');
+  const prevDayKey = existingPanel?.dataset.dayKey || '';
+  const freshSwitchHtml = dayKey && typeof plannerDaySwitchHtml === 'function'
+    ? plannerDaySwitchHtml(dayKey,'data-free-day','check the same time on another day','open')
+    : '';
+  if(existingPanel && existingSwitch && existingBody && dayKey
+    && typeof plannerDaySwitchSync === 'function'
+    && plannerDaySwitchSync(existingSwitch,dayKey,'data-free-day',freshSwitchHtml)){
+    existingPanel.dataset.dayKey = dayKey;
+    const nextBody = renderFreePanelBody(info,view);
+    existingBody.replaceWith(nextBody);
+    if(sheet && prevScroll > 0)sheet.scrollTop = prevScroll;
+    if(prevDayKey && prevDayKey !== dayKey && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+      nextBody.animate?.([{opacity:.82},{opacity:1}],{duration:160,easing:'ease-out'});
+    }
+    return;
+  }
   content.innerHTML = '';
   content.appendChild(renderFreePanel(info,view));
   if(typeof plannerDaySwitchReveal === 'function')plannerDaySwitchReveal(content);
+  if(sheet && prevScroll > 0)sheet.scrollTop = prevScroll;
 }
 
 function openFreeTimeSheet(info,dayLabel,view){
@@ -2359,7 +2529,8 @@ function render(opts){
       // Only the next two days show a timeline on Home. The mounted plan
       // retains all seven days for Calendar, reminders, and refinement.
       if(day.dayBase > tomorrowBase)return;
-      if(!seq.length && !day.isToday)return;
+      if(!seq.length && !day.isToday
+        && !collectUnplacedAgendaItemsForDay(data,sortSettings,day.dayBase).length)return;
       appendSectionHeader(list,homeWeekDayLabel(day,nowDate.getTime()),day,day.isToday ? weekTodayHids : null);
       for(let i = 0;i < seq.length;){
         const row = seq[i];

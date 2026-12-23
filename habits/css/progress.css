@@ -76,7 +76,6 @@
   .free-day-name{font-size:7px;}
   .free-day-chip b{font-size:12px;}
   .free-day-wx small,.free-day-open{font-size:8px;}
-  .free-day-tick:nth-last-child(2){display:none;}
   .ting-main{gap:7px;}
   .ting-name{font-size:calc(14.5px * var(--font-scale));-webkit-line-clamp:3;line-height:1.18;}
   /* Below 341px the right-hand pill column makes both the status copy and
@@ -126,12 +125,8 @@
   .location-add-actions{align-items:stretch;flex-direction:column;}
   .location-add-actions .btn{width:100%;}
   .location-add-actions .field-hint{text-align:left;}
-  .location-row{padding:11px;}
   .location-row-head{gap:6px;}
-  .location-row-icon{flex-basis:32px;width:32px;height:32px;}
-  .location-remove-btn span{display:none;}
-  .location-meta{align-items:stretch;flex-direction:column;}
-  .location-pin-btn{width:100%;justify-content:center;}
+  .location-row-icon{flex-basis:34px;width:34px;height:34px;}
 }
 
 @media (max-height:680px){

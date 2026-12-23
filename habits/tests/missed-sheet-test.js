@@ -322,6 +322,63 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       return task && isTaskDone(task) && !pill && !document.getElementById('slipped-sheet').classList.contains('open');
     },null,{timeout:8000});
 
+    // Tomorrow header shows "not placed" when due/planned work for tomorrow
+    // fails to fit, skips one-off tasks already placed today, and opens the
+    // unplaced sheet scoped to tomorrow without a today-log button.
+    await page.evaluate(()=>{
+      const todayBase = dayStart(Date.now());
+      const tomorrowBase = offsetCalendarDay(todayBase,1);
+      const nextData = [
+        {
+          hid:'today-ok-task',name:'Today task',type:'task',target:1,durationMinutes:30,
+          dueDate:todayBase,priority:2,logs:[],plannedLogs:[]
+        },
+        {
+          hid:'tmrw-blocked-habit',name:'Morning run',type:'keepup',target:1,durationMinutes:45,
+          allowedTimeStart:480,allowedTimeEnd:540,priority:1,logs:[],plannedLogs:[]
+        },
+        {
+          hid:'tmrw-due-task',name:'File taxes',type:'task',target:null,durationMinutes:60,
+          allowedTimeStart:480,allowedTimeEnd:570,dueDate:tomorrowBase,priority:0,logs:[],plannedLogs:[],markDone:true
+        }
+      ];
+      updateSortSetting({
+        blockedTimes:[{id:'b-tmrw',label:'Flight',start:420,end:600,days:[]}]
+      },{renderNow:false});
+      save(nextData);
+      render();
+    });
+    await page.waitForSelector('.section-header[data-label="tomorrow"] .unplaced-pill',{timeout:10000});
+    await page.waitForFunction(()=>!document.getElementById('list')?.classList.contains('is-agenda-updating'),null,{timeout:10000});
+    const tomorrowSetup = await page.evaluate(()=>{
+      const pill = document.querySelector('.section-header[data-label="tomorrow"] .unplaced-pill');
+      return {
+        text:(pill?.textContent || '').replace(/\s+/g,' ').trim(),
+        aria:pill?.getAttribute('aria-label') || ''
+      };
+    });
+    assert.equal(tomorrowSetup.text,'2 not placed','tomorrow header displays count of unplaced items');
+    assert.match(tomorrowSetup.aria,/2 not placed on tomorrow/i);
+
+    await page.locator('.section-header[data-label="tomorrow"] .unplaced-pill').click();
+    await page.locator('#slipped-sheet.open .dropped-item[data-unplaced="1"]').first().waitFor();
+    const tomorrowSheet = await page.evaluate(()=>({
+      title:document.getElementById('slipped-title')?.textContent?.trim(),
+      sub:document.querySelector('#slipped-sheet .sheet-sub')?.textContent?.trim(),
+      names:[...document.querySelectorAll('#slipped-sheet .dropped-name')].map(el=>el.textContent.trim()),
+      cues:[...document.querySelectorAll('#slipped-sheet .dropped-copy small')].map(el=>el.textContent.trim()),
+      logButtons:document.querySelectorAll('#slipped-sheet .dropped-log').length
+    }));
+    assert.equal(tomorrowSheet.title,'not placed · tomorrow');
+    assert.match(tomorrowSheet.sub,/tomorrow/i);
+    assert.deepEqual(tomorrowSheet.names,['File taxes','Morning run'],'skips task already placed today and lists tomorrow unplaced items');
+    assert.ok(tomorrowSheet.cues.some(c=>/Flight/i.test(c)),`reports busy-time block reason (${tomorrowSheet.cues.join(' | ')})`);
+    assert.equal(tomorrowSheet.logButtons,0,'future unplaced rows do not offer a today-log checkmark');
+
+    // Tapping a tomorrow unplaced row opens its detail sheet for editing.
+    await page.locator('#slipped-sheet .dropped-item').filter({hasText:'Morning run'}).click();
+    await page.waitForSelector('#detail-sheet.open',{timeout:5000});
+
     assert.deepEqual(errors,[],`unexpected page errors: ${errors.join(' | ')}`);
     console.log('PASS missed-sheet: hide until midnight, undo/expiry, and unplaced planner leftovers');
   }finally{await browser.close();}

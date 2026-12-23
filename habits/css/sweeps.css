@@ -48,7 +48,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 .score-card.miss,.stat.miss{background:var(--red-bg);}
 .score-card.hit,.score-card.warn,.score-card.miss,.stat.hit,.stat.warn,.stat.miss{border-color:transparent;}
 .score-facts span,.overview-stat,.detail-stat-chip,.activity-metric,.context-pill,.topic-chip,.schedule-chip,
-.monthday-chip,.home-active-filter,.home-filter-sheet-chip,.topic-filter,.dropped-pill,.free-pill{border:0;background:var(--bg3);}
+.monthday-chip,.home-active-filter,.home-filter-sheet-chip,.topic-filter,.dropped-pill,.unplaced-pill,.free-pill{border:0;background:var(--bg3);}
 .dropped-pill.is-quiet{color:var(--text2);background:var(--bg3);}
 .topic-chip.on,.schedule-chip.on,.monthday-chip.on,.topic-filter.on{background:var(--text);color:var(--bg);}
 .topic-chip-add{border:0;background:var(--bg3);}
@@ -154,7 +154,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
    carry their own semantic tones (teal open, amber missed) but share the same
    800 / .09em / uppercase typography. */
 .section-header{font-weight:800;}
-.dropped-pill,.free-pill{font-weight:800;letter-spacing:0.09em;}
+.dropped-pill,.unplaced-pill,.free-pill{font-weight:800;letter-spacing:0.09em;}
 /* Order-link chips inside cards: one more step toward neutral. */
 .ting-meta .order-mark{opacity:0.78;}
 
@@ -209,14 +209,6 @@ input:is([type="number"],[inputmode="numeric"],[inputmode="decimal"])::selection
   .weather-rule .weather-hard{grid-column:2;grid-row:3;justify-self:stretch;justify-content:center;}
   .weather-rule [data-weather-rule-relative]{grid-column:1;grid-row:4;}
   .weather-rule .weather-importance{grid-column:2;grid-row:4;min-width:0;}
-}
-
-/* ── Glass fallbacks ──────────────────────────────────────────────────────── */
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .bottom-nav{background:var(--bg);}
-}
-@media (prefers-reduced-transparency:reduce){
-  .bottom-nav{background:var(--bg);}
 }
 
 /* ── Border sweep, round two (components the first pass missed) ──────────── */

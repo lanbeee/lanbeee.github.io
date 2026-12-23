@@ -118,6 +118,24 @@ async function chooseOption(page,selector){
     const taskFilter = page.locator('#week-view-options [data-wvfilter-type="task"]');
     assert(await taskFilter.isHidden(),'filters are hidden when Calendar options is closed');
     await setOptionsOpen(page,true);
+    const sidebarHeaderFlush = await page.evaluate(()=>{
+      const panel = document.getElementById('week-view-options');
+      const head = panel.querySelector('.wv-options-head');
+      document.documentElement.style.setProperty('--safe-area-inset-top','44px');
+      panel.scrollTop = 140;
+      const pr = panel.getBoundingClientRect();
+      const hr = head.getBoundingClientRect();
+      const bg = getComputedStyle(head).backgroundColor;
+      document.documentElement.style.removeProperty('--safe-area-inset-top');
+      panel.scrollTop = 0;
+      return {
+        topFlush: Math.abs(hr.top - pr.top) <= 1,
+        fullWidth: Math.abs(hr.left - pr.left) <= 1 && Math.abs(hr.right - pr.right) <= 2,
+        opaque: Boolean(bg) && !/^rgba\(/.test(bg) && bg !== 'transparent'
+      };
+    });
+    assert(sidebarHeaderFlush.topFlush && sidebarHeaderFlush.fullWidth && sidebarHeaderFlush.opaque,
+      `calendar sidebar header covers the top edge opaquely while scrolled: ${JSON.stringify(sidebarHeaderFlush)}`);
     await taskFilter.click();
     assert(await page.evaluate(()=>homeTypeFilter === 'task' && overviewTypeFilter === 'task'),'week filters apply to Home and calendar');
     assert(await page.evaluate(()=>document.activeElement.id === 'week-view-display-options'),'applying a filter returns focus to Calendar options');

@@ -317,6 +317,7 @@ function applyAddProfile(profile){
   $('ting-due-date').value = profile.dueDate;
   $('ting-due-time').value = profile.dueTime;
   $('ting-duration').value = profile.durationMinutes;
+  if(typeof syncAddDurationPresets === 'function')syncAddDurationPresets();
   $('ting-min-chunk').value = profile.minChunkMinutes;
   $('ting-breakable').setAttribute('aria-pressed',String(profile.breakable));
   $('ting-completion-mode').value = profile.autoMarkMode;

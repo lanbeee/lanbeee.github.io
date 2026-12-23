@@ -160,6 +160,15 @@ const {chromium} = require('playwright');
     assert.equal(await page.locator('#settings-close').isVisible(),false,'the settings exit does not compress the search field');
     assert.equal(await page.locator('#settings-search-input').evaluate(el=>getComputedStyle(el).outlineStyle),'none','search has the same flat focus style as detail');
     assert.equal(await page.locator('#settings-sheet .sheet-search-dock').evaluate(el=>getComputedStyle(el).borderRadius),'28px');
+    const dockOpaque = await page.evaluate(()=>{
+      const isOpaque = el=>{
+        const bg = el ? getComputedStyle(el).backgroundColor : '';
+        return Boolean(bg) && !/^rgba\(/.test(bg) && bg !== 'transparent';
+      };
+      return isOpaque(document.querySelector('#settings-sheet .sheet-search-dock'))
+        && isOpaque(document.querySelector('.bottom-nav'));
+    });
+    assert.equal(dockOpaque,true,'floating docks stay opaque so colored content never bleeds through');
 
     // Follow each IME frame, including a panned visual viewport, keeping the
     // top-docked search field visible above its results without jumping.

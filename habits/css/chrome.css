@@ -29,10 +29,10 @@
 .topbar .home-help{margin-left:auto;}
 .topbar:has(#home-tag-filter:not([hidden])) .home-help{margin-left:0;}
 .feedback-mark{width:20px;height:20px;display:block;overflow:visible;flex:0 0 auto;}
-/* Currently-at chip takes the remaining header space; removing the text
-   wordmark frees room so place names stay legible even on smaller phones. */
+/* Currently-at chip hugs its place label cleanly, leaving calm breathing room
+   instead of stretching across the whole header. */
 .topbar .presence-filter{
-  flex:1 1 0;width:auto;min-width:0;max-width:min(240px,100%);margin-left:auto;
+  flex:0 1 auto;width:auto;min-width:0;max-width:min(196px,100%);margin-left:auto;
 }
 .topbar .home-filter-trigger{position:relative;margin-left:auto;}
 /* Wide layouts own global chrome via the app-bar: current place and the
@@ -40,10 +40,6 @@
 body[data-pane-count="2"] .topbar,
 body[data-pane-count="3"] .topbar{
   display:none;
-}
-body.header-hidden .topbar{
-  /* Non-sticky: the header scrolls away with the feed, so there is nothing to
-     hide here. The class is still toggled for other state consumers. */
 }
 /* Search returns this space while the keyboard is closing. Animating its
    padding/margins adds a second, slower resize to the native IME transition. */
@@ -64,11 +60,6 @@ body[data-pane-count="1"].search-active{--nav-bottom:0px;}
 .wordmark img{
   width:36px;height:36px;display:block;border-radius:11px;
   box-shadow:0 5px 14px color-mix(in srgb,var(--teal-icon) 10%,transparent);
-}
-.wordmark-copy{display:flex;flex-direction:column;align-items:flex-start;gap:2px;line-height:1;}
-.wordmark-copy > span{font-size:18px;font-weight:720;letter-spacing:-0.025em;}
-.wordmark-date{
-  color:var(--text2);font-size:9px;font-weight:580;letter-spacing:0;line-height:1.2;white-space:nowrap;
 }
 
 .icon-btn{
@@ -120,7 +111,6 @@ body[data-pane-count="3"] #app-bar[hidden]{
 }
 .app-bar-logo:hover{background:var(--bg2);}
 .app-bar-logo img{width:24px;height:24px;border-radius:6px;}
-.app-bar-title{font-size:17px;font-weight:650;letter-spacing:0;}
 
 .app-bar-actions{
   display:flex;align-items:center;gap:8px;flex-shrink:0;
@@ -133,7 +123,7 @@ body[data-pane-count="3"] #app-bar[hidden]{
   border:0;background:transparent;box-shadow:none;height:40px;flex:0 1 auto;
 }
 .app-bar .app-bar-place{
-  max-width:210px;padding:4px 6px;border-radius:12px;
+  max-width:196px;padding:4px 12px 4px 6px;border-radius:15px;
 }
 .app-bar .app-bar-filters{padding:0 12px;border-radius:12px;font-size:12px;}
 .app-bar .app-bar-place[hidden],
@@ -207,8 +197,6 @@ body.replica-display-mode .app-bar-filters{display:none;}
   display:flex;align-items:center;gap:6px;
   width:max-content;max-width:calc(100vw - 24px);
   padding:7px;background:var(--glass-bg);
-  -webkit-backdrop-filter:var(--glass-blur);
-  backdrop-filter:var(--glass-blur);
   border-radius:22px;
   box-shadow:var(--floating-shadow);
   /* Keyboard geometry is already animated by the OS. A bottom transition

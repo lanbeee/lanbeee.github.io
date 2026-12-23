@@ -25,7 +25,6 @@
   --keyboard-lift:0px;
   --nav-bottom:42px;
   --nav-height:60px;
-  --sheet-action-gap:10px;
   --ease-snappy:cubic-bezier(.2,.8,.2,1);
   --ease-tight:cubic-bezier(.3,.7,.2,1);
   --dur-fast:120ms;
@@ -34,32 +33,23 @@
   --pane-width:480px;
   --sheet-max-width:480px;
   --sheet-radius:20px 20px 0 0;
-  --detail-mode:pager;
   --bar-height:56px;
   --cal-cell-h:36px;
-  --card-pulse:62px;
-  --gutter:0px;
   --app-pad:0;
   /* Flat design language: inline surfaces carry NO shadow — edges are
      communicated by surface tone alone (--bg2 page → --bg card → --bg3
-     recessed control). Only floating chrome (topbar, bottom-nav, sheets,
-     toasts) gets --floating-shadow. Token names are kept for the RN port. */
+     recessed control). Only floating chrome (bottom-nav, sheets, toasts)
+     gets --floating-shadow. Token names are kept for the RN port. */
   --home-card-shadow:none;
-  --home-card-shadow-hover:none;
   --floating-shadow:0 10px 30px rgba(20,30,26,0.10),0 2px 8px rgba(20,30,26,0.05);
-  /* Subtle glass/glow layer: floating chrome gets a translucent blurred
-     surface; primary accents (+ buttons) get a soft teal glow; the active
-     seg pill gets a faint raise so it reads raised, not cut out. Keep these
-     very restrained — they accent the flat tone language, not replace it. */
-  --glass-bg:color-mix(in srgb,var(--bg) 78%,transparent);
-  --glass-blur:saturate(1.5) blur(16px);
+  /* Solid floating chrome prevents colored scrolling rows from bleeding through. */
+  --glass-bg:var(--bg);
   --accent-glow:0 6px 16px color-mix(in srgb,var(--teal-icon) 26%,transparent);
   --accent-glow-strong:0 8px 22px color-mix(in srgb,var(--teal-icon) 38%,transparent);
   /* Recessed control fill (inputs, seg wells, emoji circles). On a white
      sheet --bg3 is only ~9% off-white and reads as merged with the surface;
      --field-bg steps one tone darker so a borderless field still has an edge. */
   --field-bg:#e9e8e2;
-  --raised-shadow:0 1px 2px rgba(20,30,26,0.16),0 3px 8px rgba(20,30,26,0.10);
 }
 /* Native controls (date/time/select/scrollbars) follow `color-scheme`, not
    custom properties. System mode stays `light dark`; a manual pick pins it. */
@@ -86,10 +76,8 @@
     --lime-bg:#3F5E10; --lime-icon:#B3D66A; --lime-text:#C9E295;
     --slate-bg:#37474F; --slate-icon:#90A4AE; --slate-text:#B0BEC5;
     --field-bg:#323232;
-    --raised-shadow:0 1px 2px rgba(0,0,0,0.5),0 3px 8px rgba(0,0,0,0.35);
-    /* Dark glass needs a firmer fill than light glass: at 78% the floating
-       nav read as loose circles over the dark page instead of one pill. */
-    --glass-bg:color-mix(in srgb,var(--bg) 90%,transparent);
+    /* Keep floating chrome solid opaque so colored rows never bleed through. */
+    --glass-bg:var(--bg);
   }
   :root:not([data-theme="light"]) .bottom-nav{box-shadow:0 10px 30px rgba(0,0,0,0.36);}
   :root:not([data-theme="light"]) .cal-day{background:#242426;}
@@ -123,9 +111,8 @@
   --lime-bg:#3F5E10; --lime-icon:#B3D66A; --lime-text:#C9E295;
   --slate-bg:#37474F; --slate-icon:#90A4AE; --slate-text:#B0BEC5;
   --field-bg:#323232;
-  --raised-shadow:0 1px 2px rgba(0,0,0,0.5),0 3px 8px rgba(0,0,0,0.35);
-  /* Same firmer dark glass as the system-dark block above. */
-  --glass-bg:color-mix(in srgb,var(--bg) 90%,transparent);
+  /* Keep floating chrome solid opaque so colored rows never bleed through. */
+  --glass-bg:var(--bg);
 }
 :root[data-theme="dark"] .bottom-nav{box-shadow:0 10px 30px rgba(0,0,0,0.36);}
 :root[data-theme="dark"] .cal-day{background:#242426;}

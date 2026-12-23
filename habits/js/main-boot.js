@@ -154,8 +154,8 @@ function syncAddTypeUi(type){
   $('add-duration-label').textContent = isTask ? 'Time needed' : 'Time for each session';
   $('add-minimal-effort').hidden = type === 'zero' || type === 'reduce';
   if(isTask)syncTaskDueUi();
-  if(typeof updateEmojiPreview === 'function')updateEmojiPreview();
   syncAppointmentShortcut();
+  if(typeof updateEmojiPreview === 'function')updateEmojiPreview();
 }
 
 var _addConditionHomes;
@@ -352,6 +352,24 @@ document.querySelectorAll('[data-add-due]').forEach(button=>button.addEventListe
   syncTaskDueUi();
   if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
 }));
+
+function syncAddDurationPresets(){
+  const val = parseInt($('ting-duration')?.value,10);
+  document.querySelectorAll('[data-add-duration]').forEach(button=>{
+    const mins = Number(button.dataset.addDuration);
+    button.setAttribute('aria-pressed',String(Number.isFinite(val) && val === mins));
+  });
+}
+document.querySelectorAll('[data-add-duration]').forEach(button=>button.addEventListener('click',()=>{
+  const input = $('ting-duration');
+  if(!input)return;
+  input.value = button.dataset.addDuration;
+  syncAddDurationPresets();
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
+}));
+$('ting-duration')?.addEventListener('input',syncAddDurationPresets);
+$('ting-duration')?.addEventListener('change',syncAddDurationPresets);
 
 function openAddSheetFromChrome(name){
   closeSearch();

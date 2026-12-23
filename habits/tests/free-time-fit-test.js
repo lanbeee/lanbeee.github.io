@@ -186,6 +186,8 @@ function assert(condition,message){
   assert(await page.locator('#free-time-sheet .free-day-open').count() > 0,'open-time day chips show open hours');
   assert(await page.locator('#free-time-sheet .free-day-wx').count() === 0,'open-time day chips leave the forecast off the strip');
   const nextDay = await page.evaluate(()=>{
+    window.__freeSwitchBefore = document.querySelector('#free-time-sheet .free-day-switch');
+    window.__freeScrollBefore = document.querySelector('#free-time-sheet .free-day-chips')?.scrollLeft || 0;
     const chips=[...document.querySelectorAll('#free-time-sheet .free-day-chip')];
     const idx=chips.findIndex(el=>el.classList.contains('on'));
     return chips[idx+1]?.dataset.freeDay || '';
@@ -199,15 +201,54 @@ function assert(condition,message){
     day:document.querySelector('.free-panel')?.dataset.dayKey || '',
     selected:document.querySelector('.free-day-chip.on')?.dataset.freeDay || '',
     expanded:document.querySelector('.free-fit-checker')?.classList.contains('is-expanded') || false,
-    result:document.querySelector('.free-fit-result')?.innerText || ''
+    result:document.querySelector('.free-fit-result')?.innerText || '',
+    switchPreserved:document.querySelector('#free-time-sheet .free-day-switch') === window.__freeSwitchBefore,
+    scrollLeftAfter:document.querySelector('#free-time-sheet .free-day-chips')?.scrollLeft || 0,
+    scrollLeftBefore:window.__freeScrollBefore
   }));
   assert(switched.day !== timesBefore.day && switched.selected === switched.day,
     `next-day control moves the sheet (${timesBefore.day} → ${switched.day})`);
+  assert(switched.switchPreserved && Math.abs(switched.scrollLeftAfter - switched.scrollLeftBefore) <= 1,
+    `switching days keeps the open-hours day strip mounted and steady (${switched.scrollLeftBefore} → ${switched.scrollLeftAfter})`);
   assert(switched.start === timesBefore.start && switched.end === timesBefore.end,
     `switching days keeps the same clock window (${switched.start}–${switched.end})`);
   assert(switched.expanded,'switching days after a check keeps the checker open');
   assert(/already open|can be made open|not movable|spill|push .* out of this day|doesn.t fit/i.test(switched.result),
     `the same window is re-checked on the new day: "${switched.result.replace(/\n/g,' · ')}"`);
+
+  // Time labels on the open-hours day map must never overlap, even when the
+  // window starts shortly before an hour mark (e.g. 5:25pm–12am) or at 320px.
+  for(const width of [390, 320]){
+    await page.setViewportSize({width, height:844});
+    const tickChecks = await page.evaluate(async()=>{
+      const base = dayStart(Date.now());
+      const cases = [
+        {name:'5:25pm-12am', start:base + (17 * 60 + 25) * 60000, end:base + 24 * 3600000},
+        {name:'10:45pm-12am', start:base + (22 * 60 + 45) * 60000, end:base + 24 * 3600000},
+        {name:'full-day', start:base, end:base + 24 * 3600000},
+        {name:'8:50am-4:10pm', start:base + (8 * 60 + 50) * 60000, end:base + (16 * 60 + 10) * 60000}
+      ];
+      const out = [];
+      for(const c of cases){
+        const info = {windowStart:c.start, windowEnd:c.end, busy:[], gaps:[{start:c.start, end:c.end}], totalFreeMinutes:Math.round((c.end - c.start) / 60000), largestGapMinutes:Math.round((c.end - c.start) / 60000)};
+        openFreeTimeSheet(info, 'today', {dayKey:dateKey(base)});
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const visible = [...document.querySelectorAll('#free-time-sheet .free-day-tick')]
+          .filter(el=>!el.hidden && getComputedStyle(el).display !== 'none')
+          .map(el=>({text:el.textContent, left:el.getBoundingClientRect().left, right:el.getBoundingClientRect().right}));
+        let minGap = Infinity;
+        for(let i = 1;i < visible.length;i++){
+          minGap = Math.min(minGap, visible[i].left - visible[i - 1].right);
+        }
+        out.push({name:c.name, count:visible.length, minGap:Math.round(minGap * 10) / 10, labels:visible.map(v=>v.text)});
+      }
+      return out;
+    });
+    for(const r of tickChecks){
+      assert(r.count >= 2 && r.minGap >= 4,
+        `${width}px day map ticks (${r.name}) stay non-overlapping: ${r.labels.join(', ')} (minGap=${r.minGap}px)`);
+    }
+  }
 
   assert(pageErrors.length === 0,`no page errors (${pageErrors.join(', ') || 'none'})`);
 

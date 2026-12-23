@@ -393,6 +393,31 @@ async function pillCenter(page, selector){
     await page.waitForSelector('.section-header:has-text("today") .free-pill',{timeout:3000});
     assert.ok(await page.locator('.section-header:has-text("today") .free-pill').count() >= 1,'today header in non-week mode has free pill');
 
+    // Sticky headers with pills (today/tomorrow) and without pills (coming up) share one consistent height.
+    const headerHeights = await page.evaluate(()=>{
+      const data = load();
+      data.push({
+        hid:'ft-coming-up',name:'Future dentist',emoji:'🦷',type:'task',target:1,
+        dueDate:dateKey(dayStart(Date.now()) + 10 * 86400000),logs:[],createdAt:Date.now()
+      });
+      save(data);
+      const settings = loadSortSettings();
+      settings.showWeekOnHome = true;
+      saveSortSettings(settings);
+      sortSettings = loadSortSettings();
+      render();
+      return [...document.querySelectorAll('#list > .section-header')].map(el=>({
+        label:el.dataset.label,
+        height:Math.round(el.getBoundingClientRect().height)
+      }));
+    });
+    const todayH = headerHeights.find(h=>h.label === 'today')?.height;
+    const tomorrowH = headerHeights.find(h=>h.label === 'tomorrow')?.height;
+    const comingUpH = headerHeights.find(h=>h.label === 'coming up')?.height;
+    assert.ok(todayH && tomorrowH && comingUpH,'rendered today, tomorrow, and coming up headers');
+    assert.equal(todayH,tomorrowH,`today (${todayH}px) and tomorrow (${tomorrowH}px) sticky headers share height`);
+    assert.equal(todayH,comingUpH,`today (${todayH}px) and coming up (${comingUpH}px) sticky headers share height`);
+
     assert.deepEqual(pageErrors,[],`no page errors (${pageErrors.join(' | ')})`);
     console.log('PASS day-header pills: open-time strip, <10m hiding, non-week today pill, and CDP touch/sticky/drift/scroll paths');
   }finally{await browser.close();}

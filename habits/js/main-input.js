@@ -908,6 +908,56 @@ $('location-list')?.addEventListener('click',e=>{
     saveLocationPatch(idx,{closedDays:[...set].sort((a,b)=>a-b)});
     return;
   }
+  const copyToggle = e.target.closest('[data-loc-day-copy-toggle]');
+  if(copyToggle){
+    toggleLocationDayCopyBar(parseInt(copyToggle.dataset.locDayIdx,10),parseInt(copyToggle.dataset.locDayCopyToggle,10));
+    return;
+  }
+  const samePrev = e.target.closest('[data-loc-day-same-prev]');
+  if(samePrev){
+    const idx = parseInt(samePrev.dataset.locDayIdx,10);
+    const targetDay = parseInt(samePrev.dataset.locDaySamePrev,10);
+    const srcDay = parseInt(samePrev.dataset.locDaySrc,10);
+    const loc = normalizeLocationRegistry(sortSettings.locations)[idx];
+    const src = loc && loc.hoursByDay && loc.hoursByDay[srcDay];
+    if(src && Number.isFinite(src.start) && Number.isFinite(src.end)){
+      saveLocationDayPatch(idx,targetDay,{start:src.start,end:src.end,closed:false});
+    }
+    return;
+  }
+  const useDefault = e.target.closest('[data-loc-day-use-default]');
+  if(useDefault){
+    const idx = parseInt(useDefault.dataset.locDayIdx,10);
+    const targetDay = parseInt(useDefault.dataset.locDayUseDefault,10);
+    const loc = normalizeLocationRegistry(sortSettings.locations)[idx];
+    if(loc && Number.isFinite(loc.allowedTimeStart) && Number.isFinite(loc.allowedTimeEnd)){
+      saveLocationDayPatch(idx,targetDay,{start:loc.allowedTimeStart,end:loc.allowedTimeEnd,closed:false});
+    }
+    return;
+  }
+  const applyGroup = e.target.closest('[data-loc-day-apply]');
+  if(applyGroup){
+    applyLocationDayHoursToGroup(
+      parseInt(applyGroup.dataset.locDayIdx,10),
+      parseInt(applyGroup.dataset.locDaySrc,10),
+      applyGroup.dataset.locDayApply
+    );
+    return;
+  }
+  const clearDay = e.target.closest('[data-loc-day-clear]');
+  if(clearDay){
+    saveLocationDayPatch(parseInt(clearDay.dataset.locDayIdx,10),parseInt(clearDay.dataset.locDayClear,10),{start:null,end:null,closed:false});
+    return;
+  }
+  const resetPerDay = e.target.closest('[data-loc-perday-reset]');
+  if(resetPerDay){
+    const idx = parseInt(resetPerDay.dataset.locPerdayReset,10);
+    const loc = normalizeLocationRegistry(sortSettings.locations)[idx];
+    if(loc)expandedPerDayCopy.delete(loc.id);
+    saveLocationPatch(idx,{hoursByDay:{}});
+    if(typeof showToast === 'function')showToast('Reset daily overrides');
+    return;
+  }
 });
 for(const [name,key,suffix] of [['duration','durationMinutes','m'],['early-window','earlyWindowDays','d'],['delay-allowance','delayAllowanceDays','d'],['min-chunk','minChunkMinutes','m']]){
   $('setting-default-' + name).addEventListener('change',e=>{

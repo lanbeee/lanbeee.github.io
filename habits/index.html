@@ -91,11 +91,9 @@
       <button type="button" class="topic-filter presence-filter app-bar-place" id="app-bar-place" aria-haspopup="dialog" aria-controls="presence-picker-sheet" aria-label="change today’s starting place" hidden>
         <span class="presence-icon" id="app-bar-place-icon"><i class="ti ti-map-pin-off presence-glyph" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
         <span class="presence-copy"><small id="app-bar-place-eyebrow">Currently</small><b id="app-bar-place-name">set place</b></span>
-        <i class="ti ti-chevron-down presence-chevron" aria-hidden="true"></i>
       </button>
-      <button type="button" class="home-filter-trigger app-bar-filters" id="app-bar-filters" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters" hidden>
-        <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
-        <span>Filters</span>
+      <button type="button" class="home-filter-trigger app-bar-filters" id="app-bar-filters" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters" title="Filters" hidden>
+        <i class="ti ti-filter" aria-hidden="true"></i>
         <b hidden>0</b>
       </button>
       <button class="icon-btn" id="bar-open-overview" aria-label="calendar">
@@ -185,7 +183,7 @@
       <label class="add-field-label" for="ting-message">What would you like to do?</label>
       <div class="name-icon-row">
         <input type="text" id="ting-message" name="message" maxlength="60" placeholder="e.g. Read a book" autocomplete="new-password" aria-autocomplete="none" data-form-type="other" data-lpignore="true" autocapitalize="sentences" autocorrect="on" spellcheck="true" enterkeyhint="done" />
-        <button type="button" class="ting-emoji-preview" id="ting-emoji-preview" aria-label="choose an icon (optional)" title="Choose an icon (optional)"></button>
+        <button type="button" class="ting-emoji-preview" id="ting-emoji-preview" aria-label="choose an icon (optional)" title="Choose an icon (optional)" aria-expanded="false" aria-controls="ting-emoji-edit"></button>
       </div>
       <div class="ting-emoji-edit" id="ting-emoji-edit" hidden>
         <div class="generic-emoji-wrap">
@@ -243,6 +241,12 @@
       </section>
       <div class="planning-grid planning-grid-single add-effort" id="add-minimal-effort">
         <div class="planning-field"><label for="ting-duration" id="add-duration-label">Time for each session</label><label class="range-value"><input type="number" id="ting-duration" min="1" max="720" inputmode="numeric" aria-labelledby="add-duration-label" /><span>min</span></label></div>
+        <div class="add-presets add-duration-presets" role="group" aria-label="Common session lengths">
+          <button type="button" data-add-duration="15" aria-pressed="false">15m</button>
+          <button type="button" data-add-duration="30" aria-pressed="false">30m</button>
+          <button type="button" data-add-duration="45" aria-pressed="false">45m</button>
+          <button type="button" data-add-duration="60" aria-pressed="false">1h</button>
+        </div>
       </div>
       <p class="add-conflict-note" id="add-conflict-note" role="status" aria-live="polite" hidden></p>
 
@@ -2216,7 +2220,7 @@
               <select id="picker-place-type" class="settings-select" aria-label="place type"></select>
             </label>
             <div class="picker-cat-field">
-              <span class="field-label" id="picker-env-label">setting</span>
+              <span class="field-label picker-env-label-row" id="picker-env-label"><span>setting</span><small class="picker-env-inferred" id="picker-env-inferred" hidden></small></span>
               <div class="seg compact-seg picker-env-seg" id="picker-env-seg" role="group" aria-labelledby="picker-env-label">
                 <button type="button" class="seg-opt on" data-picker-env="" aria-pressed="true">Auto</button>
                 <button type="button" class="seg-opt" data-picker-env="indoor" aria-pressed="false">Indoor</button>
@@ -2305,8 +2309,8 @@
           <p class="sheet-title" id="locations-manager-title">Places</p>
           <span class="manager-head-sub" id="locations-manager-count" aria-live="polite">0 places</span>
         </div>
-        <button class="btn manager-select-btn" type="button" id="locations-bulk-toggle" aria-pressed="false">select</button>
-        <button class="btn primary manager-add-btn" type="button" id="locations-manager-add"><i class="ti ti-plus" aria-hidden="true"></i><span>add</span></button>
+        <button class="btn manager-select-btn" type="button" id="locations-bulk-toggle" aria-pressed="false">Select</button>
+        <button class="btn primary manager-add-btn" type="button" id="locations-manager-add"><i class="ti ti-plus" aria-hidden="true"></i><span>Add</span></button>
       </div>
       <div class="manager-toolbar">
         <div class="manager-search-row">
@@ -2325,7 +2329,7 @@
       <div class="manager-filters" id="locations-manager-filters" role="group" aria-label="filter places"></div>
       <div class="manager-cleanup-bar" id="locations-temp-cleanup-bar" hidden>
         <span id="locations-temp-cleanup-text"></span>
-        <button class="mini-text-btn" type="button" id="locations-temp-cleanup-btn">clean up</button>
+        <button class="mini-text-btn" type="button" id="locations-temp-cleanup-btn">Clean up</button>
       </div>
       <div class="manager-body" id="locations-manager-body">
         <div class="location-list" id="location-list"></div>
@@ -2335,8 +2339,8 @@
         <div class="manager-bulk-top">
           <span class="manager-bulk-count" id="locations-bulk-count">0 selected</span>
           <div class="manager-bulk-top-actions">
-            <button class="mini-text-btn" type="button" id="locations-bulk-all">select all</button>
-            <button class="mini-text-btn" type="button" id="locations-bulk-clear">clear</button>
+            <button class="mini-text-btn" type="button" id="locations-bulk-all">Select all</button>
+            <button class="mini-text-btn" type="button" id="locations-bulk-clear">Clear</button>
           </div>
         </div>
         <div class="manager-bulk-controls">
@@ -2351,7 +2355,7 @@
             <option value="delete">Remove · keeps in-use</option>
           </select>
           <div class="manager-bulk-value" id="locations-bulk-value"></div>
-          <button class="btn primary" type="button" id="locations-bulk-apply">apply</button>
+          <button class="btn primary" type="button" id="locations-bulk-apply">Apply</button>
         </div>
       </div>
     </div>

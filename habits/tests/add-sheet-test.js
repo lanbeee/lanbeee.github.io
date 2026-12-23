@@ -77,6 +77,15 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.equal(await page.locator('#target-help').textContent(),'Aim for 3 times every 10 days.');
     assert.equal(await page.locator('[data-add-rhythm="3,7"]').getAttribute('aria-pressed'),'false');
     await page.locator('#ting-duration').fill('25');
+    assert.equal(await page.locator('[data-add-duration="30"]').getAttribute('aria-pressed'),'false','custom duration clears preset selection');
+    await page.locator('[data-add-duration="45"]').click();
+    assert.equal(await page.locator('#ting-duration').inputValue(),'45','quick duration chip sets session length');
+    assert.equal(await page.locator('[data-add-duration="45"]').getAttribute('aria-pressed'),'true','selected quick duration chip marks aria-pressed');
+    await page.locator('#ting-duration').fill('25');
+    await page.locator('#ting-emoji-preview').click();
+    assert.equal(await page.locator('#ting-emoji-edit').isVisible(),true,'emoji tile opens icon drawer');
+    await page.locator('#ting-emoji-preview').click();
+    assert.equal(await page.locator('#ting-emoji-edit').isVisible(),false,'tapping emoji tile again collapses icon drawer');
     await page.locator('#type-seg [data-v="task"]').click();
     assert.equal(await page.locator('#type-seg [data-v="task"]').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#add-frequency').isVisible(),false);
@@ -440,6 +449,34 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     await page.evaluate(()=>{visualViewport.height=844;visualViewport.offsetTop=0;updateKeyboardLift();});
     await page.locator('#open-add').tap();
     assert.equal(await page.evaluate(()=>document.querySelector('.add-content').scrollTop),0,'new drafts start at the beginning');
+    const steadyOpen = await page.evaluate(async ()=>{
+      const sample = ()=>{
+        const wrap = $('add-sheet');
+        const beforeH = parseFloat(getComputedStyle(wrap,'::before').height) || 0;
+        const title = $('add-title').getBoundingClientRect();
+        return {
+          kb:document.body.classList.contains('keyboard-visible'),
+          titleY:title.y,
+          beforeH,
+          segY:$('type-seg').getBoundingClientRect().y,
+          msgY:$('ting-message').getBoundingClientRect().y
+        };
+      };
+      const rest = sample();
+      visualViewport.height = 510;
+      visualViewport.dispatchEvent(new Event('resize'));
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const withKb = sample();
+      visualViewport.height = 844;
+      visualViewport.dispatchEvent(new Event('resize'));
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const closed = sample();
+      return {rest,withKb,closed};
+    });
+    assert.equal(steadyOpen.withKb.kb,true,'keyboard-visible activates when viewport shrinks');
+    assert.ok(Math.abs(steadyOpen.rest.titleY - steadyOpen.withKb.titleY) < 0.5 && Math.abs(steadyOpen.rest.msgY - steadyOpen.withKb.msgY) < 0.5,`opening keyboard does not shift Add header or inputs: ${JSON.stringify(steadyOpen)}`);
+    assert.ok(steadyOpen.withKb.titleY >= steadyOpen.withKb.beforeH,`Add heading stays clear of the top inset cover while keyboard is open: ${JSON.stringify(steadyOpen.withKb)}`);
+    assert.ok(Math.abs(steadyOpen.rest.titleY - steadyOpen.closed.titleY) < 0.5,'dismissing keyboard keeps Add heading steady');
     await page.evaluate(()=>{
       window.TingsNative={isNative:true,platform:'android'};
       document.documentElement.style.setProperty('--safe-area-inset-bottom','34px');

@@ -36,7 +36,7 @@ async function rAF2(page){
         await page.route('**/js/config.js',async route=>{await bootGate;await route.continue();});
         const navigation = page.goto(BASE,{waitUntil:'load'});
         await page.waitForSelector('.wordmark');
-        await page.waitForFunction(()=>getComputedStyle(document.querySelector('.wordmark img')).width==='38px');
+        await page.waitForFunction(()=>getComputedStyle(document.querySelector('.wordmark img')).width==='44px');
         const skeletonHeader = await page.evaluate(()=>{
           document.documentElement.style.setProperty('--safe-area-inset-top','41px');
           return {top:document.querySelector('.wordmark').getBoundingClientRect().top,
@@ -447,7 +447,12 @@ async function rAF2(page){
             if(surface==='detail')openDetail(0);
             if(surface==='settings')openSettingsSheet();
           },surface);
-          const dayTop = surface==='home' ? (await page.locator('.section-header').first().boundingBox()).y : null;
+          const dayGeom = surface==='home' ? await page.evaluate(()=>({
+            headerY:document.querySelector('.section-header').getBoundingClientRect().y,
+            labelY:document.querySelector('.section-header-label').getBoundingClientRect().y,
+            cardY:document.querySelector('#list .ting-card').getBoundingClientRect().y
+          })) : null;
+          const dayTop = dayGeom ? dayGeom.headerY : null;
           const input = page.locator(surface==='home'?'#habit-search':'#'+surface+'-search-input');
           await page.locator(surface==='home'?'#open-search':'#'+surface+'-search-toggle').tap();
           assert.ok(await input.evaluate(el=>el===document.activeElement),`${platform} ${surface} focuses on tap`);
@@ -467,7 +472,14 @@ async function rAF2(page){
             const row = await result.boundingBox();
             assert.ok(row.y>=after.y+after.height && row.y+row.height<=510,`${platform} ${surface} exposes first result`);
           }else{
-            assert.equal((await page.locator('.section-header').first().boundingBox()).y,dayTop,`${platform} opening search preserves Today`);
+            const afterGeom = await page.evaluate(()=>({
+              headerY:document.querySelector('.section-header').getBoundingClientRect().y,
+              labelY:document.querySelector('.section-header-label').getBoundingClientRect().y,
+              cardY:document.querySelector('#list .ting-card').getBoundingClientRect().y
+            }));
+            assert.equal(afterGeom.headerY,dayTop,`${platform} opening search preserves Today`);
+            assert.equal(afterGeom.labelY,dayGeom.labelY,`${platform} opening search keeps Today label still`);
+            assert.equal(afterGeom.cardY,dayGeom.cardY,`${platform} opening search keeps first card still`);
             await input.fill('Routine 3');
             assert.equal(await page.locator('#clear-search').isVisible(),true,`${platform} shows clear button once query is typed`);
             await page.waitForFunction(()=>document.querySelectorAll('#list .ting-card').length===1);

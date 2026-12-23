@@ -136,12 +136,9 @@
 .graph-empty.task-scheduled-summary span{
   color:var(--text2);font-size:12px;line-height:1.35;
 }
-.bar.hit{background:var(--teal-icon);}
-.bar.warn{background:var(--amber-icon);}
-.bar.miss{background:var(--red-icon);}
-.bar.hit{color:var(--teal-icon);}
-.bar.warn{color:var(--amber-icon);}
-.bar.miss{color:var(--red-icon);}
+.bar.hit{background:var(--teal-icon);color:var(--teal-icon);}
+.bar.warn{background:var(--amber-icon);color:var(--amber-icon);}
+.bar.miss{background:var(--red-icon);color:var(--red-icon);}
 .month-card{
   background:var(--bg2);border:0.5px solid var(--border);
   border-radius:var(--radius);padding:12px;

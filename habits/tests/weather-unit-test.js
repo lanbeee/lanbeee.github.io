@@ -924,6 +924,8 @@ function assert(value,message){
       label:selectedChip?.getAttribute('aria-label') || ''
     };
     const host=document.getElementById('weather-overlay-host');
+    const switchElBefore=document.querySelector('#weather-context-content .free-day-switch');
+    const chartTopBefore=Math.round(host?.querySelector('svg')?.getBoundingClientRect().top || 0);
     const defaultChart=Boolean(host?.querySelector('svg'));
     const quietDay=!document.querySelector('.weather-highlight');
     host.querySelector('[data-weather-overlay="precip"]').click();
@@ -931,6 +933,8 @@ function assert(value,message){
       && Boolean(host.querySelector('svg.is-overlay .overlay-line.series-temp'));
     const nextKey=dateKey(next);
     document.querySelector(`#weather-context-content [data-weather-day="${nextKey}"]`).click();
+    const switchPreserved=document.querySelector('#weather-context-content .free-day-switch')===switchElBefore;
+    const chartTopAfter=Math.round(document.querySelector('#weather-overlay-host svg')?.getBoundingClientRect().top || 0);
     const switched=document.querySelector('#weather-context-content [data-weather-day][aria-current="date"]')?.dataset.weatherDay;
     const highlight=document.querySelector('.weather-highlight');
     highlight?.click();
@@ -944,10 +948,12 @@ function assert(value,message){
     const nextLabel=new Date(next).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
     document.getElementById('weather-metric-close').click();
     document.getElementById('weather-context-done').click();
-    return {quietDay,highlight:highlight?.textContent,opensRain,switcher,defaultChart,pageOverlay,switched,nextKey,keptOverlay,sub,metricOverlay,nextLabel,chipSummary};
+    return {quietDay,highlight:highlight?.textContent,opensRain,switcher,switchPreserved,chartTopBefore,chartTopAfter,defaultChart,pageOverlay,switched,nextKey,keptOverlay,sub,metricOverlay,nextLabel,chipSummary};
   },seeded);
   assert(daySwitch.switcher && daySwitch.defaultChart,
     'the weather sheet includes a day switcher and starts with an hourly graph');
+  assert(daySwitch.switchPreserved && Math.abs(daySwitch.chartTopAfter - daySwitch.chartTopBefore) <= 1,
+    `switching from a dry day to a rainy day preserves the day switcher and keeps the chart vertically steady (${daySwitch.chartTopBefore} → ${daySwitch.chartTopAfter})`);
   assert(daySwitch.chipSummary.emoji && !daySwitch.chipSummary.open && /today/i.test(daySwitch.chipSummary.label) && /feels like|precipitation|in /i.test(daySwitch.chipSummary.label) && !/open/i.test(daySwitch.chipSummary.label),
     `the weather day chip carries the forecast without open hours ("${daySwitch.chipSummary.label}")`);
   assert(daySwitch.quietDay && /80%/.test(daySwitch.highlight) && daySwitch.opensRain,
@@ -986,12 +992,22 @@ function assert(value,message){
       const text=document.getElementById(id).innerText;
       event(svg,'pointermove',x+3);
       const second=Number(svg.querySelector('.scrubline').getAttribute('x1'));
-      // Dragging far while scrubbing stays on the same day.
+      // Dragging far while scrubbing stays on the same day and locks vertical scroll.
       const beforeDay=dateKey(_weatherContextDay);
+      const sheet=svg.closest('.sheet');
+      const startScroll=sheet ? sheet.scrollTop : 0;
+      const touchEvt=new Event('touchmove',{bubbles:true,cancelable:true});
+      svg.dispatchEvent(touchEvt);
+      const touchBlocked=touchEvt.defaultPrevented;
+      if(sheet){
+        sheet.scrollTop=startScroll+120;
+        sheet.dispatchEvent(new Event('scroll'));
+      }
+      const scrollLocked=!sheet || sheet.scrollTop===startScroll;
       event(svg,'pointermove',x+130);
       event(svg,'pointerup',x+130);
       const stayed=dateKey(_weatherContextDay)===beforeDay && !svg.classList.contains('is-scrubbing');
-      return scrubbing && stayed && Math.abs(first-x)<1.5 && second>first && second-first<6 && /09:30/.test(text) && /est\./.test(text);
+      return scrubbing && touchBlocked && scrollLocked && stayed && Math.abs(first-x)<1.5 && second>first && second-first<6 && /09:30/.test(text) && /est\./.test(text);
     };
     const tapInspect=(id,meta)=>{
       const svg=chart(),x=meta.xs[0]+(meta.xs[1]-meta.xs[0])/2;

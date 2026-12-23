@@ -262,19 +262,33 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       const aboutBtn = document.getElementById('open-about');
       const aboutImg = aboutBtn?.querySelector('img');
       const presence = document.querySelector('#home-tag-filter [data-home-presence]');
+      const filterBtn = document.querySelector('#home-tag-filter [data-open-home-filters]');
       return {
         aboutText: (aboutBtn?.textContent || '').trim(),
         imgWidth: aboutImg ? getComputedStyle(aboutImg).width : null,
+        filterText: (filterBtn?.textContent || '').trim(),
+        filterIcon: Boolean(filterBtn?.querySelector('i.ti-filter')),
+        filterWidth: filterBtn ? Math.round(filterBtn.getBoundingClientRect().width) : 0,
         eyebrow: presence?.querySelector('small')?.textContent?.trim(),
         place: presence?.querySelector('b')?.textContent?.trim(),
         gpsState: presence?.dataset.gpsState,
         glyphClass: presence?.querySelector('.presence-glyph')?.className || '',
         hasSignal: Boolean(presence?.querySelector('.presence-signal')),
-        hasPinBadge: Boolean(presence?.querySelector('.presence-pin-badge'))
+        hasPinBadge: Boolean(presence?.querySelector('.presence-pin-badge')),
+        hasChevron: Boolean(presence?.querySelector('.presence-chevron')),
+        presenceGap: presence && aboutBtn ? Math.round(presence.getBoundingClientRect().left - aboutBtn.getBoundingClientRect().right) : 0,
+        presenceBg: presence ? getComputedStyle(presence).backgroundColor : '',
+        iconBg: presence?.querySelector('.presence-icon') ? getComputedStyle(presence.querySelector('.presence-icon')).backgroundColor : ''
       };
     });
     assert.equal(headerPhone.aboutText, '', 'phone topbar removes the "Tings" wordmark text');
-    assert.equal(headerPhone.imgWidth, '38px', 'phone logo button keeps 38px icon size');
+    assert.equal(headerPhone.imgWidth, '44px', 'phone logo button matches 44px neighboring button size');
+    assert.equal(headerPhone.filterText, '', 'phone filter button is icon-only without the word "Filters"');
+    assert.equal(headerPhone.filterIcon, true, 'phone filter button uses the spreadsheet/dashboard funnel icon');
+    assert.equal(headerPhone.filterWidth, 44, 'phone filter button stays a compact 44px square when inactive');
+    assert.equal(headerPhone.hasChevron, false, 'phone location button omits the down arrow');
+    assert.ok(headerPhone.presenceGap >= 24, `phone location button hugs its label and leaves breathing space (gap=${headerPhone.presenceGap}px)`);
+    assert.ok(headerPhone.iconBg && headerPhone.iconBg !== 'rgba(0, 0, 0, 0)' && headerPhone.iconBg !== headerPhone.presenceBg, `location icon uses a subtle tinted surface distinct from the button (${headerPhone.iconBg} vs ${headerPhone.presenceBg})`);
     assert.equal(headerPhone.eyebrow, 'Last known', 'saved fallback is distinct from a live fix');
     assert.equal(headerPhone.place, 'Home', 'presence place label stays clear');
     assert.equal(headerPhone.gpsState, 'off', 'live GPS off state is reflected on the location symbol');
@@ -349,17 +363,27 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     const desktopBar = await page.evaluate(() => {
       syncAppBarChrome();
       const logo = document.getElementById('bar-open-about');
+      const logoImg = logo?.querySelector('img');
       const place = document.getElementById('app-bar-place');
+      const filters = document.getElementById('app-bar-filters');
       return {
         logoText: (logo?.textContent || '').trim(),
+        logoImgWidth: logoImg ? getComputedStyle(logoImg).width : null,
+        filterText: (filters?.innerText || '').trim(),
+        filterIcon: Boolean(filters?.querySelector('i.ti-filter')),
         eyebrow: document.getElementById('app-bar-place-eyebrow')?.textContent?.trim(),
         name: document.getElementById('app-bar-place-name')?.textContent?.trim(),
         glyphClass: place?.querySelector('.presence-glyph')?.className || '',
         hasPinBadge: Boolean(place?.querySelector('.presence-pin-badge.is-mismatch')),
+        hasChevron: Boolean(place?.querySelector('.presence-chevron')),
         gpsState: place?.dataset.gpsState
       };
     });
     assert.equal(desktopBar.logoText, '', 'desktop app-bar also removes "Tings" wordmark text');
+    assert.equal(desktopBar.logoImgWidth, '44px', 'desktop logo matches 44px neighboring button size');
+    assert.equal(desktopBar.filterText, '', 'desktop filter button omits the "Filters" word');
+    assert.equal(desktopBar.filterIcon, true, 'desktop filter button uses the funnel icon');
+    assert.equal(desktopBar.hasChevron, false, 'desktop location button omits the down arrow');
     assert.equal(desktopBar.eyebrow, 'Pinned', 'desktop app-bar syncs short eyebrow');
     assert.equal(desktopBar.name, 'Work', 'desktop app-bar syncs place label');
     assert.match(desktopBar.glyphClass, /ti-briefcase/, 'desktop app-bar syncs place glyph');

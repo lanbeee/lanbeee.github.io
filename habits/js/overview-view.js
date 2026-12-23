@@ -147,8 +147,8 @@ function renderOverviewFilters(data,library,opts = {}){
         <div class="overview-active-filters" aria-label="active calendar filters">
           <span>Showing every item</span>
         </div>
-        <button type="button" class="home-filter-trigger" data-open-overview-filters="1" aria-label="open calendar filters">
-          <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i><span>Filters</span>
+        <button type="button" class="home-filter-trigger" data-open-overview-filters="1" aria-label="open calendar filters" title="Filters">
+          <i class="ti ti-filter" aria-hidden="true"></i>
         </button>
       </div>`;
     _overviewFilterCacheKey = cacheKey;
@@ -177,8 +177,8 @@ function renderOverviewFilters(data,library,opts = {}){
         ${view.chipsHtml}
         ${!activeCount ? '<span>Showing every item</span>' : ''}
       </div>
-      <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-overview-filters="1" aria-label="open calendar filters${activeCount ? `, ${activeCount} active` : ''}">
-        <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i><span>Filters</span>${activeCount ? `<b>${activeCount}</b>` : ''}
+      <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-overview-filters="1" aria-label="open calendar filters${activeCount ? `, ${activeCount} active` : ''}" title="Filters">
+        <i class="ti ti-filter" aria-hidden="true"></i>${activeCount ? `<b>${activeCount}</b>` : ''}
       </button>
     </div>` : ''}`;
 
@@ -1901,7 +1901,7 @@ function openAddForCalendarDay(dayKey = ''){
     if(typeof syncTaskDueUi === 'function')syncTaskDueUi();
     if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
   }
-  if(typeof openSheet === 'function')openSheet('add-sheet');
+  if(typeof openSheet === 'function')openSheet('add-sheet',{skipEntryMotion:true});
   $('ting-message')?.focus({preventScroll:true});
 }
 
