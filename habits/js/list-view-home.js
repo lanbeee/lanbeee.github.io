@@ -3967,6 +3967,12 @@ function openDayCapacityScorecard(dayBase,weekMode = false){
   if(title)title.textContent = titleText;
   if(sub)sub.textContent = subText;
   if(sheet)sheet.dataset.dayKey = report.dayKey;
+  const stateBtn = $('day-capacity-planner-state');
+  if(stateBtn && typeof applyHomePlannerStatusIndicator === 'function'){
+    const liveState = typeof homePlannerRuntimeState === 'function'
+      ? homePlannerRuntimeState(_homeRenderedWeek) : null;
+    applyHomePlannerStatusIndicator(stateBtn,liveState);
+  }
   _dayCapacityReport = report;
   _dayCapacityTitle = titleText;
   _dayCapacitySub = subText;

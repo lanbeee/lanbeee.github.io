@@ -22,7 +22,7 @@ body{
 .topbar .home-filter-trigger{min-width:44px;background:var(--bg);border-radius:22px;justify-content:center;font-size:13px;}
 .topbar .home-filter-trigger > i{font-size:19px;}
 :is(.topbar,.app-bar) button.presence-filter{
-  margin-left:0;border-radius:15px;padding:4px 9px 4px 5px !important;gap:7px;
+  margin-left:0;border-radius:15px;padding:4px 10px 4px 8px !important;gap:6px;
   background:var(--home-btn-bg);
   border:0;box-shadow:none;
   transition:background var(--dur-fast) ease,transform var(--dur-fast) var(--ease-tight);
@@ -34,16 +34,19 @@ body{
 .presence-filter .presence-copy small{
   color:var(--text2);font-size:10.5px;font-weight:550;letter-spacing:0;text-transform:none;
 }
-.presence-filter .presence-icon{border-radius:11px;background:var(--home-btn-icon-bg);}
+.presence-filter .presence-icon{width:28px;height:28px;border-radius:0;background:transparent;}
 .presence-filter.away .presence-icon,.presence-filter.gps-off:not(.at) .presence-icon{
-  background:var(--home-btn-icon-bg);color:var(--text2);
+  background:transparent;color:var(--text2);
 }
-.presence-filter .presence-glyph{font-size:19px;}
+.presence-filter.near .presence-icon{background:transparent;color:var(--amber-icon);}
+.presence-filter .presence-signal,.presence-filter .presence-pin-badge{border-color:var(--home-btn-bg);}
+.presence-filter:is(.away,.set) .presence-signal,.presence-filter:is(.away,.set) .presence-pin-badge{border-color:var(--home-btn-muted-bg);}
+.presence-filter .presence-glyph{font-size:20px;}
 .presence-filter .presence-chevron{font-size:15px;color:var(--text2);}
 @container (min-width:270px) and (max-width:310px){
-  .topbar:not(:has(.assistant-launch:not([hidden]))) .presence-filter{grid-template-columns:30px minmax(0,1fr) 12px;}
+  .topbar:not(:has(.assistant-launch:not([hidden]))) .presence-filter{grid-template-columns:28px minmax(0,1fr) 12px;}
   .topbar:not(:has(.assistant-launch:not([hidden]))) .presence-chevron{display:block;}
-  .topbar .presence-icon{width:30px;height:30px;}
+  .topbar .presence-icon{width:26px;height:26px;}
 }
 .presence-filter.gps-off .presence-signal{display:none;}
 .presence-filter.gps-searching:not(.away) .presence-glyph{animation:none;}
@@ -333,6 +336,19 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
   --home-nav-btn-bg:color-mix(in srgb,var(--bg3) 68%,transparent);
   --home-nav-add-bg:color-mix(in srgb,var(--teal-bg) 84%,var(--teal-icon) 16%);
   --home-travel-bg:color-mix(in srgb,var(--teal-bg) 16%,var(--bg));
+  --wx-sun:#e5930e;
+  --wx-sun-glow:rgba(242,174,46,.26);
+  --wx-moon:#5a6ca8;
+  --wx-cloud:#f7fafd;
+  --wx-cloud-stroke:rgba(68,94,124,.34);
+  --wx-cloud-back:#8ea7c0;
+  --wx-cloud-heavy:#d7e3ef;
+  --wx-rain:var(--blue-icon);
+  --wx-snow:#5d74bf;
+  --wx-ice:#646ad4;
+  --wx-bolt:#e6920c;
+  --wx-fog:#7b8fa3;
+  --wx-warn:var(--amber-icon);
 }
 :root[data-palette="default"]{
   --home-btn-bg:color-mix(in srgb,var(--teal-bg) 88%,var(--bg3));
@@ -344,7 +360,7 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
   --home-btn-bg-active:color-mix(in srgb,var(--teal-bg) 76%,var(--bg));
   --home-btn-muted-bg:var(--bg3);
   --home-btn-muted-hover:color-mix(in srgb,var(--bg3) 86%,var(--text) 14%);
-  --home-btn-icon-bg:var(--teal-bg);
+  --home-btn-icon-bg:transparent;
   --home-free-bg:color-mix(in srgb,var(--teal-bg) 44%,var(--bg));
   --home-missed-bg:color-mix(in srgb,var(--amber-bg) 78%,var(--bg));
   --home-weather-sun-bg:var(--amber-bg);
@@ -356,6 +372,19 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
   --home-nav-btn-bg:color-mix(in srgb,var(--bg3) 72%,transparent);
   --home-nav-add-bg:var(--teal-bg);
   --home-travel-bg:color-mix(in srgb,var(--teal-bg) 28%,var(--bg));
+  --wx-sun:#fbbf3c;
+  --wx-sun-glow:rgba(251,191,60,.24);
+  --wx-moon:#c7d2f8;
+  --wx-cloud:#e8f0f8;
+  --wx-cloud-stroke:rgba(255,255,255,.16);
+  --wx-cloud-back:#7c91a8;
+  --wx-cloud-heavy:#bdcfe0;
+  --wx-rain:#6ab4ff;
+  --wx-snow:#eaf2ff;
+  --wx-ice:#b7a8ff;
+  --wx-bolt:#ffc444;
+  --wx-fog:#9eb0c2;
+  --wx-warn:var(--amber-icon);
 }
 :root[data-palette="default"][data-theme="dark"]{
   --home-nav-add-bg:var(--go-bg);
@@ -367,7 +396,7 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
     --home-btn-bg-active:color-mix(in srgb,var(--teal-bg) 76%,var(--bg));
     --home-btn-muted-bg:var(--bg3);
     --home-btn-muted-hover:color-mix(in srgb,var(--bg3) 86%,var(--text) 14%);
-    --home-btn-icon-bg:var(--teal-bg);
+    --home-btn-icon-bg:transparent;
     --home-free-bg:color-mix(in srgb,var(--teal-bg) 44%,var(--bg));
     --home-missed-bg:color-mix(in srgb,var(--amber-bg) 78%,var(--bg));
     --home-weather-sun-bg:var(--amber-bg);
@@ -379,6 +408,19 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
     --home-nav-btn-bg:color-mix(in srgb,var(--bg3) 72%,transparent);
     --home-nav-add-bg:var(--teal-bg);
     --home-travel-bg:color-mix(in srgb,var(--teal-bg) 28%,var(--bg));
+    --wx-sun:#fbbf3c;
+    --wx-sun-glow:rgba(251,191,60,.24);
+    --wx-moon:#c7d2f8;
+    --wx-cloud:#e8f0f8;
+    --wx-cloud-stroke:rgba(255,255,255,.16);
+    --wx-cloud-back:#7c91a8;
+    --wx-cloud-heavy:#bdcfe0;
+    --wx-rain:#6ab4ff;
+    --wx-snow:#eaf2ff;
+    --wx-ice:#b7a8ff;
+    --wx-bolt:#ffc444;
+    --wx-fog:#9eb0c2;
+    --wx-warn:var(--amber-icon);
   }
   :root[data-palette="default"]:not([data-theme="light"]){
     --home-nav-add-bg:var(--go-bg);
@@ -505,7 +547,28 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
 .section-header.stuck .weather-day-button{box-shadow:none;}
 .day-header-context :is(.free-pill,.dropped-pill) > i{font-size:15px;}
 .day-header-context .weather-day-cue :is(.weather-temperature,.weather-signal){font-size:11px;font-weight:650;}
-.day-header-context .weather-condition-emoji{font-size:18px;}
+.weather-condition-emoji{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;}
+.weather-glyph{display:block;width:1.18em;height:1.18em;overflow:visible;}
+.weather-glyph .wx-sun{fill:var(--wx-sun);}
+.weather-glyph .wx-sun-glow{fill:var(--wx-sun-glow);}
+.weather-glyph .wx-sun-ray{fill:none;stroke:var(--wx-sun);stroke-width:1.85;stroke-linecap:round;}
+.weather-glyph .wx-moon{fill:var(--wx-moon);}
+.weather-glyph .wx-star{fill:var(--wx-moon);opacity:.78;}
+.weather-glyph .wx-cloud{fill:var(--wx-cloud);stroke:var(--wx-cloud-stroke);stroke-width:.95;stroke-linejoin:round;}
+.weather-glyph .wx-cloud-back{fill:var(--wx-cloud-back);}
+.weather-glyph .wx-cloud-heavy{fill:var(--wx-cloud-heavy);}
+.weather-glyph .wx-rain{fill:none;stroke:var(--wx-rain);stroke-width:2;stroke-linecap:round;}
+.weather-glyph .wx-rain-heavy{stroke-width:2.1;}
+.weather-glyph .wx-rain-dot{fill:var(--wx-rain);}
+.weather-glyph .wx-snow{fill:var(--wx-snow);}
+.weather-glyph .wx-flake{fill:none;stroke:var(--wx-ice);stroke-width:1.65;stroke-linecap:round;}
+.weather-glyph .wx-ice{fill:var(--wx-ice);}
+.weather-glyph .wx-bolt{fill:var(--wx-bolt);}
+.weather-glyph .wx-fog{fill:none;stroke:var(--wx-fog);stroke-width:2;stroke-linecap:round;}
+.weather-glyph .wx-warn-bg{fill:var(--wx-warn);}
+.weather-glyph .wx-warn-mark{fill:none;stroke:var(--bg);stroke-width:2.2;stroke-linecap:round;}
+.weather-day-cue.override .weather-glyph .wx-warn-bg{fill:var(--red-icon);}
+.day-header-context .weather-condition-emoji{font-size:17px;}
 .day-header-context .weather-day-button.cue-emoji{min-width:34px;padding-inline:5px;}
 @media(max-width:360px){
   .day-header-context:has(.dropped-pill) .free-pill > i,

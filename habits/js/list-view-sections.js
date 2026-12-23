@@ -46,9 +46,6 @@ function appendSectionHeader(list,label,dayContext = null,todayHids = null){
   if(label === 'today' && todayHids){
     attachDroppedIndicator(header,list,todayHids);
   }
-  if(!minimal && ((dayContext && dayContext.isToday) || label === 'today')){
-    attachPlannerStatusIndicator(header);
-  }
   list.appendChild(header);
   fitDayHeaderChips(header);
 }
@@ -929,6 +926,19 @@ function formatFreeDuration(minutes){
   return `${Math.round(hours)}h`;
 }
 
+// Compact pill rounding: nearest 0.5h up through 3h, nearest whole hour beyond
+// 3h, never showing minutes. Exact minutes live inside the Open Hours sheet.
+function formatOpenHours(minutes){
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  if(!m)return '0h';
+  const hours = m / 60;
+  if(hours <= 3){
+    const rounded = Math.max(0.5, Math.round(hours * 2) / 2);
+    return Number.isInteger(rounded) ? `${rounded}h` : `${rounded.toFixed(1)}h`;
+  }
+  return `${Math.round(hours)}h`;
+}
+
 function freeDayClockLabel(ts){
   const d = new Date(ts);
   return formatTimeShort(d.getHours() * 60 + d.getMinutes());
@@ -1215,9 +1225,9 @@ function attachFreeTimeIndicator(header,day){
   const pill = document.createElement('button');
   pill.type = 'button';
   pill.className = 'free-pill';
-  pill.textContent = `${preciseOpenDuration(info.totalFreeMinutes)} open`;
+  pill.textContent = `${formatOpenHours(info.totalFreeMinutes)} open`;
   pill.insertAdjacentHTML('afterbegin','<i class="ti ti-clock" aria-hidden="true"></i>');
-  pill.setAttribute('aria-label',`${pill.textContent}, view open time`);
+  pill.setAttribute('aria-label',`${preciseOpenDuration(info.totalFreeMinutes)} open, view open time`);
   bindDayHeaderPill(pill,()=>openFreeTimeForDay(dateKey(day.dayBase)));
   dayHeaderContextHost(header)?.appendChild(pill);
 }

@@ -129,8 +129,21 @@ async function pillCenter(page, selector){
     const freeCount = await page.locator('.free-pill').count();
     assert.ok(freeCount >= 2,`free pills render on day headers (found ${freeCount})`);
     const firstPillText = await page.locator('.free-pill').first().textContent();
-    assert.match(firstPillText,/\d+[hm]/,`pill text has duration format: "${firstPillText}"`);
-    assert.ok(firstPillText.includes('open'),`pill text includes "open": "${firstPillText}"`);
+    assert.match(firstPillText,/^\d+(?:\.5)?h open$/i,`pill text uses rounded hours without minutes: "${firstPillText}"`);
+    const roundingCheck = await page.evaluate(()=>({
+      m15:formatOpenHours(15),
+      m40:formatOpenHours(40),
+      m50:formatOpenHours(50),
+      m95:formatOpenHours(95),
+      m165:formatOpenHours(165),
+      m180:formatOpenHours(180),
+      m195:formatOpenHours(195),
+      m215:formatOpenHours(215),
+      m340:formatOpenHours(340)
+    }));
+    assert.deepEqual(roundingCheck,{
+      m15:'0.5h',m40:'0.5h',m50:'1h',m95:'1.5h',m165:'3h',m180:'3h',m195:'3h',m215:'4h',m340:'6h'
+    },`formatOpenHours rounds to nearest 0.5h up to 3h and nearest hour after: ${JSON.stringify(roundingCheck)}`);
 
     // ── Sheet content & free/busy strip verification (from free-time-indicator) ──
     await page.locator('.free-pill').nth(1).click();

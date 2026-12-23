@@ -821,7 +821,7 @@ function assert(value,message){
     };
   });
   assert(display.normalizedDefault.temperature===true && !display.normalizedDefault.droppedHabits && !display.normalizedDefault.droppedTasks && !display.normalizedDefault.busy && display.normalizedDefault.travel,'weather display settings default to showing temperature ranges, stay quiet except travel, and drop the old global habit/task toggles');
-  assert(!/weather-condition-text/.test(display.noTemp) && /🌦️/.test(display.noTemp) && /80%/.test(display.noTemp) && !/5–13°/.test(display.noTemp),'full day cue stays compact: emoji and wet chance, no long condition label or temperature');
+  assert(!/weather-condition-text/.test(display.noTemp) && /weather-glyph-light-rain/.test(display.noTemp) && /80%/.test(display.noTemp) && !/5–13°/.test(display.noTemp),'full day cue stays compact: bespoke glyph and wet chance, no long condition label or temperature');
   assert(/5–13°/.test(display.withTemp),'feels-like temperature range can be enabled for full-mode day cues');
   assert(display.stale===null && display.past===null && display.beyond===null,'stale, past, and beyond-horizon days have no forecast summary');
   assert(display.dayHeaderWeather===1 && display.categoryWeather===0,'home adds weather only to actual agenda-day headers');
@@ -831,7 +831,7 @@ function assert(value,message){
   assert(display.overviewIcon===1 && !display.overviewTempOff && display.overviewTempOn,'overview week chips share the compact visual cue and optional range setting');
   assert(display.overviewCompact.compact && !display.overviewCompact.chance && display.overviewCompact.titleChance && display.overviewCompact.stacked && display.overviewCompact.fits,'overview chips stay emoji-only so open minutes is the only number; the wet chance lives in the tooltip');
   assert(display.chipTomorrow.compact==='tmrw' && display.chipTomorrow.full==='tomorrow','overview chips shorten tomorrow to tmrw so the seven-column labels never truncate');
-  assert(/is-compact/.test(display.compactHeavy) && /🌧️🌧️/.test(display.compactHeavy) && !/weather-signal/.test(display.compactHeavy) && /80% precipitation/.test(display.compactHeavy) && display.overviewCompact.heavyFits,'compact overview cues keep the full intensity emoji and move the wet chance to the tooltip');
+  assert(/is-compact/.test(display.compactHeavy) && /weather-glyph-heavy-rain/.test(display.compactHeavy) && !/weather-signal/.test(display.compactHeavy) && /80% precipitation/.test(display.compactHeavy) && display.overviewCompact.heavyFits,'compact overview cues keep the full intensity glyph and move the wet chance to the tooltip');
   assert(!display.calendarWeather && display.shiftedHidden,'calendar cells and shifted past ranges stay weather-free');
   assert(/rain/.test(display.selectedBlock) && /feels like 5–13°C/.test(display.selectedBlock) && /80% precipitation/.test(display.selectedBlock) && /18 km\/h wind/.test(display.selectedBlock) && /data-open-weather-context/.test(display.selectedBlock),'selected-day sheet shows the useful forecast metrics before opening details');
   assert(/feels like/.test(display.sheetText) && /5–13°C/.test(display.sheetText) && /80%/.test(display.sheetText) && /18 km\/h/.test(display.sheetText),'weather context shows feels-like temperature, precipitation, and wind');

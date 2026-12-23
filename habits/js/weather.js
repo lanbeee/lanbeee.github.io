@@ -1041,6 +1041,14 @@ function weatherConditionEmoji(status){
   return '🌧️';
 }
 
+function weatherStatusGlyph(status){
+  if(status==='good')return 'clear';
+  if(status==='unknown')return 'overcast';
+  if(status==='override')return 'override';
+  if(status==='caution' || status==='blocked')return 'caution';
+  return 'rain';
+}
+
 function weatherStatusForRow(h,row,settings){
   if(!h || !row)return null;
   const dayBase = typeof dayStart === 'function' ? dayStart(row.start) : row.start;
@@ -1053,30 +1061,184 @@ function weatherStatusForRow(h,row,settings){
 
 function weatherCodePresentation(value){
   const code=Math.round(Number(value));
-  if(code===0)return {code,label:'clear',icon:'ti-sun',emoji:'☀️',rank:0,tone:'sun'};
-  if(code===1)return {code,label:'mostly clear',icon:'ti-sun-low',emoji:'🌤️',rank:1,tone:'sun'};
-  if(code===2)return {code,label:'partly cloudy',icon:'ti-cloud-sun',emoji:'⛅',rank:2,tone:'cloud'};
-  if(code===3)return {code,label:'overcast',icon:'ti-cloud',emoji:'☁️',rank:3,tone:'cloud'};
-  if(code===45 || code===48)return {code,label:'fog',icon:'ti-mist',emoji:'🌫️',rank:4,tone:'fog'};
-  if(code===51)return {code,label:'light drizzle',icon:'ti-cloud-rain',emoji:'🌦️',rank:5,tone:'rain'};
-  if(code===53)return {code,label:'drizzle',icon:'ti-cloud-rain',emoji:'🌦️',rank:5.5,tone:'rain'};
-  if(code===55)return {code,label:'heavy drizzle',icon:'ti-cloud-rain',emoji:'🌧️',rank:6,tone:'rain'};
-  if(code===56 || code===57)return {code,label:code===56?'light freezing drizzle':'freezing drizzle',icon:'ti-cloud-rain',emoji:'🌧️❄️',rank:8,tone:'ice'};
-  if(code===61)return {code,label:'light rain',icon:'ti-cloud-rain',emoji:'🌦️',rank:6,tone:'rain'};
-  if(code===63)return {code,label:'rain',icon:'ti-cloud-rain',emoji:'🌧️',rank:7,tone:'rain'};
-  if(code===65)return {code,label:'heavy rain',icon:'ti-cloud-rain',emoji:'🌧️🌧️',rank:8,tone:'rain'};
-  if(code===66 || code===67)return {code,label:code===66?'light freezing rain':'freezing rain',icon:'ti-cloud-rain',emoji:'🌧️❄️',rank:8.5,tone:'ice'};
-  if(code===71)return {code,label:'light snow',icon:'ti-snowflake',emoji:'🌨️',rank:6,tone:'snow'};
-  if(code===73 || code===77)return {code,label:code===77?'snow grains':'snow',icon:'ti-snowflake',emoji:'🌨️',rank:7,tone:'snow'};
-  if(code===75)return {code,label:'heavy snow',icon:'ti-snowflake',emoji:'🌨️❄️',rank:8,tone:'snow'};
-  if(code===80)return {code,label:'light rain showers',icon:'ti-cloud-rain',emoji:'🌦️',rank:6,tone:'rain'};
-  if(code===81)return {code,label:'rain showers',icon:'ti-cloud-rain',emoji:'🌧️',rank:7,tone:'rain'};
-  if(code===82)return {code,label:'heavy rain showers',icon:'ti-cloud-rain',emoji:'🌧️🌧️',rank:8.5,tone:'rain'};
-  if(code===85)return {code,label:'snow showers',icon:'ti-snowflake',emoji:'🌨️',rank:7,tone:'snow'};
-  if(code===86)return {code,label:'heavy snow showers',icon:'ti-snowflake',emoji:'🌨️❄️',rank:8.5,tone:'snow'};
-  if(code===95)return {code,label:'thunderstorms',icon:'ti-cloud-storm',emoji:'⛈️',rank:10,tone:'storm'};
-  if(code===96 || code===99)return {code,label:code===99?'thunderstorms with heavy hail':'thunderstorms with hail',icon:'ti-cloud-storm',emoji:'⛈️🧊',rank:11,tone:'storm'};
-  return {code:Number.isFinite(code)?code:null,label:'forecast',icon:'ti-cloud',emoji:'☁️',rank:0,tone:'cloud'};
+  if(code===0)return {code,label:'clear',icon:'ti-sun',emoji:'☀️',glyph:'clear',rank:0,tone:'sun'};
+  if(code===1)return {code,label:'mostly clear',icon:'ti-sun-low',emoji:'🌤️',glyph:'mostly-clear',rank:1,tone:'sun'};
+  if(code===2)return {code,label:'partly cloudy',icon:'ti-cloud-sun',emoji:'⛅',glyph:'partly-cloudy',rank:2,tone:'cloud'};
+  if(code===3)return {code,label:'overcast',icon:'ti-cloud',emoji:'☁️',glyph:'overcast',rank:3,tone:'cloud'};
+  if(code===45 || code===48)return {code,label:'fog',icon:'ti-mist',emoji:'🌫️',glyph:'fog',rank:4,tone:'fog'};
+  if(code===51)return {code,label:'light drizzle',icon:'ti-cloud-rain',emoji:'🌦️',glyph:'drizzle',rank:5,tone:'rain'};
+  if(code===53)return {code,label:'drizzle',icon:'ti-cloud-rain',emoji:'🌦️',glyph:'drizzle',rank:5.5,tone:'rain'};
+  if(code===55)return {code,label:'heavy drizzle',icon:'ti-cloud-rain',emoji:'🌧️',glyph:'rain',rank:6,tone:'rain'};
+  if(code===56 || code===57)return {code,label:code===56?'light freezing drizzle':'freezing drizzle',icon:'ti-cloud-rain',emoji:'🌧️❄️',glyph:'mixed-precip',rank:8,tone:'ice'};
+  if(code===61)return {code,label:'light rain',icon:'ti-cloud-rain',emoji:'🌦️',glyph:'light-rain',rank:6,tone:'rain'};
+  if(code===63)return {code,label:'rain',icon:'ti-cloud-rain',emoji:'🌧️',glyph:'rain',rank:7,tone:'rain'};
+  if(code===65)return {code,label:'heavy rain',icon:'ti-cloud-rain',emoji:'🌧️🌧️',glyph:'heavy-rain',rank:8,tone:'rain'};
+  if(code===66 || code===67)return {code,label:code===66?'light freezing rain':'freezing rain',icon:'ti-cloud-rain',emoji:'🌧️❄️',glyph:'mixed-precip',rank:8.5,tone:'ice'};
+  if(code===71)return {code,label:'light snow',icon:'ti-snowflake',emoji:'🌨️',glyph:'light-snow',rank:6,tone:'snow'};
+  if(code===73 || code===77)return {code,label:code===77?'snow grains':'snow',icon:'ti-snowflake',emoji:'🌨️',glyph:'snow',rank:7,tone:'snow'};
+  if(code===75)return {code,label:'heavy snow',icon:'ti-snowflake',emoji:'🌨️❄️',glyph:'heavy-snow',rank:8,tone:'snow'};
+  if(code===80)return {code,label:'light rain showers',icon:'ti-cloud-rain',emoji:'🌦️',glyph:'sun-shower',rank:6,tone:'rain'};
+  if(code===81)return {code,label:'rain showers',icon:'ti-cloud-rain',emoji:'🌧️',glyph:'rain',rank:7,tone:'rain'};
+  if(code===82)return {code,label:'heavy rain showers',icon:'ti-cloud-rain',emoji:'🌧️🌧️',glyph:'heavy-rain',rank:8.5,tone:'rain'};
+  if(code===85)return {code,label:'snow showers',icon:'ti-snowflake',emoji:'🌨️',glyph:'snow',rank:7,tone:'snow'};
+  if(code===86)return {code,label:'heavy snow showers',icon:'ti-snowflake',emoji:'🌨️❄️',glyph:'heavy-snow',rank:8.5,tone:'snow'};
+  if(code===95)return {code,label:'thunderstorms',icon:'ti-cloud-storm',emoji:'⛈️',glyph:'storm',rank:10,tone:'storm'};
+  if(code===96 || code===99)return {code,label:code===99?'thunderstorms with heavy hail':'thunderstorms with hail',icon:'ti-cloud-storm',emoji:'⛈️🧊',glyph:'storm-hail',rank:11,tone:'storm'};
+  return {code:Number.isFinite(code)?code:null,label:'forecast',icon:'ti-cloud',emoji:'☁️',glyph:'overcast',rank:0,tone:'cloud'};
+}
+
+// PURE: detect genuine mixed rain+snow combinations from hourly WMO codes and
+// optional night state (for evening/night interval pills) without losing the
+// underlying forecast label or storm priority.
+function weatherRefineConditionGlyph(condition,samples,{allowNight=false}={}){
+  if(!condition || !Array.isArray(samples) || !samples.length)return condition;
+  let out=condition;
+  const codes=samples.map(s=>Math.round(Number(s?.weather_code))).filter(Number.isFinite);
+  if(codes.length && out.tone!=='storm' && out.tone!=='ice'){
+    const hasRain=codes.some(c=>(c>=51 && c<=67) || (c>=80 && c<=82));
+    const hasSnow=codes.some(c=>(c>=71 && c<=77) || c===85 || c===86);
+    if(hasRain && hasSnow)out={...out,glyph:'mixed-precip',tone:'ice'};
+    else if(out.code===3 && codes.some(c=>c===0 || c===1 || c===2))out={...out,glyph:'partly-cloudy'};
+  }
+  if(allowNight){
+    const dayFlags=samples.map(s=>s?.is_day).filter(v=>v===0 || v===1 || typeof v==='boolean');
+    const isNight=dayFlags.length>0 && dayFlags.every(v=>v===0 || v===false);
+    if(isNight){
+      const nightMap={
+        clear:'clear-night',
+        'mostly-clear':'mostly-clear-night',
+        'partly-cloudy':'partly-cloudy-night',
+        'sun-shower':'moon-shower'
+      };
+      if(nightMap[out.glyph])out={...out,glyph:nightMap[out.glyph]};
+    }
+  }
+  return out;
+}
+
+// Bespoke layered 24x24 weather glyphs styled with app theme tokens. Every
+// condition — including sun/moon breaks, heavy downpours, rain+snow mixes,
+// heavy snow, and storm+hail — fits a single crisp square with clear silhouette.
+function weatherGlyphSvg(conditionOrGlyph){
+  const glyph=typeof conditionOrGlyph==='string'
+    ? conditionOrGlyph
+    : (conditionOrGlyph?.glyph || weatherCodePresentation(conditionOrGlyph?.code).glyph || 'overcast');
+  const cloudTop='<path class="wx-cloud" d="M6.2 14.3h11.4a3.35 3.35 0 0 0 .38-6.68 4.9 4.9 0 0 0-9.38-1.22A3.65 3.65 0 0 0 6.2 14.3Z"/>';
+  const cloudHeavyBack='<path class="wx-cloud-back" d="M11 10.6h6.9a2.55 2.55 0 0 0 .25-5.08 3.65 3.65 0 0 0-6.85-.9A2.6 2.6 0 0 0 11 10.6Z"/>';
+  const cloudHeavyFront='<path class="wx-cloud wx-cloud-heavy" d="M5.9 14.5h11.3a3.3 3.3 0 0 0 .38-6.58 4.85 4.85 0 0 0-9.3-1.22A3.6 3.6 0 0 0 5.9 14.5Z"/>';
+  let body='';
+  switch(glyph){
+    case 'clear':
+      body='<circle class="wx-sun-glow" cx="12" cy="12" r="8.2"/>'
+        +'<g class="wx-sun-ray"><path d="M12 2.4v2.1M12 19.5v2.1M2.4 12h2.1M19.5 12h2.1M5.2 5.2l1.5 1.5M17.3 17.3l1.5 1.5M18.8 5.2l-1.5 1.5M6.7 17.3l-1.5 1.5"/></g>'
+        +'<circle class="wx-sun" cx="12" cy="12" r="4.5"/>';
+      break;
+    case 'clear-night':
+      body='<path class="wx-moon" d="M12.6 5.5a6.5 6.5 0 1 0 5.6 8.5 5.4 5.4 0 0 1-5.6-8.5Z"/>'
+        +'<circle class="wx-star" cx="17.8" cy="6.6" r="1.05"/><circle class="wx-star" cx="19.6" cy="9.8" r=".72"/>';
+      break;
+    case 'mostly-clear':
+      body='<circle class="wx-sun-glow" cx="10" cy="10.2" r="7"/>'
+        +'<g class="wx-sun-ray"><path d="M10 2.3v1.9M2.3 10.2h1.9M4.6 4.8l1.3 1.3M15.4 4.8l-1.3 1.3M4.6 15.6l1.3-1.3"/></g>'
+        +'<circle class="wx-sun" cx="10" cy="10.2" r="4.1"/>'
+        +'<path class="wx-cloud" d="M10.8 19.8h8.1a2.75 2.75 0 0 0 .3-5.48 3.9 3.9 0 0 0-7.45-1.05A2.7 2.7 0 0 0 10.8 19.8Z"/>';
+      break;
+    case 'mostly-clear-night':
+      body='<path class="wx-moon" d="M10.4 4.2a5.6 5.6 0 1 0 4.8 7.3 4.6 4.6 0 0 1-4.8-7.3Z"/>'
+        +'<circle class="wx-star" cx="15.8" cy="5.8" r=".9"/>'
+        +'<path class="wx-cloud" d="M10.8 19.8h8.1a2.75 2.75 0 0 0 .3-5.48 3.9 3.9 0 0 0-7.45-1.05A2.7 2.7 0 0 0 10.8 19.8Z"/>';
+      break;
+    case 'partly-cloudy':
+      body='<circle class="wx-sun-glow" cx="16.2" cy="8.4" r="5.8"/>'
+        +'<g class="wx-sun-ray"><path d="M16.2 2.3v1.6M21.9 8.4h-1.6M20.3 4.3l-1.1 1.1M12.2 4.3l1.1 1.1"/></g>'
+        +'<circle class="wx-sun" cx="16.2" cy="8.4" r="3.5"/>'
+        +'<path class="wx-cloud" d="M6 19.2h11a3.65 3.65 0 0 0 .4-7.28 5.2 5.2 0 0 0-10-1.35A3.9 3.9 0 0 0 6 19.2Z"/>';
+      break;
+    case 'partly-cloudy-night':
+      body='<path class="wx-moon" d="M17.3 2.5a4.5 4.5 0 1 0 4.2 5.7 3.7 3.7 0 0 1-4.2-5.7Z"/>'
+        +'<circle class="wx-star" cx="21.2" cy="3.6" r=".72"/>'
+        +'<path class="wx-cloud" d="M5.6 19.4h11a3.6 3.6 0 0 0 .4-7.18 5.15 5.15 0 0 0-9.9-1.32A3.85 3.85 0 0 0 5.6 19.4Z"/>';
+      break;
+    case 'overcast':
+      body='<path class="wx-cloud-back" d="M10.6 13.4h8.5a3.05 3.05 0 0 0 .35-6.08 4.4 4.4 0 0 0-8.4-1.15A3.2 3.2 0 0 0 10.6 13.4Z"/>'
+        +'<path class="wx-cloud" d="M5.2 19.3h11.3a3.6 3.6 0 0 0 .4-7.18 5.15 5.15 0 0 0-9.9-1.3A3.85 3.85 0 0 0 5.2 19.3Z"/>';
+      break;
+    case 'fog':
+      body='<path class="wx-cloud" d="M6.4 13.5h11a3.1 3.1 0 0 0 .35-6.18 4.6 4.6 0 0 0-8.85-1.15A3.4 3.4 0 0 0 6.4 13.5Z"/>'
+        +'<g class="wx-fog"><path d="M4.2 16.8h14.4"/><path d="M6.4 20h12.2" opacity=".7"/></g>';
+      break;
+    case 'drizzle':
+      body=cloudTop
+        +'<g class="wx-rain-dot"><circle cx="8.4" cy="17.8" r="1.15"/><circle cx="12.1" cy="20.1" r="1.15"/><circle cx="15.8" cy="17.8" r="1.15"/></g>';
+      break;
+    case 'light-rain':
+      body=cloudTop
+        +'<g class="wx-rain"><path d="M9.8 16.8l-1.1 3.4M15 16.8l-1.1 3.4"/></g>';
+      break;
+    case 'sun-shower':
+      body='<circle class="wx-sun-glow" cx="17" cy="7.5" r="5"/>'
+        +'<g class="wx-sun-ray"><path d="M17 2.2v1.4M22 7.5h-1.4M20.6 3.9l-1 1"/></g>'
+        +'<circle class="wx-sun" cx="17" cy="7.5" r="3.1"/>'
+        +'<path class="wx-cloud" d="M5.2 14.5h10.8a3.2 3.2 0 0 0 .36-6.38 4.7 4.7 0 0 0-9-1.18A3.5 3.5 0 0 0 5.2 14.5Z"/>'
+        +'<g class="wx-rain"><path d="M9 16.9l-1 3.3M13.8 16.9l-1 3.3"/></g>';
+      break;
+    case 'moon-shower':
+      body='<path class="wx-moon" d="M17.5 2.1a4 4 0 1 0 3.7 5.1 3.3 3.3 0 0 1-3.7-5.1Z"/>'
+        +'<path class="wx-cloud" d="M5 14.7h10.8a3.2 3.2 0 0 0 .36-6.38 4.7 4.7 0 0 0-9-1.18A3.5 3.5 0 0 0 5 14.7Z"/>'
+        +'<g class="wx-rain"><path d="M8.8 17l-1 3.3M13.6 17l-1 3.3"/></g>';
+      break;
+    case 'rain':
+      body=cloudTop
+        +'<g class="wx-rain"><path d="M8.3 16.6l-1.1 3.7M12.3 16.6l-1.2 4.5M16.3 16.6l-1.1 3.7"/></g>';
+      break;
+    case 'heavy-rain':
+      body=cloudHeavyBack+cloudHeavyFront
+        +'<g class="wx-rain wx-rain-heavy"><path d="M7.2 16.2l-1.4 4.4M10.7 16.8l-1.4 4.8M14.3 16.2l-1.4 4.4M17.8 16.8l-1.4 4.8"/></g>';
+      break;
+    case 'mixed-precip':
+      body=cloudTop
+        +'<g class="wx-rain"><path d="M7.5 16.7l-1.2 4.1M17.4 16.7l-1.2 4.1"/></g>'
+        +'<g class="wx-flake"><path d="M12.3 16.3v4.8M10.2 17.5l4.2 2.4M14.4 17.5l-4.2 2.4"/></g>';
+      break;
+    case 'light-snow':
+      body=cloudTop
+        +'<g class="wx-snow"><circle cx="9.6" cy="18.3" r="1.45"/><circle cx="14.9" cy="19.1" r="1.45"/></g>';
+      break;
+    case 'snow':
+      body=cloudTop
+        +'<g class="wx-snow"><circle cx="8.2" cy="17.8" r="1.4"/><circle cx="12.2" cy="20.3" r="1.45"/><circle cx="16.2" cy="17.8" r="1.4"/></g>';
+      break;
+    case 'heavy-snow':
+      body=cloudHeavyBack+cloudHeavyFront
+        +'<g class="wx-snow"><circle cx="7.4" cy="17.5" r="1.35"/><circle cx="12" cy="17.5" r="1.35"/><circle cx="16.6" cy="17.5" r="1.35"/><circle cx="9.6" cy="20.6" r="1.35"/><circle cx="14.4" cy="20.6" r="1.35"/></g>';
+      break;
+    case 'storm':
+      body=cloudHeavyBack+cloudHeavyFront
+        +'<g class="wx-rain"><path d="M7.5 16.6l-.9 3.1M17.4 16.6l-.9 3.1"/></g>'
+        +'<path class="wx-bolt" d="M12.9 14.3l-2.8 4.4h2.2l-1 3.7 3.9-5h-2.3l1.3-3.1Z"/>';
+      break;
+    case 'storm-hail':
+      body=cloudHeavyBack+cloudHeavyFront
+        +'<path class="wx-bolt" d="M12.9 14.3l-2.8 4.4h2.2l-1 3.7 3.9-5h-2.3l1.3-3.1Z"/>'
+        +'<g class="wx-ice"><path d="M7.3 17.2l1.4 1.5-1.4 1.5-1.4-1.5Z"/><path d="M17.3 17.4l1.4 1.5-1.4 1.5-1.4-1.5Z"/></g>';
+      break;
+    case 'override':
+    case 'caution':
+      body='<path class="wx-warn-bg" d="M10.4 4.4a1.85 1.85 0 0 1 3.2 0l7.1 12.3a1.85 1.85 0 0 1-1.6 2.77H4.9a1.85 1.85 0 0 1-1.6-2.77Z"/>'
+        +'<path class="wx-warn-mark" d="M12 9.2v4.4M12 16.6h.01"/>';
+      break;
+    default:
+      body='<path class="wx-cloud" d="M5.6 18.8h12.2a3.7 3.7 0 0 0 .4-7.38 5.25 5.25 0 0 0-10.1-1.32A3.95 3.95 0 0 0 5.6 18.8Z"/>';
+      break;
+  }
+  return `<svg class="weather-glyph weather-glyph-${escapeHtml(glyph)}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+}
+
+function weatherGlyphSpanHtml(conditionOrGlyph){
+  const glyph=typeof conditionOrGlyph==='string'
+    ? conditionOrGlyph
+    : (conditionOrGlyph?.glyph || weatherCodePresentation(conditionOrGlyph?.code).glyph || 'overcast');
+  return `<span class="weather-condition-emoji" data-weather-glyph="${escapeHtml(glyph)}" aria-hidden="true">${weatherGlyphSvg(glyph)}</span>`;
 }
 
 function weatherDayTimestamp(dayBase){
@@ -1144,7 +1306,7 @@ function weatherDaySummary(context,dayBase,settings,now=Date.now(),maxAge=WEATHE
   const daily=(context.days || []).find(day=>day.key===key || weatherDayKey(day.ts,context.timezone)===key)
     || weatherDayFallback(context,ts);
   if(!daily)return null;
-  const condition=weatherCodePresentation(daily.weather_code);
+  const condition=weatherRefineConditionGlyph(weatherCodePresentation(daily.weather_code),weatherDayRows(context,ts));
   const finite=value=>Number.isFinite(Number(value)) ? Number(value) : null;
   return {
     key,dayBase:ts,condition,
@@ -1281,6 +1443,7 @@ function weatherPeriodSummary(start,end,settings,locationId=null,now=Date.now())
     const chance=chances.length?Math.max(...chances):0;
     condition=weatherCodePresentation(snowTotal>0?71:(rainTotal>0||chance>=50?61:0));
   }
+  condition=weatherRefineConditionGlyph(condition,samples,{allowNight:true});
   const coords=weatherCoordsForLocation(locationId,settings);
   const loc=coords?.locationId ? weatherLocationById(coords.locationId,settings) : null;
   return {
@@ -1320,7 +1483,7 @@ function weatherPeriodPillHtml(start,end,settings,options={}){
     assessment?.summary || '',weatherFreshnessText(summary.fetchedAt,options.now || Date.now())
   ].filter(Boolean).join(', ');
   const cls=`context-pill weather-period-pill weather-tone-${summary.condition.tone}${assessment?` guidance-${assessment.status || 'unknown'}`:''}${options.className?` ${options.className}`:''}`;
-  const inside=`<span class="weather-condition-emoji" aria-hidden="true">${escapeHtml(summary.condition.emoji || '☁️')}</span>${temp?`<span class="weather-period-temperature">${escapeHtml(temp)}</span>`:''}${signal?`<span class="weather-period-signal">${escapeHtml(signal)}</span>`:''}${warning}`;
+  const inside=`${weatherGlyphSpanHtml(summary.condition)}${temp?`<span class="weather-period-temperature">${escapeHtml(temp)}</span>`:''}${signal?`<span class="weather-period-signal">${escapeHtml(signal)}</span>`:''}${warning}`;
   if(options.interactive){
     const dayBase=typeof dayStart==='function'?dayStart(Number(start)):Number(start);
     return `<button type="button" class="${escapeHtml(cls)}" data-weather-info="${escapeHtml(detail)}" data-weather-day="${dayBase}"${options.hid?` data-weather-hid="${escapeHtml(options.hid)}"`:''} title="${escapeHtml(detail)}" aria-label="${escapeHtml(detail)}">${inside}</button>`;
@@ -1338,10 +1501,10 @@ function weatherDayPresentation(dayBase,dayContext,settings,data=null,{homeHeade
     const exception=weatherExceptionForDay(dayBase,dayContext,s,data);
     if(!exception)return null;
     const status=exception.assessment.status || 'caution';
-    return {summary,status,icon:weatherConditionIcon(status),emoji:weatherConditionEmoji(status),label:exception.assessment.summary,showTemperature:false};
+    return {summary,status,icon:weatherConditionIcon(status),emoji:weatherConditionEmoji(status),glyph:weatherStatusGlyph(status),label:exception.assessment.summary,showTemperature:false};
   }
   return {
-    summary,status:'forecast',tone:summary.condition.tone,icon:summary.condition.icon,emoji:summary.condition.emoji,
+    summary,status:'forecast',tone:summary.condition.tone,icon:summary.condition.icon,emoji:summary.condition.emoji,glyph:summary.condition.glyph,
     label:`${summary.condition.label} in ${summary.cityName}`,
     showTemperature:Boolean(s.showWeatherTemperatureRanges)
   };
@@ -1369,13 +1532,13 @@ function weatherDayCueHtml(dayBase,dayContext,settings,options={}){
   ].filter(Boolean).join(', ');
   const tone=presentation.tone || presentation.status;
   const cls=`${options.className ? ` ${options.className}` : ''}${compact?' is-compact':''}`;
-  const emoji=options.homeHeader ? weatherSingleGlyph(presentation.emoji) : presentation.emoji || '☁️';
-  // Compact cues (Overview strip) stay emoji-only: the chip already carries an
+  const glyph=presentation.glyph || summary?.condition?.glyph || weatherStatusGlyph(presentation.status);
+  // Compact cues (Overview strip) stay glyph-only: the chip already carries an
   // open-minutes figure, so the wet chance lives in the tooltip, not as a
   // second number competing with it. Day headers keep the droplet + chance.
   const signal=compact || !chance ? '' : `<span class="weather-signal"><i class="ti ti-droplet" aria-hidden="true"></i>${escapeHtml(chance)}</span>`;
   const saved=summary.saved ? '<span>saved</span>' : '';
-  return `<span class="weather-day-cue${cls} ${escapeHtml(presentation.status)} weather-tone-${escapeHtml(tone)}" data-weather-tone="${escapeHtml(tone)}" title="${escapeHtml(detail)}"><span class="weather-condition-emoji" aria-hidden="true">${escapeHtml(emoji)}</span>${saved}${signal}${temp?`<span class="weather-temperature">${escapeHtml(temp)}</span>`:''}</span>`;
+  return `<span class="weather-day-cue${cls} ${escapeHtml(presentation.status)} weather-tone-${escapeHtml(tone)}" data-weather-tone="${escapeHtml(tone)}" title="${escapeHtml(detail)}">${weatherGlyphSpanHtml(glyph)}${saved}${signal}${temp?`<span class="weather-temperature">${escapeHtml(temp)}</span>`:''}</span>`;
 }
 
 function weatherDayFreshnessText(summary){
@@ -1708,13 +1871,14 @@ function weatherMetricChartHtml(metricKey,rows,summary,overlayKeys=[]){
   }
   const sVal=pts[idx0].s;
   inner+=`<g class="scrub"><line class="scrubline" x1="${xs[idx0].toFixed(1)}" y1="${top-4}" x2="${xs[idx0].toFixed(1)}" y2="${bottom}"/>`
+    +`<circle class="scrubhalo" cx="${xs[idx0].toFixed(1)}" cy="${yAt(pts[idx0].v).toFixed(1)}" r="9"/>`
     +`<circle class="scrubdot" cx="${xs[idx0].toFixed(1)}" cy="${yAt(pts[idx0].v).toFixed(1)}" r="3.6"/>`
     +(Number.isFinite(sVal) && metricKey!=='precip' && metricKey!=='uv' ? `<circle class="scrubdot secondary" cx="${xs[idx0].toFixed(1)}" cy="${yAt(sVal).toFixed(1)}" r="3"/>` : `<circle class="scrubdot secondary" r="3" style="display:none"/>`)
     +overlayParts.dots
     +`</g>`;
   const overlayNames=overlayParts.meta.map(item=>WEATHER_METRIC_DETAILS[item.key]?.label).filter(Boolean);
   const overlayNote=overlayNames.length ? `, overlaid with ${overlayNames.join(', ')}` : '';
-  return `<svg class="weather-metric-chart metric-${escapeHtml(metricKey)}${overlayNames.length?' has-overlay':''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(`${detail.label} by hour${overlayNote}, drag to inspect time, swipe to change day`)}"><defs><linearGradient id="weather-grad-${escapeHtml(metricKey)}" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs>${inner}</svg>`;
+  return `<svg class="weather-metric-chart metric-${escapeHtml(metricKey)}${overlayNames.length?' has-overlay':''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(`${detail.label} by hour${overlayNote}, hold and drag to inspect time, swipe to change day`)}"><defs><linearGradient id="weather-grad-${escapeHtml(metricKey)}" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs><g class="weather-chart-stage">${inner}</g></svg>`;
 }
 
 function weatherAgendaMetricSummary(row,metricKey,weatherRows){
@@ -1985,18 +2149,27 @@ function weatherBindMetricChartScrub(){
     document.getElementById('weather-metric-readout'),false);
 }
 
-// A quick flick changes the date. Holding or reversing direction commits
-// to inspection, so releasing after a long drag never turns the page.
-function weatherChartDayStep(direction,page){
+// Apple Weather-style chart gestures:
+// - Horizontal drag/swipe immediately slides the chart and switches days.
+// - Touch-and-hold (~180ms) engages scrub mode (with a visual halo) so the
+//   finger can inspect minute-by-minute across the whole graph without turning
+//   the day. Tapping a point jumps straight to that minute; mouse hover scrubs.
+function weatherChartDayTarget(direction,page){
   const key=dateKey(_weatherContextDay);
   const days=plannerDaySwitchKeys(key,'weather');
   const index=days.indexOf(key);
   const next=days[index+direction];
-  if(index<0 || !next)return;
+  if(index<0 || !next)return null;
   const day=weatherDayTimestamp(next);
   const keys=page ? _weatherOverlayKeys : [_weatherMetricKey];
   if(!weatherDaySummary(sortSettings?._weatherContext,day,sortSettings)
-    || !keys.some(key=>weatherHourlyRowsForDayMetric(day,key,sortSettings).length>=(page ? 1 : 2)))return;
+    || !keys.some(k=>weatherHourlyRowsForDayMetric(day,k,sortSettings).length>=(page ? 1 : 2)))return null;
+  return next;
+}
+
+function weatherChartDayStep(direction,page){
+  const next=weatherChartDayTarget(direction,page);
+  if(!next)return;
   switchWeatherContextDay(next);
   const chart=document.querySelector(page ? '#weather-overlay-host svg.weather-overlay-chart' : '#weather-metric-content svg.weather-metric-chart');
   if(!chart)return;
@@ -2007,7 +2180,7 @@ function weatherChartDayStep(direction,page){
     chart.scrollIntoView({block:'nearest',behavior:'instant'});
   }
   if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-    chart.animate?.([{opacity:.5,transform:`translateX(${direction*24}px)`},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
+    chart.animate?.([{opacity:.5,transform:`translateX(${direction*36}px)`},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'});
   }
 }
 
@@ -2016,12 +2189,14 @@ function weatherBindChart(meta,svg,readout,page){
   const {geom,xs,ts,metricKey}=meta;
   const last=xs.length-1;
   const line=svg.querySelector('.scrubline');
+  const halo=svg.querySelector('.scrubhalo');
   const main=svg.querySelector('.scrubdot:not(.overlay):not(.secondary)');
   const secondary=svg.querySelector('.scrubdot.secondary');
   const yAt=meta.yAt || (v=>geom.bottom-((v-geom.yMin)/(geom.yMax-geom.yMin))*(geom.bottom-geom.top));
   const overlays=meta.overlays.map(series=>({...series,dot:svg.querySelector(`.scrubdot.overlay.series-${series.key}`)}));
   const bar=metricKey==='precip';
   const end=bar ? geom.W-geom.right : xs[last];
+  const reducedMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const show=x=>{
     x=Math.max(xs[0],Math.min(end,x));
     let i=0;
@@ -2056,6 +2231,7 @@ function weatherBindChart(meta,svg,readout,page){
     const value=sample(meta.primary,metricKey);
     const second=sample(meta.secondary,metricKey);
     move(main,value,yAt);
+    move(halo,value,yAt);
     if(metricKey==='temp' || metricKey==='wind')move(secondary,second,yAt);
     const label=(key,v)=>{
       const text=weatherOverlayValueLabel(key,v);
@@ -2081,6 +2257,11 @@ function weatherBindChart(meta,svg,readout,page){
       svg.setAttribute('aria-valuenow',Math.round((time-ts[0])/60000));
     }
   };
+  const HOLD_MS=180;
+  const MOVE_SLOP=10;
+  const SWIPE_COMMIT_PX=42;
+  const SWIPE_FLICK_PX=26;
+  const SWIPE_FLICK_VEL=0.32;
   let lastHtml='',gesture=null;
   svg.tabIndex=0;
   svg.setAttribute('role','slider');
@@ -2088,15 +2269,58 @@ function weatherBindChart(meta,svg,readout,page){
   svg.setAttribute('aria-valuemax',Math.round(((bar ? geom.domainEnd-60000 : ts[last])-ts[0])/60000));
   svg.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight PageUp PageDown Home End');
   show(xs[meta.idx0]);
-  const inspect=e=>{
+  const svgXFrom=e=>{
     const matrix=svg.getScreenCTM();
-    if(matrix?.a)show((e.clientX-matrix.e)/matrix.a);
+    return matrix?.a ? (e.clientX-matrix.e)/matrix.a : null;
+  };
+  const inspect=e=>{
+    const x=svgXFrom(e);
+    if(x!=null)show(x);
+  };
+  const stage=svg.querySelector('.weather-chart-stage') || svg;
+  const clearVisualSwipe=animate=>{
+    svg.classList.remove('is-swiping');
+    if(!stage.style.transform && !stage.style.opacity)return;
+    if(animate && !reducedMotion()){
+      stage.style.transition='transform 160ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease';
+      stage.style.transform='';
+      stage.style.opacity='';
+      setTimeout(()=>{if(!gesture || gesture.mode!=='swipe')stage.style.transition='';},180);
+    }else{
+      stage.style.transition='';
+      stage.style.transform='';
+      stage.style.opacity='';
+    }
+  };
+  const endGesture=(g,animateReset)=>{
+    if(!g)return;
+    clearTimeout(g.holdTimer);
+    svg.classList.remove('is-scrubbing');
+    clearVisualSwipe(animateReset);
   };
   svg.addEventListener('pointerdown',e=>{
     if(gesture || e.button>0)return;
-    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:e.timeStamp,furthest:0,locked:false};
+    const isTouch=e.pointerType==='touch';
+    const g={
+      id:e.pointerId,pointerType:e.pointerType,x:e.clientX,y:e.clientY,
+      svgX:svgXFrom(e),start:e.timeStamp,mode:isTouch ? 'pending' : 'scrub',
+      maxAbsDx:0,pulledBack:false,lastEvent:e,holdTimer:0
+    };
+    gesture=g;
     try{svg.setPointerCapture(e.pointerId);}catch{ /* synthetic pointer */ }
-    inspect(e);
+    if(!isTouch){
+      svg.classList.add('is-scrubbing');
+      if(g.svgX!=null)show(g.svgX);
+      return;
+    }
+    g.holdTimer=setTimeout(()=>{
+      if(gesture!==g || g.mode!=='pending')return;
+      g.mode='scrub';
+      svg.classList.add('is-scrubbing');
+      try{navigator.vibrate?.(8);}catch{ /* unsupported */ }
+      if(g.svgX!=null)show(g.svgX);
+      else inspect(g.lastEvent);
+    },HOLD_MS);
   });
   svg.addEventListener('pointermove',e=>{
     if(!gesture){
@@ -2104,23 +2328,80 @@ function weatherBindChart(meta,svg,readout,page){
       return;
     }
     if(gesture.id!==e.pointerId)return;
-    const dx=e.clientX-gesture.x;
-    // A busy frame can coalesce the first moves into one large jump.
-    if(e.timeStamp-gesture.start>150 && Math.abs(dx)<35)gesture.locked=true;
-    if(Math.abs(gesture.furthest)>12 && (Math.abs(dx)<Math.abs(gesture.furthest)-8 || dx*gesture.furthest<0))gesture.locked=true;
-    if(Math.abs(dx)>Math.abs(gesture.furthest))gesture.furthest=dx;
-    inspect(e);
+    gesture.lastEvent=e;
+    if(gesture.mode==='scrub'){
+      inspect(e);
+      return;
+    }
+    if(gesture.mode==='scroll')return;
+    const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
+    if(gesture.mode==='pending'){
+      const sx=svgXFrom(e);
+      if(sx!=null)gesture.svgX=sx;
+      if(Math.hypot(dx,dy)<MOVE_SLOP)return;
+      clearTimeout(gesture.holdTimer);
+      if(Math.abs(dx)>=Math.abs(dy)*1.35){
+        gesture.mode='swipe';
+        svg.classList.add('is-swiping');
+        stage.style.transition='none';
+      }else{
+        gesture.mode='scroll';
+        try{svg.releasePointerCapture(e.pointerId);}catch{ /* synthetic pointer */ }
+        return;
+      }
+    }
+    if(gesture.mode==='swipe'){
+      const absDx=Math.abs(dx);
+      if(absDx>=gesture.maxAbsDx){
+        gesture.maxAbsDx=absDx;
+        gesture.pulledBack=false;
+      }else if(gesture.maxAbsDx>24 && absDx<gesture.maxAbsDx-20){
+        gesture.pulledBack=true;
+      }
+      if(!reducedMotion()){
+        const dir=dx<0 ? 1 : -1;
+        const canMove=Boolean(weatherChartDayTarget(dir,page));
+        const visualDx=canMove ? Math.max(-110,Math.min(110,dx*0.55)) : Math.max(-28,Math.min(28,dx*0.2));
+        stage.style.transform=`translateX(${visualDx.toFixed(1)}px)`;
+        stage.style.opacity=canMove ? String(Math.max(0.68,1-Math.abs(visualDx)/340)) : '1';
+      }
+    }
   });
   svg.addEventListener('pointerup',e=>{
     if(gesture?.id!==e.pointerId)return;
-    const {x,y,start,locked}=gesture;
+    const g=gesture;
     gesture=null;
-    const dx=e.clientX-x,dy=e.clientY-y,elapsed=e.timeStamp-start;
-    if(!locked && elapsed<380 && Math.abs(dx)>=Math.max(64,2*Math.abs(dy),elapsed*.42)){
-      weatherChartDayStep(dx<0 ? 1 : -1,page);
-    }else inspect(e);
+    if(g.mode==='pending'){
+      endGesture(g,false);
+      inspect(e);
+      return;
+    }
+    if(g.mode==='scrub'){
+      endGesture(g,false);
+      inspect(e);
+      return;
+    }
+    if(g.mode==='swipe'){
+      const dx=e.clientX-g.x,dy=e.clientY-g.y;
+      const elapsed=Math.max(1,e.timeStamp-g.start);
+      const vel=Math.abs(dx)/elapsed;
+      const dir=dx<0 ? 1 : -1;
+      const committed=!g.pulledBack
+        && Math.abs(dx)>=Math.abs(dy)*1.35
+        && (Math.abs(dx)>=SWIPE_COMMIT_PX || (Math.abs(dx)>=SWIPE_FLICK_PX && vel>=SWIPE_FLICK_VEL))
+        && Boolean(weatherChartDayTarget(dir,page));
+      endGesture(g,!committed);
+      if(committed)weatherChartDayStep(dir,page);
+      return;
+    }
+    endGesture(g,false);
   });
-  const cancel=e=>{if(gesture?.id===e.pointerId)gesture=null;};
+  const cancel=e=>{
+    if(gesture?.id!==e.pointerId)return;
+    const g=gesture;
+    gesture=null;
+    endGesture(g,true);
+  };
   svg.addEventListener('pointercancel',cancel);
   svg.addEventListener('lostpointercapture',cancel);
   svg.addEventListener('keydown',e=>{
@@ -2253,10 +2534,10 @@ function plannerDaySwitchWeatherFact(key,day,settings,data){
     temp ? `feels like ${temp}${unit ? ` ${unit}` : ''}` : '',
     summary?.precipitationChance==null ? '' : `${Math.round(summary.precipitationChance)}% precipitation`
   ].filter(Boolean).join(', ');
-  const emoji=weatherSingleGlyph(presentation.emoji || summary?.condition?.emoji);
+  const glyph=presentation.glyph || summary?.condition?.glyph || weatherStatusGlyph(presentation.status);
   return {
     detail,
-    html:`<span class="free-day-wx${tone?` weather-tone-${escapeHtml(tone)}`:''}"><span class="weather-condition-emoji" aria-hidden="true">${escapeHtml(emoji)}</span>${extra?`<small>${escapeHtml(extra)}</small>`:''}</span>`
+    html:`<span class="free-day-wx${tone?` weather-tone-${escapeHtml(tone)}`:''}">${weatherGlyphSpanHtml(glyph)}${extra?`<small>${escapeHtml(extra)}</small>`:''}</span>`
   };
 }
 
@@ -2265,9 +2546,9 @@ function plannerDaySwitchOpenFact(day,settings){
   const info=computeDayFreeGaps(day,settings);
   if(info.windowStart==null)return null;
   const minutes=Math.max(0,Math.round(Number(info.totalFreeMinutes)||0));
-  const label=typeof formatFreeDuration==='function'
-    ? formatFreeDuration(minutes)
-    : (minutes<60 ? `${minutes}m` : `${Math.round(minutes/60)}h`);
+  const label=typeof formatOpenHours==='function'
+    ? formatOpenHours(minutes)
+    : (typeof formatFreeDuration==='function' ? formatFreeDuration(minutes) : (minutes<60 ? `${minutes}m` : `${Math.round(minutes/60)}h`));
   const tone=minutes>=120 ? 'open' : minutes<=30 ? 'tight' : 'mid';
   return {
     detail:`${label} open`,
@@ -2482,6 +2763,7 @@ function weatherOverlayChartHtml(opts){
     const extraDots=overlays.filter(item=>item.key!==primary.key)
       .map(item=>`<circle class="scrubdot overlay series-${escapeHtml(item.key)}" r="3" style="display:none"/>`).join('');
     scrub=`<g class="scrub"><line class="scrubline" x1="${xs[idx0].toFixed(1)}" y1="${top-4}" x2="${xs[idx0].toFixed(1)}" y2="${bottom}"/>`
+      +`<circle class="scrubhalo" cx="${xs[idx0].toFixed(1)}" cy="${y0.toFixed(1)}" r="9"/>`
       +`<circle class="scrubdot" cx="${xs[idx0].toFixed(1)}" cy="${y0.toFixed(1)}" r="3.6"/>`
       +extraDots
       +`</g>`;
@@ -2498,7 +2780,7 @@ function weatherOverlayChartHtml(opts){
     : `weather-overlay-chart${series.length>1?' is-overlay':''}`;
   const preserve=compact ? ' preserveAspectRatio="none"' : '';
   const metricClass=single ? ` metric-${escapeHtml(series[0].key)}` : '';
-  return `<svg class="${svgClass}${metricClass}" viewBox="0 0 ${W} ${H}"${preserve} role="img" aria-label="${escapeHtml(`${names} by hour${ariaBusy}${ariaSelection}`)}"><defs>${defs}</defs>${busy}${selectionBack}${marks}${selectionFront}${axis}${scrub}</svg>`;
+  return `<svg class="${svgClass}${metricClass}" viewBox="0 0 ${W} ${H}"${preserve} role="img" aria-label="${escapeHtml(`${names} by hour${ariaBusy}${ariaSelection}`)}"><defs>${defs}</defs><g class="weather-chart-stage">${busy}${selectionBack}${marks}${selectionFront}${axis}${scrub}</g></svg>`;
 }
 
 function weatherOverlayCaptionHtml(keys,rowsByKey,selection){
@@ -2547,21 +2829,37 @@ function weatherSingleGlyph(emoji){
   return emoji==='🌧️🌧️' ? '🌧️' : emoji || '☁️';
 }
 
-function forecastSceneHtml({tone,code}){
-  const sun = tone==='sun' || code===2;
-  const rain = tone==='rain' || tone==='ice';
-  const snow = tone==='snow' || tone==='ice';
+function forecastSceneHtml({tone,code,glyph}){
+  const g=glyph || weatherCodePresentation(code).glyph;
+  const sun = g==='clear' || g==='mostly-clear' || g==='partly-cloudy' || g==='sun-shower';
+  const cloud = g!=='clear';
+  const heavy = g==='heavy-rain' || g==='heavy-snow' || g==='storm' || g==='storm-hail';
+  const rain = g==='drizzle' || g==='light-rain' || g==='sun-shower' || g==='rain' || g==='heavy-rain' || g==='mixed-precip' || g==='storm';
+  const snow = g==='light-snow' || g==='snow' || g==='heavy-snow' || g==='mixed-precip';
+  const hail = g==='storm-hail';
+  const sunPos = g==='mostly-clear' ? {cx:76,cy:40,r:25,gr:36} : (g==='partly-cloudy' || g==='sun-shower' ? {cx:92,cy:34,r:20,gr:30} : {cx:83,cy:42,r:26,gr:36});
   return `<svg viewBox="0 0 140 104" aria-hidden="true">
     <path fill="currentColor" opacity=".1" d="M0 104Q55 51 140 52V104Z"/>
     <path fill="currentColor" opacity=".16" d="M30 104Q82 65 140 78V104Z"/>
-    ${sun ? '<circle cx="83" cy="42" r="36" fill="#ffcd66" opacity=".27"/><circle cx="83" cy="42" r="26" fill="#f9b840"/>' : ''}
-    ${code===0 ? '' : `<g transform="translate(${sun?-12:0} ${sun?14:0})">
-      <path fill="currentColor" opacity=".35" d="M58 49a14 14 0 1 1 3-28 22 22 0 0 1 41 5 12 12 0 1 1 4 23Z"/>
-      <path fill="#fafcff" stroke="currentColor" stroke-opacity=".16" d="M37 64a15 15 0 0 1 0-30 22 22 0 0 1 42-2 17 17 0 1 1 7 32Z"/>
-    </g>`}
-    ${rain ? '<path stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M42 72l-5 10m22-9-7 14m25-14-4 8"/>' : ''}
-    ${snow ? '<g fill="currentColor"><circle cx="45" cy="80" r="3"/><circle cx="68" cy="73" r="3"/><circle cx="87" cy="86" r="3"/></g>' : ''}
+    ${sun ? `<circle cx="${sunPos.cx}" cy="${sunPos.cy}" r="${sunPos.gr}" fill="#ffcd66" opacity=".28"/><circle cx="${sunPos.cx}" cy="${sunPos.cy}" r="${sunPos.r}" fill="#f9b840"/>` : ''}
+    ${cloud ? `<g transform="translate(${g==='mostly-clear'?12:(sun?-10:0)} ${g==='mostly-clear'?18:(sun?12:0)}) scale(${g==='mostly-clear'?0.76:1})">
+      <path fill="currentColor" opacity="${heavy?'.46':'.32'}" d="M58 49a14 14 0 1 1 3-28 22 22 0 0 1 41 5 12 12 0 1 1 4 23Z"/>
+      <path fill="${heavy?'#e5edf6':'#fafcff'}" stroke="currentColor" stroke-opacity=".16" d="M37 64a15 15 0 0 1 0-30 22 22 0 0 1 42-2 17 17 0 1 1 7 32Z"/>
+    </g>` : ''}
+    ${rain ? (g==='heavy-rain'
+      ? '<path stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M34 70l-7 16m21-14-7 18m21-18-7 16m21-14-7 18"/>'
+      : g==='drizzle'
+        ? '<g fill="currentColor"><circle cx="44" cy="76" r="2.6"/><circle cx="62" cy="84" r="2.6"/><circle cx="80" cy="76" r="2.6"/></g>'
+        : g==='mixed-precip'
+          ? '<path stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M40 72l-5 12m44-12-5 12"/>'
+          : '<path stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M42 72l-5 10m22-9-7 14m25-14-4 8"/>') : ''}
+    ${snow ? (g==='heavy-snow'
+      ? '<g fill="currentColor"><circle cx="38" cy="74" r="3.2"/><circle cx="58" cy="73" r="3.2"/><circle cx="78" cy="75" r="3.2"/><circle cx="48" cy="86" r="3.2"/><circle cx="68" cy="87" r="3.2"/><circle cx="88" cy="86" r="3.2"/></g>'
+      : g==='mixed-precip'
+        ? '<path stroke="currentColor" stroke-width="3.4" stroke-linecap="round" d="M61 72v14M55 75.5l12 7M67 75.5l-12 7"/>'
+        : '<g fill="currentColor"><circle cx="45" cy="80" r="3"/><circle cx="68" cy="73" r="3"/><circle cx="87" cy="86" r="3"/></g>') : ''}
     ${tone==='storm' ? '<path fill="#f9b840" d="M63 52 46 77h13l-6 20 27-31H65l9-14Z"/>' : ''}
+    ${hail ? '<g fill="currentColor"><path d="M38 74l4 4.5-4 4.5-4-4.5Z"/><path d="M88 76l4 4.5-4 4.5-4-4.5Z"/></g>' : ''}
     ${tone==='fog' ? '<path stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M24 72h62M44 82h57"/>' : ''}
   </svg>`;
 }

@@ -960,7 +960,8 @@ function assert(value,message){
   assert(daySwitch.metricOverlay,'the hourly drill-down can overlay another measure on the same chart');
   // Test both charts in SVG coordinates so padding and sheet transitions
   // don't change the time addressed by each synthetic pointer.
-  const gestures=await page.evaluate(({base})=>{
+  const gestures=await page.evaluate(async({base})=>{
+    const wait=ms=>new Promise(r=>setTimeout(r,ms));
     openWeatherContextSheet(base,null,'');
     const chart=()=>document.querySelector('#weather-metric-sheet.open .weather-metric-chart') ||
       document.querySelector('#weather-overlay-host .weather-overlay-chart');
@@ -976,19 +977,33 @@ function assert(value,message){
       event(svg,'pointerup',to,75+dy);
       return dateKey(_weatherContextDay);
     };
-    const inspect=(id,meta)=>{
+    const inspect=async(id,meta)=>{
       const svg=chart(),x=meta.xs[0]+(meta.xs[1]-meta.xs[0])/2;
       event(svg,'pointerdown',x);
+      await wait(220);
+      const scrubbing=svg.classList.contains('is-scrubbing');
       const first=Number(svg.querySelector('.scrubline').getAttribute('x1'));
       const text=document.getElementById(id).innerText;
       event(svg,'pointermove',x+3);
       const second=Number(svg.querySelector('.scrubline').getAttribute('x1'));
-      event(svg,'pointercancel',x+3);
-      return Math.abs(first-x)<1.5 && second>first && second-first<6 && /09:30/.test(text) && /est\./.test(text);
+      // Dragging far while scrubbing stays on the same day.
+      const beforeDay=dateKey(_weatherContextDay);
+      event(svg,'pointermove',x+130);
+      event(svg,'pointerup',x+130);
+      const stayed=dateKey(_weatherContextDay)===beforeDay && !svg.classList.contains('is-scrubbing');
+      return scrubbing && stayed && Math.abs(first-x)<1.5 && second>first && second-first<6 && /09:30/.test(text) && /est\./.test(text);
+    };
+    const tapInspect=(id,meta)=>{
+      const svg=chart(),x=meta.xs[0]+(meta.xs[1]-meta.xs[0])/2;
+      event(svg,'pointerdown',x);
+      event(svg,'pointerup',x);
+      const lineX=Number(svg.querySelector('.scrubline').getAttribute('x1'));
+      return Math.abs(lineX-x)<1.5 && /09:30/.test(document.getElementById(id).innerText);
     };
     const first=dateKey(base);
     const next=plannerShiftDateKey(first,1);
-    const smooth=inspect('weather-overlay-readout',_weatherPageChartMeta);
+    const tap=tapInspect('weather-overlay-readout',_weatherPageChartMeta);
+    const smooth=await inspect('weather-overlay-readout',_weatherPageChartMeta);
     const bounded=swipe(40,280)===first;
     const vertical=swipe(200,120,70)===first;
     const svg=chart();
@@ -997,17 +1012,38 @@ function assert(value,message){
     event(svg,'pointermove',140);
     event(svg,'pointerup',140);
     const reversed=dateKey(_weatherContextDay)===first;
+    // Relaxed-pace horizontal swipe still changes days (Apple Weather feel).
+    const slowSvg=chart();
+    event(slowSvg,'pointerdown',240);
+    event(slowSvg,'pointermove',200);
+    await wait(160);
+    event(slowSvg,'pointermove',150);
+    await wait(260);
+    event(slowSvg,'pointerup',140);
+    const slowSwipe=dateKey(_weatherContextDay)===next;
+    swipe(40,280); // return to first day
     document.querySelector('[data-weather-overlay="precip"]').click();
     const forward=swipe(280,40)===next && chart().classList.contains('is-overlay');
     document.querySelector('#weather-context-content [data-weather-metric="temp"]').click();
-    const detailSmooth=inspect('weather-metric-readout',_weatherChartMeta);
+    const detailSmooth=await inspect('weather-metric-readout',_weatherChartMeta);
     document.querySelector('[data-weather-metric-overlay="precip"]').click();
     const back=swipe(40,280)===first && chart().classList.contains('has-overlay');
     chart().dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',bubbles:true}));
     const keyboard=dateKey(_weatherContextDay)===next;
     document.getElementById('weather-metric-close').click();
     document.getElementById('weather-context-done').click();
-    return {smooth,detailSmooth,bounded,vertical,reversed,forward,back,keyboard};
+    const glyphs={
+      clear:weatherGlyphSvg(weatherCodePresentation(0)).includes('weather-glyph-clear'),
+      mostlyClear:weatherGlyphSvg(weatherCodePresentation(1)).includes('weather-glyph-mostly-clear'),
+      partlyCloudy:weatherGlyphSvg(weatherCodePresentation(2)).includes('weather-glyph-partly-cloudy'),
+      heavyRain:weatherGlyphSvg(weatherCodePresentation(65)).includes('weather-glyph-heavy-rain'),
+      mixedWmo:weatherGlyphSvg(weatherCodePresentation(66)).includes('weather-glyph-mixed-precip'),
+      mixedSamples:weatherRefineConditionGlyph(weatherCodePresentation(63),[{weather_code:63},{weather_code:73}]).glyph==='mixed-precip',
+      overcastSunBreak:weatherRefineConditionGlyph(weatherCodePresentation(3),[{weather_code:3},{weather_code:1}]).glyph==='partly-cloudy',
+      stormHail:weatherGlyphSvg(weatherCodePresentation(99)).includes('weather-glyph-storm-hail')
+    };
+    return {tap,smooth,detailSmooth,slowSwipe,bounded,vertical,reversed,forward,back,keyboard,
+      glyphs:Object.values(glyphs).every(Boolean)};
   },seeded);
   for(const [key,ok] of Object.entries(gestures))assert(ok,'chart gestures · '+key);
   assert(errors.length===0,'no page errors during unit switching');

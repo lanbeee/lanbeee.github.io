@@ -1410,7 +1410,7 @@ function overviewDayWeatherBlockHtml(key,dayContext,data){
     ? presentation.label
     : [summary.cityName,range ? `feels like ${range}${weatherUsesFahrenheit() ? 'F' : 'C'}` : '',summary.precipitationChance==null?'':`${Math.round(summary.precipitationChance)}% precipitation`,summary.wind==null?'':`${Math.round(weatherWindConverted(summary.wind))} ${weatherWindUnitLabel()} wind`].filter(Boolean).join(' · ');
   return `<button type="button" class="day-weather-block ${escapeHtml(presentation.status)} weather-tone-${escapeHtml(presentation.tone || presentation.status)}" data-open-weather-context="${escapeHtml(key)}" aria-label="${escapeHtml(`${heading}, ${detail}. Open forecast details`)}">
-    <span class="day-weather-icon"><span class="weather-condition-emoji" aria-hidden="true">${escapeHtml(presentation.emoji || '☁️')}</span></span>
+    <span class="day-weather-icon">${typeof weatherGlyphSpanHtml==='function' ? weatherGlyphSpanHtml(presentation.glyph || summary?.condition) : `<span class="weather-condition-emoji" aria-hidden="true">${escapeHtml(presentation.emoji || '☁️')}</span>`}</span>
     <span><b>${escapeHtml(heading)}</b><small>${escapeHtml(detail)}</small></span>
     <i class="ti ti-chevron-right" aria-hidden="true"></i>
   </button>`;

@@ -753,12 +753,19 @@ const EXPECTED_MODE = process.env.HABITS_PLANNER_MODE || (BASE.includes('planner
       const optimal=homePlannerRuntimeState().state;
       const host=document.createElement('div');
       document.body.appendChild(host);
-      const header=document.createElement('div');
-      host.appendChild(header);
-      attachPlannerStatusIndicator(header);
-      const button=header.querySelector('.planner-state-indicator');
-      const dom={state:button?.dataset.plannerState,title:button?.title,aria:button?.getAttribute('aria-label')};
+      appendSectionHeader(host,'today',{dayBase:dayStart(Date.now()),isToday:true});
+      const headerHasDot=Boolean(host.querySelector('.planner-state-indicator'));
       host.remove();
+      const auditBtn=document.getElementById('day-capacity-planner-state');
+      applyHomePlannerStatusIndicator(auditBtn,homePlannerRuntimeState());
+      const dom={
+        headerHasDot,
+        hidden:Boolean(auditBtn?.hidden),
+        state:auditBtn?.dataset.plannerState,
+        label:auditBtn?.textContent,
+        title:auditBtn?.title,
+        aria:auditBtn?.getAttribute('aria-label')
+      };
       return {planning,refining,feasible,refined,optimal,dom};
     }finally{
       sortSettings=saved.settings;
@@ -769,21 +776,25 @@ const EXPECTED_MODE = process.env.HABITS_PLANNER_MODE || (BASE.includes('planner
     }
   });
   const plannerCueOkay = EXPECTED_MODE === 'fast'
-    ? plannerCueStates.planning === 'hidden'
+    ? !plannerCueStates.dom.headerHasDot
+      && plannerCueStates.planning === 'hidden'
       && plannerCueStates.refining === 'hidden'
       && plannerCueStates.feasible === 'hidden'
       && plannerCueStates.refined === 'hidden'
       && plannerCueStates.optimal === 'hidden'
-      && !plannerCueStates.dom.state
-    : plannerCueStates.planning === 'planning'
+      && plannerCueStates.dom.hidden
+    : !plannerCueStates.dom.headerHasDot
+      && plannerCueStates.planning === 'planning'
       && plannerCueStates.refining === 'refining'
       && plannerCueStates.feasible === 'feasible'
       && plannerCueStates.refined === 'refined'
       && plannerCueStates.optimal === 'optimal'
+      && !plannerCueStates.dom.hidden
       && plannerCueStates.dom.state === 'optimal'
+      && plannerCueStates.dom.label === 'optimal'
       && /proved/i.test(plannerCueStates.dom.title || '')
       && /agenda optimal/i.test(plannerCueStates.dom.aria || '');
-  check('quiet planner cue distinguishes exact-planner states and stays absent in forced-fast mode',
+  check('planner cue stays off day headers, lives in the audit sheet, and hides in forced-fast mode',
     plannerCueOkay,
     JSON.stringify(plannerCueStates));
 

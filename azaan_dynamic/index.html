@@ -321,56 +321,163 @@
     function getWmoWeatherInfo(code, isDay) {
       const c = Number(code);
       const day = isDay === 0 || isDay === false ? false : true;
-      if (c === 0) return { code: 0, main: "Clear", label: "Clear", shortLabel: "Clear", iconKey: day ? "sun" : "moon", badForWalk: false, wet: false, rank: 0 };
-      if (c === 1) return { code: 1, main: "Clear", label: "Mostly Clear", shortLabel: "Mostly Clear", iconKey: day ? "sun" : "moon", badForWalk: false, wet: false, rank: 1 };
-      if (c === 2) return { code: 2, main: "Clouds", label: "Partly Cloudy", shortLabel: "Partly Cloudy", iconKey: day ? "cloud-sun" : "cloud-moon", badForWalk: false, wet: false, rank: 2 };
-      if (c === 3) return { code: 3, main: "Clouds", label: "Overcast", shortLabel: "Overcast", iconKey: "cloud", badForWalk: false, wet: false, rank: 3 };
+      if (c === 0) return { code: 0, main: "Clear", label: "Clear", shortLabel: "Clear", iconKey: day ? "clear" : "clear-night", badForWalk: false, wet: false, rank: 0 };
+      if (c === 1) return { code: 1, main: "Clear", label: "Mostly Clear", shortLabel: "Mostly Clear", iconKey: day ? "mostly-clear" : "mostly-clear-night", badForWalk: false, wet: false, rank: 1 };
+      if (c === 2) return { code: 2, main: "Clouds", label: "Partly Cloudy", shortLabel: "Partly Cloudy", iconKey: day ? "partly-cloudy" : "partly-cloudy-night", badForWalk: false, wet: false, rank: 2 };
+      if (c === 3) return { code: 3, main: "Clouds", label: "Overcast", shortLabel: "Overcast", iconKey: "overcast", badForWalk: false, wet: false, rank: 3 };
       if (c === 45 || c === 48) return { code: c, main: "Fog", label: c === 48 ? "Rime Fog" : "Fog", shortLabel: "Fog", iconKey: "fog", badForWalk: true, wet: false, rank: 4 };
       if (c === 51) return { code: 51, main: "Drizzle", label: "Light Drizzle", shortLabel: "Light Drizzle", iconKey: "drizzle", badForWalk: true, wet: true, rank: 5 };
-      if (c === 53 || c === 55) return { code: c, main: "Drizzle", label: c === 55 ? "Heavy Drizzle" : "Drizzle", shortLabel: "Drizzle", iconKey: "drizzle", badForWalk: true, wet: true, rank: 5.5 };
-      if (c === 56 || c === 57) return { code: c, main: "Rain", label: "Freezing Drizzle", shortLabel: "Freezing Rain", iconKey: "rain", badForWalk: true, wet: true, rank: 8 };
-      if (c === 61) return { code: 61, main: "Rain", label: "Light Rain", shortLabel: "Light Rain", iconKey: "drizzle", badForWalk: true, wet: true, rank: 6 };
+      if (c === 53) return { code: 53, main: "Drizzle", label: "Drizzle", shortLabel: "Drizzle", iconKey: "drizzle", badForWalk: true, wet: true, rank: 5.5 };
+      if (c === 55) return { code: 55, main: "Drizzle", label: "Heavy Drizzle", shortLabel: "Drizzle", iconKey: "rain", badForWalk: true, wet: true, rank: 6 };
+      if (c === 56 || c === 57) return { code: c, main: "Rain", label: "Freezing Drizzle", shortLabel: "Freezing Rain", iconKey: "mixed-precip", badForWalk: true, wet: true, rank: 8 };
+      if (c === 61) return { code: 61, main: "Rain", label: "Light Rain", shortLabel: "Light Rain", iconKey: "light-rain", badForWalk: true, wet: true, rank: 6 };
       if (c === 63) return { code: 63, main: "Rain", label: "Rain", shortLabel: "Rain", iconKey: "rain", badForWalk: true, wet: true, rank: 7 };
-      if (c === 65) return { code: 65, main: "Rain", label: "Heavy Rain", shortLabel: "Heavy Rain", iconKey: "rain", badForWalk: true, wet: true, rank: 8 };
-      if (c === 66 || c === 67) return { code: c, main: "Rain", label: "Freezing Rain", shortLabel: "Freezing Rain", iconKey: "rain", badForWalk: true, wet: true, rank: 8.5 };
-      if (c === 71) return { code: 71, main: "Snow", label: "Light Snow", shortLabel: "Light Snow", iconKey: "snow", badForWalk: true, wet: true, rank: 6 };
+      if (c === 65) return { code: 65, main: "Rain", label: "Heavy Rain", shortLabel: "Heavy Rain", iconKey: "heavy-rain", badForWalk: true, wet: true, rank: 8 };
+      if (c === 66 || c === 67) return { code: c, main: "Rain", label: "Freezing Rain", shortLabel: "Freezing Rain", iconKey: "mixed-precip", badForWalk: true, wet: true, rank: 8.5 };
+      if (c === 71) return { code: 71, main: "Snow", label: "Light Snow", shortLabel: "Light Snow", iconKey: "light-snow", badForWalk: true, wet: true, rank: 6 };
       if (c === 73 || c === 77) return { code: c, main: "Snow", label: c === 77 ? "Snow Grains" : "Snow", shortLabel: "Snow", iconKey: "snow", badForWalk: true, wet: true, rank: 7 };
-      if (c === 75) return { code: 75, main: "Snow", label: "Heavy Snow", shortLabel: "Heavy Snow", iconKey: "snow", badForWalk: true, wet: true, rank: 8 };
-      if (c === 80) return { code: 80, main: "Rain", label: "Light Showers", shortLabel: "Showers", iconKey: "drizzle", badForWalk: true, wet: true, rank: 6 };
-      if (c === 81 || c === 82) return { code: c, main: "Rain", label: c === 82 ? "Heavy Showers" : "Rain Showers", shortLabel: "Showers", iconKey: "rain", badForWalk: true, wet: true, rank: 7.5 };
-      if (c === 85 || c === 86) return { code: c, main: "Snow", label: "Snow Showers", shortLabel: "Snow Showers", iconKey: "snow", badForWalk: true, wet: true, rank: 7.5 };
+      if (c === 75) return { code: 75, main: "Snow", label: "Heavy Snow", shortLabel: "Heavy Snow", iconKey: "heavy-snow", badForWalk: true, wet: true, rank: 8 };
+      if (c === 80) return { code: 80, main: "Rain", label: "Light Showers", shortLabel: "Showers", iconKey: day ? "sun-shower" : "moon-shower", badForWalk: true, wet: true, rank: 6 };
+      if (c === 81) return { code: 81, main: "Rain", label: "Rain Showers", shortLabel: "Showers", iconKey: "rain", badForWalk: true, wet: true, rank: 7 };
+      if (c === 82) return { code: 82, main: "Rain", label: "Heavy Showers", shortLabel: "Showers", iconKey: "heavy-rain", badForWalk: true, wet: true, rank: 8.5 };
+      if (c === 85) return { code: 85, main: "Snow", label: "Snow Showers", shortLabel: "Snow Showers", iconKey: "snow", badForWalk: true, wet: true, rank: 7.5 };
+      if (c === 86) return { code: 86, main: "Snow", label: "Heavy Snow Showers", shortLabel: "Snow Showers", iconKey: "heavy-snow", badForWalk: true, wet: true, rank: 8.5 };
       if (c === 95) return { code: 95, main: "Thunderstorm", label: "Thunderstorm", shortLabel: "Thunderstorm", iconKey: "storm", badForWalk: true, wet: true, rank: 10 };
-      if (c === 96 || c === 99) return { code: c, main: "Thunderstorm", label: "Storm & Hail", shortLabel: "Thunderstorm", iconKey: "storm", badForWalk: true, wet: true, rank: 11 };
-      return { code: Number.isFinite(c) ? c : null, main: "Clouds", label: "Cloudy", shortLabel: "Cloudy", iconKey: "cloud", badForWalk: false, wet: false, rank: 2 };
+      if (c === 96 || c === 99) return { code: c, main: "Thunderstorm", label: "Storm & Hail", shortLabel: "Thunderstorm", iconKey: "storm-hail", badForWalk: true, wet: true, rank: 11 };
+      return { code: Number.isFinite(c) ? c : null, main: "Clouds", label: "Cloudy", shortLabel: "Cloudy", iconKey: "overcast", badForWalk: false, wet: false, rank: 2 };
     }
 
-    // Crisp monochrome inline SVGs using currentColor so icons load instantly
-    // with zero external CDN requests and blend with every theme's exact ink color.
+    // Layered currentColor inline SVGs with unique SVG masks so overlapping
+    // clouds cleanly occlude sun/moon/back-cloud layers across all 7 dynamic
+    // themes and horizontal theme-wipe transitions without external assets.
+    let _wxSvgMaskId = 0;
     function renderWeatherIconSvg(iconKey, className) {
       const cls = className ? `weather-svg ${className}` : "weather-svg";
+      const key = iconKey === "sun" ? "clear"
+        : iconKey === "moon" ? "clear-night"
+        : iconKey === "cloud-sun" ? "partly-cloudy"
+        : iconKey === "cloud-moon" ? "partly-cloudy-night"
+        : iconKey === "cloud" ? "overcast"
+        : (iconKey || "overcast");
+      const mid = `wxm-${++_wxSvgMaskId}`;
+      const cloudFront = (d, heavy) => `<path d="${d}" fill="currentColor" fill-opacity="${heavy ? "0.24" : "0.14"}" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>`;
+      const masked = (cutPath, backMarkup) =>
+        `<defs><mask id="${mid}"><rect width="24" height="24" fill="white"/><path d="${cutPath}" fill="black" stroke="black" stroke-width="2.6" stroke-linejoin="round"/></mask></defs><g mask="url(#${mid})">${backMarkup}</g>`;
+      const cloudTopD = "M6.2 14.3h11.4a3.35 3.35 0 0 0 .38-6.68 4.9 4.9 0 0 0-9.38-1.22A3.65 3.65 0 0 0 6.2 14.3Z";
+      const cloudHeavyD = "M5.9 14.5h11.3a3.3 3.3 0 0 0 .38-6.58 4.85 4.85 0 0 0-9.3-1.22A3.6 3.6 0 0 0 5.9 14.5Z";
+      const cloudHeavyBack = `<path d="M11 10.6h6.9a2.55 2.55 0 0 0 .25-5.08 3.65 3.65 0 0 0-6.85-.9A2.6 2.6 0 0 0 11 10.6Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-opacity="0.62" stroke-width="1.4" stroke-linejoin="round"/>`;
       let body = "";
-      if (iconKey === "sun") {
-        body = `<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>`;
-      } else if (iconKey === "moon") {
-        body = `<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>`;
-      } else if (iconKey === "cloud-sun") {
-        body = `<path d="M12 3v1.8M6.2 5.4l1.2 1.2M17.8 5.4l-1.2 1.2M15.4 10.6a3.6 3.6 0 1 0-5.8-2.2"/><path d="M7 18.5h10.2a3.3 3.3 0 0 0 .4-6.6 4.6 4.6 0 0 0-8.8-1A3.6 3.6 0 0 0 7 18.5z"/>`;
-      } else if (iconKey === "cloud-moon") {
-        body = `<path d="M16.2 4.4a4.2 4.2 0 0 0 3.6 5.4 4.2 4.2 0 0 1-5.2-5.2c.5-.2 1.1-.2 1.6-.2z"/><path d="M6.8 18.5h10a3.3 3.3 0 0 0 .4-6.6 4.5 4.5 0 0 0-8.6-1A3.6 3.6 0 0 0 6.8 18.5z"/>`;
-      } else if (iconKey === "fog") {
-        body = `<path d="M6.5 13h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 13z"/><path d="M4.5 16.5h15M6.5 20h11"/>`;
-      } else if (iconKey === "drizzle") {
-        body = `<path d="M6.5 14h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 14z"/><path d="M8.5 17.2l-.7 2.2M12.5 17.2l-.7 2.2M16.5 17.2l-.7 2.2"/>`;
-      } else if (iconKey === "rain") {
-        body = `<path d="M6.5 13.5h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 13.5z"/><path d="M8 16.5l-1.2 4M12.2 16.5l-1.2 4M16.4 16.5l-1.2 4"/>`;
-      } else if (iconKey === "snow") {
-        body = `<path d="M6.5 13.5h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 13.5z"/><circle cx="8.5" cy="17.5" r="0.9" fill="currentColor" stroke="none"/><circle cx="12" cy="19.5" r="0.9" fill="currentColor" stroke="none"/><circle cx="15.5" cy="17.5" r="0.9" fill="currentColor" stroke="none"/><circle cx="10.2" cy="20.5" r="0.8" fill="currentColor" stroke="none"/><circle cx="13.8" cy="16.8" r="0.8" fill="currentColor" stroke="none"/>`;
-      } else if (iconKey === "storm") {
-        body = `<path d="M6.5 13.5h11a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.6-1A3.4 3.4 0 0 0 6.5 13.5z"/><path d="M13 13.5l-2.6 4.2h2.7L11 21.5"/>`;
-      } else {
-        body = `<path d="M6.8 18h10.4a3.5 3.5 0 0 0 .4-7 4.8 4.8 0 0 0-9.2-1.1A3.8 3.8 0 0 0 6.8 18z"/>`;
+      switch (key) {
+        case "clear":
+          body = `<circle cx="12" cy="12" r="4.5" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.75"/>`
+            + `<path d="M12 2.4v2.1M12 19.5v2.1M2.4 12h2.1M19.5 12h2.1M5.2 5.2l1.5 1.5M17.3 17.3l1.5 1.5M18.8 5.2l-1.5 1.5M6.7 17.3l-1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>`;
+          break;
+        case "clear-night":
+          body = `<path d="M12.6 5.5a6.5 6.5 0 1 0 5.6 8.5 5.4 5.4 0 0 1-5.6-8.5Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>`
+            + `<circle cx="17.8" cy="6.6" r="1" fill="currentColor"/><circle cx="19.6" cy="9.8" r="0.7" fill="currentColor" opacity="0.75"/>`;
+          break;
+        case "mostly-clear": {
+          const smallCloud = "M10.8 19.8h8.1a2.75 2.75 0 0 0 .3-5.48 3.9 3.9 0 0 0-7.45-1.05A2.7 2.7 0 0 0 10.8 19.8Z";
+          const sunBack = `<circle cx="10" cy="10.2" r="4.1" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7"/>`
+            + `<path d="M10 2.3v1.9M2.3 10.2h1.9M4.6 4.8l1.3 1.3M15.4 4.8l-1.3 1.3M4.6 15.6l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`;
+          body = masked(smallCloud, sunBack) + cloudFront(smallCloud, false);
+          break;
+        }
+        case "mostly-clear-night": {
+          const smallCloud = "M10.8 19.8h8.1a2.75 2.75 0 0 0 .3-5.48 3.9 3.9 0 0 0-7.45-1.05A2.7 2.7 0 0 0 10.8 19.8Z";
+          const moonBack = `<path d="M10.4 4.2a5.6 5.6 0 1 0 4.8 7.3 4.6 4.6 0 0 1-4.8-7.3Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>`
+            + `<circle cx="15.8" cy="5.8" r="0.85" fill="currentColor" opacity="0.8"/>`;
+          body = masked(smallCloud, moonBack) + cloudFront(smallCloud, false);
+          break;
+        }
+        case "partly-cloudy": {
+          const front = "M6 19.2h11a3.65 3.65 0 0 0 .4-7.28 5.2 5.2 0 0 0-10-1.35A3.9 3.9 0 0 0 6 19.2Z";
+          const sunBack = `<circle cx="16.2" cy="8.4" r="3.5" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.65"/>`
+            + `<path d="M16.2 2.3v1.6M21.9 8.4h-1.6M20.3 4.3l-1.1 1.1M12.2 4.3l1.1 1.1" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>`;
+          body = masked(front, sunBack) + cloudFront(front, false);
+          break;
+        }
+        case "partly-cloudy-night": {
+          const front = "M5.6 19.4h11a3.6 3.6 0 0 0 .4-7.18 5.15 5.15 0 0 0-9.9-1.32A3.85 3.85 0 0 0 5.6 19.4Z";
+          const moonBack = `<path d="M17.3 2.5a4.5 4.5 0 1 0 4.2 5.7 3.7 3.7 0 0 1-4.2-5.7Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`
+            + `<circle cx="21.2" cy="3.6" r="0.72" fill="currentColor" opacity="0.8"/>`;
+          body = masked(front, moonBack) + cloudFront(front, false);
+          break;
+        }
+        case "overcast": {
+          const front = "M5.2 19.3h11.3a3.6 3.6 0 0 0 .4-7.18 5.15 5.15 0 0 0-9.9-1.3A3.85 3.85 0 0 0 5.2 19.3Z";
+          const back = `<path d="M10.6 13.4h8.5a3.05 3.05 0 0 0 .35-6.08 4.4 4.4 0 0 0-8.4-1.15A3.2 3.2 0 0 0 10.6 13.4Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-opacity="0.62" stroke-width="1.5" stroke-linejoin="round"/>`;
+          body = masked(front, back) + cloudFront(front, false);
+          break;
+        }
+        case "fog":
+          body = cloudFront("M6.4 13.5h11a3.1 3.1 0 0 0 .35-6.18 4.6 4.6 0 0 0-8.85-1.15A3.4 3.4 0 0 0 6.4 13.5Z", false)
+            + `<path d="M4.2 16.8h14.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`
+            + `<path d="M6.4 20h12.2" fill="none" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round"/>`;
+          break;
+        case "drizzle":
+          body = cloudFront(cloudTopD, false)
+            + `<g fill="currentColor"><circle cx="8.4" cy="17.8" r="1.1"/><circle cx="12.1" cy="20.1" r="1.1"/><circle cx="15.8" cy="17.8" r="1.1"/></g>`;
+          break;
+        case "light-rain":
+          body = cloudFront(cloudTopD, false)
+            + `<path d="M9.8 16.8l-1.1 3.4M15 16.8l-1.1 3.4" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>`;
+          break;
+        case "sun-shower": {
+          const front = "M5.2 14.5h10.8a3.2 3.2 0 0 0 .36-6.38 4.7 4.7 0 0 0-9-1.18A3.5 3.5 0 0 0 5.2 14.5Z";
+          const sunBack = `<circle cx="17" cy="7.5" r="3.1" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.55"/>`
+            + `<path d="M17 2.2v1.4M22 7.5h-1.4M20.6 3.9l-1 1" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>`;
+          body = masked(front, sunBack) + cloudFront(front, false)
+            + `<path d="M9 16.9l-1 3.3M13.8 16.9l-1 3.3" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>`;
+          break;
+        }
+        case "moon-shower": {
+          const front = "M5 14.7h10.8a3.2 3.2 0 0 0 .36-6.38 4.7 4.7 0 0 0-9-1.18A3.5 3.5 0 0 0 5 14.7Z";
+          const moonBack = `<path d="M17.5 2.1a4 4 0 1 0 3.7 5.1 3.3 3.3 0 0 1-3.7-5.1Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>`;
+          body = masked(front, moonBack) + cloudFront(front, false)
+            + `<path d="M8.8 17l-1 3.3M13.6 17l-1 3.3" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>`;
+          break;
+        }
+        case "rain":
+          body = cloudFront(cloudTopD, false)
+            + `<path d="M8.3 16.6l-1.1 3.7M12.3 16.6l-1.2 4.5M16.3 16.6l-1.1 3.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>`;
+          break;
+        case "heavy-rain":
+          body = masked(cloudHeavyD, cloudHeavyBack) + cloudFront(cloudHeavyD, true)
+            + `<path d="M7.2 16.2l-1.4 4.4M10.7 16.8l-1.4 4.8M14.3 16.2l-1.4 4.4M17.8 16.8l-1.4 4.8" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round"/>`;
+          break;
+        case "mixed-precip":
+          body = cloudFront(cloudTopD, false)
+            + `<path d="M7.5 16.7l-1.2 4.1M17.4 16.7l-1.2 4.1" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>`
+            + `<path d="M12.3 16.3v4.8M10.2 17.5l4.2 2.4M14.4 17.5l-4.2 2.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`;
+          break;
+        case "light-snow":
+          body = cloudFront(cloudTopD, false)
+            + `<g fill="currentColor"><circle cx="9.6" cy="18.3" r="1.4"/><circle cx="14.9" cy="19.1" r="1.4"/></g>`;
+          break;
+        case "snow":
+          body = cloudFront(cloudTopD, false)
+            + `<g fill="currentColor"><circle cx="8.2" cy="17.8" r="1.35"/><circle cx="12.2" cy="20.3" r="1.4"/><circle cx="16.2" cy="17.8" r="1.35"/></g>`;
+          break;
+        case "heavy-snow":
+          body = masked(cloudHeavyD, cloudHeavyBack) + cloudFront(cloudHeavyD, true)
+            + `<g fill="currentColor"><circle cx="7.4" cy="17.5" r="1.3"/><circle cx="12" cy="17.5" r="1.3"/><circle cx="16.6" cy="17.5" r="1.3"/><circle cx="9.6" cy="20.6" r="1.3"/><circle cx="14.4" cy="20.6" r="1.3"/></g>`;
+          break;
+        case "storm":
+          body = masked(cloudHeavyD, cloudHeavyBack) + cloudFront(cloudHeavyD, true)
+            + `<path d="M7.5 16.6l-.9 3.1M17.4 16.6l-.9 3.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`
+            + `<path d="M12.9 14.3l-2.8 4.4h2.2l-1 3.7 3.9-5h-2.3l1.3-3.1Z" fill="currentColor"/>`;
+          break;
+        case "storm-hail":
+          body = masked(cloudHeavyD, cloudHeavyBack) + cloudFront(cloudHeavyD, true)
+            + `<path d="M12.9 14.3l-2.8 4.4h2.2l-1 3.7 3.9-5h-2.3l1.3-3.1Z" fill="currentColor"/>`
+            + `<g fill="currentColor"><path d="M7.3 17.2l1.4 1.5-1.4 1.5-1.4-1.5Z"/><path d="M17.3 17.4l1.4 1.5-1.4 1.5-1.4-1.5Z"/></g>`;
+          break;
+        default:
+          body = cloudFront("M5.6 18.8h12.2a3.7 3.7 0 0 0 .4-7.38 5.25 5.25 0 0 0-10.1-1.32A3.95 3.95 0 0 0 5.6 18.8Z", false);
+          break;
       }
-      return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+      return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
     }
 
     const COMPASS_POINTS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
