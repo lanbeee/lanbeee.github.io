@@ -160,3 +160,4 @@ location-routing-and-travel-test.js	planner	once
 fast-graph-core-test.js	planner	once
 navigation-history-test.js	ui	once
 assistant-focus-test.js	diagnostics	once
+today-obligation-test.js	planner	once

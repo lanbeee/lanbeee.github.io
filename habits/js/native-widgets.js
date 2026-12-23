@@ -144,10 +144,9 @@ function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
     // pill. Saved expectations are evidence, not a fresh overdue sweep.
     const display = day?.homeDisplayedTimeline || timeline;
     const displayed = display.filter(row=>['fill','scheduled'].includes(row.kind) && subject(row));
-    const current = displayed.filter(row=>!subject(row).pinned);
     const rendered = {[key]:{occurrences:displayed.filter(row=>habitHasMultipleDailyOccurrences(subject(row)))}};
     const dropped = day && key === dateKey(now)
-      ? collectMissedFromSnapshot(data,current.map(row=>subject(row)?.hid).filter(Boolean),suggested,rendered,now) : [];
+      ? collectMissedFromSnapshot(data,displayed.map(row=>subject(row)?.hid).filter(Boolean),suggested,rendered,now) : [];
     const {visible,hidden} = partitionDroppedItems(dropped,now);
     const missed = visible.map(row=>({hid:row.hid,title:clean(row.name),expectedDay:row.expectedDay,
       occurrenceKey:row.occurrenceKey || '',dayLabel:row.dayLabel,detail:row.dayLabel}));

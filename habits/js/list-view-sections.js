@@ -474,10 +474,8 @@ function plannerProjectionPending(){
 }
 
 function renderedPlannerExpectationMap(data,now = Date.now(),withOccurrences = false){
-  const week = _homeRenderedWeek || (typeof _homeClassicAgendaDay !== 'undefined' && _homeClassicAgendaDay
-    ? {days:[_homeClassicAgendaDay]} : null);
-  if(!week || !Array.isArray(week.days) || !week.days.length)return {};
-  if(dayStart(week.days[0].dayBase) !== dayStart(now))return {};
+  const week = mountedAgendaWeek(now);
+  if(!week)return {};
   const out = {};
   for(const day of week.days){
     const key = day.dayKey || dateKey(day.dayBase);
@@ -627,28 +625,10 @@ function collectSlippedDropped(now = Date.now()){
 }
 
 function mountedAgendaWeek(now = Date.now()){
-  const week = typeof _homeRenderedWeek !== 'undefined' ? _homeRenderedWeek : null;
+  const week = _homeRenderedWeek || (_homeClassicAgendaDay ? {days:[_homeClassicAgendaDay]} : null);
   if(!week || !Array.isArray(week.days) || !week.days.length)return null;
   if(dayStart(week.days[0].dayBase) !== dayStart(now))return null;
   return week;
-}
-
-function agendaPlacedHids(week, data){
-  const currentHids = new Set((data || []).map(h=>h && h.hid).filter(Boolean));
-  const placed = new Set();
-  for(const day of week && week.days || []){
-    for(const row of day.timeline || []){
-      if(!row || (row.kind !== 'fill' && row.kind !== 'scheduled'))continue;
-      // Prefer the habit object on the row when it is still this dataset.
-      // A later load() of unsaved records mints new ids, so fall back to the
-      // planned index, which stays aligned until the list is reordered.
-      const rowHid = row.h && row.h.hid;
-      const indexed = row.i != null && data[row.i] && data[row.i].hid;
-      const hid = rowHid && currentHids.has(rowHid) ? rowHid : indexed;
-      if(hid)placed.add(hid);
-    }
-  }
-  return placed;
 }
 
 function unplacedLinkReason(week, hid, dayBase){
@@ -660,43 +640,47 @@ function unplacedLinkReason(week, hid, dayBase){
   return '';
 }
 
-// Today's eligible items the mounted agenda never placed, excluding anything
-// already on the missed list. A row on any day counts as placed, including a
-// short breakable chunk and a later-day assignment. Future-only obligations
-// do not belong in today's notifications. This list is sheet-only.
+// Reconcile today's displayed occurrences and Missed against the saved
+// rhythm. Tomorrow's row can never discharge today's obligation.
 function collectUnplacedAgendaItems(data, settings, missedRows, now = Date.now()){
-  data = Array.isArray(data) ? data : (typeof load === 'function' ? load() : []);
-  settings = settings || (typeof sortSettings !== 'undefined' ? sortSettings : null) || {};
+  data = Array.isArray(data) ? data : load();
+  settings = settings || sortSettings || {};
   const week = mountedAgendaWeek(now);
   if(!week)return [];
-  const missedHids = new Set((missedRows || []).map(row=>row && row.hid).filter(Boolean));
-  const placed = agendaPlacedHids(week, data);
   const todayBase = dayStart(now);
+  const day = week.days[0];
+  const accounted = new Map();
+  const currentHids = new Set(data.map(h=>h?.hid));
+  const record = (hid,row)=>{
+    if(!accounted.has(hid))accounted.set(hid,[]);
+    accounted.get(hid).push(row);
+  };
+  for(const row of day.homeDisplayedTimeline || day.timeline || []){
+    if(row.kind !== 'fill' && row.kind !== 'scheduled')continue;
+    // Unsaved legacy records may receive fresh IDs on load.
+    const hid = row.hid || row.h?.hid;
+    record(currentHids.has(hid) ? hid : data[row.i]?.hid,row);
+  }
+  for(const row of missedRows || [])record(row.hid,row);
   const items = [];
   for(let i = 0;i < data.length;i += 1){
     const h = data[i];
-    if(!h || !h.hid || missedHids.has(h.hid) || placed.has(h.hid))continue;
-    if(h.type === 'zero')continue;
-    if(typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h,now) : (h.snoozedUntil && now < h.snoozedUntil))continue;
-    if(h.type === 'task' && typeof isTaskDone === 'function' && isTaskDone(h))continue;
-    if(typeof isFixedAppointment === 'function' ? isFixedAppointment(h)
-      : (h.type === 'task' && h.eventTime !== null && !h.breakable))continue;
-    const pinnedDay = typeof plannerPinnedDayBase === 'function'
-      ? plannerPinnedDayBase(h, settings, todayBase) : null;
-    const plannedToday = typeof hasPlannedForDay === 'function' && hasPlannedForDay(h,todayBase);
-    const deadline = h.type === 'task' ? taskWhen(h) : habitPlanByDate(h);
-    if(!plannedToday && deadline != null && dayStart(deadline) > todayBase)continue;
-    const eligible = typeof weekFillEligibleOnDay === 'function'
-      && weekFillEligibleOnDay(h, settings, todayBase, new Date(todayBase).getDay(), pinnedDay);
-    const reason = unplacedLinkReason(week, h.hid, todayBase);
-    if(!eligible && !reason)continue;
-    items.push({
-      hid:h.hid, name:h.name, emoji:h.emoji, idx:i, first:now,
-      expectedDay:typeof dateKey === 'function' ? dateKey(now) : '',
-      priority:typeof effectivePriority === 'function' ? effectivePriority(h) : 1,
-      reason:reason || 'No room on the agenda',
-      unplaced:true
-    });
+    if(!h || !h.hid)continue;
+    const missing = unaccountedAgendaSessions(h,todayBase,accounted.get(h.hid) || []);
+    if(!missing.length || !agendaDayObligation(h,settings,todayBase,now).due)continue;
+    for(const session of missing){
+      const subject = session.subject || h;
+      const reason = unplacedLinkReason(week,h.hid,todayBase)
+        || agendaUnplacedWindowReason(subject,todayBase,now,settings);
+      const window = session.scheduleOptionId ? timeWindowSummary(subject) : '';
+      items.push({
+        hid:h.hid,name:h.name,emoji:h.emoji,idx:i,first:now,
+        expectedDay:dateKey(now),priority:effectivePriority(h),
+        occurrenceKey:session.occurrenceKey,scheduleOptionId:session.scheduleOptionId,scheduledDay:dateKey(now),
+        reason:reason || window || (session.count>1 ? session.count+' sessions not placed' : 'No room on the agenda'),
+        unplaced:true
+      });
+    }
   }
   items.sort((a,b)=>(a.priority - b.priority) || String(a.name || '').localeCompare(String(b.name || '')));
   return items;
@@ -724,7 +708,11 @@ function attachDroppedIndicator(header,list,todayHids){
   if(visible.length){
     pill.dataset.kind = 'missed';
     pill.textContent = `${visible.length} missed`;
-  }else if(hidden.length){
+  }else if(unplaced.some(item=>item.priority===0 || data[item.idx]?.target>1)){
+    // Keep urgent and infrequent work visible even when other misses are hidden.
+    pill.dataset.kind = 'unplaced';
+    pill.textContent = unplaced.length+' not placed';
+  }else if(hidden.length && !unplaced.length){
     pill.dataset.kind = 'hidden';
     pill.classList.add('is-quiet');
     pill.innerHTML = '<i class="ti ti-eye-off" aria-hidden="true"></i>';
@@ -856,7 +844,7 @@ function fillSlippedSheet(){
   if(sub){
     sub.textContent = hasMissed
       ? 'Log it, hide it until tonight, or open it to reschedule.'
-      : 'The agenda had no room for these. Log one, or open it to change it.';
+      : 'These were due today. Log one or open it to reschedule.';
   }
   content.innerHTML = '';
   if(visible.length){
@@ -1902,6 +1890,7 @@ function render(opts){
     restoreHomeReadingPosition(readingPosition,list);
   };
   _homeRenderedWeek = null;
+  _homeClassicAgendaDay = null;
   list.innerHTML = '';
   list.classList.toggle('preserve-row-heights',Boolean(readingPosition));
   empty.onclick = null;
@@ -2316,7 +2305,7 @@ function render(opts){
       const todayPlan = dayPlans.find(p=>p.day.isToday);
       if(!todayPlan)return [];
       return todayPlan.seq
-        .filter(row=>(row.kind === 'fill' || row.kind === 'scheduled') && row.i != null && !data[row.i]?.pinned)
+        .filter(row=>(row.kind === 'fill' || row.kind === 'scheduled') && row.i != null)
         .map(row=>data[row.i]?.hid)
         .filter(Boolean);
     })();
@@ -2381,6 +2370,9 @@ function render(opts){
     // Search results don't place on the agenda — skip homeAgendaRows (planner)
     // and auto-mark sync so each keystroke is just a cheap filter + rank.
     const agendaRows = searching ? [] : homeAgendaRows(data);
+    if(!searching && todayFirstActive){
+      _homeClassicAgendaDay = {dayBase:dayStart(Date.now()),timeline:agendaRows};
+    }
     if(!searching && typeof syncAutoMarkChunkPlans === 'function'){
       syncAutoMarkChunkPlans(data,{days:[{dayBase:dayStart(Date.now()),timeline:agendaRows}]});
     }
@@ -2585,7 +2577,8 @@ function render(opts){
           attachWeatherIndicator(header,dayContext);
           if(!minimal)attachFreeTimeIndicator(header,dayContext);
           attachDroppedIndicator(header,list,todayHids);
-          if(header.classList.contains('has-dropped') || header.classList.contains('has-pill')){
+          if(header.classList.contains('has-dropped') || header.classList.contains('has-pill')
+            || (plannerProjectionPending() && collectUnplacedAgendaItems(data,sortSettings,[]).length)){
             list.prepend(header);
             fitDayHeaderChips(header);
           }

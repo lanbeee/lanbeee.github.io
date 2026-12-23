@@ -106,7 +106,7 @@ function missedOccurrenceDayLabel(day,now = Date.now()){
 
 function collectMissedFromSnapshot(data,todayHids,snap,renderedProjection = {},now = Date.now()){
   const today = dateKey(now);
-  const currentSet = new Set(todayHids);
+  const currentSet = new Set([...(todayHids || []),...(renderedProjection[today]?.hids || [])]);
   const droppedMap = new Map();
   const addMissed = (hid, name, emoji, idx, first, expectedDay) => {
     const h = data[idx];
@@ -136,14 +136,23 @@ function collectMissedFromSnapshot(data,todayHids,snap,renderedProjection = {},n
       if(hasDaySchedule(h) && !isDateEligibleForHabit(h,dayBase))continue;
       const rows = entry.occurrences.filter(row=>row.hid === hid);
       const unresolved = agendaRowsAfterCompletions(h,rows,dayBase);
-      const currentKeys = new Set(renderedProjection[today]?.occurrences.map(row=>row.occurrenceKey) || []);
+      // The mounted agenda may still contain the session just logged while
+      // a replan is pending. It cannot also consume an outstanding slot.
+      const current = (renderedProjection[today]?.occurrences || [])
+        .filter(row=>(row.hid || row.h?.hid || data[row.i]?.hid)===hid);
+      const currentKeys = new Set(agendaRowsAfterCompletions(h,current,dayBase)
+        .map(row=>row.occurrenceKey).filter(Boolean));
+      let remaining = outstandingAgendaOccurrences(h,dayBase)-currentKeys.size;
       for(const row of unresolved){
+        if(remaining<=0)break;
+        if(currentKeys.has(row.occurrenceKey))continue;
         const option = normalizeHabitScheduleOptions(h.scheduleOptions).find(option=>option.id === row.scheduleOptionId);
         const subject = option ? habitBoundToScheduleOption(h,option) : h;
         const expired = row.dropAt != null
           ? now >= row.dropAt : !occurrenceStillDoableToday(subject,now);
-        const dropped = expectedDay === today && row.rendered && !currentKeys.has(row.occurrenceKey);
+        const dropped = row.rendered;
         if(!expired && !dropped)continue;
+        remaining -= 1;
         droppedMap.set(row.occurrenceKey,{hid,name:h.name,emoji:h.emoji,idx,
           first:row.start || entry.recordedAt || now,expectedDay,
           dayLabel:missedOccurrenceDayLabel(expectedDay,now),

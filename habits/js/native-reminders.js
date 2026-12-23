@@ -722,6 +722,45 @@ function nativeReminderOccurrence(row,data,day,dataById = null){
   const occurrenceDay=isLocalAppointment(h) ? dateKey(row.start) : dayKey;
   return `${h.hid}:${occurrenceDay}:${row.occurrenceKey || row.scheduleOptionId || 'main'}${h.breakable ? ':'+row.start : ''}`;
 }
+// No row exists to forecast for work that never fit. Use the last start
+// allowed by its own clock and venue, even when busy time covers the whole
+// window. This is a warning to intervene, never a reservation or a start.
+function nativeUnplacedDropWarning(h,day,settings,choices,now,session){
+  const base=day.dayBase,dayKey=dateKey(base),owner='item:'+h.hid;
+  const registry=settings.locations || [];
+  const ids=habitLocationIdsForDay(h,base,registry);
+  const places=registry.filter(loc=>ids.includes(loc.id));
+  if(!ids.length || habitHasAnywhereForDay(h,base,registry))places.push(null);
+  const minutes=h.breakable ? minViableSessionMinutes(h,base) : clampDuration(h.durationMinutes);
+  if(!(minutes>0))return null;
+  const windows=places.flatMap(loc=>effectiveLocationWindow(h,loc,new Date(base).getDay(),base));
+  const leadMinutes=nativeReminderMissedLeadMinutes(choices);
+  let agendaAt=0,at=0;
+  for(const window of windows){
+    if(window.end-window.start<minutes)continue;
+    const latest=h.allowedTimeFixedStart ? window.start : window.end-minutes;
+    // Use the planner's five-minute boundary unless the window opens later.
+    const cutoff=base+Math.max(window.start,Math.floor(latest/5)*5)*60000+1;
+    if(cutoff<=agendaAt)continue;
+    agendaAt=cutoff;
+    at=Math.max(now+2000,cutoff-leadMinutes*60000,base+(window.start-60)*60000);
+  }
+  if(!agendaAt || at>=agendaAt || at>now+7*86400000)return null;
+  const occurrenceKey=session.occurrenceKey || h.hid+':'+dayKey+':general';
+  const scheduleOptionId=session.scheduleOptionId || '';
+  const identity=h.breakable ? h.hid+':'+dayKey+':remaining'
+    : nativeReminderOccurrence({h,occurrenceKey,scheduleOptionId},[h],day);
+  const kind=h.type==='task' ? 'task' : 'habit';
+  const clock=new Date(agendaAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  return nativeReminderWithSound({
+    key:owner+':'+kind+':'+identity+':Missed',owner,dayKey,at,agendaAt,leadMinutes,
+    title:h.name || 'Ting',body:'Not placed · start by '+clock,
+    reminderEdge:'missed',delivery:choices.missed,estimated:true,upNext:false,
+    notificationGroup:owner+':'+dayKey+':missed',expiresAt:agendaAt+15*60000,
+    ...(!h.breakable ? {completion:{hid:h.hid,dayKey,occurrenceKey,scheduleOptionId,minutes:0}} : {})
+  },choices);
+}
+
 function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previousWeek = null,warningNow = now){
   prefs=nativeCalendarReminderPreferences(prefs,data);
   const events = new Map();
@@ -916,6 +955,42 @@ function nativeReminderEvents(week,data,settings,prefs,now = Date.now(),previous
         dayKey:dateKey(today),reminderEdge:'missed',delivery:choices.missed,upNext:false,slipped:true,expiresAt:missedAt,
         notificationGroup:`${owner}:${dateKey(today)}:missedDrop`,
         ...(!h.breakable ? {completion:{hid,dayKey:dateKey(today),minutes:0}} : {})},choices));
+    }
+  }
+  // Pre-arm independent daily windows overnight. Sparse work and tasks
+  // have one obligation, so never repeat their warning on every catch-up day.
+  const bounded=[];
+  for(const h of dataById.values()){
+    if(!prefs.items?.['item:'+h.hid] || isOpportunityHabit(h) || isFixedAppointment(h)
+      || !hasTimeWindow(h))continue;
+    bounded.push(h);
+  }
+  const covered=new Set();
+  for(const day of week.days){
+    if(!bounded.length)break;
+    const base=day.dayBase,dayKey=dateKey(base);
+    if(base<todayBase || base>=now+7*86400000)continue;
+    const rowsByHid=new Map();
+    for(const row of day.timeline || []){
+      if(row.kind!=='fill' && row.kind!=='scheduled')continue;
+      const hid=row.hid || row.h?.hid || data[row.i]?.hid;
+      if(!rowsByHid.has(hid))rowsByHid.set(hid,[]);
+      rowsByHid.get(hid).push(row);
+    }
+    for(const h of bounded){
+      const owner='item:'+h.hid;
+      if(covered.has(h.hid) && (h.type==='task' || (h.target>1 && !rhythmFillsEveryEligibleDay(h))))continue;
+      const rows=rowsByHid.get(h.hid) || [];
+      if(rows.length)covered.add(h.hid);
+      const choices=nativeReminderChoices(prefs,owner,dayKey);
+      if(!['notification','alarm'].includes(choices.missed) || events.has(owner+':Slipped:'+dayKey))continue;
+      const missing=unaccountedAgendaSessions(h,base,rows);
+      if(!missing.length || !agendaDayObligation(h,settings,base,now).due)continue;
+      covered.add(h.hid);
+      for(const session of missing){
+        const warning=nativeUnplacedDropWarning(session.subject || h,day,settings,choices,warningNow,session);
+        if(warning)events.set(warning.key,warning);
+      }
     }
   }
   // The future normal result also prepares ordinary edges beyond its clock.
@@ -1248,9 +1323,9 @@ async function reconcileNativeRemindersNow(){
           kind:row.kind,hid:row.hid || row.h?.hid,i:row.i,start:row.start,end:row.end,
           occurrenceKey:row.occurrenceKey,scheduleOptionId:row.scheduleOptionId,
           riskCheckedAt:row.riskCheckedAt,
-          warnedDropAt:events.find(e=>e.owner===`item:${row.hid || row.h?.hid}` && e.reminderEdge==='missed' && !e.slipped
+          warnedDropAt:events.find(e=>e.owner===`item:${row.hid || row.h?.hid}` && e.dayKey===(day.dayKey || dateKey(day.dayBase)) && e.reminderEdge==='missed' && !e.slipped
             && (e.completion?.scheduleOptionId || 'main')===(row.scheduleOptionId || 'main'))?.agendaAt,
-          riskAt:events.find(e=>e.owner===`item:${row.hid || row.h?.hid}` && e.reminderEdge==='missed' && !e.slipped
+          riskAt:events.find(e=>e.owner===`item:${row.hid || row.h?.hid}` && e.dayKey===(day.dayKey || dateKey(day.dayBase)) && e.reminderEdge==='missed' && !e.slipped
             && (e.completion?.scheduleOptionId || 'main')===(row.scheduleOptionId || 'main'))?.agendaAt ?? row.riskAt ?? row.dropAt
         }))}))};
       localStorage.setItem('tings_native_reminders_updated',String(Date.now()));

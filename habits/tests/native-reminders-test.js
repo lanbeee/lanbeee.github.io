@@ -578,7 +578,15 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         assert.match(await page.locator('#native-lock-screen-status').textContent(),/may delay updates/);
         assert.equal(await page.evaluate(()=>nativeReminderPreferences().enabled),false);
 
-        await page.evaluate(()=>{document.getElementById('settings-sheet')?.classList.add('open');document.getElementById('native-background-location')?.click();});
+        await page.evaluate(async()=>{
+          document.getElementById('settings-sheet')?.classList.add('open');
+          await requestBackgroundLocationFromUser();
+        });
+        assert.equal(await page.locator('#background-location-disclosure-sheet.open').count(),0,'live location is off');
+        await page.evaluate(()=>{
+          updateSortSetting({locationOptIn:true},{renderNow:false,sync:false});
+          document.getElementById('native-background-location').click();
+        });
         await page.waitForFunction(()=>document.getElementById('background-location-disclosure-sheet')?.classList.contains('open'));
         const disclosure = await page.evaluate(()=>{
           const text = document.getElementById('background-location-disclosure-copy')?.textContent || '';
@@ -600,6 +608,7 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         assert.deepEqual(await page.evaluate(()=>window.__tingsBackgroundCalls),['request','settings']);
 
         await page.evaluate(()=>{
+          updateSortSetting({locationOptIn:false},{renderNow:false,sync:false});
           window.TingsNative = {isNative:true,background:{snapshot:async()=>{},requestLocation:async()=>{window.__tingsFineRequests = (window.__tingsFineRequests||0)+1;return {fine:true};}}};
         });
         await page.evaluate(()=>document.getElementById('location-access-enable')?.click());

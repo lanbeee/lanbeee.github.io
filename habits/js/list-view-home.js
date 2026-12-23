@@ -2759,11 +2759,9 @@ function updateHomeSessionProgress(now = Date.now()){
 // Travel/wait rows are excluded here — home inserts thin travel cards itself.
 let _homeClassicAgendaDay = null;
 function homeAgendaRows(data){
-  _homeClassicAgendaDay = null;
   if(data.some(habitHasMultipleDailyOccurrences)){
     const week = buildWeekAgenda(data,sortSettings || loadSortSettings(),1);
-    _homeClassicAgendaDay = week.days[0] || null;
-    return (_homeClassicAgendaDay?.timeline || []).filter(row=>row.kind === 'fill' || row.kind === 'scheduled');
+    return (week.days[0]?.timeline || []).filter(row=>row.kind === 'fill' || row.kind === 'scheduled');
   }
   if(typeof buildTodayAgenda !== 'function' || typeof buildTodayTimeline !== 'function')return [];
   return buildTodayTimeline(buildTodayAgenda(data,sortSettings || loadSortSettings()))
@@ -3337,7 +3335,34 @@ let _dayCapacityReport = null;
 let _dayCapacityTitle = '';
 let _dayCapacitySub = '';
 
-// PURE: plain-text dump of a day capacity scorecard (for clipboard / .txt export).
+// The gap count alone cannot say whether every obligation was placed.
+function capacityAuditSummary(report){
+  const auditHeadline = report.criticalMissCount > 0
+    ? `${report.criticalMissCount} critical placement miss${report.criticalMissCount === 1 ? '' : 'es'}`
+    : report.missedOpportunityCount > 0
+    ? `${report.missedOpportunityCount} usable gap${report.missedOpportunityCount === 1 ? '' : 's'} missed`
+    : report.unplacedItems.length > report.intentionalDeferralCount
+    ? report.unplacedItems.length+' item'+(report.unplacedItems.length===1 ? '' : 's')+' not fully placed'
+    : report.intentionalDeferralCount > 0
+    ? `no misses · ${report.intentionalDeferralCount} intentional weather deferral${report.intentionalDeferralCount === 1 ? '' : 's'}`
+    : 'no unexplained placement gaps';
+  const auditDetail = report.criticalMissCount > 0
+    ? 'due or linked work can be inserted today without moving any committed row'
+    : report.missedOpportunityCount > 0
+    ? 'eligible work still fits under the scheduler\'s current constraints'
+    : (report.budgetCappedGapCount > 0
+      ? `${report.budgetCappedGapCount} open gap${report.budgetCappedGapCount === 1 ? '' : 's'} left by the agenda budget cap`
+      : (report.intentionalDeferralCount > 0
+        ? 'the open gap is usable, but the rolling weekly plan chose a better forecast while preserving the rhythm quota'
+        : report.unplacedItems.length ? 'See unplaced items for closed windows and other constraints' : 'All eligible work is on the agenda'));
+  return {auditHeadline,auditDetail};
+}
+
+function capacityCoverageLabel(report){
+  const pct = Math.round((report.eligibleCoverage || 0)*100);
+  return (report.unplacedItems.length ? Math.min(99,pct) : pct)+'%';
+}
+
 function formatDayCapacityScorecardText(report,title = '',sub = ''){
   if(!report)return '';
   const lines = [];
@@ -3361,7 +3386,7 @@ function formatDayCapacityScorecardText(report,title = '',sub = ''){
   push(`${report.eligibleCount} candidate${report.eligibleCount === 1 ? '' : 's'}`);
   push('WORK PLACED');
   push(capacityMinutesLabel(report.placedLoadMinutes));
-  push(`${pct(report.eligibleCoverage)} of eligible work`);
+  push(`${capacityCoverageLabel(report)} of eligible work`);
   push(report.plannerIsPreview ? 'BUDGET USED / PREVIEW' : 'BUDGET USED');
   push(pct(report.budgetUtilization));
   push(`${capacityMinutesLabel(report.agendaUsedMinutes)} of ${capacityMinutesLabel(report.agendaBudgetMinutes)}`);
@@ -3369,22 +3394,9 @@ function formatDayCapacityScorecardText(report,title = '',sub = ''){
   push(String(report.missedOpportunityCount));
   push(`${capacityMinutesLabel(report.largestGapMinutes)} largest open gap`);
   push('PLACEMENT AUDIT');
-  push(report.criticalMissCount > 0
-    ? `${report.criticalMissCount} critical placement miss${report.criticalMissCount === 1 ? '' : 'es'}`
-    : report.missedOpportunityCount > 0
-    ? `${report.missedOpportunityCount} usable gap${report.missedOpportunityCount === 1 ? '' : 's'} missed`
-    : (report.intentionalDeferralCount > 0
-      ? `no misses · ${report.intentionalDeferralCount} intentional weather deferral${report.intentionalDeferralCount === 1 ? '' : 's'}`
-      : 'no unexplained placement gaps'));
-  push(report.criticalMissCount > 0
-    ? 'due or linked work can be inserted today without moving any committed row'
-    : report.missedOpportunityCount > 0
-    ? 'eligible work still fits under the scheduler\'s current constraints'
-    : (report.budgetCappedGapCount > 0
-      ? `${report.budgetCappedGapCount} open gap${report.budgetCappedGapCount === 1 ? '' : 's'} left by the agenda budget cap`
-      : (report.intentionalDeferralCount > 0
-        ? 'the open gap is usable, but the rolling weekly plan chose a better forecast while preserving the rhythm quota'
-        : 'remaining gaps cannot take the outstanding candidates')));
+  const {auditHeadline,auditDetail} = capacityAuditSummary(report);
+  push(auditHeadline);
+  push(auditDetail);
   push('');
   push(`open scheduler time\n${capacityMinutesLabel(report.schedulerOpenMinutes)}`);
   push(`budget remaining\n${capacityMinutesLabel(report.placementBudgetRemaining)}`);
@@ -3680,24 +3692,9 @@ function renderDayCapacityScorecard(report){
     <div class="capacity-metric${tone ? ` ${tone}` : ''}">
       <span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b>${detail ? `<small>${escapeHtml(detail)}</small>` : ''}
     </div>`;
-  const coverage = `${Math.round((Number(report.eligibleCoverage) || 0) * 100)}%`;
+  const coverage = capacityCoverageLabel(report);
   const budgetUse = `${Math.round((Number(report.budgetUtilization) || 0) * 100)}%`;
-  const auditHeadline = report.criticalMissCount > 0
-    ? `${report.criticalMissCount} critical placement miss${report.criticalMissCount === 1 ? '' : 'es'}`
-    : report.missedOpportunityCount > 0
-    ? `${report.missedOpportunityCount} usable gap${report.missedOpportunityCount === 1 ? '' : 's'} missed`
-    : report.intentionalDeferralCount > 0
-    ? `no misses · ${report.intentionalDeferralCount} intentional weather deferral${report.intentionalDeferralCount === 1 ? '' : 's'}`
-    : 'no unexplained placement gaps';
-  const auditDetail = report.criticalMissCount > 0
-    ? 'due or linked work can be inserted today without moving any committed row'
-    : report.missedOpportunityCount > 0
-    ? 'eligible work still fits under the scheduler\'s current constraints'
-    : (report.budgetCappedGapCount > 0
-      ? `${report.budgetCappedGapCount} open gap${report.budgetCappedGapCount === 1 ? '' : 's'} left by the agenda budget cap`
-      : (report.intentionalDeferralCount > 0
-        ? 'the open gap is usable, but the rolling weekly plan chose a better forecast while preserving the rhythm quota'
-        : 'remaining gaps cannot take the outstanding candidates'));
+  const {auditHeadline,auditDetail} = capacityAuditSummary(report);
   const agendaRows = report.agendaRows.length
     ? report.agendaRows.map(row=>`
       <div class="capacity-agenda-row ${escapeHtml(row.kind)}">
@@ -3789,7 +3786,7 @@ function renderDayCapacityScorecard(report){
       ${metric(report.plannerIsPreview ? 'budget used · preview' : 'budget used',budgetUse,`${capacityMinutesLabel(report.agendaUsedMinutes)} of ${capacityMinutesLabel(report.agendaBudgetMinutes)}`)}
       ${metric('missed gaps',String(report.missedOpportunityCount),`${capacityMinutesLabel(report.largestGapMinutes)} largest open gap`,report.missedOpportunityCount ? 'warning' : '')}
     </div>
-    <div class="capacity-balance ${report.missedOpportunityCount ? 'deficit' : 'surplus'}">
+    <div class="capacity-balance ${report.missedOpportunityCount || report.unplacedItems.length>report.intentionalDeferralCount ? 'deficit' : 'surplus'}">
       <div><span>placement audit</span><b>${escapeHtml(auditHeadline)}</b></div>
       <strong>${escapeHtml(auditDetail)}</strong>
     </div>
@@ -3839,6 +3836,10 @@ function renderDayCapacityScorecard(report){
     <section class="capacity-section">
       <div class="capacity-section-head"><h3>unplaced items</h3><span>${report.unplacedItems.length}</span></div>
       <div class="capacity-unplaced">${unplaced}</div>
+      ${report.excludedItems?.length ? `<details class="capacity-trace-item">
+        <summary>Outside today’s workload (${report.excludedItems.length})</summary>
+        ${report.excludedItems.map(item=>`<p>${escapeHtml(item.name)} · ${escapeHtml(item.reason)}</p>`).join('')}
+      </details>` : ''}
     </section>`;
 }
 

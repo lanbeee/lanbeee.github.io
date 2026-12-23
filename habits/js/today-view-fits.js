@@ -190,6 +190,67 @@ function buildTodayAgenda(data,settings){
   return { scheduled, agendaItems, totalMinutes:totalCap, usedMinutes:0, remainingMinutes:totalCap, slots, linkOmissions, startClock,sourceData:data };
 }
 
+// Account for obligations before testing clock windows, capacity, links or
+// solver membership. A failed fit must never turn into "nothing was due".
+// Future dates are evaluated against actual logs only, not projected fills.
+function agendaDayObligation(h,settings,base,now = Date.now()){
+  if(!h || h.type === 'zero')return {due:false,reason:'no scheduled work'};
+  if(isCalendarIgnored(h,settings))return {due:false,reason:'ignored calendar item'};
+  if(isFixedAppointment(h))return {due:false,reason:'fixed event'};
+  if(habitIsSnoozedOnDay(h,base,now))return {due:false,reason:'snoozed'};
+  if(completedOnDay(h,base))return {due:false,reason:'completed'};
+  const planned = hasPlannedForDay(h,base);
+  if(isOpportunityHabit(h) && !(planned && opportunityPlanAllowed(h,base))){
+    return {due:false,reason:'optional'};
+  }
+  if(!planned && hasDaySchedule(h) && !isDateEligibleForHabit(h,base)){
+    return {due:false,reason:'outside allowed dates'};
+  }
+  if(planned)return {due:true,reason:'planned for this day'};
+  const deadline = h.type === 'task' ? taskWhen(h) : habitPlanByDate(h);
+  if(deadline != null){
+    return {due:dayStart(deadline)<=base,reason:'due '+dateKey(deadline)};
+  }
+  if(h.type === 'task')return {due:false,reason:'no due date'};
+  if((h.breakable && loggedChunkMinutesOnDay(h,base)>0)
+    || (habitHasMultipleDailyOccurrences(h) && habitOccurrenceLogsForDay(h,base).length)){
+    return {due:true,reason:'started today'};
+  }
+  if(rhythmFillsEveryEligibleDay(h))return {due:true,reason:'every allowed day'};
+  if(h.lastLog == null){
+    // An explicit first plan gives a new sparse habit its first date.
+    const first = Number(h.target)>1 && nextPlannedLog(h);
+    if(first && dayStart(first)>base)return {due:false,reason:'planned '+dateKey(first)};
+    return {due:true,reason:'first occurrence'};
+  }
+  const due = candidateOccurrenceDueDay({h});
+  return {due:due!=null && due<=base,reason:due==null ? 'no rhythm' : 'due '+dateKey(due)};
+}
+
+// The audit must also explain habits whose next date lies beyond the week.
+function agendaRhythmAuditLabel(h){
+  if(isFixedAppointment(h) || isOpportunityHabit(h) || !['keepup','reduce'].includes(h.type))return '';
+  const last = h.lastLog==null ? 'never logged' : 'last done '+dateKey(h.lastLog);
+  const due = candidateOccurrenceDueDay({h});
+  const rhythm = formatRhythmLabel(h.target)+' · '+last;
+  if(!due || (h.lastLog==null && habitPlanByDate(h)==null))return rhythm;
+  if(habitPlanByDate(h)!=null)return rhythm+' · plan by '+dateKey(due);
+  if(rhythmFillsEveryEligibleDay(h))return rhythm+' · every allowed day';
+  return rhythm+' · due '+dateKey(due);
+}
+
+function agendaUnplacedWindowReason(h,base,now,settings){
+  if(!hasTimeWindow(h))return '';
+  const windows = fillDayWindows(h,base);
+  if(!windows)return '';
+  if(!windows.length)return 'No allowed window resolved';
+  const end = Math.max(...windows.map(win=>win.end));
+  const closed = now>=end ? 'Window closed at '+agendaTimeLabel(end) : '';
+  const block = agendaBlockedIntervals(dateKey(base),settings,base,offsetCalendarDay(base,1))
+    .find(b=>windows.every(win=>b.start<=win.start && b.end>=win.end));
+  return [closed,block && 'Blocked by '+(block.label || 'busy time')].filter(Boolean).join(' · ');
+}
+
 // PURE: eligible due and planned work always enters the Today agenda.
 function includeInTodayAgenda(h,settings){
   if(isLocalAppointment(h))return false;
@@ -1168,6 +1229,49 @@ function buildTodayTimeline(agenda,now = Date.now(),opts = {}){
   return buildDayTimeline(agenda,{...opts,now});
 }
 
+function outstandingAgendaOccurrences(h,base){
+  if(!habitHasMultipleDailyOccurrences(h))return 1;
+  return Math.max(0,habitOccurrenceTargetForDay(h,base)-habitOccurrenceLogsForDay(h,base).length);
+}
+
+// Use the same per-date identities as annotateAgendaOccurrenceKeys. An
+// alternative time is another way to do one session, never an extra debt.
+function unaccountedAgendaSessions(h,base,accounted){
+  if(!habitHasMultipleDailyOccurrences(h))return accounted.length ? [] : [{}];
+  const active = agendaRowsAfterCompletions(h,accounted,base);
+  const used = new Set(active.map(row=>row.occurrenceKey).filter(Boolean));
+  const missing = outstandingAgendaOccurrences(h,base)-used.size-active.filter(row=>!row.occurrenceKey).length;
+  if(missing<=0)return [];
+  const sessions = [];
+  if(!hasHabitScheduleOptions(h)){
+    for(const occurrenceKey of habitGeneralOccurrenceKeys(h,base))sessions.push({occurrenceKey});
+  }else{
+    const options = habitScheduleOptionsForDay(h,base);
+    const prefix = h.hid+':'+dateKey(base)+':';
+    const alternatives = options.filter(o=>habitScheduleOptionSameDayMode(o)!=='separate');
+    if(hasGeneralAllowedSchedule(h) || alternatives.length){
+      const option = !hasGeneralAllowedSchedule(h) && alternatives.length===1 ? alternatives[0] : null;
+      sessions.push({occurrenceKey:prefix+'ordinary',scheduleOptionId:option?.id || 'general'});
+    }
+    for(const option of options){
+      if(habitScheduleOptionSameDayMode(option)==='separate'){
+        sessions.push({occurrenceKey:prefix+option.id,scheduleOptionId:option.id});
+      }
+    }
+  }
+  const open = agendaRowsAfterCompletions(h,sessions,base).filter(row=>!used.has(row.occurrenceKey));
+  // Never infer a specific missed window from interchangeable options.
+  if(open.length!==missing)return [{count:missing}];
+  return open.map(row=>{
+    const option = habitScheduleOptionsForDay(h,base).find(o=>o.id===row.scheduleOptionId);
+    return {...row,subject:option ? habitBoundToScheduleOption(h,option) : h};
+  });
+}
+
+function auditLoadMinutes(h,base){
+  return todayCandidateLoadMinutes(h,base)*outstandingAgendaOccurrences(h,base);
+}
+
 // PURE: total incomplete minutes represented by one today's-agenda candidate.
 function todayCandidateLoadMinutes(h,dayBase){
   if(!h)return 0;
@@ -1384,7 +1488,7 @@ function buildPlacementDiagnostics(ordered,state){
     placedByIndex.set(i,(placedByIndex.get(i) || 0) + Math.max(0,Math.round(Number(entry.fit && entry.fit.durMin) || 0)));
   }
   const items = (ordered || []).map(fill=>{
-    const loadMinutes = todayCandidateLoadMinutes(fill.h,state.dayBase);
+    const loadMinutes = auditLoadMinutes(fill.h,state.dayBase);
     const placedMinutes = Math.min(loadMinutes,placedByIndex.get(fill.i) || 0);
     const remainingMinutes = Math.max(0,loadMinutes - placedMinutes);
     return {
@@ -1515,10 +1619,7 @@ function plannerTraceEarliestClockFit(h,i,dayBase,dayEnd,rangeStart,rawBlocks,ag
   if(!h || neededMinutes <= 0)return null;
   // fillDayWindows also resolves a timed breakable task's fixed first start even
   // though that task has no explicit start/end window fields.
-  const resolvedWindows = typeof fillDayWindows === 'function'
-    ? (fillDayWindows(h,dayBase,null) || []) : [];
-  const windows = resolvedWindows.length
-    ? resolvedWindows : [{start:dayBase,end:dayEnd}];
+  const windows = fillDayWindows(h,dayBase,null) ?? [{start:dayBase,end:dayEnd}];
   if(!windows.length)return null;
   const occupied = [];
   for(const block of rawBlocks || []){
@@ -1653,14 +1754,13 @@ function buildPlannerDecisionTrace(data,settings,context){
     const rows = (placedByIndex.get(i) || []).slice().sort((a,b)=>a.start - b.start);
     const meta = candidateMeta.get(i) || {};
     const unplaced = unplacedByIndex.get(i);
-    const duration = todayCandidateLoadMinutes(h,dayBase);
+    const duration = auditLoadMinutes(h,dayBase);
     const minChunk = h.breakable
       ? (typeof clampMinChunk === 'function' ? clampMinChunk(h.minChunkMinutes) : Math.max(1,h.minChunkMinutes || 30))
       : duration;
     const timedBreakable = typeof isBreakableTimedTask === 'function'
       && isBreakableTimedTask(h) && dayStart(h.eventTime) === dayBase;
-    const hardWindows = ((typeof hasTimeWindow === 'function' && hasTimeWindow(h)) || timedBreakable)
-      ? (fillDayWindows(h,dayBase,null) || []) : [];
+    const hardWindows = fillDayWindows(h,dayBase,null);
     const preferredWindow = (typeof hasPreferredTimeWindow === 'function' && hasPreferredTimeWindow(h))
       ? fillPreferredWindow(h,dayBase,null) : null;
     const hardLabels = plannerTraceWindowLabels(hardWindows);
@@ -1732,11 +1832,12 @@ function buildPlannerDecisionTrace(data,settings,context){
       `urgency ${Math.round(urgency)}`,
       Number.isFinite(attention) ? `attention ${attention.toFixed(2)}` : '',
       plannerTraceScarcityInput(meta.scarcity),
+      dayBase===dayStart(Date.now()) ? agendaRhythmAuditLabel(h) : '',
       pinned ? 'planned for this day' : 'not a day plan',
       timedBreakable ? `fixed first start ${agendaTimeLabel(h.eventTime)}; may pause and resume after that` : '',
       timedBreakable
         ? `remaining sessions may use ${hardLabels.join('; ')}`
-        : (hardLabels.length ? `allowed ${hardLabels.join('; ')}` : 'allowed any open scheduler time'),
+        : (hardLabels.length ? `allowed ${hardLabels.join('; ')}` : (hardWindows ? 'no allowed window resolved' : 'allowed any open scheduler time')),
       preferredLabels.length ? `preferred ${preferredLabels.join('; ')}` : '',
       locationNames.length
         ? `locations ${locationIds.map((id,k)=>{
@@ -1892,11 +1993,13 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     week = snapshot || buildWeekAgenda(data,settings,Math.max(7,dayOffset + 1),{diagnostics:true});
     agenda = week.days.find(day=>day.dayBase === dayBase) || buildDayAgenda(data,settings,dayBase,{weekMode:true});
     if(snapshot && typeof beginPlannerSolveCaches === 'function')beginPlannerSolveCaches(data);
+    const displayed = isToday && snapshot && Array.isArray(agenda.homeDisplayedTimeline)
+      ? {...agenda,timeline:agenda.homeDisplayedTimeline} : agenda;
     diagnostics = snapshot
-      ? diagnosticsFromRenderedDay(data,settings,agenda)
+      ? diagnosticsFromRenderedDay(data,settings,displayed)
       : agenda.placementDiagnostics;
     diagnostics = diagnostics || {items:[],placedMinutes:0,travelMinutes:0};
-    timeline = agenda.timeline || [];
+    timeline = displayed.timeline || [];
   }else{
     agenda = buildTodayAgenda(data,settings);
     timeline = buildTodayTimeline(agenda,now,{diagnostics:true});
@@ -1924,14 +2027,34 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     rows:day.timeline || [],
     fills:(day.timeline || []).filter(row=>row.kind === 'fill').map(row=>({fill:{i:row.i}}))
   }));
-  const placedIndices = new Set(timeline.filter(row=>row.kind === 'fill').map(row=>row.i));
-  const eligible = visibleIndices(data,settings).filter(i=>{
+  const placedIndices = new Set(timeline.filter(row=>row.kind === 'fill' || row.breakableStart).map(row=>row.i));
+  const fixedIndices = new Set(timeline.filter(row=>row.kind === 'scheduled' && !row.breakableStart).map(row=>row.i));
+  const excludedItems = [];
+  const eligible = (isToday ? data.map((_,i)=>i) : visibleIndices(data,settings)).filter(i=>{
+    if(isToday){
+      const h = data[i];
+      if(!h || fixedIndices.has(i))return false;
+      if(placedIndices.has(i))return true;
+      const obligation = agendaDayObligation(h,settings,dayBase,now);
+      if(!obligation.due){
+        const rhythm = agendaRhythmAuditLabel(h);
+        let reason = obligation.reason;
+        if(reason==='outside allowed dates'){
+          const next = nextEligibleDate(h,dayBase);
+          reason = next ? 'next allowed '+dateKey(next) : 'no allowed date in the next 370 days';
+        }
+        if(rhythm && !rhythm.includes(reason))reason = rhythm+' · '+reason;
+        else if(rhythm)reason = rhythm;
+        excludedItems.push({i,name:h.name,reason});
+      }
+      return obligation.due;
+    }
     const h = data[i];
     if(!h || h.type === 'zero')return false;
     if(h.type === 'task' && (isTaskDone(h) || (typeof isFixedTimedTask === 'function'
       ? isFixedTimedTask(h) : (h.eventTime !== null && !h.breakable))))return false;
     if(!h.breakable && hasTimedPlanForDay(h,dayBase))return false;
-    if(!isToday && opts.weekMode){
+    if(opts.weekMode){
       if(placedIndices.has(i))return true;
       const weekday = new Date(dayBase).getDay();
       const pin = plannerPinnedDayBase(h,settings,dayStart(now));
@@ -1951,7 +2074,7 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     }
     return includeInTodayAgenda(h,settings) && windowStillDoableToday(h,now);
   });
-  const outstandingLoad = eligible.reduce((sum,i)=>sum + todayCandidateLoadMinutes(data[i],dayBase),0);
+  const outstandingLoad = eligible.reduce((sum,i)=>sum + auditLoadMinutes(data[i],dayBase),0);
   const assignedDayByIndex = new Map();
   if(week){
     for(const day of week.days){
@@ -1969,8 +2092,7 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     // its delay allowance expired: at that point it is catch-up evidence, not
     // proof that today's due occurrence was legitimately postponed. Daily
     // rhythms are separate obligations on each day and remain excluded.
-    if(h && h.type !== 'task' && Number.isFinite(Number(h.target))
-      && Number(h.target) <= 1)return '';
+    if(h && h.type !== 'task' && (Number(h.target) <= 1 || rhythmFillsEveryEligibleDay(h)))return '';
     const elsewhere = [...(assignedDayByIndex.get(i) || [])].find(base=>base !== dayBase);
     if(elsewhere == null)return '';
     return homeWeekDayLabel({
@@ -2026,10 +2148,11 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
   }
   const unplacedItems = eligible.map(i=>{
     const h = data[i];
-    const loadMinutes = todayCandidateLoadMinutes(h,dayBase);
+    const loadMinutes = auditLoadMinutes(h,dayBase);
     const diag = diagByIndex.get(i) || {};
     const placedMinutes = Math.min(loadMinutes,Math.max(0,diag.placedMinutes || 0));
     const remainingMinutes = Math.max(0,loadMinutes - placedMinutes);
+    if(!remainingMinutes)return null;
     const elsewhereLabel = assignmentLabel(i);
     const weatherAssignment = weatherAssignmentByIndex.get(i);
     return {
@@ -2040,16 +2163,16 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
       loadMinutes,
       placedMinutes,
       remainingMinutes,
-      reason:weatherAssignment
+      reason:(isToday && agendaUnplacedWindowReason(h,dayBase,now,settings)) || (weatherAssignment
         ? weatherAssignment.reason
         : elsewhereLabel
         ? `assigned ${elsewhereLabel}`
-        : (linkReasonByHid.get(h.hid) || diag.reason || (remainingMinutes > 0 ? 'not committed by the placement pass' : '')),
+        : (linkReasonByHid.get(h.hid) || diag.reason || 'not committed by the placement pass')),
       window:typeof timeWindowSummary === 'function' && hasTimeWindow(h) ? timeWindowSummary(h) : ''
     };
-  }).filter(item=>item.remainingMinutes > 0);
+  }).filter(Boolean);
   const placedLoadMinutes = eligible.reduce((sum,i)=>{
-    const loadMinutes = todayCandidateLoadMinutes(data[i],dayBase);
+    const loadMinutes = auditLoadMinutes(data[i],dayBase);
     const diag = diagByIndex.get(i) || {};
     return sum + Math.min(loadMinutes,Math.max(0,Number(diag.placedMinutes) || 0));
   },0);
@@ -2175,7 +2298,7 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
   const traceAgendaRows = timeline
     .filter(row=>row.kind === 'fill' || row.kind === 'scheduled' || row.kind === 'travel')
     .map(row=>({...mapAgendaRow(row),h:data[row.i] || row.h}));
-  const schedulerPlacementRowCount = timeline.filter(row=>row.kind === 'fill' || row.kind === 'scheduled').length;
+  const schedulerPlacementRowCount = (agenda.timeline || timeline).filter(row=>row.kind === 'fill' || row.kind === 'scheduled').length;
   const displayedPlacementRowCount = homeTimeline.filter(row=>row.kind === 'fill' || row.kind === 'scheduled').length;
 
   const blockedByLabel = new Map();
@@ -2279,6 +2402,7 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     routeRevisitedLocations:[...revisitIds].map(id=>placeNameById.get(id) || id),
     plannerTraceGeneratedOnDemand:true,
     plannerTrace,
+    excludedItems,
     hiddenAgendaRowCount:Math.max(0,schedulerPlacementRowCount - displayedPlacementRowCount),
     unplacedItems,
     blockedBreakdown:[...blockedByLabel.entries()].map(([label,minutes])=>({label,minutes}))
