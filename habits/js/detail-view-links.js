@@ -158,9 +158,9 @@ function syncFixedStartUi(){
   const lead = pair?.parentElement.querySelector('.schedule-time-lead');
   if(lead)lead.textContent = fixed
     ? 'Duration sets the finish.'
-    : 'Choose the earliest start and latest finish. Use relative for times such as dawn, sunrise, or sunset.';
+    : 'Earliest start and latest finish.';
   const empty = $('detail-time-empty-hint');
-  if(empty)empty.textContent = fixed ? 'Choose a start time.' : 'Leave blank for any time of day.';
+  if(empty)empty.textContent = fixed ? 'Choose a start time.' : 'Any time if blank.';
   document.querySelectorAll('#detail-habit-option-list .habit-option-row').forEach(row=>{
     const rowFixed = row.querySelector('.habit-option-time-kind')?.value === 'fixed';
     syncFixedStartTimePair(row.querySelector('.habit-option-time-window'),rowFixed);
@@ -518,6 +518,7 @@ function syncHabitScheduleOptionsUi(){
   });
   const hint = $('detail-habit-options-hint');
   if(hint){
+    hint.hidden = !hasOptions;
     hint.textContent = hasOptions
       ? 'Overlapping days: choose an alternative time or a separate session.'
       : 'Optional. Add a row for a specific time or place.';
@@ -541,8 +542,8 @@ function syncDetailSchedulePlacesUi(){
   const hint = $('detail-places-hint');
   if(hint){
     hint.textContent = optional ? 'Choose a place.' : preferenceOnly
-      ? 'Tap a place to rank it: soft, strong, or avoid.'
-      : 'Tap a place to cycle it: allowed, preferred, avoid, then off. These places use the time window above.';
+      ? 'Tap for soft, strong or avoid.'
+      : 'Tap to cycle through allowed, preferred, avoid and off.';
     hint.hidden = false;
   }
   syncOpportunityAnywhereChip('detail-place-chips');

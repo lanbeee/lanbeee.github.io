@@ -1628,7 +1628,7 @@ function renderDayLogsItemStep(key){
         <span class="overview-meta">${escapeHtml(typeof isEventItem === 'function' && isEventItem(h) ? 'event' : habitTypeLabel(h.type))}</span>
       </div>
       <p class="day-item-cue">${escapeHtml(typeof cardCue === 'function' ? cardCue(h) : '')}</p>
-      ${dayLogsPlanDateEditable ? `<label class="field-label" for="day-entry-date">Date</label><input type="date" id="day-entry-date" class="plan-date-input" value="${key}" /><p class="field-hint">Choose a past day to log activity, or today or later to plan.</p>` : ''}
+      ${dayLogsPlanDateEditable ? `<label class="field-label" for="day-entry-date">Date</label><input type="date" id="day-entry-date" class="plan-date-input" value="${key}" /><p class="field-hint">Past logs it; today or later plans it.</p>` : ''}
       ${emptyNote}
       ${moveBlock}
       ${actions.length ? `<div class="day-item-actions">${actions.join('')}</div>` : ''}
@@ -1836,7 +1836,7 @@ function renderDayLogsAvailStep(key){
       <span>minutes</span>
       <button class="mini-text-btn" id="day-availability-clear" type="button" ${hasOverride ? '' : 'hidden'}>use default</button>
     </div>
-    <p class="field-hint" id="day-availability-help">This is the total planning room before busy times are applied. Use default removes the one-day override.</p>`;
+    <p class="field-hint" id="day-availability-help">Total room before busy times.</p>`;
 
   $('day-logs-footer').innerHTML = `
     <button class="btn" type="button" id="day-logs-back-list">back</button>

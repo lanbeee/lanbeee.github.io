@@ -82,7 +82,7 @@ function bulkQueueCurrent(){
     if(typeof showToast === 'function')showToast('Names stop at 60 characters.');
     return false;
   }
-  if(!bulkEmojiChosen && typeof applyAutoEmoji === 'function')applyAutoEmoji();
+  if(!bulkEmojiChosen && typeof applyAutoEmoji === 'function')applyAutoEmoji({immediate:true});
   if(addAppointmentMode && !validateAppointmentFields('add-appt'))return false;
   const data = load();
   const capacity = typeof MAX_TINGS === 'number' ? MAX_TINGS : 300;

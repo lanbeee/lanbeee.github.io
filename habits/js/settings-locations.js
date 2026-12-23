@@ -640,7 +640,6 @@ function locationRowMarkup(loc,i,usageMap = null){
       <span class="loc-field-label">nearby</span>
       <input type="number" data-loc-radius="${i}" aria-label="how close in metres" min="10" max="2000" step="5" inputmode="numeric" value="${radius}"${dis} />
       <span class="loc-unit">m</span>
-      <span class="loc-hint">how close means you’re here</span>
     </div>
     <button class="mini-text-btn loc-more-toggle" type="button" data-loc-more="${i}" aria-expanded="${moreOpen}" data-more-summary="${escapeHtml(moreSummary)}"${dis}>${moreChevron}<span>more options${moreSummary ? ` · ${escapeHtml(moreSummary)}` : ''}</span></button>
     <div class="location-more" data-location-more="${i}" ${moreOpen ? '' : 'hidden'}>
@@ -648,7 +647,7 @@ function locationRowMarkup(loc,i,usageMap = null){
       <label class="loc-weather habit-option-field">
         <span class="loc-field-label">weather guidance</span>
         <select class="settings-select" data-loc-weather="${i}" aria-label="weather guidance for ${escapeHtml(loc.name)}"${dis}>${weatherOptions}</select>
-        <span class="field-hint">Applies automatically to items scheduled here unless an item or option overrides it.</span>
+        <span class="field-hint">Default for items here.</span>
       </label>
       <div class="location-days">
         <span class="loc-field-label">closed</span>

@@ -1515,10 +1515,16 @@ function renderHomeTagFilter(data,precomputedIndices = null){
   const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0;
   let raw;
   try{ raw = localStorage.getItem(KEY); }catch(_){}
+  const liveOptIn = Boolean(sortSettings?.locationOptIn);
+  const hasLiveCoord = Boolean(typeof currentCoord !== 'undefined' && currentCoord);
+  const gpsMatchedId = hasLiveCoord && typeof matchLocationId === 'function'
+    ? matchLocationId(currentCoord.lat, currentCoord.lng, registry) : null;
+  const nativeBgOn = Boolean(typeof nativeBackgroundLastState !== 'undefined' && nativeBackgroundLastState?.background);
   const cacheKey = JSON.stringify([
     rev,data.length,Math.floor(Date.now() / 60000),selection,query,sortSettings?.showSnoozed,
     sortSettings?.calendarIgnores,sortSettings?.pinnedLocationId,anchor,
-    presence && [presence.kind,presence.name,presence.gps,Boolean(presence.pinned)],
+    liveOptIn,hasLiveCoord,gpsMatchedId,nativeBgOn,
+    presence && [presence.kind,presence.name,presence.gps,Boolean(presence.pinned),presence.metres != null ? Math.round(presence.metres / 50) : null],
     registry.map(l=>[l.id,l.name,l.placeType]),sortSettings?.topics
   ]);
   if(raw !== undefined && raw === _homeTagFilterRenderedRaw && cacheKey === _homeTagFilterRenderedKey
@@ -1567,20 +1573,10 @@ function renderHomeTagFilter(data,precomputedIndices = null){
   wrap.hidden = false;
   let statusHtml = '';
   if(hasPresence && presence){
-    const anchorLoc = anchor ? locationById(anchor,registry) : null;
-    let label = 'set place';
-    let kind = presence.kind || 'away';
-    if(presence.kind === 'at')label = `at ${presence.name}`;
-    else if(presence.kind === 'near')label = `near ${presence.name}`;
-    else if(anchorLoc){ label = `at ${anchorLoc.name}`; kind = 'at'; }
-    const gpsClass = presence.gps && presence.kind === 'at' ? 'gps-matched' : '';
-    const pinnedClass = presence.pinned ? 'is-pinned' : '';
-    const chipTitle = presence.pinned
-      ? 'Pinned manually — tap to change or resume auto-location'
-      : 'change today’s starting place';
-    statusHtml = `<button type="button" class="topic-filter presence-filter ${kind} ${gpsClass} ${pinnedClass}" data-home-presence="1" title="${chipTitle}">
-      <span class="presence-icon"><i class="ti ${presence.pinned ? 'ti-pin' : 'ti-current-location'}" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
-      <span class="presence-copy"><small>${presence.pinned ? 'Pinned Place' : 'Current Place'}</small><b>${escapeHtml(label)}</b></span>
+    const vm = presenceChipViewModel(presence, registry, anchor);
+    statusHtml = `<button type="button" class="topic-filter presence-filter ${vm.classes}" data-home-presence="1" data-gps-state="${vm.gpsState}" title="${escapeHtml(vm.title)}" aria-label="${escapeHtml(vm.ariaLabel)}">
+      ${presenceChipIconHtml(vm)}
+      <span class="presence-copy"><small>${escapeHtml(vm.eyebrow)}</small><b>${escapeHtml(vm.label)}</b></span>
       <i class="ti ti-chevron-down presence-chevron" aria-hidden="true"></i>
     </button>`;
   }
@@ -1637,17 +1633,116 @@ function syncAppBarChrome(dataOverride = null){
   }
   const presence = locationPresence(registry);
   const anchor = typeof currentLocationId === 'function' ? currentLocationId() : null;
-  const anchorLoc = anchor ? locationById(anchor,registry) : null;
-  let label = 'set place';
-  let kind = presence.kind || 'away';
-  if(presence.kind === 'at')label = `at ${presence.name}`;
-  else if(presence.kind === 'near')label = `near ${presence.name}`;
-  else if(anchorLoc){ label = `at ${anchorLoc.name}`; kind = 'at'; }
-  const gpsClass = presence.gps && presence.kind === 'at' ? 'gps-matched' : '';
+  const vm = presenceChipViewModel(presence, registry, anchor);
   placeBtn.hidden = false;
-  placeBtn.className = `topic-filter presence-filter app-bar-place ${kind} ${gpsClass}`.trim();
+  placeBtn.className = `topic-filter presence-filter app-bar-place ${vm.classes}`.trim();
+  placeBtn.dataset.gpsState = vm.gpsState;
+  placeBtn.title = vm.title;
+  placeBtn.setAttribute('aria-label', vm.ariaLabel);
+  const icon = document.getElementById('app-bar-place-icon');
+  if(icon)icon.outerHTML = presenceChipIconHtml(vm, 'app-bar-place-icon');
+  const eyebrow = document.getElementById('app-bar-place-eyebrow');
+  if(eyebrow)eyebrow.textContent = vm.eyebrow;
   const name = document.getElementById('app-bar-place-name');
-  if(name)name.textContent = label;
+  if(name)name.textContent = vm.label;
+}
+
+// PURE: short human distance for the presence chip eyebrow/tooltip.
+function presenceFormatDistance(metres){
+  const m = Number(metres);
+  if(!Number.isFinite(m) || m < 0)return '';
+  if(m < 1000)return `${Math.max(10, Math.round(m / 10) * 10)}m`;
+  const km = m / 1000;
+  return km < 10 ? `${km.toFixed(1)}km` : `${Math.round(km)}km`;
+}
+
+// PURE: pick a context-aware Tabler icon for a saved place from its placeType or name.
+function presencePlaceIcon(loc, kind){
+  const type = String(loc?.placeType || '').toLowerCase();
+  const name = String(loc?.name || '').toLowerCase();
+  const hint = `${type} ${name}`;
+  if(/\b(home|house|apartment|flat|dorm|residence)\b/.test(hint))return 'ti-home';
+  if(/\b(work|office|hq|studio|cowork|desk)\b/.test(hint))return 'ti-briefcase';
+  if(/\b(gym|fitness|crossfit|climb|yoga|pool|swim|sport|athletic)\b/.test(hint))return 'ti-barbell';
+  if(/\b(school|university|college|campus|class|library|academy)\b/.test(hint))return 'ti-school';
+  if(/\b(cafe|coffee|bakery|tea|espresso)\b/.test(hint))return 'ti-coffee';
+  if(/\b(restaurant|diner|kitchen|food|eat|lunch|bistro)\b/.test(hint))return 'ti-tools-kitchen-2';
+  if(/\b(store|shop|market|grocery|supermarket|mall|pharmacy|errand)\b/.test(hint))return 'ti-shopping-cart';
+  if(/\b(mosque|masjid|musalla)\b/.test(hint))return 'ti-building-mosque';
+  if(/\b(church|chapel|cathedral|temple|synagogue)\b/.test(hint))return 'ti-building';
+  if(/\b(hospital|clinic|doctor|dentist|medical|health|physio)\b/.test(hint))return 'ti-stethoscope';
+  if(/\b(park|trail|beach|garden|forest|nature|outdoor|lake)\b/.test(hint))return 'ti-trees';
+  if(/\b(airport|station|transit|train|bus)\b/.test(hint))return 'ti-plane';
+  return kind === 'near' ? 'ti-compass' : 'ti-map-pin-filled';
+}
+
+// PURE: build the shared multi-element view model for both the phone topbar
+// and wide-layout app-bar presence button.
+function presenceChipViewModel(presence, registry, anchor){
+  const s = sortSettings || {};
+  const liveOptIn = Boolean(s.locationOptIn);
+  const coord = typeof currentCoord !== 'undefined' ? currentCoord : null;
+  const hasCoord = Boolean(coord);
+  const anchorLoc = anchor ? locationById(anchor, registry) : null;
+  const activeLoc = (presence?.id ? locationById(presence.id, registry) : null) || anchorLoc;
+  let label = 'set place';
+  let kind = presence?.kind || 'away';
+  if(presence?.kind === 'at')label = `at ${presence.name}`;
+  else if(presence?.kind === 'near')label = `near ${presence.name}`;
+  else if(anchorLoc){ label = `at ${anchorLoc.name}`; kind = 'at'; }
+  const gpsState = hasCoord ? 'live' : (liveOptIn ? 'searching' : 'off');
+  const pinned = Boolean(presence?.pinned);
+  const gpsDetectedId = hasCoord && typeof matchLocationId === 'function'
+    ? matchLocationId(coord.lat, coord.lng, registry) : null;
+  const gpsDetectedLoc = gpsDetectedId ? locationById(gpsDetectedId, registry) : null;
+  const pinMismatch = Boolean(pinned && gpsDetectedLoc && gpsDetectedLoc.id !== activeLoc?.id);
+  const bgActive = Boolean(typeof nativeBackgroundLastState !== 'undefined' && nativeBackgroundLastState?.background && (liveOptIn || hasCoord));
+  const distText = presence?.kind === 'near' && presence.metres != null ? presenceFormatDistance(presence.metres) : '';
+  let eyebrow = 'Currently';
+  if(pinned)eyebrow = 'Pinned';
+  else if(gpsState === 'searching' && !activeLoc)eyebrow = 'Locating…';
+  else if(distText)eyebrow = `Currently · ${distText}`;
+  let glyph = 'ti-map-pin-off';
+  if(gpsState === 'searching' && !activeLoc)glyph = 'ti-radar-2';
+  else if(activeLoc)glyph = presencePlaceIcon(activeLoc, kind);
+  else if(hasCoord)glyph = 'ti-navigation';
+  const gpsClass = presence?.gps && kind === 'at' ? 'gps-matched' : '';
+  const classes = [
+    kind,
+    gpsClass,
+    pinned ? 'is-pinned' : '',
+    `gps-${gpsState}`,
+    pinMismatch ? 'pin-mismatch' : '',
+    bgActive ? 'bg-live' : ''
+  ].filter(Boolean).join(' ');
+  const gpsSummary = gpsState === 'live'
+    ? (bgActive ? 'Live & background location on' : 'Live location on')
+    : gpsState === 'searching'
+      ? 'Live location searching'
+      : 'Live location off';
+  const titleParts = [];
+  if(pinMismatch)titleParts.push(`Pinned ${label} · GPS sees ${gpsDetectedLoc.name}`);
+  else if(pinned)titleParts.push(`Pinned manually ${label}`);
+  else if(distText)titleParts.push(`Currently ${label} (${distText})`);
+  else titleParts.push(`Currently ${label}`);
+  titleParts.push(gpsSummary);
+  titleParts.push('Tap to change place or live location');
+  const title = titleParts.join(' · ');
+  const ariaLabel = `${eyebrow} ${label}, ${gpsSummary}`;
+  return {label, kind, eyebrow, glyph, gpsState, pinned, pinMismatch, bgActive, classes, title, ariaLabel};
+}
+
+// PURE: render the multi-element location symbol (place glyph + live GPS
+// beacon + optional manual pin badge + optional background beacon).
+function presenceChipIconHtml(vm, id = ''){
+  const idAttr = id ? ` id="${id}"` : '';
+  const pinBadge = vm.pinned
+    ? `<span class="presence-pin-badge${vm.pinMismatch ? ' is-mismatch' : ''}" aria-hidden="true"><i class="ti ti-pin-filled"></i></span>`
+    : '';
+  const bgBadge = vm.bgActive
+    ? '<span class="presence-bg-badge" aria-hidden="true"></span>'
+    : '';
+  return `<span class="presence-icon"${idAttr}><i class="ti ${vm.glyph} presence-glyph" aria-hidden="true"></i>${bgBadge}${pinBadge}<i class="presence-signal" aria-hidden="true"></i></span>`;
 }
 
 // PURE: build weekday and month-day chips

@@ -406,6 +406,7 @@ document.addEventListener('click',e=>{
   if(!body)return;
   body.hidden = !body.hidden;
   button.setAttribute('aria-expanded',String(!body.hidden));
+  if(!body.hidden && body.closest('#detail-sheet'))body.scrollIntoView({block:'nearest'});
 });
 document.addEventListener('keydown',e=>{
   if(e.key !== 'Escape')return;
@@ -1386,6 +1387,19 @@ document.querySelectorAll('[data-filter-settings]').forEach(button=>{
   });
 });
 $('presence-picker-chips')?.addEventListener('click',async e=>{
+  const liveToggle = e.target.closest('[data-presence-live-toggle]');
+  if(liveToggle){
+    if(liveToggle.dataset.presenceLiveToggle === 'off'){
+      if(typeof disableLocationAccess === 'function')disableLocationAccess();
+    }else if(typeof enableLocationFromUserGesture === 'function'){
+      await enableLocationFromUserGesture();
+    }else if(typeof requestLocationAccess === 'function'){
+      await requestLocationAccess({quiet:false});
+    }
+    renderPresencePickerBody();
+    render();
+    return;
+  }
   const gps = e.target.closest('[data-presence-gps]');
   if(gps){
     // "use GPS" = abandon any manual pin and let auto detection take over.

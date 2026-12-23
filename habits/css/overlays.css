@@ -260,7 +260,8 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 }
 .ting-card.is-done .pulse-btn::before{display:none;}
 /* Events retain the priority circle, without implying a completion action. */
-.ting-card.event-card .pulse-btn::before{display:none;}
+.ting-card.event-card .pulse-btn::before,
+body:not(.home-select-mode) .ting-card.event-card .pulse-btn::after{display:none;}
 .ting-card.is-done .pulse-btn::after{
   content:"✓";display:grid;place-items:center;
   border:0;border-radius:999px;
@@ -310,42 +311,105 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 .blocked-group-detail{padding-left:10px;border-left:1px solid color-mix(in srgb,var(--amber-icon) 30%,var(--border));}
 
 .presence-filter{
-  min-width:0;max-width:190px;height:42px;padding:5px 8px 5px 6px !important;
-  display:grid;grid-template-columns:31px minmax(0,1fr) 13px;align-items:center;gap:7px;
+  min-width:0;max-width:240px;height:42px;padding:5px 8px 5px 5px !important;
+  display:grid;grid-template-columns:34px minmax(0,1fr) 13px;align-items:center;gap:8px;
   border:0.5px solid color-mix(in srgb,var(--teal-icon) 36%,var(--border));border-radius:14px;
   background:color-mix(in srgb,var(--teal-bg) 48%,var(--bg));color:var(--text);text-align:left;box-shadow:none;
 }
-.presence-icon{position:relative;width:31px;height:31px;display:grid;place-items:center;border-radius:10px;background:var(--teal-bg);color:var(--teal-icon);}
-.presence-icon > .ti{font-size:16px;}
-.presence-signal{position:absolute;right:1px;bottom:1px;width:8px;height:8px;border:2px solid var(--bg);border-radius:50%;background:var(--text3);}
-.presence-filter.at .presence-signal,.presence-filter.gps-matched .presence-signal{background:var(--teal-icon);}
-.presence-filter.near .presence-signal{background:var(--amber-icon);}
-.presence-copy{min-width:0;display:flex;flex-direction:column;gap:0;line-height:1.1;}
-.presence-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text3);font-size:8px;font-weight:720;letter-spacing:0.05em;text-transform:uppercase;}
-.presence-copy b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:11px;font-weight:720;}
+.presence-icon{
+  position:relative;width:34px;height:34px;display:grid;place-items:center;border-radius:11px;
+  background:var(--teal-bg);color:var(--teal-icon);flex-shrink:0;
+}
+.presence-icon > .presence-glyph{font-size:17px;line-height:1;}
+.presence-filter.away .presence-icon,.presence-filter.gps-off:not(.at) .presence-icon{
+  background:var(--bg2);color:var(--text2);
+}
+.presence-filter.near .presence-icon{
+  background:color-mix(in srgb,var(--amber-bg,var(--bg2)) 75%,var(--bg));color:var(--amber-icon);
+}
+.presence-filter.gps-searching .presence-glyph{
+  animation:presence-radar-spin 2.4s linear infinite;
+}
+/* Bottom-right live GPS beacon: solid + subtle pulse when live, amber when
+   searching, hollow muted ring when live location is off. */
+.presence-signal{
+  position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;
+  border:2px solid var(--bg);border-radius:50%;
+  background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--text3);
+}
+.presence-filter.gps-live .presence-signal{
+  background:var(--teal-icon);box-shadow:none;
+}
+.presence-filter.gps-live .presence-signal::after{
+  content:"";position:absolute;inset:-3px;border-radius:50%;
+  border:1.5px solid var(--teal-icon);opacity:0;
+  animation:presence-live-pulse 2.6s ease-out infinite;
+}
+.presence-filter.gps-searching .presence-signal{
+  background:var(--amber-icon);box-shadow:none;
+  animation:presence-search-blink 1.2s ease-in-out infinite;
+}
+.presence-filter.gps-off .presence-signal{
+  background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--text3);
+}
+/* Top-right pin micro-badge when place is pinned manually. */
+.presence-pin-badge{
+  position:absolute;right:-3px;top:-3px;width:14px;height:14px;border-radius:50%;
+  display:grid;place-items:center;background:var(--text);color:var(--bg);
+  border:1.5px solid var(--bg);font-size:8px;line-height:1;
+}
+.presence-pin-badge.is-mismatch{
+  background:var(--amber-icon);color:var(--bg);
+}
+/* Top-left subtle background-updates indicator on native builds. */
+.presence-bg-badge{
+  position:absolute;left:3px;top:3px;width:4px;height:4px;border-radius:50%;
+  background:var(--teal-icon);opacity:0.75;
+}
+@keyframes presence-live-pulse{
+  0%{transform:scale(0.8);opacity:0.65;}
+  70%{transform:scale(1.65);opacity:0;}
+  100%{transform:scale(1.65);opacity:0;}
+}
+@keyframes presence-search-blink{
+  0%,100%{opacity:1;}
+  50%{opacity:0.35;}
+}
+@keyframes presence-radar-spin{
+  from{transform:rotate(0deg);}
+  to{transform:rotate(360deg);}
+}
+@media (prefers-reduced-motion:reduce){
+  .presence-filter.gps-live .presence-signal::after,
+  .presence-filter.gps-searching .presence-signal,
+  .presence-filter.gps-searching .presence-glyph{animation:none;}
+}
+.presence-copy{min-width:0;display:flex;flex-direction:column;gap:0;line-height:1.12;}
+.presence-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text3);font-size:8.5px;font-weight:720;letter-spacing:0.04em;text-transform:uppercase;}
+.presence-copy b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:11.5px;font-weight:720;}
 .presence-chevron{color:var(--text3);font-size:12px;}
 .presence-filter.gps-matched{box-shadow:none;border-color:color-mix(in srgb,var(--teal-icon) 52%,var(--border));}
 .presence-filter.away,.presence-filter.set,.presence-filter.near{background:color-mix(in srgb,var(--bg2) 70%,var(--bg));color:var(--text);}
 
 /* Narrow header: collapse based on the bar's own width (container query), not
-   the viewport. Graduated so the place name stays visible as long as possible —
-   the Filters label and wordmark date drop first (level 1), and only at very
-   narrow widths does the place pill collapse to its icon (level 2). The @media
-   fallback covers browsers without container-query support. */
-@container (max-width:384px){
-  .home-filter-trigger > span{ display:none; }
-  .wordmark-date{ display:none; }
-}
+   the viewport. With the text wordmark gone, the place name stays visible on
+   small phones and only collapses to its multi-element icon at ultra-narrow widths. */
 @container (max-width:340px){
-  .presence-filter{ grid-template-columns:31px; padding:5px !important; }
+  .home-filter-trigger > span{ display:none; }
+}
+@container (max-width:310px){
+  .presence-filter{grid-template-columns:34px minmax(0,1fr);gap:6px;padding:5px 0 !important;}
+  .presence-chevron{display:none;}
+}
+@container (max-width:245px){
+  .presence-filter{ grid-template-columns:34px; padding:5px !important; }
   .presence-copy,.presence-chevron{ display:none; }
 }
-@media (max-width:380px){
-  .home-filter-trigger > span{ display:none; }
-  .wordmark-date{ display:none; }
-}
 @media (max-width:340px){
-  .presence-filter{ grid-template-columns:31px; padding:5px !important; }
+  .home-filter-trigger > span{ display:none; }
+}
+@media (max-width:280px){
+  .presence-filter{ grid-template-columns:34px; padding:5px !important; }
   .presence-copy,.presence-chevron{ display:none; }
 }
 
@@ -464,6 +528,7 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 .travel-edit-sheet .utility-sheet-actions #travel-edit-cancel{grid-column:1 / -1;}
 .travel-edit-sheet .utility-sheet-actions .btn{min-width:0;white-space:normal;}
 .presence-picker-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:visible;max-height:none;margin:2px 0 14px;}
+.presence-picker-chips > :is(.presence-live-card,.field-hint){grid-column:1/-1;min-width:0;overflow-wrap:anywhere;}
 .presence-picker-chips .location-chip{min-width:0;min-height:44px;justify-content:flex-start;border-radius:13px;overflow:hidden;text-overflow:ellipsis;}
 
 /* The calendar heading and both navigation arrows remain one stable row at

@@ -144,7 +144,7 @@ function renderBusyManagerChrome(blocks){
   empty.hidden = visible.length > 0;
   empty.innerHTML = count
     ? 'No busy times match. <button type="button" class="mini-text-btn" data-busy-reset>clear search &amp; filters</button>'
-    : 'No busy times yet. Add a recurring reservation to keep that time free of planned items.';
+    : 'No busy times yet.';
   $('busy-bulk-bar').hidden = !state.bulkMode;
   $('busy-bulk-count').textContent = `${state.selected.size} selected`;
   $('busy-bulk-all').textContent = `select all (${visible.length})`;
@@ -157,11 +157,20 @@ function renderBusyManagerChrome(blocks){
   }else valueHost.replaceChildren();
   valueHost.hidden = action !== 'place';
   $('busy-bulk-apply').disabled = !state.selected.size || (action === 'duplicate' && count + state.selected.size > 24);
-  $('busy-bulk-hint').textContent = action === 'delete'
-    ? 'Removes the selected recurring reservations from every day. You can undo this action.'
+  const visibleSet = new Set(state.visible);
+  const hiddenSelected = [...state.selected].filter(i=>!visibleSet.has(i)).length;
+  const bulkHintText = action === 'delete'
+    ? 'Removes selected recurring busy times from every day. Undo is available.'
     : action === 'duplicate' && count + state.selected.size > 24
-      ? 'Not enough room to duplicate this selection. Save up to 24 busy times.'
-      : 'Changes apply to all selected recurring busy times, including selections hidden by filters.';
+      ? 'Not enough room to duplicate (max 24 busy times).'
+      : hiddenSelected
+        ? `Includes ${hiddenSelected} hidden by current filters.`
+        : '';
+  const bulkHint = $('busy-bulk-hint');
+  if(bulkHint){
+    bulkHint.textContent = bulkHintText;
+    bulkHint.hidden = !bulkHintText;
+  }
   return visible;
 }
 

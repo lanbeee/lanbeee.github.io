@@ -842,9 +842,8 @@ function fillSlippedSheet(){
   const hasMissed = visible.length || hidden.length;
   if(title)title.textContent = hasMissed ? `missed · ${dayLabel}` : `not placed · ${dayLabel}`;
   if(sub){
-    sub.textContent = hasMissed
-      ? 'Log it, hide it until tonight, or open it to reschedule.'
-      : 'These were due today. Log one or open it to reschedule.';
+    sub.hidden = Boolean(hasMissed);
+    sub.textContent = hasMissed ? '' : 'Due today — didn’t fit.';
   }
   content.innerHTML = '';
   if(visible.length){
@@ -1946,7 +1945,7 @@ function render(opts){
         ? 'all clear<br><span class="empty-sub">completed tasks stay searchable; use + to add what is next</span>'
         : 'nothing active<br><span class="empty-sub">use Calendar for scheduled items, or + to add a habit</span>';
     }else{
-      empty.innerHTML = 'habits, tasks, and planning<br><span class="empty-sub">Saved on this device. Tap Tings for settings, + to add, or tap anywhere to try samples.</span>';
+      empty.innerHTML = 'Tap + to get started<br><span class="empty-sub">Or tap here to try samples.</span>';
       empty.classList.add('is-action');
       setHomeEmptySamplesActive(true);
     }

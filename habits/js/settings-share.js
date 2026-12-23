@@ -77,12 +77,9 @@ function syncHouseholdAgendaSettings(){
   }
   const hint = $('settings-agenda-scope-hint');
   if(hint){
-    const range = scopeMode === 'hours'
-      ? '1–48 hours ahead, always cut off at the end of tomorrow; maximum 50 rows.'
-      : '1–50 upcoming rows, never beyond tomorrow.';
-    hint.textContent = style === 'glance'
-      ? `How much of the agenda a glance display shows. ${range}`
-      : `Older display builds receive at most 50 upcoming rows. ${range}`;
+    hint.textContent = scopeMode === 'hours'
+      ? '1–48 hours ahead, through tomorrow (max 50 rows).'
+      : '1–50 upcoming rows, through tomorrow.';
   }
   const devices = typeof householdAgendaDevices === 'function' ? householdAgendaDevices(feed) : [];
   const list = $('settings-agenda-devices');

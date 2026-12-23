@@ -65,6 +65,13 @@ function normalizePrayerMadhab(value){
 // and then disambiguates with habitUsesHabitAnchors).
 function habitUsesPrayerAnchors(h){
   if(!h)return false;
+  if(h.appointment){
+    const ruleUses = r => Boolean(r && (cleanPrayerAnchor(r.startAnchor) || cleanPrayerAnchor(r.startAnchor2)));
+    if(ruleUses(h.appointment))return true;
+    for(const patch of Object.values(h.appointment.exceptions || {})){
+      if(ruleUses(patch))return true;
+    }
+  }
   const fields = ['allowedTimeStart','allowedTimeEnd','preferredTimeStart','preferredTimeEnd'];
   if(fields.filter(f=>f !== 'allowedTimeEnd' || h.allowedTimeFixedStart !== true).some(f =>
     cleanPrayerAnchor(h[f + 'Anchor']) || cleanPrayerAnchor(h[f + 'Anchor2'])
@@ -75,6 +82,72 @@ function habitUsesPrayerAnchors(h){
     cleanPrayerAnchor(option[prefix + 'Anchor'])
       || cleanPrayerAnchor(option[prefix + 'Anchor2'])
   ));
+}
+
+// PURE: true when an appointment rule (series or date exception) uses a relative anchor.
+function appointmentRuleUsesAnchor(rule){
+  return Boolean(rule && cleanPrayerAnchor(rule.startAnchor));
+}
+
+// PURE: readable label for an appointment's start time (dynamic rule or clock).
+function appointmentStartLabel(rule){
+  if(!rule)return '';
+  const a1 = cleanPrayerAnchor(rule.startAnchor);
+  if(!a1){
+    return fixedClockLabel(rule.startMinute);
+  }
+  const primary = prayerAnchorLabel(a1, rule.startOffsetMin, null, rule.startDayOffset);
+  const combine = cleanTimeCombine(rule.startCombine);
+  const a2 = typeof cleanBlockedAnchor2 === 'function'
+    ? cleanBlockedAnchor2(rule.startAnchor2)
+    : cleanPrayerAnchor(rule.startAnchor2);
+  if(!combine || !a2)return primary;
+  const secondary = a2 === 'fixed'
+    ? fixedClockLabel(rule.startFixedMin2)
+    : prayerAnchorLabel(a2, rule.startOffsetMin2, null, rule.startDayOffset2);
+  const word = combine === 'earlier' ? 'earlier of' : 'later of';
+  return `${word} ${primary} · ${secondary}`;
+}
+
+// PURE (with sortSettings global): resolve an appointment's start minute for
+// `dayKey` (YYYY-MM-DD). Returns `{minute, dynamic}` or `null` when a relative
+// anchor cannot resolve (missing home city / place or adhan unavailable).
+function resolveAppointmentStartMinute(h, dayKey, patchOverride = null){
+  const a = h && h.appointment;
+  if(!a)return null;
+  const patch = patchOverride !== null ? patchOverride : ((a.exceptions && a.exceptions[dayKey]) || null);
+  let rule = a;
+  if(patch && cleanPrayerAnchor(patch.startAnchor)){
+    rule = patch;
+  }else if(patch && Number.isInteger(patch.startMinute)){
+    return {minute:patch.startMinute, dynamic:false};
+  }
+  const a1 = cleanPrayerAnchor(rule.startAnchor);
+  if(!a1){
+    const m = Number(rule.startMinute);
+    return Number.isInteger(m) && m >= 0 && m < 1440 ? {minute:m, dynamic:false} : null;
+  }
+  const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
+  const loc = habitPrayerLocation(h, settings);
+  if(!loc)return null;
+  const coords = {latitude:loc.lat, longitude:loc.lng};
+  const dayBase = dayStart(new Date(`${dayKey}T12:00:00`).getTime());
+  const primary = resolvePrayerExprMinutes(coords, a1, rule.startOffsetMin, dayBase, rule.startDayOffset);
+  const combine = cleanTimeCombine(rule.startCombine);
+  const a2 = typeof cleanBlockedAnchor2 === 'function'
+    ? cleanBlockedAnchor2(rule.startAnchor2)
+    : cleanPrayerAnchor(rule.startAnchor2);
+  if(!combine || !a2){
+    return primary == null ? null : {minute:primary, dynamic:true};
+  }
+  const secondary = a2 === 'fixed'
+    ? (typeof normalizeTimeMinutes === 'function'
+      ? normalizeTimeMinutes(rule.startFixedMin2)
+      : (Number.isFinite(Number(rule.startFixedMin2))
+        ? Math.max(0, Math.min(1439, Math.round(Number(rule.startFixedMin2)))) : null))
+    : resolvePrayerExprMinutes(coords, a2, rule.startOffsetMin2, dayBase, rule.startDayOffset2);
+  const combined = combineResolvedMinutes(primary, secondary, combine);
+  return combined == null ? null : {minute:combined, dynamic:true};
 }
 
 // PURE: build the adhan.CalculationMethod params object from settings. Each

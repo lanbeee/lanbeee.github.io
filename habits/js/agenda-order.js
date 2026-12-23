@@ -160,7 +160,7 @@ function openDoingNowSheet(draft){
     ? doingNowSessionMinutesFor(draft.h)
     : (draft && draft.h ? clampDuration(draft.h.durationMinutes) : 30);
   if(sub){
-    sub.textContent = `Keeps this on top and logs it automatically after ${mins}m.`;
+    sub.textContent = `Pins to top · auto-logs after ${mins}m.`;
   }
   if(linkRow){
     const data = typeof load === 'function' ? load() : [];
@@ -276,7 +276,7 @@ function openOrderLinkSheet(draft){
   const rows = $('order-link-rows');
   const clearBtn = $('order-link-clear');
   if(title)title.textContent = 'Keep this position?';
-  if(sub)sub.textContent = `Choose above or below for ${formatOrderDayLabel(draft.dayBase)}. "Every time" repeats until removed.`;
+  if(sub)sub.textContent = `For ${formatOrderDayLabel(draft.dayBase)}`;
   if(summary)summary.innerHTML = habitLabelHtml(draft.h);
   const repeatSeg = $('order-link-repeat');
   if(repeatSeg)repeatSeg.querySelectorAll('.seg-opt').forEach(o=>o.classList.toggle('on',o.dataset.repeat === 'today'));

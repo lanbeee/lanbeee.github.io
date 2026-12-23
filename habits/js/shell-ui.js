@@ -276,10 +276,19 @@ function syncDetailSnoozeAction(h){
   if(icon)icon.className = snoozed ? 'ti ti-moon-off' : 'ti ti-moon';
   if(title)title.textContent = snoozed ? 'show' : 'snooze';
   if(sub){
-    if(snoozed)sub.textContent = 'Bring it back, or hide longer';
-    else if(upcoming.length === 1)sub.textContent = `Snoozed on ${snoozeDateLabel(upcoming[0])}`;
-    else if(upcoming.length > 1)sub.textContent = `Snoozed on ${upcoming.length} upcoming days`;
-    else sub.textContent = 'Hide for a few hours or days';
+    if(snoozed){
+      sub.hidden = false;
+      sub.textContent = 'Bring it back, or hide longer';
+    }else if(upcoming.length === 1){
+      sub.hidden = false;
+      sub.textContent = `Snoozed on ${snoozeDateLabel(upcoming[0])}`;
+    }else if(upcoming.length > 1){
+      sub.hidden = false;
+      sub.textContent = `Snoozed on ${upcoming.length} upcoming days`;
+    }else{
+      sub.hidden = true;
+      sub.textContent = '';
+    }
   }
 }
 
@@ -301,13 +310,16 @@ function openSnooze(i){
   const sub = $('snooze-sub');
   if(sub){
     if(snoozed){
-      sub.textContent = 'Show this habit now, or hide it longer.';
+      sub.hidden = false;
+      sub.textContent = 'Currently hidden. Show now or extend below.';
     }else if(upcomingDates.length){
+      sub.hidden = false;
       sub.textContent = upcomingDates.length === 1
-        ? `Snoozed on ${snoozeDateLabel(upcomingDates[0],now)}. Edit days below or hide now.`
-        : `Snoozed on ${upcomingDates.length} upcoming days. Edit days below or hide now.`;
+        ? `Snoozed on ${snoozeDateLabel(upcomingDates[0],now)}.`
+        : `Snoozed on ${upcomingDates.length} upcoming days.`;
     }else{
-      sub.textContent = 'Choose how long to hide this habit.';
+      sub.hidden = true;
+      sub.textContent = '';
     }
   }
   document.querySelectorAll('[data-snooze-repetitions]').forEach(btn=>{
@@ -1754,6 +1766,11 @@ function closeSheet(id){
     returningSearchDock.classList.remove('waiting-for-keyboard');
     returningSearchDock = null;
   }
+  $(id).querySelectorAll('[data-settings-help-target]').forEach(button=>{
+    button.setAttribute('aria-expanded','false');
+    const body = $(button.dataset.settingsHelpTarget);
+    if(body)body.hidden = true;
+  });
   $(id).classList.remove('open','sheet-entering');
   $(id).style.zIndex = '';
   updateFullPageState();

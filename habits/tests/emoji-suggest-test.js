@@ -97,6 +97,60 @@ function check(label, cond, extra){
   check('picker includes every fallback generic', fallbacks.generic.every(e => fallbacks.picker.includes(e)));
   check('picker includes generally used mapped emojis', ['🏃','☕','📚','💼','🧘'].every(e => fallbacks.picker.includes(e)));
 
+  // --- general-English catalog tier: Unicode 17.0 + CLDR annotations + English morphology ---
+  // Far beyond habits, deterministic across runs, zero per-domain hacks, and
+  // 100% of non-flag base concepts are visible in Stage-1 clusters (<= 80 fields).
+  const general = await page.evaluate(async () => {
+    await ensureEmojiCatalog();
+    const words = ['superhero','superh','superhero training','glitter','sparkle','sparkles','disco','wizard','witch','dinosaur','donut','boba',
+      'astronaut','astronauts','volcano','volcanoes','cactus','detective','unicorn','compass','pirate','billiards','heartbreak',
+      'congratulations','secret','sick','fever','idea','burn','gold','slow','melt','password','protect','chef','archery','darts','saturn',
+      'pay rent','cat','cats','cat face','bread','baguette','star','stars','notebook','houseplant','campfire','birdwatching','beekeeping',
+      'running','runni','hiking','plane','planet','plan','glowing','telescope','swan','family','eyeglasses','japan trip','japan',
+      'check weather','change oil','waterfall','zzzzz','vook','berd','starter','team','origami','supermarket','sourdough'];
+    const run = () => Object.fromEntries(words.map(w => [w, emojiLexicalMatch(w)?.emoji || null]));
+    const index = emojiConceptIndex();
+    const clusters = emojiConceptClusters();
+    const totalClusterRows = clusters.reduce((s, c) => s + c.rows.length, 0);
+    const visibleClusterRows = clusters.reduce((s, c) => s + c.rows.filter(r => c.text.includes(r.name)).length, 0);
+    return {
+      words, first: run(), second: run(),
+      items: index.items.length, flags: index.items.filter(i => i.flag).length,
+      clusters: clusters.length, maxCluster: Math.max(...clusters.map(c => c.rows.length)),
+      totalClusterRows, visibleClusterRows,
+      forms: ['running','hiking','volcanoes','cats','colour','boxes','leaves','glittery'].map(w => [w, emojiWordForms(w)]),
+      suggestions: ['superhero','origami','glitter'].map(w => [w, suggestEmojiFor(w)]),
+      picker: PICKER_EMOJIS.length
+    };
+  });
+  check('catalog index keeps ~1.5k base concepts (no skin tones, gendered variants collapsed)', general.items - general.flags > 1400 && general.items - general.flags < 1700, general.items - general.flags);
+  check('catalog concept clusters fit the 80-field rankFields bound with 100% emoji coverage',
+    general.clusters <= 80 && general.maxCluster <= 80 && general.visibleClusterRows === general.totalClusterRows,
+    JSON.stringify({ clusters: general.clusters, maxCluster: general.maxCluster, vis: general.visibleClusterRows, total: general.totalClusterRows }));
+  check('lexical match is deterministic across repeated runs', JSON.stringify(general.first) === JSON.stringify(general.second));
+  const expectedGeneral = {
+    'superhero':'🦸','superh':'🦸','superhero training':'🦸','glitter':'🪩','sparkle':'✨','sparkles':'✨','disco':'🪩',
+    'wizard':['🧙','🪄'],'witch':['🧙','🧹'],'dinosaur':['🦕','🦖'],'donut':'🍩','boba':'🧋',
+    'astronaut':'🧑‍🚀','astronauts':'🧑‍🚀','volcano':'🌋','volcanoes':'🌋','cactus':'🌵','detective':'🕵️','unicorn':'🦄','compass':'🧭',
+    'pirate':'🏴‍☠️','billiards':'🎱','heartbreak':'💔','congratulations':'👏','secret':'🤐','sick':['🤒','🤢'],'fever':'🤧','idea':'💡',
+    'burn':['🔥','❤️‍🔥'],'gold':['🥇','🏅'],'slow':'🦥','melt':'🫠','password':'🔑','protect':'🪬','chef':'🧑‍🍳','archery':'🏹','darts':'🎯','saturn':'🪐',
+    'pay rent':'🧾','cat':'🐈','cats':'🐈','cat face':'🐱','bread':'🍞','baguette':'🥖','star':'⭐','stars':'⭐','notebook':'📓',
+    'houseplant':'🪴','campfire':'🔥','birdwatching':'🐦','beekeeping':'🐝',
+    'running':'🏃','runni':'🏃','hiking':'🚶','plane':'✈️','planet':'🪐','plan':'📋','glowing':'🌟','telescope':'🔭',
+    'swan':'🦢','family':'👪','eyeglasses':'👓','japan trip':'🇯🇵','japan':'🇯🇵',
+    'check weather':'🌡️','change oil':'🛢️',
+    'waterfall':null,'zzzzz':null,'vook':null,'berd':null,'starter':null,'team':null,'origami':null,'supermarket':null,'sourdough':null
+  };
+  for(const [word, expected] of Object.entries(expectedGeneral)){
+    const okMatch = Array.isArray(expected) ? expected.includes(general.first[word]) : general.first[word] === expected;
+    check(`general: ${word} -> ${expected === null ? 'null' : Array.isArray(expected) ? expected.join('/') : expected}`, okMatch, `got ${JSON.stringify(general.first[word])}`);
+  }
+  check('English morphology strips inflection for the catalog (running/hiking/volcanoes/cats/colour/leaves/glittery)',
+    ['running','hiking','volcanoes','cats','colour','boxes','leaves','glittery'].every((w, i) => general.forms[i][1].includes(['run','hike','volcano','cat','color','box','leaf','glitter'][i])),
+    JSON.stringify(general.forms));
+  check('unmatched general words still get a generic from the quick-pick row', fallbacks.generic.includes(general.suggestions[1][1]), general.suggestions[1][1]);
+  check('suggestEmojiFor resolves general English through the lexical tiers', general.suggestions[0][1] === '🦸' && general.suggestions[2][1] === '🪩', JSON.stringify(general.suggestions));
+
   // --- generic quick-pick rows ---
   const rows = await page.evaluate(() => {
     const tingRow = document.getElementById('ting-generic-emoji');
@@ -146,11 +200,35 @@ function check(label, cond, extra){
   await page.waitForTimeout(500);
   check('typing "running" auto-fills 🏃', (await page.locator('#ting-emoji').inputValue()) === '🏃', await page.locator('#ting-emoji').inputValue());
 
+  // --- no flicker while typing: a catalog word resolves from its prefix and
+  // stays; an unmatched word keeps its fallback instead of rehashing per key ---
+  const tileValue = async () => page.locator('#ting-emoji').inputValue();
+  await nameInput.fill('superh');
+  await page.waitForTimeout(450);
+  check('typing "superh" resolves to 🦸 from the catalog prefix', (await tileValue()) === '🦸', await tileValue());
+  for(const partial of ['superhe', 'superher', 'superhero']){
+    await nameInput.fill(partial);
+    await page.waitForTimeout(400);
+    check(`tile stays 🦸 while typing "${partial}"`, (await tileValue()) === '🦸', await tileValue());
+  }
+  await nameInput.fill('qz');
+  await page.waitForTimeout(450);
+  const heldGeneric = await tileValue();
+  check('unmatched word fills a generic', await page.evaluate(val => GENERIC_EMOJIS.includes(val), heldGeneric), heldGeneric);
+  for(const partial of ['qzx', 'qzxk', 'qzxkw']){
+    await nameInput.fill(partial);
+    await page.waitForTimeout(400);
+    check(`generic is held while typing "${partial}" (no rehash flicker)`, (await tileValue()) === heldGeneric, `${heldGeneric} -> ${await tileValue()}`);
+  }
+  await nameInput.fill('superhero');
+  await page.waitForTimeout(450);
+  check('switching back to a catalog word replaces the generic', (await tileValue()) === '🦸', await tileValue());
   await nameInput.fill('zzzzz');
-  await page.waitForTimeout(500);
-  const genericFill = await page.locator('#ting-emoji').inputValue();
+  await page.waitForTimeout(450);
+  const genericFill = await tileValue();
   const genericOk = await page.evaluate(val => GENERIC_EMOJIS.includes(val), genericFill);
   check('gibberish name fills a neutral generic emoji', genericOk, genericFill);
+  check('a different unmatched name gets its own fallback', genericFill === await page.evaluate(() => pickGenericEmoji('zzzzz')), genericFill);
   const editorHidden = await page.evaluate(() => document.getElementById('ting-emoji-edit').hidden);
   check('add sheet stays uncluttered: editor not auto-revealed on no match', editorHidden);
   await page.locator('#ting-emoji-preview').click();
@@ -328,19 +406,23 @@ function check(label, cond, extra){
   let catalogRequests = 0;
   await desktop.route('**/lib/emoji/catalog.json',async route=>{
     catalogRequests++;
-    if(catalogRequests === 1)await route.fulfill({status:503,body:'unavailable'});
+    // #1 is the lazy fetch on first typing, #2 the picker open; both fail so
+    // the fallback path is exercised, and the search retries successfully.
+    if(catalogRequests <= 2)await route.fulfill({status:503,body:'unavailable'});
     else await route.continue();
   });
   await desktop.goto(baseUrl,{waitUntil:'networkidle'});
   check('catalog does not load on startup', catalogRequests === 0);
   await desktop.locator('#bar-open-add').click();
   await desktop.locator('#ting-message').fill('Desktop emoji');
+  await desktop.waitForFunction(()=>_emojiCatalogFailed === true);
+  check('first typing lazily fetches the catalog for the general-English tier', catalogRequests === 1);
   await desktop.locator('#ting-emoji-preview').click();
   await desktop.locator('#ting-emoji-status').waitFor();
   check('catalog failure leaves common emoji usable', await desktop.locator('#ting-generic-emoji button').count() === 80);
   await desktop.locator('#ting-emoji-search').fill('otter');
   await desktop.waitForFunction(()=>_emojiCatalog?.length >= 3900);
-  check('catalog retries successfully', catalogRequests === 2);
+  check('catalog retries successfully', catalogRequests === 3);
   check('desktop keeps emoji search focused', await desktop.locator('#ting-emoji-search').evaluate(el=>document.activeElement === el));
   await desktop.locator('#ting-emoji-search').fill('');
   const gridBox = await desktop.locator('#ting-generic-emoji').boundingBox();

@@ -725,6 +725,7 @@ function seedScript(){
     const rowHtml = document.getElementById('order-link-rows')?.innerHTML || '';
     const title = document.getElementById('order-link-title')?.textContent || '';
     const sub = document.getElementById('order-link-sub')?.textContent || '';
+    const help = document.getElementById('order-link-help')?.textContent || '';
     saveOrderLinkSheet();
     const edges = orderConstraintsForDay(dayStart(Date.now()));
 
@@ -758,7 +759,7 @@ function seedScript(){
     return {
       handleCount:handles.length,
       dayRowCount:dayRows.length,
-      sheetOpen, rows, summaryHtml, rowHtml, title, sub,
+      sheetOpen, rows, summaryHtml, rowHtml, title, sub, help,
       edgeCount:edges.length,
       editedCount:edited.length,
       editedDirect:edited.some(e=>e.beforeHid==='t-email' && e.afterHid==='t-deep' && e.adjacency==='direct'),
@@ -776,7 +777,7 @@ function seedScript(){
   assert(ui.handleCount >= 1 && ui.dayRowCount >= 1, 'draggable fill rows include hidden grip handles');
   assert(ui.sheetOpen && ui.rows === 2, 'order sheet opens with after + before rows');
   assert(ui.title === 'Keep this position?', 'sheet title confirms the dropped position');
-  assert(/above or below/.test(ui.sub) && /Every time/.test(ui.sub), 'sheet sub explains directional choices');
+  assert(/today/i.test(ui.sub) && /above or below/.test(ui.help) && /Every time/.test(ui.help), 'sheet sub scopes the day and info help explains directional choices');
   assert(/🧠/.test(ui.summaryHtml) && /✉️/.test(ui.rowHtml) && /🚶/.test(ui.rowHtml), 'sheet shows emojis');
   assert(/Place below/.test(ui.rowHtml) && /Place above/.test(ui.rowHtml),
     'neighbor rows say whether the habit goes below or above');

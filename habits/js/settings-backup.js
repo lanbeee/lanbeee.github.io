@@ -249,9 +249,8 @@ function renderCalendarImportControls(items = load()){
   select.innerHTML = options.join('');
   const hint = $('calendar-credit-hint');
   if(hint){
-    hint.textContent = habits.length
-      ? 'Phone, ICS and PDF meetings count. Events you add in Tings do not.'
-      : 'Choose a habit with daily hours to count phone, ICS and PDF meetings.';
+    hint.hidden = habits.length > 0;
+    hint.textContent = habits.length ? '' : 'Needs a build or limit habit with daily hours.';
   }
   const allDaySelect = $('calendar-allday-mode');
   if(allDaySelect){

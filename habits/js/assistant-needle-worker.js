@@ -34,17 +34,18 @@ function needleInit(system, tools){
   usedTokens = n;
   if(n > NEEDLE_CONTEXT_BUDGET)throw new Error('This part has too many settings for one model pass. Split it into smaller parts.');
 }
-function needleComplete(text){
-  if(usedTokens + Math.ceil(text.length / 2) + 768 > 8192)throw new Error('This conversation needs a fresh context. Try the unfinished part again.');
+function needleComplete(text, maxNewTokens = 768){
+  const budget = Math.max(16, Math.min(768, Number(maxNewTokens) || 768));
+  if(usedTokens + Math.ceil(text.length / 2) + budget > 8192)throw new Error('This conversation needs a fresh context. Try the unfinished part again.');
   const n = engine.ccall('needle_complete','number',
-    ['string','number','number','number','number','number'],[text,0,0,768,output,OUTPUT_CAPACITY]);
+    ['string','number','number','number','number','number'],[text,0,0,budget,output,OUTPUT_CAPACITY]);
   if(n < 0)throw new Error(needleError());
   const result = JSON.parse(engine.UTF8ToString(output));
   // Native failures can arrive as JSON as well as a negative return code.
   // Both must use the same recovery/clarification path below.
   if(result.success === false || result.type === 'error')throw new Error(result.error || 'The assistant could not complete this request.');
   result._promptTokens = usedTokens + Math.ceil(text.length / 2);
-  usedTokens = result._promptTokens + 768;
+  usedTokens = result._promptTokens + budget;
   return result;
 }
 
@@ -57,18 +58,40 @@ function needleEmbedding(text){
   if(!ptr)throw new Error('Not enough memory for the assistant.');
   try{
     if(engine.ccall('needle_embed','number',types,[text,0,0,ptr,n]) < 0)throw new Error(needleError());
-    const vector = Array.from(new Float32Array(engine.HEAPU8.buffer,ptr,n));
-    const length = Math.sqrt(vector.reduce((sum,x)=>sum + x*x,0)) || 1;
-    const normalized = vector.map(x=>x / length);
-    // Bound memory across many conversations; model state itself is retained.
-    if(embeddings.size >= 512)embeddings.clear();
+    const raw = new Float32Array(engine.HEAPU8.buffer,ptr,n);
+    let sumSq = 0;
+    for(let i = 0; i < n; i++)sumSq += raw[i] * raw[i];
+    const inv = 1 / (Math.sqrt(sumSq) || 1);
+    const normalized = new Float32Array(n);
+    for(let i = 0; i < n; i++)normalized[i] = raw[i] * inv;
+    // Bound memory across many conversations (~12 MB max at 1024 x 3072 f32);
+    // model state itself is retained.
+    if(embeddings.size >= 1024)embeddings.clear();
     embeddings.set(text,normalized);
     return normalized;
   }finally{ engine._free(ptr); }
 }
+function needleDot(a, b){
+  let sum = 0;
+  const len = Math.min(a.length, b.length);
+  for(let i = 0; i < len; i++)sum += a[i] * b[i];
+  return sum;
+}
 function needleSimilarity(query, text){
-  const vector = needleEmbedding(text);
-  return query.reduce((sum,x,i)=>sum + x * vector[i],0);
+  return needleDot(query, needleEmbedding(text));
+}
+function needleCenterVector(vec, mean){
+  const n = vec.length;
+  const out = new Float32Array(n);
+  let sumSq = 0;
+  for(let i = 0; i < n; i++){
+    const v = vec[i] - mean[i];
+    out[i] = v;
+    sumSq += v * v;
+  }
+  const inv = 1 / (Math.sqrt(sumSq) || 1);
+  for(let i = 0; i < n; i++)out[i] *= inv;
+  return out;
 }
 
 // The model selects tools. Embeddings rank only optional fields inside those
@@ -239,12 +262,31 @@ self.onmessage = event=>{
         active=null;
         const fields=Array.isArray(data.fields) ? data.fields.slice(0,80) : [];
         const queries=Array.isArray(data.queries) ? data.queries.slice(0,13) : [];
-        const rankings=queries.map(text=>{
-          const query=needleEmbedding(String(text));
-          return fields.map(field=>({id:field.id,score:needleSimilarity(query,String(field.text))}))
-            .sort((a,b)=>b.score-a.score).slice(0,3);
-        });
-        self.postMessage({id:data.id,result:{rankings}});
+        const topK=Math.max(1, Math.min(10, Number(data.topK) || 3));
+        const useCenter=Boolean(data.center) && fields.length >= 2;
+        if(useCenter){
+          // Mean-centering removes Needle 3's narrow decoder anisotropy cone
+          // (~0.86-0.94 raw baseline cosine) so genuine semantic matches stand
+          // cleanly above background noise.
+          const fieldVecs=fields.map(field=>needleEmbedding(String(field.text)));
+          const dim=fieldVecs[0]?.length || 0;
+          const mean=new Float32Array(dim);
+          for(const vec of fieldVecs)for(let i=0;i<dim;i++)mean[i]+=vec[i] / fieldVecs.length;
+          const centeredFields=fieldVecs.map(vec=>needleCenterVector(vec, mean));
+          const rankings=queries.map(text=>{
+            const qCentered=needleCenterVector(needleEmbedding(String(text)), mean);
+            return fields.map((field, idx)=>({id:field.id,score:needleDot(qCentered, centeredFields[idx])}))
+              .sort((a,b)=>b.score-a.score).slice(0,topK);
+          });
+          self.postMessage({id:data.id,result:{rankings,centered:true}});
+        }else{
+          const rankings=queries.map(text=>{
+            const query=needleEmbedding(String(text));
+            return fields.map(field=>({id:field.id,score:needleSimilarity(query,String(field.text))}))
+              .sort((a,b)=>b.score-a.score).slice(0,topK);
+          });
+          self.postMessage({id:data.id,result:{rankings}});
+        }
       }else if(data.type === 'focus'){
         if(!engine)throw new Error('The assistant is not loaded.');
         // A bounded routing menu or extraction schema, then a reset. The host checks the
@@ -253,7 +295,7 @@ self.onmessage = event=>{
         const tools=Array.isArray(data.tools) ? data.tools.slice(0,16) : [];
         needleInit(data.system || '', tools);
         const startedAt = Date.now();
-        const result = needleComplete(String(data.request || ''));
+        const result = needleComplete(String(data.request || ''), data.maxNewTokens);
         result._inference = {startedAt, endedAt:Date.now(), heapBytes:engine.HEAPU8.byteLength};
         self.postMessage({id:data.id,result});
       }else if(data.type === 'complete'){

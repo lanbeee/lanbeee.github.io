@@ -108,12 +108,16 @@ function collectScheduledAgendaEvents(data,dayKey,settings){
   (data || []).forEach((h,i)=>{
     if(!h || isCalendarIgnored(h,settings))return;
     if(isLocalAppointment(h)){
-      // Carry yesterday's occurrence through midnight with its original identity.
-      const midnight=new Date(`${dayKey}T00:00:00`),previous=new Date(midnight);
+      // Carry yesterday's occurrence through midnight and catch negative-offset
+      // relative timings from tomorrow that land inside this calendar day.
+      const midnight=new Date(`${dayKey}T00:00:00`),previous=new Date(midnight),next=new Date(midnight);
       previous.setDate(previous.getDate()-1);
-      for(const key of [dateKey(previous.getTime()),dayKey]){
+      next.setDate(next.getDate()+1);
+      for(const key of [dateKey(previous.getTime()),dayKey,dateKey(next.getTime())]){
         const occurrence=appointmentOccurrence(h,key);
-        if(occurrence && occurrence.end>midnight.getTime())out.push({h,i,eventTime:occurrence.start,...occurrence});
+        if(occurrence && occurrence.end>midnight.getTime() && occurrence.start<next.getTime()){
+          out.push({h,i,eventTime:occurrence.start,...occurrence});
+        }
       }
       return;
     }

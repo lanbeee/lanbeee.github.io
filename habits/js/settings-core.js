@@ -281,9 +281,10 @@ function syncAddEffortUi(){
   $('ting-auto-mark-row').hidden = $('ting-completion-mode').value !== 'minutes';
   $('ting-chunk-row').hidden = $('ting-breakable').getAttribute('aria-pressed') !== 'true';
   const mode = $('ting-completion-mode').value;
-  $('add-completion-hint').textContent = mode === 'manual' ? 'Mark it yourself when you finish.'
-    : mode === 'duration' ? 'Scheduled sessions are marked done automatically when their time is up.'
-    : 'Marked done automatically this many minutes after the scheduled start.';
+  $('add-completion-hint').hidden = mode === 'manual';
+  $('add-completion-hint').textContent = mode === 'manual' ? ''
+    : mode === 'duration' ? 'Uses the scheduled end time.'
+    : 'Minutes after the scheduled start.';
 }
 
 function applyAddProfile(profile){
@@ -333,7 +334,7 @@ function applyAddProfile(profile){
   const start = profile.defaults.allowedTimeStart;
   const end = profile.defaults.allowedTimeEnd;
   const timeText = start === null && end === null ? 'any time' : `${start === null ? 'start of day' : minutesToTimeInput(start)}–${end === null ? 'end of day' : minutesToTimeInput(end)}`;
-  $('add-defaults-summary').textContent = `Schedule defaults: ${dayText} · ${timeText}. Adjust days and hours after adding, or change new item defaults below.`;
+  $('add-defaults-summary').textContent = `${dayText} · ${timeText}`;
   syncAddEffortUi();
   syncAddTypeUi(selectedType);
   if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
@@ -496,6 +497,7 @@ function closeSettingsSheet(){
   if(detailIdx != null && ($('detail-sheet')?.classList.contains('open') || getPane()?.dataset.activeSheet === 'detail-sheet')){
     document.querySelectorAll('#detail-sheet .time-endpoint.is-dynamic').forEach(endpoint=>{
       if(endpoint.closest('.habit-option-row'))refreshHabitScheduleOptionEndpoint(endpoint);
+      else if(endpoint.closest('#detail-appointment-editor') && typeof refreshAppointmentTimeEndpoint === 'function')refreshAppointmentTimeEndpoint(endpoint);
       else refreshTimeResolvedFor(endpoint);
     });
     // Editing a place or weather profile can add/remove the last condition

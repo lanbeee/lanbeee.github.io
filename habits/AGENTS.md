@@ -44,6 +44,7 @@ Results land in `test-results/`. Pass `--verbose` to stream every assertion. Sui
 6. **Cold-open GLPK stays at 4 seconds.** Do not raise `nativeLimitSeconds` on first paint, idle cache refresh, or user edits. Extra budget is only the while-open imminent tick (`tickReplan` when the next row is inside `HOME_AGENDA_IMMINENT_MS`) or background refinement after a usable agenda is on screen. Full rules: `docs/planner.md`.
 7. **Home-list card taps go through `js/tap.js` `bindTap`.** Do not add another pointerdown/up/cancel binder on habit, busy-time, or travel cards. `openSheet` arms a backdrop guard so a recovered tap cannot dismiss the sheet it just opened.
 8. **Phone text entry must clear the keyboard.** Keep the focused field and its next action visible in the remaining viewport, including Quick Start and nested place/weather editors. Account for visual-viewport shrink/offset and Android WebView resize once each. Recalculate when the keyboard closes, and drop reserved coach space when the tour ends.
+9. **Keep screens focused.** Prefer clear labels. Skip hints that repeat a control or its value. Put optional explanations behind the existing circled info button. Keep warnings, errors, and consequences needed for a decision visible. Check changes at 320px wide.
 
 ## Where code lives
 

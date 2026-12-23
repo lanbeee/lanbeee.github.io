@@ -150,7 +150,8 @@
 .custom-app-editor[hidden]{display:none;}
 .custom-app-editor input{min-width:0;margin:0;height:34px;font-size:12px;padding:6px 8px;}
 .custom-app-editor #detail-custom-app-launch{grid-column:1/3;grid-row:2;}
-.custom-app-editor .custom-app-hint{grid-column:1/-1;grid-row:3;margin:0;font-size:10.5px;line-height:1.4;color:var(--text3);}
+.custom-app-editor .custom-app-help{grid-column:1/-1;margin:0;}
+.custom-app-editor .custom-app-hint{margin:0;font-size:11.5px;line-height:1.4;color:inherit;}
 .link-list{display:flex;flex-direction:column;gap:6px;}
 .link-list:empty{display:none;}
 .link-row{
@@ -415,9 +416,8 @@ body .minimal-detail .detail-full-only:not(.detail-field-revealed){display:none 
 }
 .detail-summary-page > *{flex-shrink:0;}
 .detail-summary-entry{display:grid;gap:6px;}
-.detail-summary-entry h3,.detail-summary-entry p{margin:0;}
-.detail-summary-entry h3{font-size:16px;}
-.detail-summary-entry p{font-size:13px;color:var(--text2);}
+.detail-summary-entry h3{margin:0;font-size:16px;}
+.detail-sheet .settings-help-body{scroll-margin-bottom:90px;}
 /* Keep the single search entry legible beside the composer on phones,
    but collapse to the loupe on narrow (<=360px) screens so the composer
    placeholder never wraps onto two lines. */

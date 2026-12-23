@@ -187,13 +187,13 @@ function setBulkStep(step){
   bulkStep = step;
   $('bulk-search').hidden = step !== 'pick';
   $('bulk-settings-search').hidden = step !== 'change';
-  $('bulk-step-hint').textContent = step === 'pick' ? '1 of 3 · Select the items to edit together.'
+  $('bulk-step-hint').textContent = step === 'pick' ? 'Step 1 of 3'
     : step === 'change' ? (bulkOpenedFromHomeSelect
-      ? `Choose changes for ${bulkSelected.size} item${bulkSelected.size === 1 ? '' : 's'}. Other settings stay as they are.`
-      : `2 of 3 · Choose changes for ${bulkSelected.size} items. Other settings stay as they are.`)
+      ? 'Unchanged settings stay as-is.'
+      : 'Step 2 of 3 · Unchanged settings stay as-is.')
     : (bulkOpenedFromHomeSelect
-      ? 'Check the changes before applying.'
-      : '3 of 3 · Check the changes before applying.');
+      ? 'Review before applying.'
+      : 'Step 3 of 3');
   if(changed)$('bulk-edit-sheet').querySelector('.bulk-edit-scroll').scrollTop = 0;
   if(typeof scheduleKeyboardLayout === 'function')scheduleKeyboardLayout();
   const steps = {pick:'bulk-edit-pick',change:'bulk-edit-change',review:'bulk-edit-review'};

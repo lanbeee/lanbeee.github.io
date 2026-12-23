@@ -1764,10 +1764,39 @@ function renderPresencePickerBody(){
     wrap.innerHTML = '<p class="field-hint">Add places in settings first.</p>';
     return;
   }
-  const pinnedNote = presence.pinned
-    ? '<p class="field-hint" style="flex-basis:100%;margin-top:4px;">Pinned manually — tap “use my location” to auto-update.</p>'
+  const s = sortSettings || loadSortSettings();
+  const liveOn = Boolean(s.locationOptIn || currentCoord);
+  const gpsMatchedId = currentCoord ? matchLocationId(currentCoord.lat, currentCoord.lng, registry) : null;
+  const gpsMatchedLoc = gpsMatchedId ? registry.find(l=>l.id === gpsMatchedId) : null;
+  const accuracyText = currentCoord && Number.isFinite(currentCoord.accuracy) ? ` (±${Math.round(currentCoord.accuracy)}m)` : '';
+  let liveCopy = 'Live location off';
+  if(currentCoord){
+    if(presence.pinned && gpsMatchedLoc && gpsMatchedLoc.id !== presence.id){
+      liveCopy = `Live location on · GPS sees ${gpsMatchedLoc.name}${accuracyText}`;
+    }else if(presence.gps && presence.kind === 'at'){
+      liveCopy = `Live location on · at ${presence.name}${accuracyText}`;
+    }else if(presence.gps && presence.kind === 'near'){
+      const dist = typeof presenceFormatDistance === 'function' ? presenceFormatDistance(presence.metres) : `${Math.round(presence.metres || 0)}m`;
+      liveCopy = `Live location on · ${dist} from ${presence.name}`;
+    }else{
+      liveCopy = `Live location on${accuracyText}`;
+    }
+  }else if(s.locationOptIn){
+    liveCopy = 'Live location on · finding you…';
+  }
+  const hasGeo = Boolean(locationProvider() || nativeFusedLocationAvailable()) && locationContextAllowed();
+  const liveToggleBtn = hasGeo
+    ? `<button type="button" class="mini-text-btn presence-live-btn" aria-label="turn ${liveOn ? 'off' : 'on'} live location" data-presence-live-toggle="${liveOn ? 'off' : 'on'}">${liveOn ? 'turn off' : 'turn on'}</button>`
     : '';
-  wrap.innerHTML = registry.map(loc=>{
+  const liveCardHtml = `<div class="presence-live-card ${currentCoord ? 'is-live' : s.locationOptIn ? 'is-searching' : 'is-off'}">
+    <span class="presence-live-dot" aria-hidden="true"></span>
+    <span class="presence-live-text">${escapeHtml(liveCopy)}</span>
+    ${liveToggleBtn}
+  </div>`;
+  const pinnedNote = presence.pinned
+    ? '<p class="field-hint" style="flex-basis:100%;margin-top:4px;">Pinned manually. Use my location to unpin.</p>'
+    : '';
+  wrap.innerHTML = liveCardHtml + registry.map(loc=>{
     const on = current === loc.id;
     const gpsAt = presence.gps && presence.kind === 'at' && presence.id === loc.id;
     return `<button type="button" class="topic-chip location-chip ${on ? 'on' : ''} ${gpsAt ? 'gps-matched' : ''}" data-presence-pick="${escapeHtml(loc.id)}"><i class="ti ti-map-pin" aria-hidden="true"></i>${escapeHtml(loc.name)}</button>`;

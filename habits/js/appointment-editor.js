@@ -13,12 +13,183 @@ function setAppointmentWeekdayChips(host,weekdays){
   });
 }
 function appointmentFields(prefix,a={repeat:'once',startDate:todayIso(),weekdays:[new Date().getDay()],startMinute:540,until:''}){
+  const timeHtml = prefix === 'add-appt'
+    ? `<label class="planning-field">Starts at<input type="time" id="${prefix}-time" class="plan-time-input" value="${minutesToTimeInput(a.startMinute)}" required></label>`
+    : `<div class="planning-field appointment-time-field"><span class="appointment-time-label">Starts at</span>${typeof uiTimeEndpointHtml === 'function'
+      ? uiTimeEndpointHtml({field:'start',inputId:`${prefix}-time`,prefix:'event start',endpointLabel:'at',fixedClass:'plan-time-input'})
+      : `<input type="time" id="${prefix}-time" class="plan-time-input" value="${minutesToTimeInput(a.startMinute)}" required>`}</div>`;
   return `<label class="planning-field">Repeats<select id="${prefix}-repeat" class="settings-select"><option value="once"${a.repeat==='once'?' selected':''}>once</option><option value="weekly"${a.repeat==='weekly'?' selected':''}>every week</option><option value="monthly"${a.repeat==='monthly'?' selected':''}>every month</option></select></label>
     <div id="${prefix}-monthly">${ordinalWeekdayEditor(a.ordinalWeekdays)}</div>
     <label class="planning-field">Starts<input type="date" id="${prefix}-date" class="plan-date-input" value="${a.startDate}" required></label>
     <div id="${prefix}-weekly"><span class="settings-sublabel">On these days</span><div class="schedule-chip-row" role="group" aria-label="Repeat weekdays">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((name,d)=>`<button type="button" class="schedule-chip${a.weekdays.includes(d)?' on':''}" data-appointment-day="${d}" aria-pressed="${a.weekdays.includes(d)}">${name}</button>`).join('')}</div>
     <label class="planning-field">Until<input type="date" id="${prefix}-until" class="plan-date-input" value="${a.until}" min="${a.startDate}"></label></div>
-    <label class="planning-field">Starts at<input type="time" id="${prefix}-time" class="plan-time-input" value="${minutesToTimeInput(a.startMinute)}" required></label>`;
+    ${timeHtml}`;
+}
+function appointmentTimeEndpoint(prefix){
+  return $(`${prefix}-time`)?.closest('.time-endpoint') || null;
+}
+function appointmentRuleFromEndpoint(prefix,fallbackMinute=540){
+  const input=$(`${prefix}-time`);
+  const endpoint=appointmentTimeEndpoint(prefix);
+  const clockMin=timeInputToMinutes(input?.value);
+  const safeFallback=Number.isInteger(fallbackMinute) && fallbackMinute>=0 && fallbackMinute<1440 ? fallbackMinute : 540;
+  if(!endpoint || !endpoint.classList.contains('is-dynamic')){
+    return {
+      isDynamic:false,
+      startMinute:clockMin,
+      startAnchor:null,startOffsetMin:0,startDayOffset:0,
+      startCombine:null,startAnchor2:null,startOffsetMin2:0,startFixedMin2:null,startDayOffset2:0,
+      rawCombine:null,rawAnchor2:null,rawFixed2Value:''
+    };
+  }
+  const anchor=typeof cleanPrayerAnchor === 'function' ? cleanPrayerAnchor(endpoint.querySelector('.time-anchor')?.value) : null;
+  const offset=typeof readSignedOffset === 'function' ? readSignedOffset(endpoint.querySelector('.time-offset')) : 0;
+  const dayOffset=endpoint.querySelector('.time-day-next')?.getAttribute('aria-pressed') === 'true' ? 1 : 0;
+  const rawCombine=typeof cleanTimeCombine === 'function' ? cleanTimeCombine(endpoint.querySelector('.time-combine')?.value) : null;
+  const rawAnchor2=typeof cleanBlockedAnchor2 === 'function' ? cleanBlockedAnchor2(endpoint.querySelector('.time-anchor2')?.value) : null;
+  const rawFixed2Value=endpoint.querySelector('.time-fixed2')?.value || '';
+  const fixedMin2=rawAnchor2 === 'fixed' ? timeInputToMinutes(rawFixed2Value) : null;
+  const offset2=rawAnchor2 && rawAnchor2 !== 'fixed' && typeof readSignedOffset === 'function'
+    ? readSignedOffset(endpoint.querySelector('.time-offset2')) : 0;
+  const dayOffset2=rawAnchor2 && rawAnchor2 !== 'fixed'
+    && endpoint.querySelector('.time-day-next2')?.getAttribute('aria-pressed') === 'true' ? 1 : 0;
+  const validCombine=Boolean(rawCombine && rawAnchor2 && (rawAnchor2 !== 'fixed' || fixedMin2 != null));
+  return {
+    isDynamic:true,
+    startMinute:clockMin != null ? clockMin : safeFallback,
+    startAnchor:anchor,
+    startOffsetMin:anchor ? offset : 0,
+    startDayOffset:anchor ? dayOffset : 0,
+    startCombine:validCombine ? rawCombine : null,
+    startAnchor2:validCombine ? rawAnchor2 : null,
+    startOffsetMin2:validCombine && rawAnchor2 !== 'fixed' ? offset2 : 0,
+    startFixedMin2:validCombine && rawAnchor2 === 'fixed' ? fixedMin2 : null,
+    startDayOffset2:validCombine && rawAnchor2 !== 'fixed' ? dayOffset2 : 0,
+    rawCombine,rawAnchor2,rawFixed2Value
+  };
+}
+function syncAppointmentExprControls(endpoint){
+  if(!endpoint)return;
+  const a1=endpoint.querySelector('.time-anchor')?.value || '';
+  const day1=endpoint.querySelector('.time-day-next');
+  if(day1)day1.hidden=!a1;
+  const combine=typeof cleanTimeCombine === 'function' ? cleanTimeCombine(endpoint.querySelector('.time-combine')?.value) : null;
+  const expr2=endpoint.querySelector('.time-expr2');
+  if(expr2)expr2.hidden=!combine;
+  const a2=endpoint.querySelector('.time-anchor2')?.value || '';
+  const isFixed=a2 === 'fixed';
+  const fixed2=endpoint.querySelector('.time-fixed2');
+  if(fixed2)fixed2.hidden=!isFixed;
+  const day2=endpoint.querySelector('.time-day-next2');
+  if(day2)day2.hidden=!a2 || isFixed;
+  if(expr2){
+    expr2.querySelectorAll('.time-offset2, .time-offset-sign-btn, .time-offset-unit, .time-adjust-label').forEach(el=>{
+      el.hidden=isFixed;
+    });
+  }
+}
+function refreshAppointmentTimeEndpoint(endpoint){
+  const ep=endpoint || appointmentTimeEndpoint('detail-appt');
+  if(!ep)return;
+  syncAppointmentExprControls(ep);
+  if(typeof syncTimeRuleSummary === 'function')syncTimeRuleSummary(ep);
+  const node=ep.querySelector('.time-resolved');
+  const city=ep.querySelector('.time-set-city');
+  if(city)city.hidden=true;
+  if(!ep.classList.contains('is-dynamic')){
+    if(node){node.textContent='';node.dataset.dayLabel='';}
+    if(typeof syncTimeRulePreviewVisibility === 'function')syncTimeRulePreviewVisibility(ep);
+    return;
+  }
+  const rule=appointmentRuleFromEndpoint('detail-appt');
+  if(!rule.startAnchor){
+    if(node){node.textContent='';node.dataset.dayLabel='';}
+    if(typeof syncTimeRulePreviewVisibility === 'function')syncTimeRulePreviewVisibility(ep);
+    return;
+  }
+  const placeId=$('detail-appt-place')?.value || '';
+  const draftHabit={locationIds:placeId ? [placeId] : [],appointment:{repeat:'once',startDate:todayIso(),weekdays:[],ordinalWeekdays:[],exceptions:{},...rule}};
+  const settings=sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
+  const loc=typeof habitPrayerLocation === 'function' ? habitPrayerLocation(draftHabit,settings) : null;
+  if(!loc){
+    if(node){node.textContent='Set your home city to calculate this time.';node.dataset.dayLabel='';}
+    if(city)city.hidden=false;
+    if(typeof syncTimeRulePreviewVisibility === 'function')syncTimeRulePreviewVisibility(ep);
+    return;
+  }
+  const previewDay=($('detail-appt-scope')?.value === 'date' && $('detail-appt-occurrence')?.value)
+    || $('detail-appt-date')?.value || todayIso();
+  const resolved=typeof resolveAppointmentStartMinute === 'function'
+    ? resolveAppointmentStartMinute(draftHabit,previewDay,{}) : null;
+  if(!resolved){
+    if(node){node.textContent='—';node.dataset.dayLabel='';}
+  }else{
+    // The computed start may differ from the anchor after offsets or comparisons.
+    if(node){
+      const date=new Date(previewDay+'T12:00:00');
+      date.setDate(date.getDate()+Math.floor(resolved.minute/1440));
+      node.dataset.dayLabel='';
+      node.textContent=date.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' · '+formatTimeShort(((resolved.minute%1440)+1440)%1440);
+    }
+  }
+  if(typeof syncTimeRulePreviewVisibility === 'function')syncTimeRulePreviewVisibility(ep);
+}
+function paintAppointmentTimeEndpoint(endpoint,rule,fallbackMinute=540){
+  if(!endpoint)return;
+  const fixedInput=endpoint.querySelector('.time-fixed');
+  const dynWrap=endpoint.querySelector('.time-dynamic');
+  const anchorSel=endpoint.querySelector('.time-anchor');
+  const offsetInput=endpoint.querySelector('.time-offset');
+  const dayBtn=endpoint.querySelector('.time-day-next');
+  const combineSel=endpoint.querySelector('.time-combine');
+  const anchor2Sel=endpoint.querySelector('.time-anchor2');
+  const offset2Input=endpoint.querySelector('.time-offset2');
+  const fixed2Input=endpoint.querySelector('.time-fixed2');
+  const day2Btn=endpoint.querySelector('.time-day-next2');
+  const anchor=typeof cleanPrayerAnchor === 'function' ? cleanPrayerAnchor(rule && rule.startAnchor) : null;
+  const minute=Number.isInteger(rule?.startMinute) ? rule.startMinute : fallbackMinute;
+  if(fixedInput)fixedInput.value=minutesToTimeInput(minute);
+  if(anchor){
+    endpoint.classList.add('is-dynamic');
+    if(fixedInput){fixedInput.hidden=true;fixedInput.required=false;}
+    if(dynWrap)dynWrap.hidden=false;
+    if(anchorSel)anchorSel.value=anchor;
+    if(offsetInput){
+      const off=normalizePrayerOffset(rule.startOffsetMin);
+      offsetInput.value=Math.abs(off) || '';
+      if(typeof syncOffsetSign === 'function')syncOffsetSign(offsetInput,off);
+    }
+    if(dayBtn)dayBtn.setAttribute('aria-pressed',normalizeAnchorDayOffset(rule.startDayOffset)===1?'true':'false');
+    const combine=cleanTimeCombine(rule.startCombine);
+    if(combineSel)combineSel.value=combine || '';
+    const a2=combine && typeof cleanBlockedAnchor2 === 'function' ? cleanBlockedAnchor2(rule.startAnchor2) : '';
+    if(anchor2Sel)anchor2Sel.value=a2 || '';
+    if(offset2Input){
+      const off2=normalizePrayerOffset(rule.startOffsetMin2);
+      offset2Input.value=Math.abs(off2) || '';
+      if(typeof syncOffsetSign === 'function')syncOffsetSign(offset2Input,off2);
+    }
+    if(fixed2Input){
+      const f2=normalizeTimeMinutes(rule.startFixedMin2);
+      fixed2Input.value=minutesToTimeInput(f2 != null ? f2 : 1200);
+    }
+    if(day2Btn)day2Btn.setAttribute('aria-pressed',normalizeAnchorDayOffset(rule.startDayOffset2)===1?'true':'false');
+  }else{
+    endpoint.classList.remove('is-dynamic');
+    if(fixedInput){fixedInput.hidden=false;fixedInput.required=true;}
+    if(dynWrap)dynWrap.hidden=true;
+    if(anchorSel)anchorSel.value='';
+    if(offsetInput){offsetInput.value='';if(typeof syncOffsetSign === 'function')syncOffsetSign(offsetInput,0);}
+    if(dayBtn)dayBtn.setAttribute('aria-pressed','false');
+    if(combineSel)combineSel.value='';
+    if(anchor2Sel)anchor2Sel.value='';
+    if(offset2Input){offset2Input.value='';if(typeof syncOffsetSign === 'function')syncOffsetSign(offset2Input,0);}
+    if(day2Btn)day2Btn.setAttribute('aria-pressed','false');
+  }
+  if(typeof syncTimeModeWord === 'function')syncTimeModeWord(endpoint);
+  const advanced=endpoint.querySelector('.time-advanced');
+  if(advanced)advanced.open=Boolean(anchor && (rule.startCombine || rule.startDayOffset));
+  refreshAppointmentTimeEndpoint(endpoint);
 }
 function wireAppointmentFields(host,prefix){
   const sync=()=>{
@@ -46,7 +217,53 @@ function wireAppointmentFields(host,prefix){
     if(prefix==='add-appt' && host.dataset.weekdaysEdited!=='1' && value){
       setAppointmentWeekdayChips(host,[appointmentWeekdayForIso(value)]);
     }
+    if(prefix!=='add-appt')refreshAppointmentTimeEndpoint(appointmentTimeEndpoint(prefix));
   });
+  const endpoint=appointmentTimeEndpoint(prefix);
+  if(endpoint && prefix !== 'add-appt'){
+    if(typeof populateAnchorOptions === 'function')populateAnchorOptions();
+    const onDyn=()=>{refreshAppointmentTimeEndpoint(endpoint);if(typeof setDetailDirty === 'function')setDetailDirty(true);};
+    const toggle=endpoint.querySelector('.time-mode-toggle');
+    if(toggle)toggle.addEventListener('click',e=>{
+      const currently=endpoint.classList.contains('is-dynamic');
+      const wantDynamic=typeof timeModeClickWantsDynamic === 'function' ? timeModeClickWantsDynamic(e,currently) : !currently;
+      if(wantDynamic === currently)return;
+      endpoint.classList.toggle('is-dynamic',wantDynamic);
+      const fixedInput=endpoint.querySelector('.time-fixed');
+      const dynWrap=endpoint.querySelector('.time-dynamic');
+      if(fixedInput){fixedInput.hidden=wantDynamic;fixedInput.required=!wantDynamic;}
+      if(dynWrap)dynWrap.hidden=!wantDynamic;
+      if(wantDynamic){
+        const anchor=endpoint.querySelector('.time-anchor');
+        if(anchor && !anchor.value)anchor.value='maghrib';
+      }
+      if(typeof syncTimeModeWord === 'function')syncTimeModeWord(endpoint);
+      onDyn();
+    });
+    endpoint.querySelector('.time-anchor')?.addEventListener('change',onDyn);
+    endpoint.querySelector('.time-offset')?.addEventListener('input',onDyn);
+    endpoint.querySelector('.time-combine')?.addEventListener('change',()=>{
+      const combineSel=endpoint.querySelector('.time-combine');
+      const anchor2Sel=endpoint.querySelector('.time-anchor2');
+      if(cleanTimeCombine(combineSel?.value) && anchor2Sel && !anchor2Sel.value)anchor2Sel.value='sunrise';
+      onDyn();
+    });
+    endpoint.querySelector('.time-anchor2')?.addEventListener('change',()=>{
+      const a2=endpoint.querySelector('.time-anchor2');
+      const f2=endpoint.querySelector('.time-fixed2');
+      if(a2?.value === 'fixed' && f2 && !f2.value)f2.value=minutesToTimeInput(1200);
+      onDyn();
+    });
+    endpoint.querySelector('.time-offset2')?.addEventListener('input',onDyn);
+    endpoint.querySelector('.time-fixed2')?.addEventListener('input',onDyn);
+    for(const sel of ['.time-day-next','.time-day-next2']){
+      const btn=endpoint.querySelector(sel);
+      if(btn)btn.addEventListener('click',()=>{
+        btn.setAttribute('aria-pressed',btn.getAttribute('aria-pressed')==='true'?'false':'true');
+        onDyn();
+      });
+    }
+  }
   sync();
 }
 function readAddAppointmentDraft(){
@@ -91,17 +308,49 @@ function applyAddAppointmentDraft(draft){
   if(monthlyEditor && typeof paintOrdinalWeekdays === 'function')paintOrdinalWeekdays(monthlyEditor,ordinalWeekdays);
   $('add-appt-repeat').dispatchEvent(new Event('change'));
 }
-function readAppointmentFields(prefix,exceptions={}){
+function readAppointmentFields(prefix,exceptions={},fallbackMinute=540){
+  const timeRule=appointmentRuleFromEndpoint(prefix,fallbackMinute);
   return normalizeAppointment({repeat:$(`${prefix}-repeat`).value,startDate:$(`${prefix}-date`).value,
     until:$(`${prefix}-repeat`).value!=='once' ? $(`${prefix}-until`).value : '',
-    startMinute:timeInputToMinutes($(`${prefix}-time`).value),
+    startMinute:timeRule.startMinute,
+    startAnchor:timeRule.startAnchor,
+    startOffsetMin:timeRule.startOffsetMin,
+    startDayOffset:timeRule.startDayOffset,
+    startCombine:timeRule.startCombine,
+    startAnchor2:timeRule.startAnchor2,
+    startOffsetMin2:timeRule.startOffsetMin2,
+    startFixedMin2:timeRule.startFixedMin2,
+    startDayOffset2:timeRule.startDayOffset2,
     ordinalWeekdays:readOrdinalWeekdays($(`${prefix}-monthly`)),
     weekdays:[...$(`${prefix}-weekly`).querySelectorAll('[data-appointment-day][aria-pressed="true"]')].map(el=>Number(el.dataset.appointmentDay)),exceptions});
 }
-function validateAppointmentFields(prefix){
-  const fields=[$(`${prefix}-date`),$(`${prefix}-time`)];
+function validateAppointmentTimeRule(prefix,placeId=''){
+  const rule=appointmentRuleFromEndpoint(prefix);
+  if(!rule.isDynamic){
+    const field=$(`${prefix}-time`);
+    if(field && !field.checkValidity()){field.reportValidity();return false;}
+    if(rule.startMinute == null){showToast('Choose a start time.');return false;}
+    return true;
+  }
+  if(!rule.startAnchor){showToast('Choose a relative time event.');return false;}
+  if(rule.rawCombine && !rule.rawAnchor2){showToast('pick a time to compare with');return false;}
+  if(rule.rawCombine && rule.rawAnchor2 === 'fixed' && timeInputToMinutes(rule.rawFixed2Value) == null){
+    showToast('pick a clock time to compare with');return false;
+  }
+  if(!placeId){
+    const s=sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
+    const hasCity=Number.isFinite(s.homeCityLat) && Number.isFinite(s.homeCityLng);
+    const registry=normalizeLocationRegistry(s.locations);
+    if(!hasCity && !registry.length){showToast('set your city to use relative times');return false;}
+  }
+  return true;
+}
+function validateAppointmentFields(prefix,placeId=''){
+  const fields=[$(`${prefix}-date`)];
+  if(!appointmentTimeEndpoint(prefix)?.classList.contains('is-dynamic'))fields.push($(`${prefix}-time`));
   if($(`${prefix}-repeat`).value!=='once')fields.push($(`${prefix}-until`));
   for(const field of fields)if(!field.checkValidity()){field.reportValidity();return false;}
+  if(!validateAppointmentTimeRule(prefix,placeId))return false;
   if(prefix==='add-appt' && !$('ting-duration').checkValidity()){$('ting-duration').reportValidity();return false;}
   if(!readAppointmentFields(prefix)){showToast('Choose a date, time, and when it repeats.');return false;}
   return true;
@@ -128,7 +377,9 @@ function syncAppointmentShortcut(){
   $('add-minimal-effort').hidden=false;
 }
 function eventHelpHtml(id){
-  return uiSettingsHelpHtml({id,title:'Other plans fit around this. It leaves the agenda when it ends.',labelClass:'field-hint',body:'<p>Events reserve their time. Tings does not record attendance. Set notifications or alarms under actions in the Android app.</p>'});
+  const extra=id==='add-event-help' ? '<p>For times like sunset, edit the event after adding it.</p>' : '';
+  const alerts=window.TingsNative?.isNative ? '<p>Set alerts under Actions.</p>' : '';
+  return uiSettingsHelpHtml({id,title:'Reserves this time',labelClass:'field-hint',body:'<p>Other plans fit around this event. It leaves the agenda when it ends. Attendance isn’t tracked.</p>'+extra+alerts});
 }
 function applyAppointmentToAddRecord(record){
   if(!addAppointmentMode)return record;
@@ -177,7 +428,10 @@ function renderLocalAppointmentDetail(h){
     $('detail-appt-weekly').hidden=one || $('detail-appt-repeat').value==='once';
     $('detail-appt-monthly').hidden=one || $('detail-appt-repeat').value!=='monthly';
     $('detail-appt-date-actions').hidden=!one;
-    $('detail-appt-time').value=minutesToTimeInput(patch.startMinute ?? h.appointment.startMinute);
+    const effectiveTimeRule = one && (patch.startAnchor || Number.isInteger(patch.startMinute)) ? patch : h.appointment;
+    const ep=appointmentTimeEndpoint('detail-appt');
+    if(ep)paintAppointmentTimeEndpoint(ep,effectiveTimeRule,h.appointment.startMinute);
+    else $('detail-appt-time').value=minutesToTimeInput(patch.startMinute ?? h.appointment.startMinute);
     $('detail-appt-duration').value=patch.durationMinutes ?? h.durationMinutes;
     $('detail-emoji').value=patch.emoji ?? h.emoji;
     renderEmojiBgSwatches('detail-emoji-bg',patch.emojiBgColor ?? h.emojiBgColor);
@@ -201,6 +455,7 @@ function renderLocalAppointmentDetail(h){
     }
   };
   $('detail-appt-scope').addEventListener('change',paint);$('detail-appt-occurrence').addEventListener('change',paint);
+  $('detail-appt-place')?.addEventListener('change',()=>refreshAppointmentTimeEndpoint(appointmentTimeEndpoint('detail-appt')));
   $('detail-appt-add-place')?.addEventListener('click',()=>{
     if(typeof openLocationPicker !== 'function')return;
     openLocationPicker({
@@ -216,6 +471,7 @@ function renderLocalAppointmentDetail(h){
           `<option value="${escapeHtml(loc.id)}"${loc.id === id ? ' selected' : ''}>${escapeHtml(loc.name)}${loc.temporary ? ' (one-off)' : ''}</option>`
         ).join('');
         sel.value = id;
+        refreshAppointmentTimeEndpoint(appointmentTimeEndpoint('detail-appt'));
         setDetailDirty(true);
       }
     });
@@ -227,7 +483,7 @@ function renderLocalAppointmentDetail(h){
     if(detailIdx === null){showToast('save the event first');return;}
     if(!appointmentOccursOn(h,key)){showToast('choose a date in this schedule');return;}
     const data=load(),item=data[detailIdx],patch={...item.appointment.exceptions[key]};
-    if(reset){for(const field of ['startMinute','durationMinutes','emoji','emojiBgColor'])delete patch[field];}
+    if(reset){for(const field of ['startMinute','durationMinutes','emoji','emojiBgColor',...(typeof APPOINTMENT_TIME_FIELDS !== 'undefined' ? APPOINTMENT_TIME_FIELDS : [])])delete patch[field];}
     else if(patch.cancelled)delete patch.cancelled;else patch.cancelled=true;
     if(Object.keys(patch).length)item.appointment.exceptions[key]=patch;else delete item.appointment.exceptions[key];
     if(save(data)){
@@ -244,19 +500,35 @@ function saveLocalAppointmentDetail(data,h){
   const one=$('detail-appt-scope').value==='date',duration=$('detail-appt-duration');
   if(!duration.checkValidity()){duration.reportValidity();return;}
   const emoji=cleanMark($('detail-emoji').value),emojiBgColor=selectedEmojiBgColor('detail-emoji-bg');
+  const placeId=$('detail-appt-place')?.value || (h.locationIds && h.locationIds[0]) || '';
   if(one){
-    const key=$('detail-appt-occurrence').value,minute=timeInputToMinutes($('detail-appt-time').value);
-    if(!appointmentOccursOn(h,key) || minute==null){showToast('choose a date and start time');return;}
+    const key=$('detail-appt-occurrence').value;
+    if(!appointmentOccursOn(h,key)){showToast('choose a date and start time');return;}
+    if(!validateAppointmentTimeRule('detail-appt',placeId))return;
+    const rule=appointmentRuleFromEndpoint('detail-appt',h.appointment.startMinute);
     const patch={...h.appointment.exceptions[key]};
-    for(const [field,value,base] of [['startMinute',minute,h.appointment.startMinute],['durationMinutes',Number(duration.value),h.durationMinutes],['emoji',emoji,h.emoji],['emojiBgColor',emojiBgColor,h.emojiBgColor]]){
-      if(value===base)delete patch[field];else patch[field]=value;
+    const timeKeys=['startMinute',...(typeof APPOINTMENT_TIME_FIELDS !== 'undefined' ? APPOINTMENT_TIME_FIELDS : [])];
+    for(const k of timeKeys)delete patch[k];
+    const base=h.appointment;
+    const sameAsSeries = rule.isDynamic
+      ? Boolean(base.startAnchor) && APPOINTMENT_TIME_FIELDS.every(k=>(rule[k] ?? null)===(base[k] ?? null))
+      : !base.startAnchor && rule.startMinute === base.startMinute;
+    if(!sameAsSeries){
+      if(rule.isDynamic){
+        for(const k of APPOINTMENT_TIME_FIELDS)patch[k]=rule[k];
+      }else{
+        patch.startMinute=rule.startMinute;
+      }
+    }
+    for(const [field,value,baseVal] of [['durationMinutes',Number(duration.value),h.durationMinutes],['emoji',emoji,h.emoji],['emojiBgColor',emojiBgColor,h.emojiBgColor]]){
+      if(value===baseVal)delete patch[field];else patch[field]=value;
     }
     if(Object.keys(patch).length)h.appointment.exceptions[key]=patch;else delete h.appointment.exceptions[key];
   }else{
-    if(!validateAppointmentFields('detail-appt'))return;
+    if(!validateAppointmentFields('detail-appt',placeId))return;
     const name=$('detail-habit-message').value.trim();if(!name){$('detail-habit-message').focus();return;}
     h.name=name.slice(0,60);h.emoji=emoji;h.emojiBgColor=emojiBgColor;h.links=normalizeLinks(currentDetailLinks());
-    h.appointment=readAppointmentFields('detail-appt',h.appointment.exceptions);h.durationMinutes=Number(duration.value);
+    h.appointment=readAppointmentFields('detail-appt',h.appointment.exceptions,h.appointment.startMinute);h.durationMinutes=Number(duration.value);
     h.locationIds=$('detail-appt-place').value ? [$('detail-appt-place').value] : [];h.topics=selectedTopicsFrom('detail-topic-chips');
     const current=currentDetailTune();h.pinned=current.pinned;h.showOnSharedDisplay=current.showOnSharedDisplay;h.allowSharedDisplayCompletion=false;
   }

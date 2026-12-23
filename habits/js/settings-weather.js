@@ -31,8 +31,8 @@ function weatherMetricOptions(selected){
 function weatherRuleHintText(rule){
   const scale=weatherMetricHintText(rule && rule.metric);
   if(rule && rule.boundMode==='percentile'){
-    const relative='percentiles use this place’s available 7-day forecast · 0 = lowest, 100 = highest';
-    return weatherRuleActive(rule) ? relative : `inactive — set min %, max %, or a preference · ${relative}`;
+    const relative='7-day forecast · 0 lowest – 100 highest';
+    return weatherRuleActive(rule) ? relative : `inactive — set min %, max %, or preference · ${relative}`;
   }
   return weatherRuleActive(rule) ? scale : `inactive — set min, max, or a preference${scale ? ' · ' + scale : ''}`;
 }
@@ -153,8 +153,8 @@ function weatherGuidanceHintText(selectId){
   }
   if(isLocationConditionControl($(selectId)))return '';
   return ids.length
-    ? 'The selected places have no saved weather, so weather won’t change the plan.'
-    : 'Uses the weather saved on the place, if it has one.';
+    ? 'Selected places have no saved weather.'
+    : '';
 }
 
 function syncWeatherGuidanceHints(){
@@ -325,7 +325,7 @@ function renderWeatherInspector(settings,now = Date.now()){
   if(model.timezone)parts.push(escapeHtml(model.timezone));
   return `<p class="weather-forecast-meta">${parts.join(' · ')}</p>
     <div class="weather-forecast-scroll"><table class="weather-forecast-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>
-    <p class="weather-forecast-legend">Shaded rows are 15-minute near-term samples — the planner reads them instead of the hourly value inside their span. Values show in your display unit; the planner scores the stored metric equivalents.</p>`;
+    <p class="weather-forecast-legend">Shaded rows are 15-min samples.</p>`;
 }
 
 // Segs + hints for the temperature, precipitation, and wind display units.
@@ -697,7 +697,7 @@ function renderWeatherControls(opts = {}){
       if(emptyHint){
         emptyHint.hidden = visible.length > 0;
         if(profiles.length === 0){
-          emptyHint.textContent = `No weather profiles yet. Pick a quick start above or tap add profile (up to ${MAX_WEATHER_PROFILES}).`;
+          emptyHint.textContent = 'No weather profiles yet.';
         }else if(visible.length === 0){
           // Profiles exist but none match — offer the one-tap way back.
           emptyHint.innerHTML = 'No weather profiles match your search or filter. '

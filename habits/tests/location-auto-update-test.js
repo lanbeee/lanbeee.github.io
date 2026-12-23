@@ -231,16 +231,16 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
   assert.equal(nativeFused.status, 'granted');
   assert.equal(nativeFused.lastKnown, 'gym', 'Android native fused fix updates lastKnownLocationId');
 
-  // 9. iOS native does NOT call Android-only background.requestLocation (which rejects on iOS).
+  // 9. iOS offers background access separately from foreground permission.
   const iosOk = await page.evaluate(async () => {
-    let androidPromptCalled = false;
+    let backgroundPromptCalled = false;
     window.TingsNative = {
       isNative: true,
       platform: 'ios',
       background: {
         requestLocation: async () => {
-          androidPromptCalled = true;
-          throw new Error('Background location is not available in this iOS build yet.');
+          backgroundPromptCalled = true;
+          throw new Error('Unexpected background permission request.');
         }
       }
     };
@@ -248,10 +248,10 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     const bgRowRemoved = !document.getElementById('native-location-background-row');
     window.__geo.current = { lat: 40.7128, lng: -74.0060, accuracy: 15 };
     const status = await enableLocationFromUserGesture();
-    return { androidPromptCalled, bgRowRemoved, status };
+    return { backgroundPromptCalled, bgRowRemoved, status };
   });
-  assert.equal(iosOk.androidPromptCalled, false, 'iOS skips Android background.requestLocation stub');
-  assert.equal(iosOk.bgRowRemoved, true, 'iOS hides Android-only background location row');
+  assert.equal(iosOk.backgroundPromptCalled, false, 'iOS foreground access skips background permission');
+  assert.equal(iosOk.bgRowRemoved, false, 'iOS exposes background access when the native bridge supports it');
   assert.equal(iosOk.status, 'granted', 'iOS foreground geolocation succeeds');
 
   // 10. Manual pin shows clear pinned indicator and hint in presence picker.
@@ -265,7 +265,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     small: document.querySelector('#home-tag-filter [data-home-presence] small')?.textContent,
     pickerHint: document.querySelector('#presence-picker-chips .field-hint')?.textContent || ''
   }));
-  assert.equal(pinnedUi.small, 'Pinned Place', 'Home chip indicates when place is pinned manually');
+  assert.equal(pinnedUi.small, 'Pinned', 'Home chip indicates when place is pinned manually');
   assert.match(pinnedUi.pickerHint, /Pinned manually/i, 'Presence picker explains how to resume auto-location');
 
   // 11. Older cached fix cannot move user backwards from a newer observation.

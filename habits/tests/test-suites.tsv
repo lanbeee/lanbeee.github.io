@@ -39,6 +39,7 @@ day-plan-footer-test.js	ui	once
 detail-schedule-test.js	ui	once
 dynamic-times-test.js	planner	once
 emoji-suggest-test.js	ui	once
+emoji-general-english-test.js	ui	once
 free-time-fit-test.js	planner	once
 general-refinements-test.js	ui	once
 habit-schedule-options-test.js	planner	once
@@ -161,3 +162,4 @@ fast-graph-core-test.js	planner	once
 navigation-history-test.js	ui	once
 assistant-focus-test.js	diagnostics	once
 today-obligation-test.js	planner	once
+event-relative-emoji-header-test.js	ui	once

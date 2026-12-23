@@ -54,10 +54,10 @@
 .feedback-mark{width:20px;height:20px;display:block;overflow:visible;flex:0 0 auto;}
 #bar-open-feedback{--feedback-mark-fill:var(--bg2);}
 #bar-open-feedback[hidden]{display:none;}
-/* Current place takes the remaining header space; selected filters use the
-   full-width row below it rather than competing with the header controls. */
+/* Currently-at chip takes the remaining header space; removing the text
+   wordmark frees room so place names stay legible even on smaller phones. */
 .topbar .presence-filter{
-  flex:1 1 0;width:auto;min-width:0;max-width:min(190px,100%);margin-left:auto;
+  flex:1 1 0;width:auto;min-width:0;max-width:min(240px,100%);margin-left:auto;
 }
 .topbar .home-filter-trigger{position:relative;margin-left:auto;}
 /* Wide layouts own global chrome via the app-bar: current place and the

@@ -452,6 +452,14 @@ body.minimal-mode #pane-detail .minimal-detail.opportunity-mode #detail-weather-
 .local-appointment #detail-mode-field { display:none!important; }
 
 .appointment-editor input[type="time"] { min-width:150px; }
+.appointment-editor .appointment-time-field { width:100%; }
+.appointment-editor .appointment-time-label { color:var(--text2); font-size:12px; font-weight:600; }
+.appointment-editor .appointment-time-field .time-endpoint { width:100%; flex-direction:column; align-items:stretch; gap:10px; }
+.appointment-time-field .time-mode-toggle { order:-1; }
+.appointment-time-field .time-mode-opt { flex:1; min-height:36px; font-size:12px; }
+.appointment-time-field .time-mode-opt::after { inset:-4px 0; }
+.appointment-time-field .time-fixed { width:100%; }
+.appointment-editor .appointment-time-field .time-endpoint.is-dynamic .time-dynamic { width:100%; }
 .local-appointment .priority-field { display:none!important; }
 
 .event-detail #detail-snooze,.event-detail #detail-share-item,.event-detail #detail-share-item + *,

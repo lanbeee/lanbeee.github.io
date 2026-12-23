@@ -152,8 +152,8 @@ function openFeedbackForm(opts){
   const lead = $('feedback-lead');
   if(lead){
     lead.textContent = opts.assistant
-      ? 'Includes this conversation. Add a note if you like.'
-      : 'Filled in from this device. A note is optional.';
+      ? 'Includes this conversation.'
+      : 'Auto-filled from this device.';
   }
   if(typeof openSheet === 'function')openSheet('feedback-sheet');
 }
