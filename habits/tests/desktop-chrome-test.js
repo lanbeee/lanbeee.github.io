@@ -43,6 +43,12 @@ const playwright = require('playwright');
     const forced = await page.locator('#bar-open-add').boundingBox();
     assert.ok(forced && forced.width >= 24,'a leftover hidden attribute cannot remove the desktop bar');
 
+    await page.locator('#bar-open-help').click();
+    await page.waitForSelector('#about-sheet.open');
+    const help = await page.locator('#about-sheet .sheet').boundingBox();
+    assert.ok(Math.abs(help.y + help.height - page.viewportSize().height) <= 1 && help.y >= bar.y + bar.height - 1,
+      'Help fills the workspace below the desktop bar');
+    await page.locator('#about-head-close').click();
     await page.locator('#app-bar-place').click();
     await page.waitForSelector('#presence-picker-sheet.open');
     await page.keyboard.press('Escape');

@@ -790,7 +790,7 @@ function updateKeyboardLift(){
     || $('busy-manager-sheet')?.classList.contains('open');
   const searchOpen = document.querySelector('.bottom-nav')?.classList.contains('search-open');
   const feedbackOpen = $('feedback-sheet')?.classList.contains('open');
-  const compactSheetOpen = ['bulk-edit-sheet','bulk-batch-sheet','value-log-sheet'].some(id=>$(id)?.classList.contains('open'));
+  const compactSheetOpen = ['home-filter-sheet','calendar-filter-sheet','presence-picker-sheet','bulk-edit-sheet','bulk-batch-sheet','value-log-sheet'].some(id=>$(id)?.classList.contains('open'));
   const snoozeOpen = $('snooze-sheet')?.classList.contains('open');
   const picker = $('location-picker-sheet');
   const pickerOpen = picker?.classList.contains('open');
@@ -1775,7 +1775,7 @@ function closeSheet(id){
   $(id).style.zIndex = '';
   updateFullPageState();
   if(isFullPageSheet(id))suppressBottomNav(450);
-  if(id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
+  if(id === 'presence-picker-sheet' || id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
 }
 
 // HYBRID: opens a day drill-down item in detail without leaving the day sheet
@@ -1795,9 +1795,12 @@ function openDetailFromDayLogs(idx){
   openDetail(idx);
 }
 
-// PURE: checks if a sheet id is full-page
 function isFullPageSheet(id){
-  return id === 'detail-sheet' || id === 'about-sheet' || id === 'privacy-sheet' || id === 'overview-sheet' || id === 'week-sheet' || id === 'settings-sheet' || id === 'sample-habits-sheet' || id === 'assistant-sheet' || id === 'feedback-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet';
+  return $(id)?.classList.contains('home-page') || [
+    'detail-sheet','privacy-sheet','overview-sheet','week-sheet','settings-sheet',
+    'sample-habits-sheet','assistant-sheet','feedback-sheet','locations-manager-sheet',
+    'weather-manager-sheet','busy-manager-sheet'
+  ].includes(id);
 }
 
 // PURE: checks if a sheet id mounts into the pane
@@ -1834,8 +1837,9 @@ function syncDetailIOSPageLock(detailOpen,modalOpen){
 // RENDER: toggles full-page chrome and locks every modal's background scroll.
 function updateFullPageState(){
   syncBrowserBack();
-  const fullPageOpen = ['detail-sheet','about-sheet','privacy-sheet','overview-sheet','week-sheet','settings-sheet','sample-habits-sheet','assistant-sheet','feedback-sheet','home-filter-sheet','calendar-filter-sheet','locations-manager-sheet','weather-manager-sheet','busy-manager-sheet'].some(id=>$(id)?.classList.contains('open'));
-  const modalOpen = Boolean(document.querySelector('.sheet-wrap.open'));
+  const openSheets = document.querySelectorAll('.sheet-wrap.open');
+  const fullPageOpen = Array.from(openSheets).some(sheet=>isFullPageSheet(sheet.id));
+  const modalOpen = openSheets.length > 0;
   document.documentElement.classList.toggle('modal-open',modalOpen);
   document.body.classList.toggle('fullpage-open',fullPageOpen);
   if(!paneTierActive() && $('detail-sheet')?.classList.contains('open')){

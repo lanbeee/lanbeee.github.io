@@ -32,6 +32,8 @@ async function openSettings(page){
   const clockTs = clockDate.getTime();
 
   await page.addInitScript(clock => {
+    localStorage.setItem('tings_coach_install_v2','done');
+    localStorage.setItem('tings_coach_essentials_v2','done');
     localStorage.setItem('tings_v2', JSON.stringify([]));
     localStorage.setItem('tings_app_settings_v2', JSON.stringify({
       preset:'todayFirst', topics:[], locations:[], travel:{}, defaultTravelMode:'walking',

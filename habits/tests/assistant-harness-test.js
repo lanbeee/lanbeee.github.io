@@ -433,7 +433,7 @@ async function launchBrowser(){
       debugToggle:Boolean(document.getElementById('setting-local-assistant-debug')),
       debugSheet:Boolean(document.getElementById('assistant-debug-toggle')),
       modelOnlyToggle:Boolean(document.getElementById('setting-local-assistant-model-only')),
-      modelOnlyCopy:/Every request is interpreted by the local model/i.test(document.getElementById('settings-local-assistant-help')?.textContent || '')
+      modelOnlyCopy:/Every request is interpreted by Needle 3/.test(document.getElementById('settings-local-assistant-help')?.textContent || '')
     };
   });
   assert(ui.off.hidden === true && ui.off.pressed === 'false', 'chat button hidden while assistant is off');

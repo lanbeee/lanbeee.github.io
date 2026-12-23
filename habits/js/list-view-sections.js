@@ -723,6 +723,10 @@ function attachDroppedIndicator(header,list,todayHids){
     pill.innerHTML = '<i class="ti ti-calendar-off" aria-hidden="true"></i>';
     pill.setAttribute('aria-label','not placed');
   }
+  if(!pill.classList.contains('is-quiet')){
+    const icon = visible.length ? 'ti-arrow-back-up' : 'ti-calendar-off';
+    pill.insertAdjacentHTML('afterbegin',`<i class="ti ${icon}" aria-hidden="true"></i>`);
+  }
   const dayLabel = header.dataset.label || 'today';
   bindDayHeaderPill(pill,()=>openSlippedSheet(dropped, dayLabel));
   dayHeaderContextHost(header)?.appendChild(pill);
@@ -752,7 +756,7 @@ function renderDroppedPanel(items,opts = {}){
     const hideClass = hidden ? 'dropped-show' : 'dropped-hide';
     const hideIcon = hidden ? 'ti-eye' : 'ti-eye-off';
     const cue = hidden ? 'Hidden until tonight'
-      : (unplaced ? (item.reason || 'No room on the agenda') : 'Tap to review');
+      : (unplaced ? (item.reason || 'No room on the agenda') : (h?.durationMinutes ? preciseOpenDuration(h.durationMinutes) : h?.type === 'task' ? 'Task' : 'Habit'));
     const timeCue = item.occurrenceKey && Number.isFinite(item.start)
       ? `${escapeHtml(compactHomeTime(item.start))} · `
       : '';
@@ -840,6 +844,12 @@ function fillSlippedSheet(){
   const title = document.getElementById('slipped-title');
   const sub = document.querySelector('#slipped-sheet .sheet-sub');
   const hasMissed = visible.length || hidden.length;
+  const count = document.querySelector('#slipped-sheet .sheet-eyebrow');
+  if(count)count.textContent = [
+    visible.length && `${visible.length} to review`,
+    hidden.length && `${hidden.length} hidden`,
+    unplaced.length && `${unplaced.length} unplaced`
+  ].filter(Boolean).join(' · ');
   if(title)title.textContent = hasMissed ? `missed · ${dayLabel}` : `not placed · ${dayLabel}`;
   if(sub){
     sub.hidden = Boolean(hasMissed);
@@ -851,6 +861,7 @@ function fillSlippedSheet(){
     head1.className = 'slipped-section-head';
     head1.dataset.section = 'missed';
     head1.textContent = `missed · ${dayLabel}`;
+    head1.hidden = true;
     content.appendChild(head1);
     content.appendChild(renderDroppedPanel(slippedItemsWithTags(visible),{showDayTag:true}));
   }
@@ -867,6 +878,7 @@ function fillSlippedSheet(){
     head3.className = 'slipped-section-head';
     head3.dataset.section = 'unplaced';
     head3.textContent = 'not placed';
+    head3.hidden = !hasMissed;
     content.appendChild(head3);
     content.appendChild(renderDroppedPanel(unplaced,{unplaced:true}));
   }
@@ -969,7 +981,7 @@ function renderFreeDayStrip(info,onPick){
   wrap.setAttribute('role',typeof onPick === 'function' ? 'group' : 'img');
   wrap.setAttribute(
     'aria-label',
-    `${formatFreeDuration(info.totalFreeMinutes)} open · ${formatFreeDuration(info.largestGapMinutes)} biggest stretch`
+    `${preciseOpenDuration(info.totalFreeMinutes)} open · ${preciseOpenDuration(info.largestGapMinutes)} biggest stretch`
   );
 
   const head = document.createElement('div');
@@ -991,7 +1003,7 @@ function renderFreeDayStrip(info,onPick){
       if(seg.tagName === 'BUTTON')seg.type = 'button';
       seg.style.flex = String(Math.max(1, piece.end - piece.start));
       const mins = Math.round((piece.end - piece.start) / 60000);
-      seg.title = `${piece.kind === 'busy' ? 'busy' : 'open'} · ${freeDayClockLabel(piece.start)} – ${freeDayClockLabel(piece.end)} · ${formatFreeDuration(mins)}`;
+      seg.title = `${piece.kind === 'busy' ? 'busy' : 'open'} · ${freeDayClockLabel(piece.start)} – ${freeDayClockLabel(piece.end)} · ${preciseOpenDuration(mins)}`;
       if(typeof onPick === 'function'){
         seg.setAttribute('aria-label',`${piece.kind === 'busy' ? 'check busy stretch' : 'select open stretch'}, ${freeDayClockLabel(piece.start)} to ${freeDayClockLabel(piece.end)}`);
         seg.addEventListener('click',()=>onPick(piece.start,piece.end,seg));
@@ -1045,8 +1057,8 @@ function renderFreeDayStrip(info,onPick){
     wrap.dataset.selectionTone = tone || 'active';
     selection.style.left = `${((clippedStart-winStart)/span)*100}%`;
     selection.style.width = `${((clippedEnd-clippedStart)/span)*100}%`;
-    focusCopy.innerHTML = `<b>${escapeHtml(range)}</b><small>${escapeHtml(formatFreeDuration(openMinutes))} open${busyMinutes ? ` · ${escapeHtml(formatFreeDuration(busyMinutes))} busy` : ''}</small>`;
-    wrap.setAttribute('aria-label',`${range} selected · ${formatFreeDuration(openMinutes)} open${busyMinutes ? ` · ${formatFreeDuration(busyMinutes)} busy` : ''}`);
+    focusCopy.innerHTML = `<b>${escapeHtml(range)}</b><small>${escapeHtml(preciseOpenDuration(openMinutes))} open${busyMinutes ? ` · ${escapeHtml(preciseOpenDuration(busyMinutes))} busy` : ''}</small>`;
+    wrap.setAttribute('aria-label',`${range} selected · ${preciseOpenDuration(openMinutes)} open${busyMinutes ? ` · ${preciseOpenDuration(busyMinutes)} busy` : ''}`);
   };
 
   // The day map behaves like a range control. A press is classified once, at
@@ -1203,7 +1215,8 @@ function attachFreeTimeIndicator(header,day){
   const pill = document.createElement('button');
   pill.type = 'button';
   pill.className = 'free-pill';
-  pill.textContent = `${formatFreeDuration(info.totalFreeMinutes)} open`;
+  pill.textContent = `${preciseOpenDuration(info.totalFreeMinutes)} open`;
+  pill.insertAdjacentHTML('afterbegin','<i class="ti ti-clock" aria-hidden="true"></i>');
   pill.setAttribute('aria-label',`${pill.textContent}, view open time`);
   bindDayHeaderPill(pill,()=>openFreeTimeForDay(dateKey(day.dayBase)));
   dayHeaderContextHost(header)?.appendChild(pill);
@@ -1216,6 +1229,7 @@ function attachFreeTimeIndicator(header,day){
 // bubbling so sticky-header capacity triple-tap does not count pill presses.
 function bindDayHeaderPill(pill,open){
   if(!pill || typeof open !== 'function')return;
+  pill.setAttribute('aria-haspopup','dialog');
   pill.addEventListener('pointerdown',e=>e.stopPropagation());
   pill.addEventListener('pointerup',e=>e.stopPropagation());
   pill.addEventListener('click',e=>{
@@ -1391,7 +1405,7 @@ async function computeFreeWindowVerdict(info,start,end){
 async function analyzeFreeWindow(info,start,end){
   const verdict = await computeFreeWindowVerdict(info,start,end);
   if(verdict.tone === 'open'){
-    return {tone:'open',icon:'check',title:'Already open',copy:`All ${formatFreeDuration(verdict.duration)} are available now.`};
+    return {tone:'open',icon:'check',title:'Already open',copy:`All ${preciseOpenDuration(verdict.duration)} are available now.`};
   }
   if(verdict.tone === 'blocked'){
     return {tone:'blocked',icon:'lock',title:'Not movable as planned',copy:`This overlaps ${verdict.fixed.name}, which is fixed on the day.`};
@@ -1427,7 +1441,7 @@ function renderFreeWindowChecker(info,onRangeChange,view){
   checker.innerHTML = `
     <button type="button" class="free-fit-toggle" aria-expanded="false" aria-controls="free-fit-body">
       <span class="free-fit-toggle-icon"><i class="ti ti-sparkles" aria-hidden="true"></i></span>
-      <span class="free-fit-toggle-copy"><b>Could I make room?</b><small>Test a time without changing anything</small></span>
+      <span class="free-fit-toggle-copy"><b>Could I make room?</b><small>Preview without changing your plan</small></span>
       <i class="ti ti-chevron-down free-fit-chevron" aria-hidden="true"></i>
     </button>
     <div class="free-fit-body" id="free-fit-body" hidden>
@@ -1541,6 +1555,14 @@ function renderFreeDaySwitch(dayKey){
   return node;
 }
 
+// Use exact minutes when comparing a gap to an item's duration.
+function preciseOpenDuration(minutes){
+  const total = Math.max(0,Math.round(minutes) || 0);
+  const hours = Math.floor(total / 60);
+  if(!hours)return total+'m';
+  return hours+'h'+(total%60 ? ' '+total%60+'m' : '');
+}
+
 function renderFreePanel(info,view){
   const panel = document.createElement('div');
   panel.className = 'free-panel';
@@ -1551,7 +1573,10 @@ function renderFreePanel(info,view){
   }
   const summary = document.createElement('div');
   summary.className = 'free-panel-row free-panel-hero';
-  summary.innerHTML = `<span class="free-panel-metric"><small>total room</small><b>${escapeHtml(formatFreeDuration(info.totalFreeMinutes))} open</b></span><span class="free-panel-metric"><small>biggest stretch</small><b>${escapeHtml(formatFreeDuration(info.largestGapMinutes))}</b></span>`;
+  const longest = info.gaps.reduce((best,g)=>!best || g.end-g.start > best.end-best.start ? g : best,null);
+  const range = longest ? `${freeDayClockLabel(longest.start)} – ${freeDayClockLabel(longest.end)}` : 'None';
+  summary.innerHTML = `<span class="free-panel-metric"><small>Total open time</small><b>${preciseOpenDuration(info.totalFreeMinutes)}</b></span>
+    <span class="free-panel-metric"><small>biggest stretch${longest && info.largestGapMinutes !== info.totalFreeMinutes ? ` · ${preciseOpenDuration(info.largestGapMinutes)}` : ''}</small><b>${escapeHtml(range)}</b></span>`;
   panel.appendChild(summary);
   let strip = null;
   let weather = null;
@@ -1569,6 +1594,12 @@ function renderFreePanel(info,view){
   panel.appendChild(checker);
   const bigGaps = info.gaps.filter(g=>Math.round((g.end - g.start) / 60000) >= 30);
   const shortMinutes = info.totalFreeMinutes - bigGaps.reduce((s,g)=>s + Math.round((g.end - g.start) / 60000),0);
+  if(bigGaps.length){
+    const heading = document.createElement('h3');
+    heading.className = 'free-gaps-title';
+    heading.textContent = 'Open windows · 30 min or more';
+    panel.appendChild(heading);
+  }
   bigGaps.forEach(g=>{
     const mins = Math.round((g.end - g.start) / 60000);
     const sd = new Date(g.start), ed = new Date(g.end);
@@ -1577,15 +1608,17 @@ function renderFreePanel(info,view){
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'free-panel-row free-gap-row';
-    row.innerHTML = `<span class="free-gap-icon"><i class="ti ti-sun" aria-hidden="true"></i></span><span class="free-gap-copy"><b>${escapeHtml(startLabel)} – ${escapeHtml(endLabel)}</b><small>available stretch</small></span><span class="free-panel-value">${escapeHtml(formatFreeDuration(mins))}</span>`;
-    row.setAttribute('aria-label',`check ${startLabel} to ${endLabel}, ${formatFreeDuration(mins)} open`);
+    const hour = sd.getHours();
+    const icon = hour < 6 || hour >= 18 ? 'ti-moon' : hour < 12 ? 'ti-sunrise' : 'ti-sun';
+    row.innerHTML = `<span class="free-gap-icon"><i class="ti ${icon}" aria-hidden="true"></i></span><span class="free-gap-copy"><b>${escapeHtml(startLabel)} – ${escapeHtml(endLabel)}</b></span><span class="free-panel-value">${preciseOpenDuration(mins)}</span><i class="ti ti-chevron-right" aria-hidden="true"></i>`;
+    row.setAttribute('aria-label',`check ${startLabel} to ${endLabel}, ${preciseOpenDuration(mins)} open`);
     row.addEventListener('click',()=>checker.pickWindow(g.start,g.end));
     panel.appendChild(row);
   });
   if(shortMinutes >= 10){
     const note = document.createElement('div');
     note.className = 'free-panel-note';
-    note.textContent = `+ ${formatFreeDuration(shortMinutes)} in shorter stretches`;
+    note.textContent = `+ ${preciseOpenDuration(shortMinutes)} in shorter stretches`;
     panel.appendChild(note);
   }
   if(view)checker.applyView(view);

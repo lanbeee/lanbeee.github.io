@@ -180,12 +180,7 @@ async function sendFeedbackForm(){
   }
 }
 
-for(const id of ['open-feedback', 'home-open-feedback', 'bar-open-feedback']){
-  $(id)?.addEventListener('click', event => {
-    event.preventDefault();
-    openFeedbackForm();
-  });
-}
+$('open-feedback')?.addEventListener('click', () => openFeedbackForm());
 $('feedback-close')?.addEventListener('click', () => { if(typeof closeSheet === 'function')closeSheet('feedback-sheet'); });
 $('feedback-cancel')?.addEventListener('click', () => { if(typeof closeSheet === 'function')closeSheet('feedback-sheet'); });
 $('feedback-send')?.addEventListener('click', () => { void sendFeedbackForm(); });

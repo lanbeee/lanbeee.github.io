@@ -423,11 +423,11 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .feedback-body{padding:8px 
 body:is([data-pane-count="2"],[data-pane-count="3"]) .feedback-actions{padding:8px 0 0;}
 
 /* Short dialogs need their own visible bounds even when opened over Home. */
-body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet){
+body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet,#presence-picker-sheet,#home-filter-sheet,#calendar-filter-sheet){
   top:var(--compact-sheet-top,0px);bottom:auto;
   height:calc(var(--keyboard-viewport-bottom,100dvh) - var(--compact-sheet-top,0px));
 }
-body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet) > .sheet{
+body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet,#presence-picker-sheet) > .sheet{
   max-height:100%;padding-block:8px;
 }
 body.keyboard-visible[data-pane-count="1"] .settings-sheet{padding-top:calc(6px + var(--content-safe-top));}

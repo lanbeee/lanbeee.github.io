@@ -17,21 +17,41 @@ body{
 .wordmark-date{font-size:10px;font-weight:500;color:var(--text2);}
 .wordmark{min-height:44px;min-width:44px;justify-content:center;}
 .wordmark-date{min-height:10px;}
-.topbar :is(.home-filter-trigger,.home-feedback,.presence-filter){height:44px;}
-.topbar :is(.home-feedback,.assistant-launch){flex:0 0 44px;width:44px;padding:0;}
+.topbar :is(.home-filter-trigger,.home-help,.presence-filter){height:44px;}
+.topbar :is(.home-help,.assistant-launch){flex:0 0 44px;width:44px;padding:0;}
 .topbar .home-filter-trigger{min-width:44px;background:var(--bg);border-radius:22px;justify-content:center;font-size:13px;}
 .topbar .home-filter-trigger > i{font-size:19px;}
-.topbar .presence-filter{border-radius:14px;margin-left:0;}
-.topbar .presence-copy b{
-  font-size:12px;white-space:normal;overflow-wrap:anywhere;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+:is(.topbar,.app-bar) button.presence-filter{
+  margin-left:0;border-radius:15px;padding:4px 9px 4px 5px !important;gap:7px;
+  background:var(--home-btn-bg);
+  border:0;box-shadow:none;
+  transition:background var(--dur-fast) ease,transform var(--dur-fast) var(--ease-tight);
 }
-.topbar .presence-copy small{font-size:9px;}
-.presence-icon{border-radius:9px;}
+:is(.topbar,.app-bar) button.presence-filter:active{transform:scale(0.97);background:var(--home-btn-bg-active);}
+:is(.topbar,.app-bar) button.presence-filter:is(.away,.set){background:var(--home-btn-muted-bg);}
+.presence-filter .presence-copy{gap:1px;}
+.presence-filter .presence-copy b{font-size:14px;letter-spacing:-.02em;}
+.presence-filter .presence-copy small{
+  color:var(--text2);font-size:10.5px;font-weight:550;letter-spacing:0;text-transform:none;
+}
+.presence-filter .presence-icon{border-radius:11px;background:var(--home-btn-icon-bg);}
+.presence-filter.away .presence-icon,.presence-filter.gps-off:not(.at) .presence-icon{
+  background:var(--home-btn-icon-bg);color:var(--text2);
+}
+.presence-filter .presence-glyph{font-size:19px;}
+.presence-filter .presence-chevron{font-size:15px;color:var(--text2);}
+@container (min-width:270px) and (max-width:310px){
+  .topbar:not(:has(.assistant-launch:not([hidden]))) .presence-filter{grid-template-columns:30px minmax(0,1fr) 12px;}
+  .topbar:not(:has(.assistant-launch:not([hidden]))) .presence-chevron{display:block;}
+  .topbar .presence-icon{width:30px;height:30px;}
+}
+.presence-filter.gps-off .presence-signal{display:none;}
+.presence-filter.gps-searching:not(.away) .presence-glyph{animation:none;}
+.presence-filter.pin-mismatch .presence-copy small{color:var(--amber-icon);}
 /* Collapse the label and resize the button together. Without a place
    there is room for the full label even on a small phone. */
-@container (min-width:311px) and (max-width:390px){
-  .topbar .presence-filter{padding-inline:0 !important;gap:5px;}
+@container (max-width:390px){
+  .topbar button.presence-filter{gap:5px;}
 }
 @container (max-width:400px){
   .topbar:has([data-home-presence]):has(.assistant-launch:not([hidden])) [data-open-home-filters] > span{display:none;}
@@ -291,3 +311,276 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
   padding-left:var(--content-safe-left);padding-right:var(--content-safe-right);
   padding-bottom:var(--content-safe-bottom);
 }
+
+/* Home action surfaces: on light canvases (--bg2), buttons step deeper into
+   the palette tint so they stay unmistakably visible without borders. On dark
+   canvases, buttons step up from --bg2 using the card surface. */
+:root{
+  --home-btn-bg:color-mix(in srgb,var(--teal-bg) 93%,var(--teal-icon) 7%);
+  --home-btn-bg-hover:color-mix(in srgb,var(--teal-bg) 84%,var(--teal-icon) 16%);
+  --home-btn-bg-active:color-mix(in srgb,var(--teal-bg) 76%,var(--teal-icon) 24%);
+  --home-btn-muted-bg:color-mix(in srgb,var(--bg3) 94%,var(--text) 6%);
+  --home-btn-muted-hover:color-mix(in srgb,var(--bg3) 86%,var(--text) 14%);
+  --home-btn-icon-bg:var(--bg);
+  --home-free-bg:var(--home-btn-bg);
+  --home-missed-bg:color-mix(in srgb,var(--amber-bg) 90%,var(--amber-icon) 10%);
+  --home-weather-sun-bg:color-mix(in srgb,var(--amber-bg) 92%,var(--amber-icon) 8%);
+  --home-weather-rain-bg:color-mix(in srgb,var(--blue-bg) 86%,var(--blue-icon) 14%);
+  --home-weather-snow-bg:color-mix(in srgb,var(--purple-bg) 88%,var(--purple-icon) 12%);
+  --home-weather-storm-bg:color-mix(in srgb,var(--red-bg) 90%,var(--red-icon) 10%);
+  --home-nav-bg:color-mix(in srgb,var(--bg) 90%,transparent);
+  --home-nav-shadow:0 0 0 1px color-mix(in srgb,var(--text) 9%,transparent),0 12px 32px rgba(20,30,26,.14),0 3px 10px rgba(20,30,26,.08);
+  --home-nav-btn-bg:color-mix(in srgb,var(--bg3) 68%,transparent);
+  --home-nav-add-bg:color-mix(in srgb,var(--teal-bg) 84%,var(--teal-icon) 16%);
+  --home-travel-bg:color-mix(in srgb,var(--teal-bg) 16%,var(--bg));
+}
+:root[data-palette="default"]{
+  --home-btn-bg:color-mix(in srgb,var(--teal-bg) 88%,var(--bg3));
+  --home-nav-add-bg:color-mix(in srgb,var(--go-bg) 84%,var(--go-icon) 16%);
+}
+:root[data-theme="dark"]{
+  --home-btn-bg:color-mix(in srgb,var(--teal-bg) 42%,var(--bg));
+  --home-btn-bg-hover:color-mix(in srgb,var(--teal-bg) 60%,var(--bg));
+  --home-btn-bg-active:color-mix(in srgb,var(--teal-bg) 76%,var(--bg));
+  --home-btn-muted-bg:var(--bg3);
+  --home-btn-muted-hover:color-mix(in srgb,var(--bg3) 86%,var(--text) 14%);
+  --home-btn-icon-bg:var(--teal-bg);
+  --home-free-bg:color-mix(in srgb,var(--teal-bg) 44%,var(--bg));
+  --home-missed-bg:color-mix(in srgb,var(--amber-bg) 78%,var(--bg));
+  --home-weather-sun-bg:var(--amber-bg);
+  --home-weather-rain-bg:var(--blue-bg);
+  --home-weather-snow-bg:var(--purple-bg);
+  --home-weather-storm-bg:var(--red-bg);
+  --home-nav-bg:var(--glass-bg);
+  --home-nav-shadow:0 0 0 1px rgba(255,255,255,.09),0 12px 32px rgba(0,0,0,.44),0 3px 10px rgba(0,0,0,.28);
+  --home-nav-btn-bg:color-mix(in srgb,var(--bg3) 72%,transparent);
+  --home-nav-add-bg:var(--teal-bg);
+  --home-travel-bg:color-mix(in srgb,var(--teal-bg) 28%,var(--bg));
+}
+:root[data-palette="default"][data-theme="dark"]{
+  --home-nav-add-bg:var(--go-bg);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --home-btn-bg:color-mix(in srgb,var(--teal-bg) 42%,var(--bg));
+    --home-btn-bg-hover:color-mix(in srgb,var(--teal-bg) 60%,var(--bg));
+    --home-btn-bg-active:color-mix(in srgb,var(--teal-bg) 76%,var(--bg));
+    --home-btn-muted-bg:var(--bg3);
+    --home-btn-muted-hover:color-mix(in srgb,var(--bg3) 86%,var(--text) 14%);
+    --home-btn-icon-bg:var(--teal-bg);
+    --home-free-bg:color-mix(in srgb,var(--teal-bg) 44%,var(--bg));
+    --home-missed-bg:color-mix(in srgb,var(--amber-bg) 78%,var(--bg));
+    --home-weather-sun-bg:var(--amber-bg);
+    --home-weather-rain-bg:var(--blue-bg);
+    --home-weather-snow-bg:var(--purple-bg);
+    --home-weather-storm-bg:var(--red-bg);
+    --home-nav-bg:var(--glass-bg);
+    --home-nav-shadow:0 0 0 1px rgba(255,255,255,.09),0 12px 32px rgba(0,0,0,.44),0 3px 10px rgba(0,0,0,.28);
+    --home-nav-btn-bg:color-mix(in srgb,var(--bg3) 72%,transparent);
+    --home-nav-add-bg:var(--teal-bg);
+    --home-travel-bg:color-mix(in srgb,var(--teal-bg) 28%,var(--bg));
+  }
+  :root[data-palette="default"]:not([data-theme="light"]){
+    --home-nav-add-bg:var(--go-bg);
+  }
+}
+
+/* Match the place selector without changing the width rules for compact bars. */
+:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters,.home-help,.assistant-launch){
+  border-radius:15px;background:var(--home-btn-bg);
+  color:var(--text);border:0;box-shadow:none;
+  transition:background var(--dur-fast) ease,color var(--dur-fast) ease,transform var(--dur-fast) var(--ease-tight);
+}
+:root body.assistant-on .topbar .assistant-launch{
+  flex:0 0 44px;width:44px;height:44px;border-radius:15px;
+}
+:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters,.home-help,.assistant-launch) > i{
+  color:var(--teal-icon);
+}
+:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters,.home-help,.assistant-launch):active{
+  transform:scale(0.96);background:var(--home-btn-bg-active);
+}
+:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters).has-active{
+  background:var(--teal-icon);color:var(--bg);
+}
+:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters).has-active > i{
+  color:var(--bg);
+}
+:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters).has-active > b{
+  background:var(--bg);color:var(--teal-icon);
+}
+:root .app-bar :is(.app-bar-place,.app-bar-filters){height:44px;}
+:root .app-bar :is(#bar-open-search,#bar-open-overview){
+  border-radius:15px;background:var(--home-btn-muted-bg);color:var(--text);
+}
+:root .app-bar :is(#bar-open-search,#bar-open-overview).is-on{
+  background:var(--teal-icon);color:var(--bg);
+}
+:root .bottom-nav{
+  background:var(--home-nav-bg);
+  box-shadow:var(--home-nav-shadow);
+}
+:root .bottom-nav .icon-btn:not(.nav-add):not(.is-on):not(.search-clear){
+  background:var(--home-nav-btn-bg);color:var(--text);
+}
+:root .bottom-nav .nav-add,
+:root[data-palette] .bottom-nav .nav-add,
+:root .app-bar-add,
+:root[data-palette] .app-bar-add,
+:root .overview-create-btn,
+:root[data-palette] .overview-create-btn{
+  background:var(--home-nav-add-bg);box-shadow:none;
+}
+:root .topbar .home-filter-selections .home-active-filter:is(.location-filter,.duration-filter,.priority-filter.is-p2){
+  background:var(--home-btn-bg);
+}
+:root .topbar .home-filter-selections .home-active-filter:is(.when-filter:not(.is-overdue),.priority-filter.is-p1){
+  background:var(--home-missed-bg);
+}
+:root .topbar .home-filter-selections .home-active-filter:is(.when-filter.is-overdue,.priority-filter.is-p0){
+  background:var(--home-weather-storm-bg);
+}
+:root .topbar .home-filter-selections .home-active-filter:is(.topic-active,.trait-filter,.priority-filter.is-p4){
+  background:var(--home-weather-snow-bg);
+}
+:root .topbar .home-filter-selections .home-active-filter.type-filter{
+  background:var(--home-weather-rain-bg);
+}
+:root .topbar .home-filter-selections .home-active-filter.priority-filter:is(.is-p5,:not(.is-p0,.is-p1,.is-p2,.is-p3,.is-p4)){
+  background:var(--home-btn-muted-bg);
+}
+:root .travel-card{background:var(--home-travel-bg);}
+:root .pane-overview .overview-week-switch{
+  border:0;background:var(--home-btn-muted-bg);
+}
+@media (hover:hover) and (pointer:fine){
+  :root :is(.topbar,.app-bar) button:is(.presence-filter:not(.away,.set),[data-open-home-filters]:not(.has-active),#app-bar-filters:not(.has-active),.home-help,.assistant-launch):hover{
+    background:var(--home-btn-bg-hover);
+  }
+  :root :is(.topbar,.app-bar) button.presence-filter:is(.away,.set):hover,
+  :root .app-bar :is(#bar-open-search,#bar-open-overview):not(.is-on):hover,
+  :root .pane-overview .overview-week-switch:hover{
+    background:var(--home-btn-muted-hover);
+  }
+  :root .bottom-nav .icon-btn:not(.nav-add):not(.is-on):not(.search-clear):hover{
+    background:var(--home-btn-muted-hover);
+  }
+  .section-header .day-header-context .free-pill:hover{
+    background:var(--home-btn-bg-hover);
+  }
+  .section-header .day-header-context .dropped-pill.is-quiet:hover{
+    background:var(--home-btn-muted-hover);
+  }
+}
+
+.section-header .day-header-context :is(.free-pill,.dropped-pill,.weather-day-button){
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:34px;
+  font-size:11px;line-height:1;border-radius:12px;border:0;
+  box-shadow:none;
+}
+.section-header .day-header-context .free-pill{
+  color:var(--teal-text);background:var(--home-free-bg);
+}
+.section-header .day-header-context .dropped-pill:not(.is-quiet){
+  color:var(--amber-text);background:var(--home-missed-bg);
+}
+.section-header .day-header-context .dropped-pill.is-quiet{
+  color:var(--text2);background:var(--home-btn-muted-bg);
+}
+.section-header .day-header-context .weather-day-button{
+  background:var(--home-btn-muted-bg);
+}
+.section-header .day-header-context .weather-day-button:is(.weather-tone-sun,.weather-tone-caution,.weather-tone-blocked){
+  background:var(--home-weather-sun-bg);
+}
+.section-header .day-header-context .weather-day-button:is(.weather-tone-cloud,.weather-tone-rain){
+  background:var(--home-weather-rain-bg);
+}
+.section-header .day-header-context .weather-day-button:is(.weather-tone-snow,.weather-tone-ice){
+  background:var(--home-weather-snow-bg);
+}
+.section-header .day-header-context .weather-day-button:is(.weather-tone-storm,.weather-tone-override){
+  background:var(--home-weather-storm-bg);
+}
+.section-header.stuck .weather-day-button{box-shadow:none;}
+.day-header-context :is(.free-pill,.dropped-pill) > i{font-size:15px;}
+.day-header-context .weather-day-cue :is(.weather-temperature,.weather-signal){font-size:11px;font-weight:650;}
+.day-header-context .weather-condition-emoji{font-size:18px;}
+.day-header-context .weather-day-button.cue-emoji{min-width:34px;padding-inline:5px;}
+@media(max-width:360px){
+  .day-header-context:has(.dropped-pill) .free-pill > i,
+  .day-header-context .dropped-pill:not(.is-quiet) > i{display:none;}
+}
+
+:root :is(.app-bar,.topbar) .home-help i{font-size:21px;color:var(--teal-icon);}
+
+/* Home destinations fill the available viewport. Keep a readable column
+   beneath the persistent desktop bar and the phone's safe area. */
+body[data-pane-count] .sheet-wrap.home-page,
+body[data-pane-count] :is(#about-sheet,#home-filter-sheet,#calendar-filter-sheet){
+  background:var(--bg);padding:0 var(--content-safe-right) 0 var(--content-safe-left);
+  align-items:stretch;transition:none;
+}
+body[data-pane-count="1"] .sheet-wrap.home-page{
+  border-top:var(--content-safe-top) solid var(--bg);
+}
+body[data-pane-count="1"] .sheet-wrap.home-page.open::before{display:none;}
+body[data-pane-count] .sheet-wrap.home-page > .sheet{
+  width:100%;max-width:740px;height:100%;min-height:0;max-height:100%;
+  border-radius:0;box-shadow:none;transform:none;transition:none;
+}
+body[data-pane-count] .home-page > :is(.home-filter-sheet,.about-sheet){padding-top:16px;}
+.home-page .context-sheet::before{display:none;}
+.home-page :is(.presence-live-card,.presence-row,.dropped-item,.free-gap-row,.free-day-strip,
+  .free-fit-checker,.free-fit-result,.free-panel-metric,.weather-context-item:not(.focused),
+  .weather-context-actions,.weather-metric-chart,.weather-metric-stat,.home-filter-option,
+  .home-filter-search,.home-filter-group,.home-filter-sheet-actions){border:0;}
+.home-page .home-filter-sheet .home-filter-option.on:not(.is-all),
+.home-page .context-sheet .free-day-chip.on{box-shadow:none;}
+.home-page .home-filter-sheet .home-filter-sheet-head{
+  padding:14px 10px 14px 14px;border-radius:18px;
+  background:linear-gradient(115deg,var(--teal-bg),color-mix(in srgb,var(--teal-bg) 38%,var(--bg)));
+}
+.home-page .home-filter-sheet-head :is(.filter-jump,.icon-btn,i.ti-adjustments-horizontal){background:var(--bg);}
+.home-page .home-filter-sheet-head:has(.filter-jump:not([hidden]))::after{right:76px;}
+.home-page .home-filter-sheet-head .filter-jump{width:100px;}
+@media(max-width:360px){
+  .home-page .home-filter-sheet .home-filter-sheet-head{gap:6px;padding:12px 8px 12px 12px;}
+  .home-page .home-filter-sheet-head:has(.filter-jump:not([hidden]))::after{right:70px;}
+}
+#about-sheet .about-hero{
+  background:linear-gradient(115deg,var(--teal-bg),var(--bg2));
+  grid-template-columns:50px minmax(0,1fr);padding:16px 12px;gap:12px;border-radius:18px;
+  box-shadow:0 -18px var(--bg),0 6px var(--bg);
+}
+#about-sheet .about-hero img{width:50px;height:50px;}
+#about-sheet .about-hero > div{padding:0;}
+#about-sheet .about-hero .sheet-title{padding-right:38px;font-size:22px;}
+#about-sheet .about-hero .about-copy{font-size:13px;color:var(--text2);}
+#about-sheet .about-hero-close{width:44px;height:44px;background:var(--bg);border:0;}
+#about-sheet .about-hub-label{margin:6px 0 4px;font-size:14px;color:var(--text2);}
+#about-sheet .about-hub-group,#about-sheet .about-hub .about-actions{
+  grid-template-columns:minmax(0,1fr);gap:2px;padding:0;background:none;border:0;
+}
+#about-sheet .about-actions .btn:not(.primary){
+  justify-content:flex-start;gap:12px;min-height:52px;padding:6px 0;font-size:15px;
+  background:none;border:0;box-shadow:none;color:var(--text);text-decoration:none;
+}
+#about-sheet .about-actions .btn:not(.primary):is(:active,:hover){background:var(--bg2);}
+#about-sheet .about-actions .btn:not(.primary) :is(i,.feedback-mark){
+  display:grid;place-items:center;width:36px;height:36px;padding:8px;background:var(--bg2);
+  --feedback-mark-fill:var(--bg2);color:var(--teal-icon);border-radius:12px;font-size:20px;
+}
+#about-sheet .about-actions .btn:not(.primary,#open-feedback)::after{
+  content:"";margin:0 10px 0 auto;width:7px;height:7px;
+  border:solid var(--text3);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);
+}
+/* Keep search and results together while typing on a phone. */
+body.keyboard-visible[data-pane-count="1"] .home-page > .home-filter-sheet{
+  padding-block:6px;overflow-y:auto;
+}
+body.keyboard-visible[data-pane-count="1"] .home-page .home-filter-sheet-head{
+  padding-block:0;margin-bottom:6px;
+}
+body.keyboard-visible[data-pane-count="1"] .home-filter-sheet :is(.about-copy,.filter-links-row){display:none;}
+body.keyboard-visible[data-pane-count="1"] .home-filter-groups{min-height:88px;}

@@ -1369,7 +1369,7 @@ function weatherDayCueHtml(dayBase,dayContext,settings,options={}){
   ].filter(Boolean).join(', ');
   const tone=presentation.tone || presentation.status;
   const cls=`${options.className ? ` ${options.className}` : ''}${compact?' is-compact':''}`;
-  const emoji=presentation.emoji || '☁️';
+  const emoji=options.homeHeader ? weatherSingleGlyph(presentation.emoji) : presentation.emoji || '☁️';
   // Compact cues (Overview strip) stay emoji-only: the chip already carries an
   // open-minutes figure, so the wet chance lives in the tooltip, not as a
   // second number competing with it. Day headers keep the droplet + chance.
@@ -1426,13 +1426,25 @@ function weatherMetricCard(icon,label,value,metricKey=null){
   return `<${tag}${attrs} class="weather-context-metric"><i class="ti ${icon}" aria-hidden="true"></i><span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b></${tag}>`;
 }
 
-// Catmull-Rom → cubic Bézier: a gentle curve through every sample.
+// Keep time linear along each Bézier segment. The same controls drive
+// both the SVG and the readout, with flat tangents at local extrema.
+function weatherCurveControls(values,i){
+  const a=values[i],b=values[i+1],d=b-a;
+  const tangent=other=>{
+    if(!Number.isFinite(other))return d;
+    return d*other>0 ? 2*d*other/(d+other) : 0;
+  };
+  return [a+tangent(a-values[i-1])/3,b-tangent(values[i+2]-b)/3];
+}
+
 function weatherSmoothPath(points){
   if(points.length<3)return `M${points.map(p=>`${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}`;
-  let d=`M${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
+  const ys=points.map(p=>p[1]);
+  let d=`M${points[0][0].toFixed(1)} ${ys[0].toFixed(1)}`;
   for(let i=0;i<points.length-1;i++){
-    const p0=points[Math.max(0,i-1)],p1=points[i],p2=points[i+1],p3=points[Math.min(points.length-1,i+2)];
-    d+=`C${(p1[0]+(p2[0]-p0[0])/6).toFixed(1)} ${(p1[1]+(p2[1]-p0[1])/6).toFixed(1)} ${(p2[0]-(p3[0]-p1[0])/6).toFixed(1)} ${(p2[1]-(p3[1]-p1[1])/6).toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    const [a,b]=weatherCurveControls(ys,i);
+    const x=points[i][0],end=points[i+1][0],step=(end-x)/3;
+    d+=`C${(x+step).toFixed(1)} ${a.toFixed(1)} ${(end-step).toFixed(1)} ${b.toFixed(1)} ${end.toFixed(1)} ${ys[i+1].toFixed(1)}`;
   }
   return d;
 }
@@ -1499,29 +1511,19 @@ function weatherOverlaySeriesPoints(metricKey,rows,domainStart,domainEnd){
     ts:Number(row.ts),v:Number(row[detail.primary]),
     s:Number(row[detail.secondary]),w:detail.snow ? Number(row[detail.snow]) : NaN
   })).filter(point=>Number.isFinite(point.ts) && Number.isFinite(point.v)
-    && point.ts<domainEnd && point.ts+3600000>domainStart).sort((a,b)=>a.ts-b.ts);
+    && point.ts<=domainEnd && point.ts+3600000>domainStart).sort((a,b)=>a.ts-b.ts);
 }
 
 function weatherOverlayValueLabel(metricKey,value){
-  if(!Number.isFinite(Number(value)))return '';
-  if(metricKey==='temp')return `${weatherTempDisplay(value)}°${weatherUsesFahrenheit()?'F':'C'}`;
+  if(!Number.isFinite(value))return '';
+  if(metricKey==='temp')return `${weatherChartNumber(weatherTempConverted(value))}${weatherTempUnitLabel()}`;
   if(metricKey==='precip')return `${Math.round(value)}%`;
-  if(metricKey==='wind')return `${Math.round(weatherWindConverted(value))} ${weatherWindUnitLabel()}`;
-  return `UV ${Math.round(value)}`;
+  if(metricKey==='wind')return `${weatherChartNumber(weatherWindConverted(value))} ${weatherWindUnitLabel()}`;
+  return `UV ${weatherChartNumber(value)}`;
 }
 
-function weatherOverlayNearestPoint(points,ts){
-  if(!points.length)return null;
-  const hit=points.reduce((best,point)=>Math.abs(point.ts-ts)<Math.abs(best.ts-ts)?point:best,points[0]);
-  return Math.abs(hit.ts-ts)<=3600000 ? hit : null;
-}
-
-function weatherOverlayReadoutExtraHtml(overlays,idx){
-  return (overlays || []).map(overlay=>{
-    const label=weatherOverlayValueLabel(overlay.key,overlay.values[idx]);
-    if(!label)return '';
-    return `<span class="overlay-readout series-${escapeHtml(overlay.key)}">${escapeHtml(WEATHER_OVERLAY_SHORT[overlay.key])} ${escapeHtml(label)}</span>`;
-  }).join('');
+function weatherChartNumber(value){
+  return Math.round(value*10)/10;
 }
 
 function weatherMetricOverlayParts(overlayKeys,tsList,xOfTs,geom,summary){
@@ -1537,7 +1539,7 @@ function weatherMetricOverlayParts(overlayKeys,tsList,xOfTs,geom,summary){
     const domain=weatherMetricVisualDomain(key,points.map(point=>point.v));
     const yAt=value=>geom.bottom-((value-domain.min)/(domain.max-domain.min))*(geom.bottom-geom.top);
     const values=tsList.map(ts=>{
-      const hit=weatherOverlayNearestPoint(points,ts);
+      const hit=points.find(point=>point.ts===ts);
       return hit ? hit.v : NaN;
     });
     meta.push({key,values,yAt});
@@ -1562,29 +1564,17 @@ function weatherMetricOverlayParts(overlayKeys,tsList,xOfTs,geom,summary){
   return {back:back.join(''),front:front.join(''),dots:dots.join(''),meta};
 }
 
-function weatherMetricReadoutHtml(meta,idx){
-  const hour=meta.labels[idx] || '';
-  const v=meta.primary[idx];
-  let value='',extra='';
-  if(meta.metricKey==='temp'){
-    value=`feels ${weatherTempDisplay(v)}°${weatherUsesFahrenheit() ? 'F' : 'C'}`;
-    if(Number.isFinite(meta.secondary[idx]))extra=`actual ${weatherTempDisplay(meta.secondary[idx])}°`;
-  }else if(meta.metricKey==='wind'){
-    value=`${Math.round(weatherWindConverted(v))} ${weatherWindUnitLabel()}`;
-    if(Number.isFinite(meta.secondary[idx]))extra=`gusts ${Math.round(weatherWindConverted(meta.secondary[idx]))}`;
-  }else if(meta.metricKey==='precip'){
-    value=`${Math.round(v)}%`;
-    // Snow hours lead with the snow unit; a 0 mm liquid figure is noise there.
-    const mm=meta.secondary[idx],cm=meta.snow ? meta.snow[idx] : NaN;
+function weatherMetricExtra(meta,ts,secondary,cm){
+  if(meta.metricKey==='uv')return meta.sun && (ts<meta.sun.sunrise || ts>meta.sun.sunset) ? 'night' : '';
+  if(meta.metricKey==='precip'){
     const parts=[];
-    if(Number.isFinite(mm) && (mm>0 || !(cm>0)))parts.push(`${Math.round(weatherPrecipConverted(mm)*10)/10} ${weatherPrecipUnitLabel()}`);
-    if(Number.isFinite(cm) && cm>0)parts.push(`${Math.round(weatherSnowConverted(cm)*10)/10} ${weatherSnowUnitLabel()} snow`);
-    extra=parts.join(' · ');
-  }else{
-    value=`UV ${Math.round(v)}`;
-    if(meta.sun)extra=meta.ts[idx]<meta.sun.sunrise || meta.ts[idx]>meta.sun.sunset ? 'night' : '';
+    if(Number.isFinite(secondary) && (secondary>0 || !(cm>0)))parts.push(`${weatherChartNumber(weatherPrecipConverted(secondary))} ${weatherPrecipUnitLabel()}`);
+    if(Number.isFinite(cm) && cm>0)parts.push(`${weatherChartNumber(weatherSnowConverted(cm))} ${weatherSnowUnitLabel()} snow`);
+    return parts.join(' · ');
   }
-  return `<b>${escapeHtml(hour)}</b><span>${escapeHtml(value)}</span>${extra?`<span class="dim">${escapeHtml(extra)}</span>`:''}${weatherOverlayReadoutExtraHtml(meta.overlays,idx)}`;
+  if(!Number.isFinite(secondary))return '';
+  return meta.metricKey==='temp' ? `actual ${weatherChartNumber(weatherTempConverted(secondary))}°`
+    : `gusts ${weatherChartNumber(weatherWindConverted(secondary))}`;
 }
 
 function weatherMetricChartHtml(metricKey,rows,summary,overlayKeys=[]){
@@ -1612,9 +1602,8 @@ function weatherMetricChartHtml(metricKey,rows,summary,overlayKeys=[]){
   // Lift the floor to 0 only for all-positive data; clamping a sub-zero day
   // to 0 would push its whole curve below the plot.
   if(!zeroBased)vMin=vMin<0 ? vMin-pad : Math.max(0,vMin-pad);
-  const positiveSteps=pts.slice(1).map((p,i)=>p.ts-pts[i].ts).filter(step=>step>0).sort((a,b)=>a-b);
-  const finalStep=positiveSteps.length ? positiveSteps[Math.floor(positiveSteps.length/2)] : 3600000;
-  const domainStart=pts[0].ts,domainEnd=pts[pts.length-1].ts+finalStep;
+  const hasBars=metricKey==='precip' || overlayKeys.includes('precip');
+  const domainStart=pts[0].ts,domainEnd=pts[pts.length-1].ts+(hasBars ? 3600000 : 0);
   const xOfTs=ts=>left+Math.max(0,Math.min(1,(Number(ts)-domainStart)/Math.max(1,domainEnd-domainStart)))*(W-left-right);
   const yAt=v=>bottom-((v-vMin)/(vMax-vMin))*(bottom-top);
   const xs=pts.map(p=>xOfTs(p.ts));
@@ -1641,7 +1630,7 @@ function weatherMetricChartHtml(metricKey,rows,summary,overlayKeys=[]){
     summary
   );
   _weatherChartMeta={metricKey,ts:pts.map(p=>p.ts),xs,
-    labels:pts.map(p=>hourFull.format(p.ts)),
+    hourFull,
     primary:pts.map(p=>p.v),secondary:pts.map(p=>p.s),snow:detail.snow ? pts.map(p=>p.w) : null,
     geom:{W,H,top,bottom,left,right,yMin:vMin,yMax:vMax,domainStart,domainEnd},idx0,idx:idx0,sun,
     overlays:overlayParts.meta
@@ -1672,7 +1661,7 @@ function weatherMetricChartHtml(metricKey,rows,summary,overlayKeys=[]){
     });
   }else{
     const line=weatherSmoothPath(pts.map((p,i)=>[xs[i],yAt(p.v)]));
-    inner+=`<path class="area" fill="url(#weather-grad-${escapeHtml(metricKey)})" d="${line}L${(W-right).toFixed(1)} ${bottom}L${left} ${bottom}Z"/>`;
+    inner+=`<path class="area" fill="url(#weather-grad-${escapeHtml(metricKey)})" d="${line}L${xs[xs.length-1].toFixed(1)} ${bottom}L${left} ${bottom}Z"/>`;
     inner+=`<path class="line" d="${line}"/>`;
     if((metricKey==='temp' || metricKey==='wind') && detail.secondary){
       const secPts=pts.map((p,i)=>Number.isFinite(p.s) ? [xs[i],yAt(p.s)] : null).filter(Boolean);
@@ -1725,7 +1714,7 @@ function weatherMetricChartHtml(metricKey,rows,summary,overlayKeys=[]){
     +`</g>`;
   const overlayNames=overlayParts.meta.map(item=>WEATHER_METRIC_DETAILS[item.key]?.label).filter(Boolean);
   const overlayNote=overlayNames.length ? `, overlaid with ${overlayNames.join(', ')}` : '';
-  return `<svg class="weather-metric-chart metric-${escapeHtml(metricKey)}${overlayNames.length?' has-overlay':''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(`${detail.label} by hour${overlayNote}, drag or use arrow keys to read a specific hour`)}"><defs><linearGradient id="weather-grad-${escapeHtml(metricKey)}" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs>${inner}</svg>`;
+  return `<svg class="weather-metric-chart metric-${escapeHtml(metricKey)}${overlayNames.length?' has-overlay':''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(`${detail.label} by hour${overlayNote}, drag to inspect time, swipe to change day`)}"><defs><linearGradient id="weather-grad-${escapeHtml(metricKey)}" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs>${inner}</svg>`;
 }
 
 function weatherAgendaMetricSummary(row,metricKey,weatherRows){
@@ -1865,7 +1854,7 @@ function weatherAgendaTraceHtml(metricKey,weatherRows,domainStart,domainEnd,heig
   const hourly=(weatherRows || []).map(row=>({
     ts:Number(row.ts),value:Number(row[detail.primary]),amount:Number(row[detail.secondary]),snow:Number(row[detail.snow])
   })).filter(point=>Number.isFinite(point.ts) && Number.isFinite(point.value)
-    && point.ts<domainEnd && point.ts+3600000>domainStart).sort((a,b)=>a.ts-b.ts);
+    && point.ts<=domainEnd && point.ts+3600000>domainStart).sort((a,b)=>a.ts-b.ts);
   if(!hourly.length)return '<p class="weather-context-empty">No forecast in this part of the day.</p>';
   if(metricKey==='precip'){
     return hourly.map(point=>{
@@ -1991,77 +1980,156 @@ function weatherAgendaTimelineHtml(rows,summary,metricKey,weatherRows,nowTs){
   `;
 }
 
-function weatherPlaceOverlayScrubDots(svg,meta,x){
-  (meta.overlays || []).forEach(overlay=>{
-    const dot=svg.querySelector(`.scrubdot.overlay.series-${overlay.key}`);
-    if(!dot)return;
-    const value=overlay.values[meta.idx];
-    if(Number.isFinite(value)){
-      dot.style.display='';
-      dot.setAttribute('cx',x);
-      dot.setAttribute('cy',overlay.yAt(value).toFixed(1));
-    }else dot.style.display='none';
-  });
+function weatherBindMetricChartScrub(){
+  weatherBindChart(_weatherChartMeta,document.querySelector('#weather-metric-content svg.weather-metric-chart'),
+    document.getElementById('weather-metric-readout'),false);
 }
 
-// Wire the open chart's scrub layer: pointer drag/hover and arrow keys move
-// the crosshair and update the readout line. Bound once per render.
-function weatherBindMetricChartScrub(){
-  const meta=_weatherChartMeta;
-  const svg=document.querySelector('#weather-metric-content svg.weather-metric-chart');
-  const readout=document.getElementById('weather-metric-readout');
+// A quick flick changes the date. Holding or reversing direction commits
+// to inspection, so releasing after a long drag never turns the page.
+function weatherChartDayStep(direction,page){
+  const key=dateKey(_weatherContextDay);
+  const days=plannerDaySwitchKeys(key,'weather');
+  const index=days.indexOf(key);
+  const next=days[index+direction];
+  if(index<0 || !next)return;
+  const day=weatherDayTimestamp(next);
+  const keys=page ? _weatherOverlayKeys : [_weatherMetricKey];
+  if(!weatherDaySummary(sortSettings?._weatherContext,day,sortSettings)
+    || !keys.some(key=>weatherHourlyRowsForDayMetric(day,key,sortSettings).length>=(page ? 1 : 2)))return;
+  switchWeatherContextDay(next);
+  const chart=document.querySelector(page ? '#weather-overlay-host svg.weather-overlay-chart' : '#weather-metric-content svg.weather-metric-chart');
+  if(!chart)return;
+  chart.focus({preventScroll:true});
+  const rect=chart.getBoundingClientRect();
+  const head=chart.closest('.context-sheet')?.querySelector('.context-sheet-head');
+  if(rect.bottom>window.innerHeight || rect.top<(head?.getBoundingClientRect().bottom || 0)){
+    chart.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+  if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    chart.animate?.([{opacity:.5,transform:`translateX(${direction*24}px)`},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
+  }
+}
+
+function weatherBindChart(meta,svg,readout,page){
   if(!meta || !svg || !readout)return;
-  const {geom}=meta;
-  const yAt=v=>geom.bottom-((v-geom.yMin)/(geom.yMax-geom.yMin))*(geom.bottom-geom.top);
-  const setIdx=idx=>{
-    meta.idx=Math.max(0,Math.min(meta.xs.length-1,idx));
-    const x=meta.xs[meta.idx].toFixed(1);
-    svg.querySelector('.scrubline').setAttribute('x1',x);
-    svg.querySelector('.scrubline').setAttribute('x2',x);
-    const dot=svg.querySelector('.scrubdot:not(.overlay):not(.secondary)');
-    if(dot){
+  const {geom,xs,ts,metricKey}=meta;
+  const last=xs.length-1;
+  const line=svg.querySelector('.scrubline');
+  const main=svg.querySelector('.scrubdot:not(.overlay):not(.secondary)');
+  const secondary=svg.querySelector('.scrubdot.secondary');
+  const yAt=meta.yAt || (v=>geom.bottom-((v-geom.yMin)/(geom.yMax-geom.yMin))*(geom.bottom-geom.top));
+  const overlays=meta.overlays.map(series=>({...series,dot:svg.querySelector(`.scrubdot.overlay.series-${series.key}`)}));
+  const bar=metricKey==='precip';
+  const end=bar ? geom.W-geom.right : xs[last];
+  const show=x=>{
+    x=Math.max(xs[0],Math.min(end,x));
+    let i=0;
+    while(i<last && xs[i+1]<=x)i++;
+    const nextX=xs[i+1] ?? end;
+    const t=nextX>xs[i] ? (x-xs[i])/(nextX-xs[i]) : 0;
+    const step=(ts[i+1] ?? geom.domainEnd)-ts[i];
+    const minute=Math.round(t*step/60000);
+    const time=Math.min(ts[i]+minute*60000,bar ? geom.domainEnd-60000 : ts[last]);
+    meta.idx=i;
+    const sample=(values,key)=>{
+      // Rain and snow are hourly buckets, never fractions of a total.
+      if(key==='precip'){
+        if(time===ts[i+1])return values[i+1];
+        return time<ts[i]+3600000 ? values[i] : NaN;
+      }
+      if(!t || i===last)return values[i];
+      if(step>3600000 || !Number.isFinite(values[i]) || !Number.isFinite(values[i+1]))return NaN;
+      const [a,b]=weatherCurveControls(values,i);
+      const u=1-t;
+      return u*u*u*values[i]+3*u*u*t*a+3*u*t*t*b+t*t*t*values[i+1];
+    };
+    const move=(dot,value,y)=>{
+      if(!dot)return;
+      dot.style.display=Number.isFinite(value) ? '' : 'none';
+      if(!Number.isFinite(value))return;
       dot.setAttribute('cx',x);
-      dot.setAttribute('cy',yAt(meta.primary[meta.idx]).toFixed(1));
+      dot.setAttribute('cy',y(value));
+    };
+    line.setAttribute('x1',x);
+    line.setAttribute('x2',x);
+    const value=sample(meta.primary,metricKey);
+    const second=sample(meta.secondary,metricKey);
+    move(main,value,yAt);
+    if(metricKey==='temp' || metricKey==='wind')move(secondary,second,yAt);
+    const label=(key,v)=>{
+      const text=weatherOverlayValueLabel(key,v);
+      if(!text)return '';
+      const name=key==='uv' || (!page && key===metricKey && key==='precip') ? '' : WEATHER_OVERLAY_SHORT[key]+' ';
+      const cls=page || key!==metricKey ? `overlay-readout series-${key}` : '';
+      return `<span class="${cls}">${escapeHtml(name+text)}</span>`;
+    };
+    const extra=page ? '' : weatherMetricExtra(meta,time,second,meta.snow?.[time===ts[i+1] ? i+1 : i]);
+    let html=`<b>${meta.hourFull.format(time)}</b>`+(label(metricKey,value) || '<span>No data</span>');
+    if(extra)html+=`<span class="dim">${escapeHtml(extra)}</span>`;
+    for(const series of overlays){
+      const v=sample(series.values,series.key);
+      move(series.dot,v,series.yAt);
+      html+=label(series.key,v);
     }
-    // Only temp/wind draw a secondary series on the chart; precip/uv carry
-    // their second value in the readout alone.
-    const sdot=svg.querySelector('.scrubdot.secondary');
-    if(sdot && (meta.metricKey==='temp' || meta.metricKey==='wind')){
-      const s=meta.secondary[meta.idx];
-      if(Number.isFinite(s)){
-        sdot.style.display='';
-        sdot.setAttribute('cx',x);
-        sdot.setAttribute('cy',yAt(s).toFixed(1));
-      }else sdot.style.display='none';
+    const estimated=time!==ts[i] && time!==ts[i+1] && Number.isFinite(value);
+    html+=`<span class="dim weather-precision"${estimated || bar ? '' : ' aria-hidden="true"'}>${bar ? 'hourly' : 'est.'}</span>`;
+    if(html!==lastHtml){
+      readout.innerHTML=html;
+      lastHtml=html;
+      svg.setAttribute('aria-valuetext',Array.from(readout.querySelectorAll(':scope > :not([aria-hidden])'),el=>el.textContent).join(', '));
+      svg.setAttribute('aria-valuenow',Math.round((time-ts[0])/60000));
     }
-    weatherPlaceOverlayScrubDots(svg,meta,x);
-    readout.innerHTML=weatherMetricReadoutHtml(meta,meta.idx);
   };
-  setIdx(meta.idx0);
+  let lastHtml='',gesture=null;
   svg.tabIndex=0;
-  const idxFromEvent=event=>{
-    const rect=svg.getBoundingClientRect();
-    if(!rect.width)return meta.idx;
-    const x=(event.clientX-rect.left)/rect.width*geom.W;
-    return meta.xs.reduce((best,point,i)=>Math.abs(point-x)<Math.abs(meta.xs[best]-x)?i:best,0);
+  svg.setAttribute('role','slider');
+  svg.setAttribute('aria-valuemin','0');
+  svg.setAttribute('aria-valuemax',Math.round(((bar ? geom.domainEnd-60000 : ts[last])-ts[0])/60000));
+  svg.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight PageUp PageDown Home End');
+  show(xs[meta.idx0]);
+  const inspect=e=>{
+    const matrix=svg.getScreenCTM();
+    if(matrix?.a)show((e.clientX-matrix.e)/matrix.a);
   };
-  let scrubbing=false;
-  svg.addEventListener('pointerdown',event=>{
-    scrubbing=true;
-    try{svg.setPointerCapture(event.pointerId);}catch{ /* synthetic events carry no active pointer */ }
-    setIdx(idxFromEvent(event));
+  svg.addEventListener('pointerdown',e=>{
+    if(gesture || e.button>0)return;
+    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:e.timeStamp,furthest:0,locked:false};
+    try{svg.setPointerCapture(e.pointerId);}catch{ /* synthetic pointer */ }
+    inspect(e);
   });
-  svg.addEventListener('pointermove',event=>{
-    if(scrubbing || event.pointerType==='mouse')setIdx(idxFromEvent(event));
-  });
-  const stop=()=>{scrubbing=false;};
-  svg.addEventListener('pointerup',stop);
-  svg.addEventListener('pointercancel',stop);
-  svg.addEventListener('keydown',event=>{
-    if(event.key==='ArrowLeft' || event.key==='ArrowRight'){
-      event.preventDefault();
-      setIdx(meta.idx+(event.key==='ArrowLeft' ? -1 : 1));
+  svg.addEventListener('pointermove',e=>{
+    if(!gesture){
+      if(e.pointerType==='mouse')inspect(e);
+      return;
     }
+    if(gesture.id!==e.pointerId)return;
+    const dx=e.clientX-gesture.x;
+    // A busy frame can coalesce the first moves into one large jump.
+    if(e.timeStamp-gesture.start>150 && Math.abs(dx)<35)gesture.locked=true;
+    if(Math.abs(gesture.furthest)>12 && (Math.abs(dx)<Math.abs(gesture.furthest)-8 || dx*gesture.furthest<0))gesture.locked=true;
+    if(Math.abs(dx)>Math.abs(gesture.furthest))gesture.furthest=dx;
+    inspect(e);
+  });
+  svg.addEventListener('pointerup',e=>{
+    if(gesture?.id!==e.pointerId)return;
+    const {x,y,start,locked}=gesture;
+    gesture=null;
+    const dx=e.clientX-x,dy=e.clientY-y,elapsed=e.timeStamp-start;
+    if(!locked && elapsed<380 && Math.abs(dx)>=Math.max(64,2*Math.abs(dy),elapsed*.42)){
+      weatherChartDayStep(dx<0 ? 1 : -1,page);
+    }else inspect(e);
+  });
+  const cancel=e=>{if(gesture?.id===e.pointerId)gesture=null;};
+  svg.addEventListener('pointercancel',cancel);
+  svg.addEventListener('lostpointercapture',cancel);
+  svg.addEventListener('keydown',e=>{
+    const key=e.key;
+    if(!['ArrowLeft','ArrowRight','Home','End','PageUp','PageDown'].includes(key))return;
+    e.preventDefault();
+    if(key==='PageUp' || key==='PageDown')return weatherChartDayStep(key==='PageDown' ? 1 : -1,page);
+    const index=key==='Home' ? 0 : key==='End' ? last : meta.idx+(key==='ArrowLeft' ? -1 : 1);
+    show(xs[Math.max(0,Math.min(last,index))]);
   });
 }
 
@@ -2185,7 +2253,7 @@ function plannerDaySwitchWeatherFact(key,day,settings,data){
     temp ? `feels like ${temp}${unit ? ` ${unit}` : ''}` : '',
     summary?.precipitationChance==null ? '' : `${Math.round(summary.precipitationChance)}% precipitation`
   ].filter(Boolean).join(', ');
-  const emoji=presentation.emoji || summary?.condition?.emoji || '☁️';
+  const emoji=weatherSingleGlyph(presentation.emoji || summary?.condition?.emoji);
   return {
     detail,
     html:`<span class="free-day-wx${tone?` weather-tone-${escapeHtml(tone)}`:''}"><span class="weather-condition-emoji" aria-hidden="true">${escapeHtml(emoji)}</span>${extra?`<small>${escapeHtml(extra)}</small>`:''}</span>`
@@ -2275,10 +2343,6 @@ function weatherDayContextFor(dayBase){
   return null;
 }
 
-function weatherOverlayHourXs(points,xOfTs){
-  return points.map(point=>xOfTs(point.ts+1800000));
-}
-
 function weatherOverlayChartHtml(opts){
   const keys=weatherNormalizeOverlayKeys(opts.keys,opts.available);
   const rowsByKey=opts.rowsByKey || {};
@@ -2319,7 +2383,7 @@ function weatherOverlayChartHtml(opts){
       }).join('');
       continue;
     }
-    const points=item.points.map(point=>[x(Math.max(domainStart,Math.min(domainEnd,point.ts+1800000))),y(point.v)]);
+    const points=item.points.map(point=>[x(Math.max(domainStart,Math.min(domainEnd,point.ts+(compact ? 1800000 : 0)))),y(point.v)]);
     if(points.length===1){
       const tone=weatherMetricTone(item.key,item.points[0].v);
       const cls=single ? `free-weather-dot tone-${tone}` : `overlay-dot series-${item.key}`;
@@ -2367,12 +2431,12 @@ function weatherOverlayChartHtml(opts){
     let hourIdxs=ticks.map((point,index)=>Number(hourShort.format(point.ts))%3===0?index:-1).filter(index=>index>=0);
     const lastIdx=ticks.length-1;
     if(lastIdx>=0 && !hourIdxs.includes(lastIdx)){
-      const lastX=x(ticks[lastIdx].ts+1800000);
-      hourIdxs=hourIdxs.filter(index=>Math.abs(x(ticks[index].ts+1800000)-lastX)>=24);
+      const lastX=x(ticks[lastIdx].ts);
+      hourIdxs=hourIdxs.filter(index=>Math.abs(x(ticks[index].ts)-lastX)>=24);
       hourIdxs.push(lastIdx);
     }
     axis=hourIdxs.map(index=>{
-      const px=x(ticks[index].ts+1800000);
+      const px=x(ticks[index].ts);
       const anchor=px<32?'start':px>W-32?'end':'middle';
       return `<text class="hour" x="${px.toFixed(1)}" y="${H-8}" text-anchor="${anchor}">${escapeHtml(hourShort.format(ticks[index].ts))}</text>`;
     }).join('');
@@ -2388,7 +2452,7 @@ function weatherOverlayChartHtml(opts){
   if(!compact){
     const primary=series.find(item=>item.key!=='precip') || series[0];
     const tsList=primary.points.map(point=>point.ts);
-    const xs=weatherOverlayHourXs(primary.points,x);
+    const xs=tsList.map(x);
     const hourFull=new Intl.DateTimeFormat('en-GB',{timeZone:opts.summary?.timezone || undefined,hour:'2-digit',minute:'2-digit',hour12:false});
     let idx0=primary.points.reduce((best,point,index)=>point.v>primary.points[best].v?index:best,0);
     if(opts.summary && weatherRequestedDayKey(Date.now())===opts.summary.key){
@@ -2400,14 +2464,14 @@ function weatherOverlayChartHtml(opts){
     const overlays=series.map(item=>({
       key:item.key,
       values:tsList.map(ts=>{
-        const hit=weatherOverlayNearestPoint(item.points,ts);
+        const hit=item.points.find(point=>point.ts===ts);
         return hit ? hit.v : NaN;
       }),
       yAt:value=>yFor(item,value)
     }));
     _weatherPageChartMeta={
       metricKey:primary.key,ts:tsList,xs,
-      labels:tsList.map(ts=>hourFull.format(ts)),
+      hourFull,
       primary:overlays.find(item=>item.key===primary.key)?.values || primary.points.map(point=>point.v),
       secondary:primary.points.map(()=>NaN),snow:null,
       geom:{W,H,top,bottom,left,right,domainStart,domainEnd},idx0,idx:idx0,sun:null,
@@ -2478,6 +2542,44 @@ function weatherContextItemHtml(item,focusHid){
   </div>`;
 }
 
+// Heavy rain is encoded as two clouds in compact calendar summaries.
+function weatherSingleGlyph(emoji){
+  return emoji==='🌧️🌧️' ? '🌧️' : emoji || '☁️';
+}
+
+function forecastSceneHtml({tone,code}){
+  const sun = tone==='sun' || code===2;
+  const rain = tone==='rain' || tone==='ice';
+  const snow = tone==='snow' || tone==='ice';
+  return `<svg viewBox="0 0 140 104" aria-hidden="true">
+    <path fill="currentColor" opacity=".1" d="M0 104Q55 51 140 52V104Z"/>
+    <path fill="currentColor" opacity=".16" d="M30 104Q82 65 140 78V104Z"/>
+    ${sun ? '<circle cx="83" cy="42" r="36" fill="#ffcd66" opacity=".27"/><circle cx="83" cy="42" r="26" fill="#f9b840"/>' : ''}
+    ${code===0 ? '' : `<g transform="translate(${sun?-12:0} ${sun?14:0})">
+      <path fill="currentColor" opacity=".35" d="M58 49a14 14 0 1 1 3-28 22 22 0 0 1 41 5 12 12 0 1 1 4 23Z"/>
+      <path fill="#fafcff" stroke="currentColor" stroke-opacity=".16" d="M37 64a15 15 0 0 1 0-30 22 22 0 0 1 42-2 17 17 0 1 1 7 32Z"/>
+    </g>`}
+    ${rain ? '<path stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M42 72l-5 10m22-9-7 14m25-14-4 8"/>' : ''}
+    ${snow ? '<g fill="currentColor"><circle cx="45" cy="80" r="3"/><circle cx="68" cy="73" r="3"/><circle cx="87" cy="86" r="3"/></g>' : ''}
+    ${tone==='storm' ? '<path fill="#f9b840" d="M63 52 46 77h13l-6 20 27-31H65l9-14Z"/>' : ''}
+    ${tone==='fog' ? '<path stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M24 72h62M44 82h57"/>' : ''}
+  </svg>`;
+}
+
+// Use the same hourly source and time zone as the chart. Skip elapsed
+// hours so the highlight is useful even when the daily peak has passed.
+function weatherPrecipHighlight(model){
+  const {summary,dayBase}=model;
+  if(summary.saved)return '';
+  const rows=weatherHourlyRowsForDayMetric(dayBase,'precip',sortSettings)
+    .filter(row=>Number(row.ts)+3600000>Date.now() && row.precipitation_probability!=null);
+  if(!rows.length)return '';
+  const peak=rows.reduce((best,row)=>Number(row.precipitation_probability)>Number(best.precipitation_probability) ? row : best);
+  if(peak.precipitation_probability<40)return '';
+  const hour=new Intl.DateTimeFormat(undefined,{hour:'numeric',timeZone:summary.timezone || undefined}).format(peak.ts).replace(/ /g,'\u00a0');
+  return `<button type="button" class="weather-highlight" data-weather-metric="precip"><i class="ti ti-umbrella" aria-hidden="true"></i>${Math.round(peak.precipitation_probability)}% chance of precipitation at ${escapeHtml(hour)}<i class="ti ti-chevron-right" aria-hidden="true"></i></button>`;
+}
+
 function renderWeatherContextSheet(model){
   if(!model || model.dayBase==null)return false;
   const {summary,items=[],focusHid,dayRows=[]}=model;
@@ -2489,7 +2591,8 @@ function renderWeatherContextSheet(model){
   const icon=document.getElementById('weather-context-icon');
   const content=document.getElementById('weather-context-content');
   const switchHtml=plannerDaySwitchHtml(dayKey,'data-weather-day','see this forecast on another day','weather');
-  if(eyebrow)eyebrow.textContent='forecast context';
+  if(eyebrow)eyebrow.textContent=summary?.cityName || 'Forecast';
+  if(icon)icon.closest('.context-sheet-head').dataset.sky=summary?.condition.tone || 'cloud';
   if(!summary){
     if(title)title.textContent='weather';
     if(sub)sub.textContent=`${date} · forecast unavailable`;
@@ -2499,8 +2602,8 @@ function renderWeatherContextSheet(model){
     return true;
   }
   if(title)title.textContent=summary.condition.label;
-  if(sub)sub.textContent=`${date} · ${summary.cityName} · ${weatherDayFreshnessText(summary)}`;
-  if(icon)icon.innerHTML=`<span class="weather-condition-emoji" aria-hidden="true">${escapeHtml(summary.condition.emoji || '☁️')}</span>`;
+  if(sub)sub.textContent=`${date} · ${weatherDayFreshnessText(summary)}`;
+  if(icon)icon.innerHTML=forecastSceneHtml(summary.condition);
   if(content){
     const range=weatherTemperatureRange(summary);
     const snowCm=Number(summary.snowfall);
@@ -2523,9 +2626,9 @@ function renderWeatherContextSheet(model){
       weatherMetricCard('ti-sun-high', 'UV', summary.uv==null?'':String(Math.round(summary.uv)), hasHourly(WEATHER_METRIC_DETAILS.uv.primary)?'uv':null)
     ].filter(Boolean).join('');
     const itemHtml=items.map(item=>weatherContextItemHtml(item,focusHid)).join('');
-    content.innerHTML=`${switchHtml}<div class="weather-context-metrics">${metrics}</div>
+    content.innerHTML=`${switchHtml}${weatherPrecipHighlight(model)}<div class="weather-context-metrics">${metrics}</div>
       <section class="weather-overlay-panel" id="weather-overlay-host" aria-label="hourly overlay"></section>
-      ${itemHtml?`<section class="weather-context-items"><p class="overview-section-title">weather-guided plan</p>${itemHtml}</section>`:summary.saved?'':'<p class="weather-context-empty">No weather-guided items are scheduled on this day.</p>'}`;
+      ${itemHtml?`<section class="weather-context-items"><p class="overview-section-title">weather-guided plan</p>${itemHtml}</section>`:''}`;
     if(!summary.saved)weatherFillOverlayHost(model);
   }
   if(content)plannerDaySwitchReveal(content);
@@ -2599,9 +2702,13 @@ function openWeatherContextSheet(dayBase,dayContext=null,focusHid='',opts={}){
   _weatherDayContext=dayContext;
   _weatherContextAgendaRows=weatherAgendaComparisonRows(model.dayBase,dayContext);
   if(!alreadyOpen)_weatherMetricKey='';
-  if(!alreadyOpen && typeof openSheet==='function')openSheet('weather-context-sheet');
+  if(!alreadyOpen && typeof openSheet==='function'){
+    openSheet('weather-context-sheet');
+    const panel=sheet?.querySelector('.weather-context-sheet');
+    if(panel)panel.scrollTop=0;
+  }
   if(typeof armSheetBackdropGuard==='function')armSheetBackdropGuard('weather-context-sheet');
-  if(focusHid)requestAnimationFrame(()=>document.querySelector(`#weather-context-content [data-weather-context-hid="${CSS.escape(focusHid)}"]`)?.scrollIntoView({block:'nearest'}));
+  if(focusHid && !opts.keepView)requestAnimationFrame(()=>document.querySelector(`#weather-context-content [data-weather-context-hid="${CSS.escape(focusHid)}"]`)?.scrollIntoView({block:'nearest'}));
   return true;
 }
 
@@ -2633,73 +2740,27 @@ function weatherPageOverlayInnerHtml(model){
   const rowsByKey=Object.fromEntries(available.map(key=>[key,weatherHourlyRowsForDayMetric(model.dayBase,key,settings)]));
   const points=selected.flatMap(key=>rowsByKey[key] || []);
   const domainStart=points.length ? Math.min(...points.map(row=>Number(row.ts))) : 0;
-  const domainEnd=points.length ? Math.max(...points.map(row=>Number(row.ts)))+3600000 : 0;
+  const last=points.length ? Math.max(...points.map(row=>Number(row.ts))) : 0;
+  const domainEnd=last+(selected.includes('precip') || last===domainStart ? 3600000 : 0);
   const chart=selected.length
     ? weatherOverlayChartHtml({
       keys:selected,rowsByKey,available,domainStart,domainEnd,mode:'page',
       summary:model.summary,idPrefix:'weather-page'
     })
     : '';
-  const hint=selected.length
-    ? `${selected.length}/4 overlaid`
-    : 'tap to overlay';
+  const hint=selected.length>1 ? `${selected.length} of ${available.length} metrics` : available.length>1 ? 'Select metrics to compare' : '';
   const readout=selected.length ? '<div class="weather-metric-readout" id="weather-overlay-readout"></div>' : '';
   const empty=available.length
-    ? (selected.length ? '' : '<p class="weather-overlay-hint">Tap feels, rain, wind, or UV to stack hourly graphs on the same clock.</p>')
+    ? (selected.length ? '' : '<p class="weather-overlay-hint">Select a metric to see its hourly forecast.</p>')
     : '<p class="weather-context-empty">No hourly forecast is available for this day.</p>';
-  return `<div class="weather-overlay-head"><span><b>hourly graphs</b><small>add more to compare the same hours</small></span><em>${escapeHtml(hint)}</em></div>
+  return `<div class="weather-overlay-head"><b>Hourly forecast</b><em>${escapeHtml(hint)}</em></div>
     ${available.length ? weatherOverlayPickerHtml(available,selected,'data-weather-overlay',{label:'overlay hourly graphs'}) : ''}
     ${readout}${chart || empty}`;
 }
 
 function weatherBindPageOverlayScrub(){
-  const meta=_weatherPageChartMeta;
-  const svg=document.querySelector('#weather-overlay-host svg.weather-overlay-chart');
-  const readout=document.getElementById('weather-overlay-readout');
-  if(!meta || !svg || !readout)return;
-  const {geom}=meta;
-  const setIdx=idx=>{
-    meta.idx=Math.max(0,Math.min(meta.xs.length-1,idx));
-    const x=meta.xs[meta.idx].toFixed(1);
-    svg.querySelector('.scrubline')?.setAttribute('x1',x);
-    svg.querySelector('.scrubline')?.setAttribute('x2',x);
-    const main=svg.querySelector('.scrubdot:not(.overlay)');
-    const mainValue=meta.primary[meta.idx];
-    if(main && Number.isFinite(mainValue)){
-      main.setAttribute('cx',x);
-      main.setAttribute('cy',(meta.yAt ? meta.yAt(mainValue) : geom.bottom).toFixed(1));
-    }
-    weatherPlaceOverlayScrubDots(svg,meta,x);
-    const hour=meta.labels[meta.idx] || '';
-    const mainLabel=weatherOverlayValueLabel(meta.metricKey,meta.primary[meta.idx]);
-    readout.innerHTML=`<b>${escapeHtml(hour)}</b><span class="overlay-readout series-${escapeHtml(meta.metricKey)}">${escapeHtml(WEATHER_OVERLAY_SHORT[meta.metricKey] || '')} ${escapeHtml(mainLabel)}</span>${weatherOverlayReadoutExtraHtml(meta.overlays,meta.idx)}`;
-  };
-  setIdx(meta.idx0);
-  svg.tabIndex=0;
-  const idxFromEvent=event=>{
-    const rect=svg.getBoundingClientRect();
-    if(!rect.width)return meta.idx;
-    const x=(event.clientX-rect.left)/rect.width*geom.W;
-    return meta.xs.reduce((best,point,i)=>Math.abs(point-x)<Math.abs(meta.xs[best]-x)?i:best,0);
-  };
-  let scrubbing=false;
-  svg.addEventListener('pointerdown',event=>{
-    scrubbing=true;
-    try{svg.setPointerCapture(event.pointerId);}catch{ /* synthetic events carry no active pointer */ }
-    setIdx(idxFromEvent(event));
-  });
-  svg.addEventListener('pointermove',event=>{
-    if(scrubbing || event.pointerType==='mouse')setIdx(idxFromEvent(event));
-  });
-  const stop=()=>{scrubbing=false;};
-  svg.addEventListener('pointerup',stop);
-  svg.addEventListener('pointercancel',stop);
-  svg.addEventListener('keydown',event=>{
-    if(event.key==='ArrowLeft' || event.key==='ArrowRight'){
-      event.preventDefault();
-      setIdx(meta.idx+(event.key==='ArrowLeft' ? -1 : 1));
-    }
-  });
+  weatherBindChart(_weatherPageChartMeta,document.querySelector('#weather-overlay-host svg.weather-overlay-chart'),
+    document.getElementById('weather-overlay-readout'),true);
 }
 
 function weatherFillOverlayHost(model){

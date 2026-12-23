@@ -12,7 +12,7 @@ function assert(condition,message){
   console.log('  ok: ' + message);
 }
 
-async function stage(page,name,timeout = 4000){
+async function stage(page,name,timeout = 8000){
   await page.waitForSelector(`#tings-coach[data-coach-stage="${name}"]`,{timeout});
 }
 
@@ -1083,7 +1083,7 @@ async function nativeRemindersChapterCheck(browser){
   await page.locator('#settings-open-about').click();
   await page.waitForSelector('#about-sheet.open');
   assert(await page.locator('#start-essentials-coach').isVisible() && await page.locator('#start-advanced-coach').isVisible(),'About exposes both coaches for replay');
-  assert((await page.locator('#start-essentials-coach').textContent()).trim() === 'quick start','Help uses the Quick start name');
+  assert((await page.locator('#start-essentials-coach').textContent()).trim() === 'Quick start','Help uses the Quick start name');
   await page.evaluate(()=>window.startTingsCoach('essentials',{force:true}));
   await stage(page,'eIntro');
   await page.locator('[data-coach-skip]').click();

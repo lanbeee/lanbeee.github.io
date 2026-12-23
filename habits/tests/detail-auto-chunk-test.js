@@ -136,7 +136,7 @@ function ok(value,message){
   ok(dirtyDock.visible && dirtyDock.width <= dirtyDock.available && dirtyDock.inside,'save and cancel fit the stable header when editing');
   await page.locator('.detail-page-tab[aria-label="tracking"]').click();
   ok((await page.locator('#detail-auto-mark-label').textContent()) === 'auto-log agenda chunks','breakable auto-mark is named as chunk logging');
-  ok((await page.locator('#detail-auto-mark-summary').textContent()).includes('Manual taps count first'),'auto-log summary explains manual reconciliation');
+  ok(/Each chunk logs (when|\d+ min after) it ends\.$/.test(await page.locator('#detail-auto-mark-summary').textContent()),'auto-log summary explains the chunk cadence');
 
   await page.locator('.detail-page-tab[aria-label="when & where"]').click();
   await page.waitForTimeout(300);

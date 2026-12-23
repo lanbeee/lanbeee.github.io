@@ -420,10 +420,15 @@ async function chooseOption(page,selector){
       const column = document.querySelector(`[data-wv-daycol="${weekViewDaySel}"]`);
       const rect = column.getBoundingClientRect();
       const x = rect.left + rect.width / 2;
+      const overlays = [...document.querySelectorAll('.wv-event,[data-wv-busy],[data-wv-travel]')].map(el=>el.getBoundingClientRect());
       for(let minute = 18 * 60;minute < 22 * 60;minute += 15){
         const y = rect.top + minute * weekViewHourPx() / 60;
         const hit = document.elementFromPoint(x,y);
         if(hit?.closest('[data-wv-daycol]') !== column || hit.closest('.wv-event,[data-wv-busy],[data-wv-travel]'))continue;
+        // Chromium touch adjustment snaps a tap to a nearby button, so the
+        // slot must also sit well clear of every overlay edge.
+        const clear = overlays.every(r=>Math.max(r.top - y,y - r.bottom,r.left - x,x - r.right) >= 12);
+        if(!clear)continue;
         const time = `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2,'0')}`;
         return {x,y,day:column.dataset.wvDaycol,time};
       }

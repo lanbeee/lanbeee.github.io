@@ -88,12 +88,12 @@
       </button>
     </div>
     <div class="app-bar-actions">
-      <button type="button" class="topic-filter presence-filter app-bar-place" id="app-bar-place" aria-label="change today’s starting place" hidden>
+      <button type="button" class="topic-filter presence-filter app-bar-place" id="app-bar-place" aria-haspopup="dialog" aria-controls="presence-picker-sheet" aria-label="change today’s starting place" hidden>
         <span class="presence-icon" id="app-bar-place-icon"><i class="ti ti-map-pin-off presence-glyph" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
         <span class="presence-copy"><small id="app-bar-place-eyebrow">Currently</small><b id="app-bar-place-name">set place</b></span>
         <i class="ti ti-chevron-down presence-chevron" aria-hidden="true"></i>
       </button>
-      <button type="button" class="home-filter-trigger app-bar-filters" id="app-bar-filters" aria-label="open filters" hidden>
+      <button type="button" class="home-filter-trigger app-bar-filters" id="app-bar-filters" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters" hidden>
         <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
         <span>Filters</span>
         <b hidden>0</b>
@@ -101,7 +101,7 @@
       <button class="icon-btn" id="bar-open-overview" aria-label="calendar">
         <i class="ti ti-calendar-month" aria-hidden="true"></i>
       </button>
-      <button type="button" class="icon-btn" id="bar-open-feedback" hidden aria-label="send feedback"><svg class="feedback-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-feedback"/></svg></button>
+      <button type="button" class="icon-btn home-help" id="bar-open-help" aria-label="Help, samples, and privacy" aria-haspopup="dialog" aria-controls="about-sheet"><i class="ti ti-question-mark" aria-hidden="true"></i></button>
       <button class="icon-btn assistant-launch" id="bar-open-assistant" type="button" hidden aria-label="ask Tings">
         <i class="ti ti-message-circle" aria-hidden="true"></i>
       </button>
@@ -123,7 +123,7 @@
       <img data-header-brand src="./icons/tings-app-icon.svg" alt="" aria-hidden="true" />
     </button>
     <div id="home-tag-filter" class="home-filter-bar" aria-label="home filters"></div>
-    <button type="button" class="home-feedback" id="home-open-feedback" hidden aria-label="send feedback"><svg class="feedback-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-feedback"/></svg></button>
+    <button type="button" class="icon-btn home-help" id="home-open-help" aria-label="Help, samples, and privacy" aria-haspopup="dialog" aria-controls="about-sheet"><i class="ti ti-question-mark" aria-hidden="true"></i></button>
     <button class="assistant-launch home-filter-trigger" id="open-assistant" type="button" hidden aria-label="ask Tings">
       <i class="ti ti-message-circle" aria-hidden="true"></i>
     </button>
@@ -1055,40 +1055,40 @@
   </div>
 
   <!-- about sheet -->
-  <div class="sheet-wrap" id="about-sheet">
-    <div class="sheet about-sheet">
+  <div class="sheet-wrap home-page" id="about-sheet">
+    <div class="sheet about-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <div class="about-hero">
         <img src="./favicon.svg" alt="" aria-hidden="true" />
         <div>
-          <span class="sheet-eyebrow">your days, in rhythm</span>
-          <p class="sheet-title">Tings</p>
-          <p class="about-copy">Habits, tasks, and a plan that adapts to your routine. Private by default.</p>
+          <span class="sheet-eyebrow">Tings</span>
+          <p class="sheet-title" id="help-title">Help &amp; support</p>
+          <p class="about-copy">Guides, sample routines, and feedback. Private by default.</p>
         </div>
-        <button type="button" class="icon-btn about-hero-close" id="about-head-close" aria-label="close about Tings"><i class="ti ti-x" aria-hidden="true"></i></button>
+        <button type="button" class="icon-btn about-hero-close" id="about-head-close" aria-label="Close help"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
       <div class="about-hub">
         <section class="about-hub-group">
-          <span class="about-hub-label">help</span>
+          <span class="about-hub-label">Learn Tings</span>
           <div class="btn-row about-actions">
-            <button class="btn" id="start-essentials-coach" type="button"><i class="ti ti-route" aria-hidden="true"></i> quick start</button>
-            <button class="btn" id="start-advanced-coach" type="button"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> advanced coach</button>
+            <button class="btn" id="start-essentials-coach" type="button"><i class="ti ti-route" aria-hidden="true"></i> Quick start</button>
+            <button class="btn" id="start-advanced-coach" type="button"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> Advanced coach</button>
             <!-- real anchor + target=_blank so installed PWAs hand the docs to the actual browser instead of keeping them in the standalone window -->
-            <a class="btn" id="open-docs" href="https://aretefoundry.github.io/tings/" target="_blank" rel="noopener"><i class="ti ti-book-2" aria-hidden="true"></i> help &amp; docs</a>
+            <a class="btn" id="open-docs" href="https://aretefoundry.github.io/tings/" target="_blank" rel="noopener"><i class="ti ti-book-2" aria-hidden="true"></i> Help &amp; docs</a>
           </div>
         </section>
         <section class="about-hub-group">
-          <span class="about-hub-label">this device</span>
+          <span class="about-hub-label">On this device</span>
           <div class="btn-row about-actions">
-            <button class="btn" id="open-install-guide" type="button"><i class="ti ti-download" aria-hidden="true"></i> install app</button>
-            <button class="btn" id="open-sample-habits"><i class="ti ti-sparkles" aria-hidden="true"></i> samples</button>
+            <button class="btn" id="open-install-guide" type="button"><i class="ti ti-download" aria-hidden="true"></i> Install app</button>
+            <button class="btn" id="open-sample-habits"><i class="ti ti-sparkles" aria-hidden="true"></i> Sample routines</button>
           </div>
         </section>
         <div class="btn-row about-actions about-hub-foot">
           <div class="about-feedback-row" id="about-feedback-row" hidden>
-            <button type="button" class="btn" id="open-feedback" hidden><svg class="feedback-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-feedback"/></svg> send feedback</button>
+            <button type="button" class="btn" id="open-feedback" hidden><svg class="feedback-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-feedback"/></svg> Send feedback</button>
             <span data-ui-leave="feedback"></span>
           </div>
-          <button class="btn" id="open-privacy" type="button"><i class="ti ti-shield-lock" aria-hidden="true"></i> privacy</button>
+          <button class="btn" id="open-privacy" type="button"><i class="ti ti-shield-lock" aria-hidden="true"></i> Privacy</button>
           <button class="btn primary" id="about-close"><i class="ti ti-check" aria-hidden="true"></i> done</button>
         </div>
       </div>
@@ -1964,12 +1964,12 @@
   </div>
 
   <!-- slipped habits sheet -->
-  <div class="sheet-wrap" id="slipped-sheet" role="dialog" aria-modal="true" aria-labelledby="slipped-title">
+  <div class="sheet-wrap home-page" id="slipped-sheet" role="dialog" aria-modal="true" aria-labelledby="slipped-title">
     <div class="sheet context-sheet slipped-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon missed"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></span>
         <div class="context-sheet-copy">
-          <span class="sheet-eyebrow">needs a next step</span>
+          <span class="sheet-eyebrow">Today’s review</span>
           <p class="sheet-name" id="slipped-title">missed</p>
           <p class="sheet-sub" hidden></p>
         </div>
@@ -1982,14 +1982,14 @@
   </div>
 
   <!-- compact forecast context opened from Home and Calendar -->
-  <div class="sheet-wrap" id="weather-context-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-context-title">
+  <div class="sheet-wrap home-page" id="weather-context-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-context-title">
     <div class="sheet context-sheet weather-context-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon weather" id="weather-context-icon"><i class="ti ti-cloud" aria-hidden="true"></i></span>
         <div class="context-sheet-copy">
-          <span class="sheet-eyebrow" id="weather-context-eyebrow">forecast context</span>
+          <span class="sheet-eyebrow" id="weather-context-eyebrow">Forecast</span>
           <p class="sheet-name" id="weather-context-title">weather</p>
-          <p class="sheet-sub" id="weather-context-sub">Switch days, then overlay hourly graphs on the same clock.</p>
+          <p class="sheet-sub" id="weather-context-sub"></p>
         </div>
         <button class="mini-nav" id="weather-context-close" type="button" aria-label="close weather context">
           <i class="ti ti-x" aria-hidden="true"></i>
@@ -1997,14 +1997,14 @@
       </div>
       <div id="weather-context-content"></div>
       <div class="btn-row weather-context-actions">
-        <button class="btn" id="weather-context-settings" type="button">weather settings</button>
+        <button class="btn" id="weather-context-settings" type="button"><i class="ti ti-settings" aria-hidden="true"></i> Weather settings</button>
         <button class="btn primary" id="weather-context-done" type="button">done</button>
       </div>
     </div>
   </div>
 
   <!-- weather metric drill-down sheet (hourly detail for one summary card) -->
-  <div class="sheet-wrap" id="weather-metric-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-metric-title">
+  <div class="sheet-wrap home-page" id="weather-metric-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-metric-title">
     <div class="sheet context-sheet weather-metric-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon weather" id="weather-metric-icon"><i class="ti ti-temperature" aria-hidden="true"></i></span>
@@ -2026,7 +2026,7 @@
   </div>
 
   <!-- full-height agenda/weather comparison opened from an hourly metric -->
-  <div class="sheet-wrap" id="weather-agenda-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-agenda-title">
+  <div class="sheet-wrap home-page" id="weather-agenda-sheet" role="dialog" aria-modal="true" aria-labelledby="weather-agenda-title">
     <div class="sheet context-sheet weather-agenda-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon weather" id="weather-agenda-icon"><i class="ti ti-calendar-time" aria-hidden="true"></i></span>
@@ -2049,12 +2049,12 @@
   </div>
 
   <!-- free time sheet -->
-  <div class="sheet-wrap" id="free-time-sheet" role="dialog" aria-modal="true" aria-labelledby="free-time-title">
+  <div class="sheet-wrap home-page" id="free-time-sheet" role="dialog" aria-modal="true" aria-labelledby="free-time-title">
     <div class="sheet context-sheet free-time-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon open"><i class="ti ti-clock-hour-4" aria-hidden="true"></i></span>
         <div class="context-sheet-copy">
-          <span class="sheet-eyebrow">room in your day</span>
+          <span class="sheet-eyebrow">Availability</span>
           <p class="sheet-name" id="free-time-title">open time</p>
         </div>
         <button class="mini-nav" id="free-time-weather" type="button" hidden aria-expanded="false" aria-label="add weather context">
@@ -2413,20 +2413,40 @@
   <div data-ui-filter-sheets></div>
 
   <!-- presence / I-am-at from home -->
-  <div class="sheet-wrap" id="presence-picker-sheet">
-    <div class="sheet presence-picker-sheet">
-      <div class="utility-sheet-head">
-        <span class="utility-sheet-icon teal"><i class="ti ti-map-pin" aria-hidden="true"></i></span>
-        <div class="utility-sheet-copy">
-          <span class="sheet-eyebrow">Currently</span>
-          <p class="sheet-title">where are you?</p>
-          <p class="about-copy">This also sets today’s starting place.</p>
-        </div>
+  <div class="sheet-wrap home-page" id="presence-picker-sheet">
+    <div class="sheet presence-picker-sheet" role="dialog" aria-modal="true" aria-labelledby="presence-title">
+      <div class="utility-sheet-head presence-heading">
+        <h2 id="presence-title">Where are you?</h2>
         <button class="icon-btn utility-sheet-close" type="button" id="presence-picker-close" aria-label="close current place"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
-      <div class="topic-chip-row presence-picker-chips" id="presence-picker-chips"></div>
-      <div class="presence-picker-footer">
-        <button class="mini-text-btn" type="button" id="presence-manage-places"><i class="ti ti-map-pins" aria-hidden="true"></i> manage places</button>
+      <div id="presence-picker-chips">
+        <div class="presence-scene">
+          <svg viewBox="0 0 144 96" aria-hidden="true" focusable="false">
+            <circle cx="99" cy="31" r="16" fill="#f6bd50"/>
+            <path d="M0 96Q36 53 72 57T144 35V96H0" fill="currentColor" opacity=".18"/>
+            <path d="M20 96Q65 54 144 69V96" fill="currentColor" opacity=".32"/>
+            <path d="M52 96Q91 75 144 81V96" fill="currentColor" opacity=".5"/>
+            <path d="M122 79V50M45 83V68" stroke="currentColor" stroke-width="2.5"/>
+            <ellipse cx="122" cy="54" rx="8" ry="17" fill="currentColor"/>
+            <ellipse cx="45" cy="68" rx="5" ry="10" fill="currentColor"/>
+            <g transform="translate(79 56)" fill="currentColor">
+              <path d="M0 20C-4 14-15 7-15-3a15 15 0 1 1 30 0C15 7 4 14 0 20Z"/>
+              <circle cy="-3" r="6" fill="var(--bg)"/>
+            </g>
+          </svg>
+          <div id="presence-summary"></div>
+        </div>
+        <div id="presence-controls"></div>
+        <div class="presence-heading">
+          <h3 id="presence-list-title">Saved places</h3>
+          <button class="mini-text-btn" type="button" id="presence-manage-places">Manage places</button>
+        </div>
+        <label id="presence-search" hidden>
+          <i class="ti ti-search" aria-hidden="true"></i>
+          <input type="search" id="presence-query" placeholder="Find a place or address" aria-label="Find a place or address" autocomplete="off">
+        </label>
+        <div id="presence-list" aria-labelledby="presence-list-title" role="group"></div>
+        <p id="presence-empty" role="status" hidden>No matching places</p>
       </div>
     </div>
   </div>

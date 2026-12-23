@@ -31,7 +31,7 @@ function weatherMetricOptions(selected){
 function weatherRuleHintText(rule){
   const scale=weatherMetricHintText(rule && rule.metric);
   if(rule && rule.boundMode==='percentile'){
-    const relative='7-day forecast · 0 lowest – 100 highest';
+    const relative='7-day forecast · 0 = lowest, 100 = highest';
     return weatherRuleActive(rule) ? relative : `inactive — set min %, max %, or preference · ${relative}`;
   }
   return weatherRuleActive(rule) ? scale : `inactive — set min, max, or a preference${scale ? ' · ' + scale : ''}`;

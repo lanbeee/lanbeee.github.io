@@ -152,9 +152,6 @@
 :root[data-palette="default"] .topbar .home-filter-trigger{
   background:var(--teal-bg);color:var(--teal-text);
 }
-:root[data-palette="default"] .topbar .home-feedback{
-  background:var(--bg3);color:var(--text2);--feedback-mark-fill:var(--bg3);
-}
 :root[data-palette="default"] .topbar .home-filter-trigger > i{
   color:var(--teal-icon);
 }

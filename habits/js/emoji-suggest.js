@@ -2204,6 +2204,10 @@ function openDetailEmojiEditor(opts){
   const disclosure = document.getElementById('detail-appearance-disclosure');
   if(disclosure)disclosure.open = true;
   const reveal = ()=>{
+    // The reveal lands 280ms after the editor opens; a user typing in that
+    // window must not have their search wiped by the deferred picker reset.
+    const picker = _emojiPickers.get('detail-emoji');
+    if(picker && picker.search.value.trim())return;
     openEmojiPicker('detail-emoji');
   };
   detailEditorFocusTimer = setTimeout(()=>{detailEditorFocusTimer = null;reveal();},opts?.scroll === false ? 0 : 280);

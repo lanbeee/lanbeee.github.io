@@ -110,21 +110,22 @@ const assert=require('node:assert/strict');
         const eventBadge=badge(event?.querySelector('.pulse-btn')),taskBadge=badge(task?.querySelector('.pulse-btn'));
         openDetail(0);const detailBadge=badge($('detail-mark'));
         closeDetail();openDetail(1);const taskDetailBadge=badge($('detail-mark'));closeDetail();
-        badges.push({source,minimalMode,eventBadge,taskBadge,detailBadge,taskDetailBadge});
+        badges.push({source,minimalMode,eventBadge,taskBadge,detailBadge,taskDetailBadge,
+          eventPriority:getComputedStyle(event).getPropertyValue('--card-priority').trim(),
+          taskPriority:getComputedStyle(task).getPropertyValue('--card-priority').trim()});
       }
       openDetail(0);const noCompletion=$('detail-mark-log').hidden && Boolean($('detail-mark').querySelector('.ti-calendar-time'));closeDetail();
       return {persisted,layouts,noCompletion,badges};
     });
     assert.equal(controls.persisted,true);assert.ok(controls.layouts.every(Boolean),JSON.stringify(controls.layouts));assert.equal(controls.noCompletion,true);
-    for(const {source,minimalMode,eventBadge,taskBadge,detailBadge,taskDetailBadge} of controls.badges){
+    for(const {source,minimalMode,eventBadge,taskBadge,detailBadge,taskDetailBadge,eventPriority,taskPriority} of controls.badges){
       const context=`${source}, minimal=${minimalMode}`;
-      for(const b of [eventBadge,detailBadge]){
-        assert.equal(b?.tick,'none',`calendar tick hidden: ${context}`);
-        assert.notEqual(b.circle,'none',`priority circle remains: ${context}`);
-        assert.equal(b.content,'""',`priority circle has no tick text: ${context}`);
-        assert.equal(b.color,taskBadge.color,`priority color preserved: ${context}`);
-        assert.notEqual(b.color,'rgba(0, 0, 0, 0)',`priority circle is visible: ${context}`);
-      }
+      assert.equal(eventBadge?.tick,'none',`calendar tick hidden: ${context}`);
+      assert.equal(eventBadge?.circle,'none',`event cards drop the completion circle outside select mode: ${context}`);
+      assert.equal(detailBadge?.tick,'none',`event detail mark keeps no tick: ${context}`);
+      assert.equal(detailBadge?.circle,'none',`event detail drops the completion circle: ${context}`);
+      assert.equal(eventPriority,taskPriority,`priority color preserved via card accent: ${context}`);
+      assert.notEqual(eventPriority,'',`event card carries the priority color: ${context}`);
       assert.notEqual(taskBadge.tick,'none',`task tick remains: ${context}`);
       assert.notEqual(taskDetailBadge.tick,'none',`task detail tick remains: ${context}`);
     }

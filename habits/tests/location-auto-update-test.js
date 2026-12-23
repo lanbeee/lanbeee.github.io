@@ -125,7 +125,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
 
   // 1. Starts at Home and PWA hides native background location row.
   const initialPresence = await page.locator('#home-tag-filter [data-home-presence] b').textContent();
-  assert.equal(initialPresence, 'at Home', 'starts showing at Home');
+  assert.equal(initialPresence, 'Home', 'starts showing at Home');
   assert.equal(await page.locator('#native-location-background-row').count(), 0, 'PWA hides native background location row');
 
   // 2. Move to an UNSAVED location ~2.5km away via watchPosition (not inside any geofence).
@@ -149,13 +149,13 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     window.__geo.current = { lat: 40.7500, lng: -73.9800, accuracy: 15 };
     resumeLocationWatchIfOptedIn({ fresh: true });
   });
-  await page.waitForFunction(() => (document.querySelector('#home-tag-filter [data-home-presence] b')?.textContent || '') === 'at Gym', null, { timeout: 10000 });
+  await page.waitForFunction(() => (document.querySelector('#home-tag-filter [data-home-presence] b')?.textContent || '') === 'Gym', null, { timeout: 10000 });
   const atGymState = await page.evaluate(() => ({
     lastKnown: loadSortSettings().lastKnownLocationId,
     chip: document.querySelector('#home-tag-filter [data-home-presence] b')?.textContent
   }));
   assert.equal(atGymState.lastKnown, 'gym', 'quiet reopen updates lastKnownLocationId when arriving at Gym');
-  assert.equal(atGymState.chip, 'at Gym', 'Current Place chip updates to at Gym');
+  assert.equal(atGymState.chip, 'Gym', 'Current Place chip updates to at Gym');
 
   // 4. Online event (e.g. connecting to Wi-Fi at a new location) triggers fresh location check.
   const callsBeforeOnline = await page.evaluate(() => window.__geo.getCalls);
@@ -164,7 +164,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     window.dispatchEvent(new Event('online'));
   });
   await page.waitForFunction(prev => window.__geo.getCalls > prev, callsBeforeOnline, { timeout: 5000 });
-  await page.waitForFunction(() => (document.querySelector('#home-tag-filter [data-home-presence] b')?.textContent || '') === 'at Home', null, { timeout: 10000 });
+  await page.waitForFunction(() => (document.querySelector('#home-tag-filter [data-home-presence] b')?.textContent || '') === 'Home', null, { timeout: 10000 });
 
   // 5. While-open 60s tick does not swallow dirty planner state (e.g., coord changed without render yet).
   await page.waitForFunction(() => (
@@ -308,7 +308,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
   });
   assert.equal(staleOrdering.olderResult, null, 'older fix is rejected by applyGeoPosition');
   assert.equal(staleOrdering.lastKnown, 'gym', 'saved place stays at Gym after older Home fix');
-  assert.equal(staleOrdering.chip, 'at Gym', 'Home chip stays at Gym after older Home fix');
+  assert.equal(staleOrdering.chip, 'Gym', 'Home chip stays at Gym after older Home fix');
   assert(Math.abs(staleOrdering.coord.lat - 40.7500) < 1e-4, 'currentCoord stays at Gym coordinates');
 
   // 12. Turning live location off invalidates in-flight foreground requests, stale watch callbacks, and native status fixes.
@@ -415,7 +415,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
   assert.equal(firstEnableTimeout.afterTimeout.hasWatch, true, 'first-read timeout arms watchPosition automatically');
   assert.equal(firstEnableTimeout.afterTimeout.statusText, 'on · finding you…', 'Settings shows finding you… while waiting for watch fix');
   assert.equal(firstEnableTimeout.afterWatch.lastKnown, 'gym', 'watch fix updates lastKnownLocationId without a second tap');
-  assert.equal(firstEnableTimeout.afterWatch.chip, 'at Gym', 'Home chip updates to at Gym without a second tap');
+  assert.equal(firstEnableTimeout.afterWatch.chip, 'Gym', 'Home chip updates to at Gym without a second tap');
   assert.equal(firstEnableTimeout.afterWatch.statusText, 'on · using your location', 'Settings switches to using your location once watch fix arrives');
 
   // 14. Stale (>30 min) native status fix with newer plannedAt must not overwrite a fresh foreground saved place.
@@ -452,7 +452,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
   });
   assert.equal(stalePlannedStatus.lastKnown, 'gym', 'stale 31m native status with newer plannedAt keeps lastKnownLocationId at Gym');
   assert(Math.abs(stalePlannedStatus.coord.lat - 40.7500) < 1e-4, 'coordinates stay at Gym after stale native status');
-  assert.equal(stalePlannedStatus.chip, 'at Gym', 'Home chip stays at Gym after stale native status');
+  assert.equal(stalePlannedStatus.chip, 'Gym', 'Home chip stays at Gym after stale native status');
   assert(stalePlannedStatus.plannedSeen > 0, 'newer plannedAt still records background plan refresh');
 
   // 15. Delayed callback from an earlier watch session must not stop a newly enabled watch.
@@ -496,7 +496,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
   assert.equal(reenableWatch.watchAfterStaleCb, reenableWatch.secondWatchId, 'delayed callback from first watch does not clear the second watch');
   assert.equal(reenableWatch.activeWatchCount, 1, 'second watch remains registered');
   assert.equal(reenableWatch.lastKnown, 'home', 'second watch still processes movement updates');
-  assert.equal(reenableWatch.chip, 'at Home', 'Home chip updates from second watch after stale callback');
+  assert.equal(reenableWatch.chip, 'Home', 'Home chip updates from second watch after stale callback');
 
   assert.deepEqual(errors, [], 'no page errors');
   console.log('PASS: all 15 auto-location update checks passed');

@@ -46,6 +46,9 @@ async function cdpTapWithDrift(client, x, y, driftX, driftY = 0){
 
 async function closeSheetIfOpen(page, sheetSel, closeSel){
   if(await page.locator(`${sheetSel}.open`).count()){
+    // Full-page destinations slide in for ~220ms; the dismissal control sits
+    // off-screen mid-slide, so wait for the entry animation to finish first.
+    await page.waitForSelector(`${sheetSel}.sheet-entering`,{state:'detached',timeout:2500}).catch(()=>{});
     await page.locator(closeSel).click({force:true});
     await page.waitForSelector(`${sheetSel}.open`, {state:'hidden',timeout:3000});
   }

@@ -3,7 +3,7 @@
 //    both fast and GLPK planners place dynamically resolved event occurrences).
 // 2. Needle 3 semantic emoji suggestions (2-stage rankFields contract, picker hoisting,
 //    manual-edit protection, graceful no-op when Needle isn't downloaded).
-// 3. Compact top bar (logo-only settings button, "Currently" eyebrow, multi-element
+// 3. Compact top bar (logo-only settings button, location source, multi-element
 //    live location symbol + mismatch badge + presence picker live card).
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -256,7 +256,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.ok(['🍞', '🥖'].includes(needleResult.firstPickerChips[0]), `Emoji picker hoists Needle 3 top pick first (got ${needleResult.firstPickerChips[0]})`);
     assert.equal(needleResult.manualKept, '🌟', 'Manual emoji selection is never overwritten by async Needle pass');
 
-    // ── 3. Compact top bar + "Currently" + multi-element location symbol ───
+    // ── 3. Compact top bar + location source + multi-element location symbol ───
     await page.evaluate(() => { renderHomeTagFilter(load()); });
     const headerPhone = await page.evaluate(() => {
       const aboutBtn = document.getElementById('open-about');
@@ -275,8 +275,8 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     });
     assert.equal(headerPhone.aboutText, '', 'phone topbar removes the "Tings" wordmark text');
     assert.equal(headerPhone.imgWidth, '38px', 'phone logo button keeps 38px icon size');
-    assert.equal(headerPhone.eyebrow, 'Currently', 'presence eyebrow uses short "Currently" label');
-    assert.equal(headerPhone.place, 'at Home', 'presence place label stays clear');
+    assert.equal(headerPhone.eyebrow, 'Last known', 'saved fallback is distinct from a live fix');
+    assert.equal(headerPhone.place, 'Home', 'presence place label stays clear');
     assert.equal(headerPhone.gpsState, 'off', 'live GPS off state is reflected on the location symbol');
     assert.match(headerPhone.glyphClass, /ti-home/, 'Home place renders home glyph inside location symbol');
     assert.equal(headerPhone.hasSignal, true, 'live GPS beacon element is rendered');
@@ -302,8 +302,9 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       };
     });
     assert.equal(liveGym.gpsState, 'live', 'live GPS on + fix sets gpsState=live');
+    assert.equal(liveGym.eyebrow,'Live','a GPS match is labelled live');
     assert.equal(liveGym.hasLiveClass, true, 'live GPS applies gps-live visual class');
-    assert.equal(liveGym.place, 'at Gym', 'live GPS updates to at Gym');
+    assert.equal(liveGym.place, 'Gym', 'live GPS updates to at Gym');
     assert.match(liveGym.glyphClass, /ti-barbell/, 'Gym place renders barbell glyph');
 
     // Pinned at Work while live GPS sees Gym -> shows Work briefcase + Pinned + mismatch badge + live card in picker!
@@ -327,7 +328,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       };
     });
     assert.equal(pinnedMismatch.eyebrow, 'Pinned', 'pinned state uses crisp "Pinned" eyebrow');
-    assert.equal(pinnedMismatch.place, 'at Work', 'pinned place displays Work');
+    assert.equal(pinnedMismatch.place, 'Work', 'pinned place displays Work');
     assert.match(pinnedMismatch.glyphClass, /ti-briefcase/, 'Work place renders briefcase glyph');
     assert.equal(pinnedMismatch.hasPinBadge, true, 'pinned state shows pin micro-badge on location symbol');
     assert.equal(pinnedMismatch.isMismatch, true, 'mismatch badge flags when pinned place differs from live GPS');
@@ -335,9 +336,11 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.match(pinnedMismatch.liveCardText, /GPS sees Gym/i, 'presence picker live card reports live GPS mismatch');
     assert.equal(pinnedMismatch.liveToggleMode, 'off', 'presence picker offers one-tap live location toggle');
 
+    assert.equal(await page.locator('[data-presence-pick]').first().getAttribute('data-presence-pick'),'gym','show the nearest place first even with a manual pin');
+    assert.equal(await page.locator('#presence-search').isVisible(),false,'short lists need no search bar');
     const liveBounds = await page.locator('.presence-live-card').boundingBox();
     const placeBounds = await page.locator('[data-presence-pick]').first().boundingBox();
-    assert.ok(liveBounds.width > placeBounds.width * 1.8,'live status spans both place columns');
+    assert.ok(Math.abs(liveBounds.width-placeBounds.width)<2,'live status aligns with the full-width place list');
 
     // Wide desktop layout: app-bar also drops "Tings" text and syncs the multi-element place symbol.
     await page.evaluate(() => closeSheet('presence-picker-sheet'));
@@ -358,11 +361,35 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     });
     assert.equal(desktopBar.logoText, '', 'desktop app-bar also removes "Tings" wordmark text');
     assert.equal(desktopBar.eyebrow, 'Pinned', 'desktop app-bar syncs short eyebrow');
-    assert.equal(desktopBar.name, 'at Work', 'desktop app-bar syncs place label');
+    assert.equal(desktopBar.name, 'Work', 'desktop app-bar syncs place label');
     assert.match(desktopBar.glyphClass, /ti-briefcase/, 'desktop app-bar syncs place glyph');
     assert.equal(desktopBar.hasPinBadge, true, 'desktop app-bar syncs pin + mismatch badge');
     assert.equal(desktopBar.gpsState, 'live', 'desktop app-bar syncs live GPS state');
 
+    await page.setViewportSize({width:320,height:568});
+    await page.waitForFunction(()=>document.body.dataset.paneCount === '1');
+    await page.evaluate(()=>{
+      disableLocationAccess();
+      const extras = Array.from({length:5},(_,i)=>({
+        id:'extra-'+i,name:'Library '+i,lat:40+i/100,lng:-74,address:i+' Oak Avenue'
+      }));
+      updateSortSetting({locations:[...sortSettings.locations,...extras]},{renderNow:false});
+      openPresencePicker();
+    });
+    const query = page.locator('#presence-query');
+    await query.fill('missing');
+    assert.ok(await page.locator('#presence-empty').isVisible());
+    await query.fill('2 OAK');
+    await page.evaluate(()=>renderPresencePickerBody());
+    assert.ok(await query.evaluate(el=>document.activeElement===el),'refresh preserves search focus');
+    const matches = page.locator('[data-presence-pick]:visible');
+    assert.equal(await matches.count(),1,'address search survives a refresh');
+    await matches.click();
+    assert.equal(await page.locator('#presence-summary strong').textContent(),'Library 2');
+    assert.equal(await query.inputValue(),'','selecting a place clears the search');
+    await page.locator('[data-presence-unpin]').click();
+    assert.deepEqual(await page.evaluate(()=>[sortSettings.pinnedLocationId,sortSettings.locationOptIn]),[null,false],'unpinning does not enable GPS');
+    assert.ok(await page.locator('.presence-picker-sheet').evaluate(el=>el.scrollWidth<=el.clientWidth),'place list fits at 320px');
     assert.deepEqual(pageErrors, [], 'no uncaught page errors');
     console.log('PASS event-relative-emoji-header-test');
   } finally {

@@ -49,6 +49,15 @@ async function launchBrowser(){
   await page.waitForTimeout(400);
 
   console.log('\n[A] About hub + destinations');
+  await page.setViewportSize({width:320,height:568});
+  await page.locator('#home-open-help').click();
+  await page.waitForSelector('#about-sheet.open');
+  const helpFits = await page.locator('#about-sheet .sheet').evaluate(el =>
+    el.clientHeight === innerHeight && el.scrollWidth <= el.clientWidth &&
+    [...el.querySelectorAll('.about-actions .btn')].every(btn=>btn.scrollWidth <= btn.clientWidth));
+  assert(helpFits,'Home opens full-screen Help with unclipped actions at 320px');
+  await page.locator('#about-head-close').click();
+  await page.setViewportSize({width:390,height:844});
   await page.locator('#open-about').click();
   await page.waitForSelector('#settings-sheet.open');
   await page.locator('#settings-open-about').click();
@@ -79,9 +88,9 @@ async function launchBrowser(){
   assert(aboutBtns.sample && aboutBtns.settings && aboutBtns.privacy && aboutBtns.feedback && aboutBtns.done, 'About shows samples, privacy, and feedback, and settings keeps the help shortcut');
   assert(aboutBtns.guided && aboutBtns.advanced && aboutBtns.docs && aboutBtns.install, 'About shows tours, docs, and install');
   assert(aboutBtns.blocks === 0, 'About has no explainer cards; help/docs and privacy cover that');
-  assert(aboutBtns.labels.join('|') === 'help|this device', 'About groups destinations as help and this device');
-  assert(aboutBtns.helpBtns.join('|') === 'quick start|advanced coach|help & docs', 'Help group is tours plus written docs');
-  assert(aboutBtns.deviceBtns.join('|') === 'install app|samples', 'This-device group is install and samples');
+  assert(aboutBtns.labels.join('|') === 'Learn Tings|On this device', 'About groups destinations as help and this device');
+  assert(aboutBtns.helpBtns.join('|') === 'Quick start|Advanced coach|Help & docs', 'Help group is tours plus written docs');
+  assert(aboutBtns.deviceBtns.join('|') === 'Install app|Sample routines', 'This-device group is install and samples');
   assert(/private by default/i.test(aboutBtns.copy) && aboutBtns.copy.length < 120, 'Hero stays a short product line');
 
   console.log('\n[B] Sample habits sheet layout');

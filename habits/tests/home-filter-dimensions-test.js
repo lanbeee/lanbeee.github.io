@@ -145,6 +145,10 @@ const {chromium} = require('playwright');
 
     const groupOrder = await page.locator('#home-filter-groups .home-filter-group-head > span').allTextContents();
     assert.deepEqual(groupOrder, ['When','Type','Priority','Place','Topic','Length','Details'], groupOrder.join(' > '));
+    await page.locator('#home-filter-jump').selectOption({label:'Priority'});
+    assert.ok(await page.locator('#home-filter-groups').evaluate(el=>el.scrollTop>0),'jump scrolls to a filter group');
+    assert.ok(await page.locator('#home-filter-groups [data-home-priority="all"]').evaluate(el=>el===document.activeElement),'jump moves focus without selecting a filter');
+    assert.equal(await page.locator('#home-filter-jump').inputValue(),'');
     const whenLabels = await page.locator('#home-filter-groups [data-home-when] b').allTextContents();
     assert.deepEqual(whenLabels, ['Any time','Overdue','Due today','Today or tomorrow','Next 7 days','7+ days overdue','30+ days overdue','Coming up','Not due yet','No deadline']);
 

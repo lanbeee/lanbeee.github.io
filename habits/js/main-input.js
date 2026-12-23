@@ -81,10 +81,13 @@ const handleOpenAbout = ()=>{
 };
 if(typeof bindTap === 'function')bindTap($('open-about'),handleOpenAbout,{immediateTouch:true});
 else $('open-about').addEventListener('click',handleOpenAbout);
-$('settings-open-about')?.addEventListener('click',()=>{
+function openHelpPage(){
   resetAboutSheetState();
   openSheet('about-sheet');
-});
+}
+for(const id of ['settings-open-about','home-open-help','bar-open-help']){
+  $(id)?.addEventListener('click', openHelpPage);
+}
 $('about-close').addEventListener('click',()=>closeSheet('about-sheet'));
 $('about-head-close')?.addEventListener('click',()=>closeSheet('about-sheet'));
 $('about-sheet').addEventListener('click',e=>{if(e.target === e.currentTarget)closeSheet('about-sheet');});
@@ -243,8 +246,8 @@ function syncFeedbackLink(){
     row.hidden = !on;
     row.setAttribute('aria-hidden', on ? 'false' : 'true');
   }
-  for(const link of [$('open-feedback'), $('home-open-feedback'), $('bar-open-feedback')]){
-    if(!link)continue;
+  const link = $('open-feedback');
+  if(link){
     link.hidden = !on;
     link.setAttribute('aria-hidden', on ? 'false' : 'true');
   }
@@ -1386,6 +1389,7 @@ document.querySelectorAll('[data-filter-settings]').forEach(button=>{
     if(typeof openSettingsSheet === 'function')openSettingsSheet();
   });
 });
+$('presence-query')?.addEventListener('input',filterPresencePlaces);
 $('presence-picker-chips')?.addEventListener('click',async e=>{
   const liveToggle = e.target.closest('[data-presence-live-toggle]');
   if(liveToggle){
@@ -1400,25 +1404,13 @@ $('presence-picker-chips')?.addEventListener('click',async e=>{
     render();
     return;
   }
-  const gps = e.target.closest('[data-presence-gps]');
-  if(gps){
-    // "use GPS" = abandon any manual pin and let auto detection take over.
-    if(typeof clearPinnedLocation === 'function')clearPinnedLocation();
-    const s = sortSettings || loadSortSettings();
-    if(s.locationOptIn || currentCoord){
-      await requestLocationAccess({quiet:false});
-    }else if(typeof enableLocationFromUserGesture === 'function'){
-      await enableLocationFromUserGesture();
-    }else if(typeof requestLocationAccess === 'function'){
-      await requestLocationAccess({quiet:false});
-    }
-    renderPresencePickerBody();
-    render();
-    return;
-  }
   const btn = e.target.closest('[data-presence-pick]');
-  if(!btn)return;
-  setManualLocationId(btn.dataset.presencePick);
+  if(e.target.closest('[data-presence-unpin]'))clearPinnedLocation();
+  else if(btn)setManualLocationId(btn.dataset.presencePick);
+  else return;
+  $('presence-query').blur();
+  $('presence-query').value = '';
+  $('presence-picker-chips').parentElement.scrollTop = 0;
   renderPresencePickerBody();
   render();
 });

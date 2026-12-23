@@ -13,18 +13,6 @@
   max-height:none;
   will-change:transform,opacity;
 }
-/* The header's three controls (wordmark · place · filters) share one surface:
-   strip the inner pills' own chrome so the outer card reads as a single bar
-   instead of three crammed boxes. The wordmark sits left; place + filters are
-   pushed right (grouped together), separated by spacing only. */
-.topbar .presence-filter{
-  border:0;background:transparent;box-shadow:none;border-radius:10px;height:40px;
-}
-.topbar .presence-filter.at,
-.topbar .presence-filter.near,
-.topbar .presence-filter.away,
-.topbar .presence-filter.set,
-.topbar .presence-filter.gps-matched{ background:transparent;border:0;box-shadow:none; }
 .topbar .home-filter-trigger{
   border:0;background:transparent;box-shadow:none;border-radius:10px;height:40px;
 }
@@ -38,22 +26,9 @@
   flex:0 1 auto;max-width:100%;height:44px;padding-inline:12px;font-size:12px;
 }
 .topbar .assistant-launch{flex:0 0 40px;}
-.topbar .home-feedback{
-  flex:0 0 40px;width:40px;height:40px;margin:0 0 0 auto;padding:0;
-  display:flex;align-items:center;justify-content:center;
-  border:0;border-radius:50%;background:var(--bg);color:var(--text);
-  font:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;
-  text-decoration:none;box-shadow:none;
-  --feedback-mark-fill:var(--bg);
-  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
-}
-.topbar .home-feedback[hidden]{display:none;}
-.topbar:has(#home-tag-filter:not([hidden])) .home-feedback{margin-left:0;}
-.topbar .home-feedback:active{transform:scale(0.93);}
-.topbar .home-feedback:focus-visible{outline:2px solid var(--teal-icon);outline-offset:2px;}
+.topbar .home-help{margin-left:auto;}
+.topbar:has(#home-tag-filter:not([hidden])) .home-help{margin-left:0;}
 .feedback-mark{width:20px;height:20px;display:block;overflow:visible;flex:0 0 auto;}
-#bar-open-feedback{--feedback-mark-fill:var(--bg2);}
-#bar-open-feedback[hidden]{display:none;}
 /* Currently-at chip takes the remaining header space; removing the text
    wordmark frees room so place names stay legible even on smaller phones. */
 .topbar .presence-filter{
@@ -194,7 +169,7 @@ body.replica-display-mode .app-bar-filters{display:none;}
 }
 /* Search mode: field takes the bar; calendar/+ step aside. */
 .app-bar-search.is-open ~ .app-bar-actions #bar-open-overview,
-.app-bar-search.is-open ~ .app-bar-actions #bar-open-feedback,
+.app-bar-search.is-open ~ .app-bar-actions #bar-open-help,
 .app-bar-search.is-open ~ .app-bar-actions #bar-open-assistant,
 .app-bar-search.is-open ~ .app-bar-actions #bar-open-add{
   display:none;

@@ -269,7 +269,8 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
   mask:center/13px 13px no-repeat url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4 4L19 6'/%3E%3C/svg%3E");
 }
 .ting-card.is-done .pulse-btn::before{display:none;}
-/* Events retain the priority circle, without implying a completion action. */
+/* Events show the calendar-time icon instead of completion controls — on
+   cards and in the detail head (which shares the event-card class). */
 .ting-card.event-card .pulse-btn::before,
 body:not(.home-select-mode) .ting-card.event-card .pulse-btn::after{display:none;}
 .ting-card.is-done .pulse-btn::after{
@@ -478,12 +479,6 @@ body:not(.home-select-mode) .ting-card.event-card .pulse-btn::after{display:none
 .about-sheet .about-hub .about-hub-foot{
   padding:8px;background:var(--bg);border:0.5px solid var(--border);border-radius:18px;
 }
-.about-sheet .about-hub-group:has(#open-sample-habits) .about-actions{
-  grid-template-columns:repeat(2,minmax(0,1fr));
-}
-.about-sheet .about-hub-group .about-actions:has(#open-install-guide[hidden]){
-  grid-template-columns:minmax(0,1fr);
-}
 .about-sheet .about-actions .btn{min-width:0;min-height:44px;padding:7px 5px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:10.5px;white-space:nowrap;}
 .about-sheet .about-actions .btn i{font-size:14px;}
 .about-sheet .about-actions .about-feedback-row{
@@ -534,9 +529,6 @@ body:not(.home-select-mode) .ting-card.event-card .pulse-btn::after{display:none
 .travel-edit-sheet .utility-sheet-actions #travel-edit-save{grid-column:1 / -1;}
 .travel-edit-sheet .utility-sheet-actions #travel-edit-cancel{grid-column:1 / -1;}
 .travel-edit-sheet .utility-sheet-actions .btn{min-width:0;white-space:normal;}
-.presence-picker-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:visible;max-height:none;margin:2px 0 14px;}
-.presence-picker-chips > :is(.presence-live-card,.field-hint){grid-column:1/-1;min-width:0;overflow-wrap:anywhere;}
-.presence-picker-chips .location-chip{min-width:0;min-height:44px;justify-content:flex-start;border-radius:13px;overflow:hidden;text-overflow:ellipsis;}
 
 /* The calendar heading and both navigation arrows remain one stable row at
    compact widths; explanatory copy sits neatly centered below it. */

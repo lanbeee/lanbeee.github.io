@@ -1412,7 +1412,7 @@ function syncFilterSheetChrome({prefix, view, surfaceLabel}){
     if(view.activeCount){
       summary.textContent = `${view.activeCount} active · ${view.matchedCount} of ${view.totalCount} ${view.totalCount === 1 ? 'item' : 'items'}`;
     }else{
-      summary.textContent = `${view.totalCount} ${view.totalCount === 1 ? 'item' : 'items'} · select multiple in any group`;
+      summary.textContent = `${view.totalCount} ${view.totalCount === 1 ? 'item' : 'items'} available`;
     }
   }
   if(activeBar){
@@ -1436,6 +1436,19 @@ function syncFilterSheetChrome({prefix, view, surfaceLabel}){
     const prevScroll = groups.scrollTop;
     groups.innerHTML = view.groupsHtml;
     groups.scrollTop = prevScroll;
+    const jump = $(`${prefix}-jump`);
+    if(jump){
+      const headings = [...groups.querySelectorAll('.home-filter-group-head > span')];
+      jump.hidden = headings.length < 3 || Boolean(query.trim());
+      jump.replaceChildren(new Option('Jump to…',''), ...headings.map(el=>new Option(el.textContent,el.id)));
+      jump.onchange = ()=>{
+        const section = $(jump.value)?.closest('.home-filter-group');
+        jump.selectedIndex = 0;
+        if(!section)return;
+        groups.scrollTop += section.getBoundingClientRect().top - groups.getBoundingClientRect().top;
+        section.querySelector('button')?.focus({preventScroll:true});
+      };
+    }
   }
 }
 
@@ -1574,7 +1587,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
   let statusHtml = '';
   if(hasPresence && presence){
     const vm = presenceChipViewModel(presence, registry, anchor);
-    statusHtml = `<button type="button" class="topic-filter presence-filter ${vm.classes}" data-home-presence="1" data-gps-state="${vm.gpsState}" title="${escapeHtml(vm.title)}" aria-label="${escapeHtml(vm.ariaLabel)}">
+    statusHtml = `<button type="button" class="topic-filter presence-filter ${vm.classes}" data-home-presence="1" aria-haspopup="dialog" aria-controls="presence-picker-sheet" data-gps-state="${vm.gpsState}" title="${escapeHtml(vm.title)}" aria-label="${escapeHtml(vm.ariaLabel)}">
       ${presenceChipIconHtml(vm)}
       <span class="presence-copy"><small>${escapeHtml(vm.eyebrow)}</small><b>${escapeHtml(vm.label)}</b></span>
       <i class="ti ti-chevron-down presence-chevron" aria-hidden="true"></i>
@@ -1588,7 +1601,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     <div class="home-filter-selections" ${activeCount ? '' : 'hidden'} aria-label="selected filters">
       ${view.chipsHtml}
     </div>
-    <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-home-filters="1" aria-label="open filters${activeCount ? `, ${activeCount} active` : ''}">
+    <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-home-filters="1" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters${activeCount ? `, ${activeCount} active` : ''}">
       <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
       <span>Filters</span>
       ${activeCount ? `<b>${activeCount}</b>` : ''}
@@ -1685,11 +1698,11 @@ function presenceChipViewModel(presence, registry, anchor){
   const hasCoord = Boolean(coord);
   const anchorLoc = anchor ? locationById(anchor, registry) : null;
   const activeLoc = (presence?.id ? locationById(presence.id, registry) : null) || anchorLoc;
-  let label = 'set place';
+  let label = 'Set place';
   let kind = presence?.kind || 'away';
-  if(presence?.kind === 'at')label = `at ${presence.name}`;
+  if(presence?.kind === 'at')label = presence.name;
   else if(presence?.kind === 'near')label = `near ${presence.name}`;
-  else if(anchorLoc){ label = `at ${anchorLoc.name}`; kind = 'at'; }
+  else if(anchorLoc){ label = anchorLoc.name; kind = 'at'; }
   const gpsState = hasCoord ? 'live' : (liveOptIn ? 'searching' : 'off');
   const pinned = Boolean(presence?.pinned);
   const gpsDetectedId = hasCoord && typeof matchLocationId === 'function'
@@ -1698,10 +1711,11 @@ function presenceChipViewModel(presence, registry, anchor){
   const pinMismatch = Boolean(pinned && gpsDetectedLoc && gpsDetectedLoc.id !== activeLoc?.id);
   const bgActive = Boolean(typeof nativeBackgroundLastState !== 'undefined' && nativeBackgroundLastState?.background && (liveOptIn || hasCoord));
   const distText = presence?.kind === 'near' && presence.metres != null ? presenceFormatDistance(presence.metres) : '';
-  let eyebrow = 'Currently';
+  let eyebrow = activeLoc ? 'Last known' : 'Location';
   if(pinned)eyebrow = 'Pinned';
+  else if(distText)eyebrow = distText + ' away';
+  else if(presence?.gps)eyebrow = 'Live';
   else if(gpsState === 'searching' && !activeLoc)eyebrow = 'Locating…';
-  else if(distText)eyebrow = `Currently · ${distText}`;
   let glyph = 'ti-map-pin-off';
   if(gpsState === 'searching' && !activeLoc)glyph = 'ti-radar-2';
   else if(activeLoc)glyph = presencePlaceIcon(activeLoc, kind);
@@ -1720,16 +1734,10 @@ function presenceChipViewModel(presence, registry, anchor){
     : gpsState === 'searching'
       ? 'Live location searching'
       : 'Live location off';
-  const titleParts = [];
-  if(pinMismatch)titleParts.push(`Pinned ${label} · GPS sees ${gpsDetectedLoc.name}`);
-  else if(pinned)titleParts.push(`Pinned manually ${label}`);
-  else if(distText)titleParts.push(`Currently ${label} (${distText})`);
-  else titleParts.push(`Currently ${label}`);
-  titleParts.push(gpsSummary);
-  titleParts.push('Tap to change place or live location');
-  const title = titleParts.join(' · ');
-  const ariaLabel = `${eyebrow} ${label}, ${gpsSummary}`;
-  return {label, kind, eyebrow, glyph, gpsState, pinned, pinMismatch, bgActive, classes, title, ariaLabel};
+  const source = pinMismatch ? `Pinned · GPS sees ${gpsDetectedLoc.name}` : eyebrow;
+  const ariaLabel = `Change place, ${label}, ${source}, ${gpsSummary}`;
+  const title = ariaLabel;
+  return {label, kind, eyebrow, glyph, gpsState, pinned, pinMismatch, gpsDetectedLoc, bgActive, classes, title, ariaLabel};
 }
 
 // PURE: render the multi-element location symbol (place glyph + live GPS

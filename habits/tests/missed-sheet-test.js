@@ -303,7 +303,9 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.doesNotMatch(quietUnplaced.text,/missed|\d/);
 
     await page.locator('.dropped-pill').click();
-    await page.locator('#slipped-sheet.open [data-section="unplaced"]').waitFor();
+    await page.locator('#slipped-sheet.open .dropped-item[data-unplaced="1"]').waitFor();
+    assert.equal(await page.locator('#slipped-sheet [data-section="unplaced"]').isVisible(),false,
+      'The unplaced-only page uses its title instead of repeating the section heading');
     const only = await page.evaluate(()=>({
       title:document.getElementById('slipped-title').textContent.trim(),
       sections:[...document.querySelectorAll('#slipped-sheet .slipped-section-head')].map(el=>el.textContent.trim()),
