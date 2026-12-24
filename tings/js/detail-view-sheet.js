@@ -40,7 +40,6 @@ function paintDetailHeader(h){
   const detailSnoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil);
   $('detail-head-card').className = `detail-head ting-card ${cardScoreTone}${isEventItem(h)?' event-card':''}${detailSnoozed?' snoozed':''}`;
   $('detail-head-card').style.setProperty('--card-accent',accent);
-  $('detail-head-card').style.setProperty('--card-priority',priorityColor(effectivePriority(h)));
   $('detail-about').textContent = aboutText(h);
   $('detail-trend').textContent = trendText(h);
   $('detail-habit-message').value = h.name || '';
@@ -332,7 +331,7 @@ function detailTuneSnapshot(h){
 }
 
 // HYBRID: opens sheet, syncs DOM and detail state
-function openDetail(i){
+function openDetail(i,{fromCard = false} = {}){
   // One saved-list read feeds the whole paint; detail readers below take it
   // instead of each paying another load().
   const items = typeof loadReadonly === 'function' ? loadReadonly() : load();
@@ -355,7 +354,7 @@ function openDetail(i){
     || inner?.classList.contains('event-detail') || inner?.classList.contains('local-appointment') || inner?.classList.contains('phone-calendar-detail'));
   const targetNav = changedHabit ? 'summary' : (detailCurrentNav() || 'summary');
   const searchOpen = !changedHabit && $('detail-search-panel') && !$('detail-search-panel').hidden;
-  const deferInactive = targetNav === 'summary' && !isMinimalMode() && !isEventItem(h) && !isLocalAppointment(h) && !wasSpecial && !searchOpen;
+  const deferInactive = targetNav === 'summary' && !isEventItem(h) && !isLocalAppointment(h) && !wasSpecial && !searchOpen;
   if(typeof _detailOpeningBatch !== 'undefined')_detailOpeningBatch = true;
   try{
     syncDetailSearchAssistant(h);
@@ -364,7 +363,9 @@ function openDetail(i){
     if(deferInactive){
       paintDetailHeader(h);
       detailTuneOriginal = detailTuneSnapshot(h);
-      applyDetailMinimalMode();
+      // An existing minimal strip already has Summary and Settings. Leave
+      // place chips and disclosures to the deferred editor paint.
+      if(!isMinimalMode() || !inner?.classList.contains('minimal-detail'))applyDetailMinimalMode();
       _detailHydration = {
         token:openToken,
         idx:i,
@@ -385,7 +386,8 @@ function openDetail(i){
       paintDetailChrome(h,items);
     }
     setDetailDirty(false,h);
-    renderDetailSummary(h,items);
+    // Direct editor opens and history restoration need synchronous content.
+    renderDetailSummary(h,items,fromCard && deferInactive && !paneTierActive());
     if(typeof invalidateDetailSearchCache === 'function')invalidateDetailSearchCache();
     if(changedHabit){
       $('detail-search-input').value = '';
@@ -416,11 +418,15 @@ function openDetail(i){
     }
   }
   if(deferInactive){
-    if(typeof afterSheetEntry === 'function'){
-      afterSheetEntry('detail-sheet',()=>scheduleDetailWarmHydration(openToken));
-    }else{
+    afterSheetEntry('detail-sheet',()=>{
+      if(openToken !== _detailOpenToken)return;
       scheduleDetailWarmHydration(openToken);
-    }
+      if($('detail-summary').hasAttribute('aria-busy')){
+        const current = loadReadonly();
+        if(current[i]?.hid === h.hid)renderDetailSummaryOverview(current[i],current);
+        else closeDetail();
+      }
+    });
   }
 }
 

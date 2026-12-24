@@ -30,15 +30,19 @@ function detailSummaryOnScreen(){
   return detailCurrentNav() === 'summary';
 }
 
+// Keep units legible when several controls share the same kind of value.
+const DETAIL_SUMMARY_CAPTIONS = {
+  minChunkMinutes:'Min session', minGapMinutes:'Min gap', timerAutoStopMinutes:'Timer',
+  autoMarkMinutes:'Auto-complete', preferredWeekdays:'Preferred'
+};
+
 function detailSummaryPill(chip,session){
   const label = String(chip.label || '');
   const value = String(chip.text || '');
-  // Compact rows show the value; the group label gives it context and the
-  // accessible name keeps "Label: value". A timer target and a scheduled
-  // duration can both read "20 min" in the same row.
-  const ambiguous = chip.id === 'timerAutoStopMinutes' || /^(?:on|off|yes|no|none|enabled|disabled)$/i.test(value.trim());
-  const text = !value ? (label || 'setting') : ambiguous && label ? `${label} · ${value}` : value;
-  const body = `<span class="focus-field-text">${escapeHtml(text)}</span>`;
+  const ambiguous = /^(?:on|off|yes|no|none|enabled|disabled)$/i.test(value.trim());
+  const caption = value && (DETAIL_SUMMARY_CAPTIONS[chip.id] || (ambiguous ? label : ''));
+  const prefix = caption ? `<span class="detail-value-label">${escapeHtml(caption)}${ambiguous ? ' ·' : ''}</span> ` : '';
+  const body = `<span class="focus-field-text">${prefix}${escapeHtml(value || label || 'setting')}</span>`;
   if(!detailSummaryFieldSelector(chip.id,session))return `<span class="assistant-chip">${body}</span>`;
   return `<button type="button" class="assistant-chip focus-field" data-summary-field="${escapeHtml(chip.id)}" aria-label="${escapeHtml(`Open ${label || 'setting'}: ${value}`)}">${body}<i class="ti ti-chevron-right" aria-hidden="true"></i></button>`;
 }
@@ -232,10 +236,6 @@ function detailSummaryActivityBuckets(item,dayBase,actual,plans){
   return {cadence,buckets};
 }
 
-function detailSummaryDayLabel(ts){
-  return new Date(ts).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
-}
-
 // Summary time text trims noise: anything within ten minutes of an hour reads
 // as that hour (12:01pm → 12pm, 12:55pm → 1pm); other times stay exact.
 function detailSummaryTimeLabel(minute){
@@ -297,24 +297,29 @@ function detailSummaryActivityRow(item,facts){
   const period = Math.max(1,Math.round(cadence.gap));
   const first = buckets[0];
   const last = buckets[buckets.length - 1];
-  const range = `${detailSummaryDayLabel(first.startMs)} – ${detailSummaryDayLabel(last.endMs - 1)}`;
+  // Share formatters across the eight buckets. Recreate them on a new
+  // render so a device time zone change is reflected in the next strip.
+  const dayLabel = new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric'}).format;
+  const monthLabel = cadence.mode === 'month'
+    ? new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format : null;
+  const range = `${dayLabel(first.startMs)} – ${dayLabel(last.endMs - 1)}`;
   const bucketFacts = buckets.map(bucket=>{
     if(!bucket.available)return '';
     const count = `${bucket.actualCount} ${bucket.actualCount === 1 ? 'entry' : 'entries'}`;
     const sofar = bucket.current ? ' so far' : '';
-    if(cadence.mode === 'day')return `${detailSummaryDayLabel(bucket.startMs)}: ${count}${sofar}.`;
-    if(cadence.mode === 'week')return `Week of ${detailSummaryDayLabel(bucket.startMs)}: ${count}${sofar}.`;
+    if(cadence.mode === 'day')return `${dayLabel(bucket.startMs)}: ${count}${sofar}.`;
+    if(cadence.mode === 'week')return `Week of ${dayLabel(bucket.startMs)}: ${count}${sofar}.`;
     if(cadence.mode === 'month'){
-      return `${new Date(bucket.startMs).toLocaleDateString(undefined,{month:'long',year:'numeric'})}: ${count}${sofar}.`;
+      return `${monthLabel(bucket.startMs)}: ${count}${sofar}.`;
     }
-    return `${period} days from ${detailSummaryDayLabel(bucket.startMs)}: ${count}${sofar}.`;
+    return `${period} days from ${dayLabel(bucket.startMs)}: ${count}${sofar}.`;
   }).filter(Boolean).join(' ');
   const opening = cadence.mode === 'period'
     ? `Recent activity, 8 windows of ${period} days each`
     : `Recent activity, ${span}`;
   const aria = `${opening} ${range}. ${bucketFacts}`
     + `${gapCaption ? ` Recent gaps: ${gapCaption}, judged against the current rhythm settings.` : ''} Opens ${typeof detailPageLabel === 'function' ? detailPageLabel('calendar') : 'history'}.`;
-  return `<div class="detail-group"><span class="detail-group-label" aria-hidden="true">Activity</span>
+  return `<div class="detail-group">${detailSummaryHeading('Activity')}
     <button type="button" class="detail-activity" data-summary-history aria-label="${escapeHtml(aria)}">
       <span class="detail-activity-dots" aria-hidden="true">${cells}</span>
       <span class="detail-activity-caption" aria-hidden="true">${escapeHtml(`${span}${gapCaption ? ` · ${gapCaption}` : ''}`)}</span>
@@ -350,8 +355,9 @@ function detailSummaryWeekStrip(item,facts){
   if(!days.length || days.length === 7)return null;
   const fullNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   const text = detailSummaryWeekdayRangeText(days);
+  const prefix = item.preferredWeekdays?.length ? '<span class="detail-value-label">Allowed</span> ' : '';
   const label = `Allowed days: ${days.map(d=>fullNames[d]).join(', ')}`;
-  return `<button type="button" class="assistant-chip detail-week-text" data-summary-field="allowedWeekdays" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="focus-field-text">${escapeHtml(text)}</span></button>`;
+  return `<button type="button" class="assistant-chip detail-week-text" data-summary-field="allowedWeekdays" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><span class="focus-field-text">${prefix}${escapeHtml(text)}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>`;
 }
 
 // Resolved minutes → day-bounded intervals via the canonical helper (equal
@@ -687,6 +693,8 @@ function detailSummarySectionFor(chip,kind){
   if(kind === 'appointment' || kind === 'event'){
     if(family === 'event')return 'event';
   }
+  if(['breakable','minChunkMinutes','minGapMinutes'].includes(id))return 'sessions';
+  if(['timerAutoStopMinutes','autoMarkMinutes','tapStartsSession','trackValue','autoCompleteOnVisit'].includes(id))return 'tracking';
   if(id === 'rhythm' || id === 'durationMinutes' || id === 'priority')return 'schedule';
   if(family === 'recurrence' || family === 'dates' || family === 'schedule' || family === 'effort')return 'schedule';
   if(family === 'weather')return 'weather';
@@ -705,15 +713,17 @@ function detailSummaryGroups(item,summary,facts,items){
   if(windowStrip)windowStrip.replaces.forEach(id=>dropped.add(id));
   if(optionRows.length)dropped.add('scheduleOptions');
   if(placeChips)['places','anywhereAllowed','locationPrefs'].forEach(id=>dropped.add(id));
-  const buckets = {schedule:[],window:[],places:[],weather:[],planning:[],event:[],more:[]};
+  const weekdays = weekStrip ? [weekStrip] : [];
+  const buckets = {schedule:[],sessions:[],tracking:[],window:[],places:[],weather:[],planning:[],event:[],more:[]};
   for(const chip of [...summary.essentials,...summary.custom]){
     if(dropped.has(chip.id))continue;
+    if(chip.id === 'preferredWeekdays'){ weekdays.push(detailSummaryPill(chip,session)); continue; }
     const key = detailSummarySectionFor(chip,facts.kind);
     (buckets[key] || buckets.more).push(detailSummaryPill(chip,session));
   }
   const pillRow = (chips,label)=>`<div class="assistant-chip-row" role="group" aria-label="${escapeHtml(label)}">${chips.join('')}</div>`;
   const groups = [];
-  if(weekStrip)buckets.schedule.push(weekStrip); // the weekday range sits in the Schedule row
+  buckets.schedule.push(...weekdays);
   if(buckets.schedule.length)groups.push({label:'Schedule',body:pillRow(buckets.schedule,'Schedule settings')});
   const windowBody = [
     windowStrip ? windowStrip.html : '',
@@ -725,21 +735,190 @@ function detailSummaryGroups(item,summary,facts,items){
     ? (buckets.places.length ? pillRow(buckets.places,'Place settings') : '') + `<div class="assistant-chip-row" role="group" aria-label="Places">${placeChips}</div>`
     : buckets.places.length ? pillRow(buckets.places,'Places') : '';
   if(placesBody)groups.push({label:'Places',body:placesBody});
-  for(const [key,label] of [['weather','Weather'],['planning','Planning'],['event','Event'],['more','More']]){
+  for(const [key,label] of [['weather','Weather'],['planning','Planning'],['sessions','Sessions'],['tracking','Tracking'],['event','Event'],['more','More']]){
     if(buckets[key].length)groups.push({label,body:pillRow(buckets[key],label)});
   }
   return groups;
 }
 
-let _detailSummaryCacheKey = '';
+// Only keep visited overviews. Their buttons use delegation on the host,
+// so detached groups can be reattached without parsing HTML on a card tap.
+// A library write prompts a lazy check of each visited item, never a full flush.
+const DETAIL_SUMMARY_CACHE_LIMIT = 24;
+const detailSummaryCache = new Map();
 let _detailSummaryCacheRaw;
-function renderDetailSummaryOverview(held = null,items = null){
+let detailSummaryGeneration = 0;
+let _detailSummaryCacheSettings;
+// Persist only the saved overview, never a draft or conversation. Keep the
+// serialized copy small and limit idle preparation to recently visited cards.
+const DETAIL_SUMMARY_STORAGE_LIMIT = 96 * 1024;
+function summaryFingerprint(value){
+  let hash=2166136261;
+  for(let i=0;i<value.length;i++)hash=Math.imul(hash ^ value.charCodeAt(i),16777619);
+  return value.length + ':' + hash;
+}
+
+function detailSummarySnapshot(){
+  return summaryFingerprint(localStorage.getItem(SORT_SETTINGS_KEY) || '');
+}
+
+// Order links display names. Habit-relative clocks also depend on the
+// anchor's latest completion. An unrelated log changes neither input.
+function summaryItemSignature(item,items){
+  const refs=collectReferencedHabitIds([item]);
+  const anchors=[];
+  if(refs.size){
+    const data=items || loadReadonly();
+    for(const id of refs){
+      const anchor=findHabitByHid(id,data);
+      const timed=RETENTION_TIME_FIELDS.some(field=>
+        item[field+'AnchorHabitId']===id || item[field+'AnchorHabitId2']===id);
+      anchors.push([id,anchor?.name,timed ? anchor?.lastLog : null]);
+    }
+  }
+  return summaryFingerprint(JSON.stringify([item,anchors]));
+}
+
+function summaryWhenIdle(fn){
+  if(typeof requestIdleCallback === 'function')requestIdleCallback(fn,{timeout:800});
+  else setTimeout(fn,32);
+}
+
+// Read once after boot, outside the card handler. A tap that beats startup
+// takes the normal cold path and owns the cache from then on.
+window.addEventListener('load',()=>summaryWhenIdle(restoreDetailSummaries),{once:true});
+function restoreDetailSummaries(){
+  if(_detailSummaryCacheSettings !== undefined)return;
+  try{
+    const raw=localStorage.getItem(DETAIL_SUMMARY_STORAGE_KEY);
+    if(!raw || raw.length>DETAIL_SUMMARY_STORAGE_LIMIT)return;
+    _detailSummaryCacheRaw=localStorage.getItem(KEY);
+    _detailSummaryCacheSettings=detailSummarySettingsRef();
+    const saved=JSON.parse(raw);
+    if(saved.day!==dayStart(Date.now()) || saved.snapshot!==detailSummarySnapshot() || !Array.isArray(saved.entries))return;
+    for(const entry of saved.entries.slice(-DETAIL_SUMMARY_CACHE_LIMIT)){
+      if(typeof entry?.key==='string' && typeof entry.html==='string' && typeof entry.signature==='string'){
+        // Refresh time-sensitive values after the first slide of a new session.
+        detailSummaryCache.set(entry.key,{html:entry.html,signature:entry.signature});
+      }
+    }
+    // Prepare just the most recent few, one per idle task.
+    const recent=[...detailSummaryCache.values()].slice(-3);
+    function warm(){
+      if(document.hidden || $('detail-sheet').classList.contains('open'))return;
+      const entry=recent.pop();
+      if(entry && !entry.groups)entry.groups=restoredSummaryGroups(entry.html);
+      if(recent.length)summaryWhenIdle(warm);
+    }
+    if(recent.length)summaryWhenIdle(warm);
+  }catch(_){ /* Missing or corrupt previews are ordinary cache misses. */ }
+}
+
+let summaryWritePending=false;
+function scheduleSummaryWrite(){
+  if(summaryWritePending)return;
+  summaryWritePending=true;
+  summaryWhenIdle(()=>{
+    if(isSheetEntering('detail-sheet'))afterSheetEntry('detail-sheet',persistDetailSummaries);
+    else persistDetailSummaries();
+  });
+}
+window.addEventListener('pagehide',persistDetailSummaries);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)persistDetailSummaries();
+});
+function persistDetailSummaries(){
+  if(!summaryWritePending)return;
+  summaryWritePending=false;
+  try{
+    if(_detailSummaryCacheSettings!==detailSummarySettingsRef() || !localStorage.getItem(KEY))return;
+    const entries=[];
+    let budget=DETAIL_SUMMARY_STORAGE_LIMIT-256;
+    for(const [key,{html,signature}] of [...detailSummaryCache].reverse()){
+      const entry={key,html,signature};
+      const size=JSON.stringify(entry).length+1;
+      if(size>budget)continue;
+      entries.unshift(entry);
+      budget-=size;
+    }
+    Storage.write(DETAIL_SUMMARY_STORAGE_KEY,{day:dayStart(Date.now()),snapshot:detailSummarySnapshot(),entries});
+  }catch(_){ /* The in-memory cache still works when storage is full. */ }
+}
+
+function restoredSummaryGroups(html){
+  // Parse in an inert template. Only the fixed Summary vocabulary may move
+  // into the document, even if the stored preview was modified externally.
+  const template=document.createElement('template');
+  template.innerHTML=html;
+  for(const el of template.content.querySelectorAll('*')){
+    if(!['DIV','H4','BUTTON','SPAN','I'].includes(el.tagName))return null;
+    for(const {name,value} of el.attributes){
+      if(name==='style' && /^left:[0-9.]+%(;width:[0-9.]+%)?$/.test(value))continue;
+      if(!['class','role','title','type','aria-hidden','aria-label','data-summary-field','data-summary-history'].includes(name))return null;
+    }
+  }
+  const groups=[...template.content.children];
+  return groups.length && groups.every(el=>el.matches('div.detail-group')) ? groups : null;
+}
+
+function renderDetailSummaryOverview(held = null,items = null,deferOverview = false){
   const host = $('detail-summary');
   if(!host)return;
+  host.removeAttribute('aria-busy');
   const item = held || detailSummaryRecord();
-  if(!item){_detailSummaryCacheKey = '';host.replaceChildren();return;}
+  if(!item){host.replaceChildren();return;}
+  const isSavedRecord = Boolean(item.hid && !detailUnsavedCreate && (!held || (items && detailIdx != null && held === items[detailIdx])));
+  let cacheKey = '';
+  let freshness,signature;
+  if(isSavedRecord){
+    let raw;
+    try{ raw = localStorage.getItem(KEY); }catch(_){}
+    const settings = detailSummarySettingsRef();
+    if(settings !== _detailSummaryCacheSettings){
+      detailSummaryCache.clear();
+      _detailSummaryCacheSettings = settings;
+    }
+    if(raw !== _detailSummaryCacheRaw){
+      detailSummaryGeneration++;
+      _detailSummaryCacheRaw = raw;
+    }
+    const now = Date.now();
+    const weekSig = (typeof _homeRenderedWeek !== 'undefined' && _homeRenderedWeek)
+      ? (_homeRenderedWeek.generatedAt || _homeRenderedWeek.days?.length || 1) : 0;
+    freshness = JSON.stringify([Math.floor(now / 60000),weekSig]);
+    if(raw !== undefined)cacheKey = JSON.stringify([
+      item.hid,dayStart(now),
+      typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(settings.minimalMode),
+      Boolean(settings.use24HourTime),
+      Boolean(typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === detailIdx)
+    ]);
+    let cached = detailSummaryCache.get(cacheKey);
+    if(cached && cached.generation !== detailSummaryGeneration){
+      signature = summaryItemSignature(item,items);
+      if(cached.signature === signature)cached.generation = detailSummaryGeneration;
+      else{
+        detailSummaryCache.delete(cacheKey);
+        cached = null;
+      }
+    }
+    if(cached && !cached.groups && deferOverview)cached.groups = restoredSummaryGroups(cached.html);
+    if(cached?.groups && (cached.freshness === freshness || deferOverview)){
+      detailSummaryCache.delete(cacheKey);
+      detailSummaryCache.set(cacheKey,cached);
+      if(host.firstElementChild !== cached.groups[0])host.replaceChildren(...cached.groups);
+      // A clock tick or agenda refresh can change the next planned time.
+      // Leave the saved settings visible until the post-slide refresh.
+      if(cached.freshness !== freshness)host.setAttribute('aria-busy','true');
+      return;
+    }
+  }
+  // Only a cold card needs a placeholder during entry.
+  if(deferOverview){
+    host.setAttribute('aria-busy','true');
+    host.innerHTML = '<div class="detail-summary-placeholder" aria-hidden="true"><span></span><span></span><span></span></div>';
+    return;
+  }
   if(typeof assistantFocusItemSummary !== 'function'){
-    _detailSummaryCacheKey = '';
     host.innerHTML = '<p class="focus-note">Loading summary…</p>';
     if(!detailSummaryLoadPending && typeof tingsLoadAssistant === 'function'){
       detailSummaryLoadPending = true;
@@ -751,24 +930,6 @@ function renderDetailSummaryOverview(held = null,items = null){
     }
     return;
   }
-  const isSavedRecord = Boolean(item.hid && !detailUnsavedCreate && (!held || (items && detailIdx != null && held === items[detailIdx])));
-  let raw;
-  let cacheKey = '';
-  if(isSavedRecord){
-    try{ raw = localStorage.getItem(KEY); }catch(_){}
-    const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0;
-    const weekSig = (typeof _homeRenderedWeek !== 'undefined' && _homeRenderedWeek)
-      ? (_homeRenderedWeek.generatedAt || _homeRenderedWeek.days?.length || 1) : 0;
-    cacheKey = JSON.stringify([
-      item.hid,rev,Math.floor(Date.now() / 60000),weekSig,
-      typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(sortSettings?.minimalMode),
-      Boolean(sortSettings?.use24HourTime),
-      Boolean(typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === detailIdx)
-    ]);
-    if(raw !== undefined && raw === _detailSummaryCacheRaw && cacheKey === _detailSummaryCacheKey && host.childElementCount > 0){
-      return;
-    }
-  }
   // The paint's saved list feeds name lookups without another load().
   const summary = assistantFocusItemSummary(item,items ? {items} : null);
   const facts = detailSummaryFacts(item,items);
@@ -778,16 +939,40 @@ function renderDetailSummaryOverview(held = null,items = null){
     parts.push(detailSummaryGroupRow(group.label,group.body));
   }
   if(activity)parts.push(activity);
-  host.innerHTML = parts.join('');
-  _detailSummaryCacheKey = isSavedRecord ? cacheKey : '';
-  _detailSummaryCacheRaw = isSavedRecord ? raw : undefined;
+  const html = parts.join('');
+  // Keep focused controls and avoid a second layout if the refreshed
+  // settings are identical to the preview already on screen.
+  const previous = detailSummaryCache.get(cacheKey);
+  if(previous?.html === html && previous.groups && previous.groups[0] === host.firstElementChild){
+    previous.freshness = freshness;
+    return;
+  }
+  host.innerHTML = html;
+  if(cacheKey && host.childElementCount){
+    detailSummaryCache.delete(cacheKey);
+    detailSummaryCache.set(cacheKey,{
+      html,freshness,groups:[...host.children],generation:detailSummaryGeneration,
+      signature:signature || summaryItemSignature(item,items)
+    });
+    if(detailSummaryCache.size > DETAIL_SUMMARY_CACHE_LIMIT){
+      detailSummaryCache.delete(detailSummaryCache.keys().next().value);
+    }
+    scheduleSummaryWrite();
+  }
 }
 
-// Group rows read "label  content" on one grid — the label column replaces
-// the old full-width kicker lines. Bodies carry their own group labels for
-// assistive tech, so the visual label stays presentational.
+const DETAIL_SUMMARY_ICONS = {
+  Schedule:'calendar-week', 'When & where':'clock', Places:'map-pin', Weather:'cloud',
+  Planning:'route', Sessions:'progress-check', Tracking:'player-play', Event:'calendar-event',
+  More:'adjustments-horizontal', Activity:'list-check'
+};
+
+function detailSummaryHeading(label){
+  return `<h4 class="detail-group-heading"><i class="ti ti-${DETAIL_SUMMARY_ICONS[label]}" aria-hidden="true"></i><span class="detail-group-label">${escapeHtml(label)}</span></h4>`;
+}
+
 function detailSummaryGroupRow(label,body){
-  return `<div class="detail-group"><span class="detail-group-label" aria-hidden="true">${escapeHtml(label)}</span><div class="detail-group-body">${body}</div></div>`;
+  return `<div class="detail-group">${detailSummaryHeading(label)}<div class="detail-group-body">${body}</div></div>`;
 }
 
 function detailSummaryNavPage(nav){
@@ -952,7 +1137,7 @@ function detailSummaryReset(hid = null,preserve = false){
 
 // Called on every detail paint. A new item starts over; the same item keeps
 // its conversation, and an idle session rebuilds from the saved record.
-function renderDetailSummary(held = null,items = null){
+function renderDetailSummary(held = null,items = null,deferOverview = false){
   const item = held || detailSummaryRecord();
   const hid = item?.hid || null;
   if(detailIdx === null || hid !== detailSummary.hid){
@@ -974,7 +1159,7 @@ function renderDetailSummary(held = null,items = null){
     }
   }
   else if(detailSummary.session && !detailSummary.busy && !detailSummaryHasWork())detailSummary.session = null;
-  renderDetailSummaryOverview(item,items);
+  renderDetailSummaryOverview(item,items,deferOverview);
   syncDetailSummaryDock();
 }
 
@@ -1803,7 +1988,7 @@ $('detail-ask-input').addEventListener('blur',()=>{
   });
 });
 document.addEventListener('tings-needle-state',()=>{
-  if(detailSummary.hid)renderDetailSummaryOverview();
+  if(detailSummary.hid && !$('detail-summary').hasAttribute('aria-busy'))renderDetailSummaryOverview();
   syncDetailSummaryDock();
 });
 document.addEventListener('tings-local-llm-state',()=>{

@@ -2293,7 +2293,7 @@ function setupDetailMarkMenu(){
 (function(){
   const orig = window.openDetail;
   if(typeof orig === 'function'){
-    window.openDetail = function(i){
+    window.openDetail = function(i,opts){
       cancelDetailEditorFocus();
       setDetailMarkMenuOpen(false);
       _detailEmojiUserEdited = false;
@@ -2301,7 +2301,7 @@ function setupDetailMarkMenu(){
       _needleEmojiSuggestions.delete('detail-emoji');
       _autoEmojiState.delete('detail-emoji');
       clearTimeout(_detailSuggestTimer);
-      const r = orig(i);
+      const r = orig(i,opts);
       const el = document.getElementById('detail-emoji');
       _detailEmojiAtOpen = el ? el.value.trim() : '';
       const picker = _emojiPickers.get('detail-emoji');

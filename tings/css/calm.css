@@ -311,18 +311,9 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .pane-detail .detail-bottom
 body.compact-mode #list .ting-card .pulse-btn{
   width:44px;min-width:44px;height:44px;min-height:44px;
 }
-#list .ting-card button.pulse-btn:not(.has-emoji-bg){
-  background:color-mix(in srgb,var(--card-priority) var(--tile-tint,14%),var(--bg)) !important;
-}
-:root[data-theme="dark"] #list .ting-card{--tile-tint:19%;}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) #list .ting-card{--tile-tint:19%;}
-}
-@media (hover:hover) and (pointer:fine){
-  #list .ting-card button.pulse-btn:not(.has-emoji-bg):hover{
-    background:color-mix(in srgb,var(--card-priority) 20%,var(--bg)) !important;
-    filter:none;
-  }
+#list .ting-card button.pulse-btn:active{transform:scale(0.92);}
+body.compact-mode #list .ting-card .pulse-btn{
+  width:44px;min-width:44px;height:44px;min-height:44px;
 }
 #list .ting-card .pulse-btn .emoji-mark{font-size:28px;}
 #list .ting-card .pulse-btn .ti{font-size:26px;}

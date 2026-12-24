@@ -212,6 +212,15 @@
   scrollbar-width:none;
   contain:layout style;
 }
+/* The snap targets have fixed dimensions. Keep those boxes in the strip
+   during entry, but skip layout of the editors until the slide finishes.
+   Switching tabs (including a swipe) releases them immediately. */
+#detail-sheet.sheet-entering > .detail-sheet:is(
+  [data-full-nav="summary"]:not(.minimal-detail),
+  .minimal-detail[data-minimal-view="summary"]
+) > .detail-pager > :not(.detail-summary-page){
+  content-visibility:hidden;
+}
 .detail-sheet > .detail-pager > .detail-page::-webkit-scrollbar{display:none;}
 /* Keep every ordinary panel at exactly the viewport width. Keyboard height,
    disclosures and footer changes must not move a horizontal snap position. */
@@ -435,21 +444,44 @@ body .detail-sheet:not(.detail-search-open) #detail-search-toggle span{display:i
   body .detail-sheet:not(.detail-search-open).detail-ask-on #detail-search-toggle span{display:none;}
 }
 #detail-summary-ask[hidden]{display:none;}
-.detail-summary{display:flex;flex-direction:column;gap:6px;}
-.detail-summary .assistant-chip-row{margin:0;gap:10px 6px;}
-.detail-summary .assistant-chip{position:relative;font-size:12px;padding:3px 9px;}
-/* Invisible hit-slop keeps slim pills tappable (~29px) without enlarging the
-   visual row; 10px chip-row gaps keep slops from reaching the next row. */
-.detail-summary .assistant-chip::before{content:'';position:absolute;inset:-5px -3px;}
-.detail-summary > .focus-note{margin-top:6px;}
-/* Summary overview sections: neutral recent-activity preview, grouped
-   settings on one "label + content" grid, and the compact time-window track.
-   Flat language — surfaces by tone, no shadows; full-row controls keep a
-   ≥44px touch height around compact track art. Density reads count entries;
-   it never grades them. */
-.detail-group{display:grid;grid-template-columns:56px minmax(0,1fr);gap:4px 8px;align-items:start;margin-top:9px;}
-.detail-group-label{font-size:12px;font-weight:600;line-height:1.35;padding-top:3px;color:var(--text3);}
+/* Let settings wrap across the full pane, including long place names and
+   translated values. Keep the touch target inside each visible control. */
+.detail-summary{display:flex;flex-wrap:wrap;gap:14px 12px;}
+/* Static placeholders keep the slide as the only animation. */
+.detail-summary-placeholder{display:grid;gap:16px;width:100%;}
+.detail-summary-placeholder span{
+  display:flex;gap:6px;padding-top:24px;
+  background:linear-gradient(var(--border),var(--border)) 0 3px / 24% 11px no-repeat;
+}
+.detail-summary-placeholder span::before,.detail-summary-placeholder span::after{
+  content:"";height:36px;border-radius:10px;background:var(--bg3);
+}
+.detail-summary-placeholder span::before{width:38%;}
+.detail-summary-placeholder span::after{width:46%;}
+.detail-summary-placeholder span:nth-child(2)::before{width:54%;}
+.detail-summary-placeholder span:nth-child(2)::after{width:27%;}
+.detail-summary-placeholder span:last-child::after{display:none;}
+.detail-group{min-width:0;flex:1 1 100%;}
+/* Two short sections can share a line, with DOM and reading order intact. */
+.detail-group:has(> .detail-group-body > .assistant-chip-row:only-child > .assistant-chip:only-child){
+  flex-basis:144px;
+}
+.detail-group-heading{
+  display:flex;align-items:center;gap:6px;margin:0 0 7px;
+  color:var(--text2);font-size:13px;font-weight:650;line-height:1.35;
+}
+.detail-group-heading i{color:var(--teal-icon);font-size:16px;}
+.detail-group-heading::after{content:'';flex:1;height:1px;margin-left:4px;background:var(--border);}
 .detail-group-body{min-width:0;display:flex;flex-direction:column;gap:8px;}
+.detail-summary .assistant-chip-row{margin:0;gap:6px;}
+.detail-summary .assistant-chip{
+  min-width:0;min-height:36px;gap:5px;padding:6px 10px;border-radius:10px;
+  background:var(--summary-card-bg);color:var(--text);font-size:12.5px;font-weight:600;line-height:1.35;
+}
+.detail-summary .focus-field-text,.detail-option-row,.detail-window-line{overflow-wrap:anywhere;}
+.detail-summary .detail-value-label{color:var(--text2);font-weight:450;margin-right:2px;}
+.detail-summary .ti-chevron-right{color:var(--text3);font-size:11px;}
+.detail-summary > .focus-note{margin-top:6px;}
 .detail-activity{
   display:flex;flex-direction:column;align-items:stretch;gap:6px;width:100%;
   padding:6px 2px;border:0;border-radius:10px;background:none;
@@ -467,7 +499,7 @@ body .detail-sheet:not(.detail-search-open) #detail-search-toggle span{display:i
 .detail-activity-dot.unavailable{opacity:.35;}
 .detail-window{
   display:flex;flex-direction:column;gap:6px;width:100%;padding:9px 10px;
-  border:0;border-radius:12px;background:var(--bg);color:var(--text);font:inherit;text-align:left;cursor:pointer;
+  border:0;border-radius:12px;background:var(--summary-card-bg);color:var(--text);font:inherit;text-align:left;cursor:pointer;
 }
 .detail-window-track{display:flex;flex-direction:column;gap:6px;width:100%;border:0;padding:0;background:transparent;color:inherit;cursor:pointer;}
 .detail-window-track:focus-visible,.detail-window-line:focus-visible{outline:2px solid var(--text);outline-offset:-2px;}
@@ -482,7 +514,7 @@ body .detail-sheet:not(.detail-search-open) #detail-search-toggle span{display:i
 .detail-track-plan{position:absolute;top:4px;bottom:4px;border-radius:3px;background:var(--green-icon);}
 .detail-track-tick{position:absolute;bottom:0;height:6px;width:1px;background:var(--text3);opacity:.45;}
 .detail-track-scale{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;line-height:1.1;color:var(--text3);}
-.detail-window-caption{display:flex;flex-direction:column;gap:2px;font-size:11.5px;color:var(--text2);}
+.detail-window-caption{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12px;color:var(--text2);}
 .detail-window-line{display:flex;align-items:center;gap:6px;min-width:0;min-height:32px;flex-wrap:wrap;border:0;padding:4px 0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;}
 .detail-window-rule{color:var(--text3);}
 .detail-swatch{flex:0 0 auto;align-self:center;width:9px;height:9px;border-radius:3px;}
@@ -494,7 +526,7 @@ body .detail-sheet:not(.detail-search-open) #detail-search-toggle span{display:i
 .detail-option-rows{display:flex;flex-direction:column;gap:4px;}
 .detail-option-row{
   display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;width:100%;min-height:44px;
-  padding:8px 12px;border:0;border-radius:12px;background:var(--bg);color:var(--text);
+  padding:8px 12px;border:0;border-radius:12px;background:var(--summary-card-bg);color:var(--text);
   font:inherit;text-align:left;cursor:pointer;
 }
 .detail-option-row:focus-visible{outline:2px solid var(--text);outline-offset:-2px;}
@@ -849,7 +881,6 @@ body[data-pane-count="1"]:has(#action-toast.show) .detail-sheet.detail-ask-on > 
 body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing{--nav-bottom:0px;}
 body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing > .detail-page-nav{display:none;}
 body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing .detail-summary-entry{display:none;}
-body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing .detail-summary > .detail-group:first-child{margin-top:0;}
 .detail-ask-editing-label{display:none;}
 body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing:not(.tune-dirty):not(.detail-editing) > .detail-head{
   display:flex;align-items:center;gap:6px;box-sizing:border-box;

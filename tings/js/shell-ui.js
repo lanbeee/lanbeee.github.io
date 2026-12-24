@@ -1651,7 +1651,21 @@ function openSheet(id,opts = {}){
   // Detail may already live in a desktop pane when a calendar modal opens.
   // Reparent that same surface before showing its modal drill-down.
   if(id === 'detail-sheet' && !shouldMountInPane(id) && getPane()?.dataset.activeSheet === id)unmountPane();
-  $(id).classList.add('open');
+  // Only a fresh phone opening slides in. History traversal already has its
+  // own motion, and cancelling an edge gesture must never replay this entry.
+  // Guided tours keep their spotlight targets still while measuring them.
+  // Move the content inside the cover so Home's scroll lock cannot flash through.
+  const wrap = $(id);
+  const enter = !wasOpen && !opts.skipEntryMotion && !paneTierActive() && !browserNavigationApplying && !window.TingsCoach?.state().active
+    && (id === 'add-sheet' || isFullPageSheet(id))
+    && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const inner = enter && getSheetInner(id);
+  if(inner){
+    sheetEnterMotions.get(wrap)?.cancel();
+    // Hide inactive detail panels before keyboard/viewport sync can force layout.
+    wrap.classList.add('sheet-entering');
+  }
+  wrap.classList.add('open');
   // The desktop bar stays usable while a modal is open. A sheet opened from
   // it has to paint above the one already on screen. Phone keeps the
   // stylesheet order: detail must open behind the day sheet so that sheet
@@ -1662,40 +1676,36 @@ function openSheet(id,opts = {}){
   armSheetBackdropGuard(id);
   updateFullPageState();
   syncSheetKeyboardLift();
-  // Only a fresh phone opening slides in. History traversal already has its
-  // own motion, and cancelling an edge gesture must never replay this entry.
-  // Guided tours keep their spotlight targets still while measuring them.
-  // Move the content inside the cover so Home's scroll lock cannot flash through.
-  if(!wasOpen && !opts.skipEntryMotion && !paneTierActive() && !browserNavigationApplying && !window.TingsCoach?.state().active
-    && (id === 'add-sheet' || isFullPageSheet(id))
-    && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-    const inner = getSheetInner(id);
-    if(inner){
-      const wrap = $(id);
-      sheetEnterMotions.get(wrap)?.cancel();
-      wrap.classList.add('sheet-entering');
-      inner.style.willChange = 'transform';
-      // Start partially on-screen so frame 0 already presents recognizable
-      // destination content (never a blank backdrop flash) and rasterizes
-      // tiles on the first commit instead of stalling mid-slide.
-      const anim = inner.animate([
-        {transform:'translate3d(16%,0,0)'},{transform:'translate3d(0,0,0)'}
-      ],{duration:210,easing:'cubic-bezier(.22,1,.36,1)'});
-      const finishEntry = ()=>{
-        if(sheetEnterMotions.get(wrap) === anim){
-          inner.style.willChange = '';
-          wrap.classList.remove('sheet-entering');
-        }
-        const cbs = sheetEnterCallbacks.get(anim);
-        if(cbs){
-          sheetEnterCallbacks.delete(anim);
-          for(const cb of cbs){ try{ cb(); }catch(_){} }
-        }
-      };
-      anim.addEventListener('finish',finishEntry,{once:true});
-      anim.addEventListener('cancel',finishEntry,{once:true});
-      sheetEnterMotions.set(wrap,anim);
-    }
+  if(inner){
+    inner.style.willChange = 'transform';
+    // Start partially on-screen so frame 0 already presents recognizable
+    // destination content (never a blank backdrop flash) and rasterizes
+    // tiles on the first commit instead of stalling mid-slide.
+    const anim = inner.animate([
+      {transform:'translate3d(16%,0,0)'},{transform:'translate3d(0,0,0)'}
+    ],{duration:210,easing:'cubic-bezier(.25,.55,.35,1)'});
+    // WebKit can spend the entire slide revealing a content-visibility:hidden
+    // sheet. Keep entry cancellable at frame zero through the first paint.
+    anim.playbackRate = 0;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(sheetEnterMotions.get(wrap) === anim && anim.playState === 'running'){
+        anim.updatePlaybackRate(1);
+      }
+    }));
+    const finishEntry = ()=>{
+      if(sheetEnterMotions.get(wrap) === anim){
+        inner.style.willChange = '';
+        wrap.classList.remove('sheet-entering');
+      }
+      const cbs = sheetEnterCallbacks.get(anim);
+      if(cbs){
+        sheetEnterCallbacks.delete(anim);
+        for(const cb of cbs){ try{ cb(); }catch(_){} }
+      }
+    };
+    anim.addEventListener('finish',finishEntry,{once:true});
+    anim.addEventListener('cancel',finishEntry,{once:true});
+    sheetEnterMotions.set(wrap,anim);
   }
 }
 

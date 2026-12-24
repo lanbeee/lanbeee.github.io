@@ -2871,17 +2871,6 @@ function homeAgendaRows(data){
     .filter(row=>row.kind === 'fill' || row.kind === 'scheduled');
 }
 
-// PURE: priority hue for the log tile. Lower priorities use distinct
-// green, purple and neutral tones; CSS softens them for the active theme.
-function priorityColor(p){
-  if(p <= 0)return 'var(--red-icon)';
-  if(p === 1)return 'var(--amber-icon)';
-  if(p === 2)return 'var(--teal-icon)';
-  if(p === 3)return 'var(--green-icon)';
-  if(p === 4)return 'var(--purple-icon)';
-  return 'var(--text3)';
-}
-
 // PURE: later assignments need a day label under the combined Coming up header.
 function agendaCardTimeLabel(row,now = Date.now()){
   const rowDay = dayStart(row.start);
