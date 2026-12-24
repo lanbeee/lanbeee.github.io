@@ -2064,6 +2064,35 @@ function getHomeSearchSnapshot(settings){
   return _homeSearchIndexCache;
 }
 
+// Compact only secondary labels. Interactive controls, deadlines, links
+// and conflict warnings stay in the card even when the details are closed.
+function compactHomeCardMeta(row){
+  const meta = row.querySelector('.ting-meta');
+  if(!meta || meta.childElementCount < 3)return;
+  const secondary = [...meta.children].filter(el=>el.matches('span.context-pill') &&
+    (el.matches('.quiet,.status-pill,.schedule,.time') ||
+     el.querySelector('.ti-repeat,.ti-clock,.ti-arrow-left,.ti-arrow-right')));
+  if(secondary.length < 2)return;
+  const primaryCount = meta.childElementCount - secondary.length;
+  // Keep collapsed cards compact (1 visible anchor + "+N" so Row 2 never wraps
+  // onto an extra line). Primary chips (weather, deadlines, links) take that slot.
+  if(!primaryCount){
+    const first = secondary.find(el=>el.querySelector('.ti-clock'))
+      || secondary.find(el=>el.querySelector('.ti-repeat'))
+      || secondary[0];
+    secondary.splice(secondary.indexOf(first),1);
+  }
+  if(secondary.length < 2)return;
+  for(const el of secondary)el.classList.add('meta-extra');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'meta-toggle';
+  toggle.setAttribute('aria-expanded','false');
+  toggle.setAttribute('aria-label',`Show ${secondary.length} more details`);
+  toggle.textContent = '+' + secondary.length;
+  meta.appendChild(toggle);
+}
+
 function render(opts){
   const o = opts || {};
   if(!o.__quickLogPresolve && typeof cancelHomeQuickLogBatch === 'function'){
@@ -2234,6 +2263,7 @@ function render(opts){
 
   const appendTarget = searching ? document.createDocumentFragment() : list;
 
+  let hintAvailable = !searching && !document.body.classList.contains('replica-display-mode');
   const appendHabitCard = (realIdx,agendaRow,earlyReasonText,dayBase = null,scheduleLinkReason = '')=>{
     let h = data[realIdx];
     const appointment=isLocalAppointment(h) && agendaRow ? appointmentOccurrence(h,agendaRow.scheduledDay || dateKey(agendaRow.start)) : null;
@@ -2299,6 +2329,19 @@ function render(opts){
         : `<button class="swipe-action sa-timer" data-action="timer" aria-label="start session"><i class="ti ti-player-play" aria-hidden="true"></i>session</button>`)
       : '';
     const snoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil);
+    let cueHtml = escapeHtml(cue);
+    if(hintAvailable && !agendaPill.includes('agenda-dropping') && showCue && !event && !snoozed && !isDoneTask && !h.breakable &&
+      !timerRunning && !h.tapStartsSession && !h.trackValue && h.type !== 'zero' &&
+      (dayBase == null || dayBase === dayStart(Date.now())) && !completedToday(h)){
+      hintAvailable = false;
+      const progress = homeLogHintProgress(data);
+      if(progress && !homeLogHintFinished(progress)){
+        const action = h.type === 'task' ? 'complete' : 'log';
+        const hint = `Tap the ${h.emoji ? 'emoji' : 'icon'} to ${action}`;
+        const generic = ['Ready to start','Ready today','On track','Someday'].includes(cue);
+        cueHtml = (generic ? '' : cueHtml) + `<span class="home-log-hint">${hint}</span>`;
+      }
+    }
     const snoozeAction = event ? '' : (snoozed
       ? `<button class="swipe-action sa-snooze" data-action="unsnooze" aria-label="show"><i class="ti ti-moon-off" aria-hidden="true"></i>show</button>`
       : `<button class="swipe-action sa-snooze" data-action="snooze" aria-label="snooze"><i class="ti ti-moon" aria-hidden="true"></i>snooze</button>`);
@@ -2384,7 +2427,7 @@ function render(opts){
             </span>
             ${agendaPill}
           </div>
-          ${(!minimal && isBreakable) ? ((appointmentPill || reminderPill || orderPill || nowPill || weatherPill) ? `<div class="ting-meta" aria-label="order">${appointmentPill}${reminderPill}${nowPill}${orderPill}${weatherPill}</div>` : '') : `${showCue ? `<div class="ting-cue">${escapeHtml(cue)}</div>` : ''}
+          ${(!minimal && isBreakable) ? ((appointmentPill || reminderPill || orderPill || nowPill || weatherPill) ? `<div class="ting-meta" aria-label="order">${appointmentPill}${reminderPill}${nowPill}${orderPill}${weatherPill}</div>` : '') : `${showCue ? `<div class="ting-cue">${cueHtml}</div>` : ''}
           <div class="ting-meta" aria-label="rhythm and plan">${context}</div>`}
           ${!visualHtml ? '' : `<div class="ting-visual">
             ${visualHtml}
@@ -2398,6 +2441,23 @@ function render(opts){
         </div>`}
       </div>`;
 
+    // The overdue cue already gives the exact number of days. Keep the flag
+    // and its date tooltip, without repeating the number on the right.
+    if(showCue && !event && h.type === 'task' && !snoozed && !isDoneTask &&
+      h.eventTime == null && h.dueDate != null && daysUntil(h.dueDate) < 0){
+      const due = row.querySelector('.ting-meta .due');
+      const line = row.querySelector('.ting-cue');
+      if(due && line){
+        const flag = due.querySelector('.ti-flag');
+        if(flag){
+          flag.title = due.title;
+          line.prepend(flag);
+        }
+        if(due.classList.contains('hard'))line.classList.add('past-deadline');
+        due.remove();
+      }
+    }
+    if(!minimal && !isBreakable)compactHomeCardMeta(row);
     appendTarget.appendChild(row);
     setupSwipe(row);
     setupCardTap(row,realIdx);

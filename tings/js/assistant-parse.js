@@ -1382,6 +1382,51 @@ function assistantCalendarOffset(value, now, current){
   return date.getTime();
 }
 
+// A whole, unambiguous date phrase can be validated without field discovery.
+// Return null for compound edits, questions and other settings.
+function assistantTaskDeadlineInput(text, now, current, allowBare=false){
+  const q=assistantNormText(text).replace(/[.!]+$/,'').replace(/^(?:(?:can|could|would) you )?(?:please )?/,'').replace(/ please$/,'');
+  const clear=q.match(/^(?:clear|remove|delete|no) (?:(?:the|its|my) )?(due date|deadline|due time|start time|time)$/);
+  if(clear)return {clear:clear[1]};
+  if(/^(?:(?:edit|change|set|add|update) )?(?:(?:the|its|a) )?(?:due date|deadline)$/.test(q))return {askDate:true};
+  const change=q.match(/^(?:(?:set|add|change|move|update|make|give) )?(?:(?:it|this|this task) )?(?:(?:the|its|a|my) )?(due date|deadline|due time|start time|due)(?: (?:to|on|for|by|of|is|should be|should read))?\s*:?\s+(.+)$/);
+  const move=q.match(/^(?:move|reschedule) (?:it|this task) to (.+)$/);
+  if(!change && !move && !allowBare)return null;
+  const value=change?.[2] || move?.[1] || q;
+  if(/\b(?:and|also|then|except|instead of|not|or)\b/.test(value))return null;
+  const parts=value.match(/^(.+?)\s+(?:at|by)\s+(.+)$/);
+  const timeOnly=change && (change[1].endsWith('time') || /^at /.test(value) || assistantParseClock(value)!=null && !/^\d{4}$/.test(value));
+  const clock=timeOnly ? value.replace(/^at /,'') : parts?.[2];
+  const dateText=(parts?.[1] || value).replace(/^(\w+) the (?=\d)/,'$1 ').replace(/,\s+(?=\d{4}$)/,' ');
+  const weekday=dateText.match(/^(sunday|monday|tuesday|wednesday|thursday|friday|saturday),? (.+)$/);
+  const date=weekday ? weekday[2] : dateText;
+  let day=timeOnly ? current : assistantParseDue(date,now,current);
+  const named=new RegExp('^(?:'+Object.keys(ASSISTANT_MONTH_NAMES).join('|')+')\\.? \\d{1,2}(?:st|nd|rd|th)?(?: \\d{4})?$','i');
+  const numeric=/^(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)$/;
+  if(!timeOnly && (named.test(date) || numeric.test(date))){
+    if(day==null)return {dateError:true,error:'That date is not valid. Which due date should I use?'};
+    // A month and day without a year mean the next occurrence.
+    if(day<assistantDayBase(now) && !/\d{4}|\d+[/-]\d+[/-]\d+/.test(date)){
+      const next=new Date(day);
+      next.setFullYear(next.getFullYear()+1);
+      if(next.getDate()!==new Date(day).getDate())return {dateError:true,error:'Please include the year for this due date.'};
+      day=next.getTime();
+    }
+  }
+  if(weekday && day!=null && new Date(day).getDay()!==ASSISTANT_WEEKDAY_NAMES[weekday[1]])
+    return {dateError:true,error:'The weekday and date disagree. Which due date should I use?'};
+  if(!timeOnly && day==null)return null;
+  const minute=clock ? assistantParseClock(clock) : null;
+  if(clock && minute==null && /[a-z]{3,}/.test(clock))return null;
+  if(clock && minute==null)return {error:'Say a time with AM or PM, or use a 24-hour clock.'};
+  if(day!=null && minute!=null){
+    const at=new Date(day);
+    at.setHours(Math.floor(minute/60),minute%60,0,0);
+    if(at.getHours()*60+at.getMinutes()!==minute)return {error:'That clock time does not exist on this date. Choose another time.'};
+  }
+  return {day,minute,timeOnly:!!timeOnly,move:!!move};
+}
+
 function assistantParseDue(value, now, current){
   const ts = now != null ? Number(now) : Date.now();
   const base = assistantDayBase(ts);

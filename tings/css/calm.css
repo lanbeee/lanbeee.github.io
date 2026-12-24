@@ -26,42 +26,50 @@ body{
 }
 .topbar .home-filter-trigger > i{font-size:20px;}
 :is(.topbar,.app-bar) button.presence-filter{
-  border-radius:15px;padding:4px 12px 4px 6px !important;gap:7px;
+  border-radius:15px;padding:4px 13px 4px 6px !important;gap:4px;
   grid-template-columns:30px minmax(0,1fr);
   background:var(--home-btn-bg);
   border:0;box-shadow:none;
   transition:background var(--dur-fast) ease,transform var(--dur-fast) var(--ease-tight);
 }
+/* Reserve one 44px control and its gap for each neighbour before flex wraps. */
+.topbar button.presence-filter{
+  --place-neighbours:156px;min-width:44px;
+  max-width:min(196px,calc(100% - var(--place-neighbours)));
+}
+.topbar:has(.assistant-launch:not([hidden])) button.presence-filter{--place-neighbours:208px;}
+.topbar:has(.home-filter-trigger.has-active) button.presence-filter{
+  max-width:min(196px,calc(100% - var(--place-neighbours) - 30px));
+}
 .topbar:has(.presence-filter) .home-filter-trigger{margin-left:0;}
 :is(.topbar,.app-bar) button.presence-filter:active{transform:scale(0.97);background:var(--home-btn-bg-active);}
 :is(.topbar,.app-bar) button.presence-filter:is(.away,.set){background:var(--home-btn-muted-bg);}
-.presence-filter .presence-copy{gap:1px;}
+.presence-filter .presence-copy{flex-direction:row;align-items:center;gap:6px;}
 .presence-filter .presence-copy b{font-size:14px;letter-spacing:-.02em;}
-.presence-filter .presence-copy small{
-  color:var(--text2);font-size:10.5px;font-weight:550;letter-spacing:0;text-transform:none;
+.presence-filter .presence-copy small{display:none;}
+.presence-filter.is-pinned .presence-copy small{
+  display:flex;order:1;flex:none;color:var(--text2);
 }
-.presence-filter .presence-icon{
-  width:30px;height:30px;border-radius:10px;
-  background:color-mix(in srgb,var(--teal-icon) 12%,var(--home-btn-bg));
-}
-.presence-filter.away .presence-icon,.presence-filter.gps-off:not(.at) .presence-icon{
-  background:color-mix(in srgb,var(--text) 7%,var(--home-btn-muted-bg));color:var(--text2);
-}
-.presence-filter.near .presence-icon{
-  background:color-mix(in srgb,var(--amber-icon) 14%,var(--home-btn-bg));color:var(--amber-icon);
-}
-.presence-filter .presence-signal,.presence-filter .presence-pin-badge{border-color:var(--home-btn-bg);}
-.presence-filter:is(.away,.set) .presence-signal,.presence-filter:is(.away,.set) .presence-pin-badge{border-color:var(--home-btn-muted-bg);}
-.presence-filter .presence-glyph{font-size:17px;}
+.presence-filter .presence-pin-badge{display:flex;font-size:13px;}
+.presence-filter .presence-icon{width:30px;height:30px;}
+.presence-filter .presence-icon,
+.presence-filter:is(.away,.near,.gps-off:not(.at)) .presence-icon{background:transparent;}
+.presence-filter .presence-signal{border-color:var(--home-btn-bg);}
+.presence-filter:is(.away,.set) .presence-signal{border-color:var(--home-btn-muted-bg);}
+.presence-filter .presence-glyph{font-size:21px;}
 @container (min-width:270px) and (max-width:310px){
-  .topbar:not(:has(.assistant-launch:not([hidden]))) .presence-filter{grid-template-columns:28px minmax(0,1fr);}
-  .topbar .presence-icon{width:28px;height:28px;border-radius:9px;}
+  .topbar .presence-filter:not(.is-pinned){grid-template-columns:28px minmax(0,1fr);}
+  .topbar .presence-icon{width:28px;height:28px;}
+  .topbar button.presence-filter.is-pinned{grid-template-columns:23px minmax(0,1fr);padding-inline:5px 7px !important;gap:3px;}
+  .topbar .presence-filter.is-pinned .presence-icon{width:23px;}
+  .topbar .presence-filter .presence-copy{gap:4px;}
+  .topbar .presence-filter .presence-copy b{font-size:13px;}
 }
 .presence-filter.gps-off .presence-signal{display:none;}
 .presence-filter.gps-searching:not(.away) .presence-glyph{animation:none;}
 .presence-filter.pin-mismatch .presence-copy small{color:var(--amber-icon);}
 @container (max-width:390px){
-  .topbar button.presence-filter{gap:5px;}
+  .topbar button.presence-filter{padding-right:10px !important;}
 }
 .topbar [data-open-home-filters].has-active{width:auto;padding-inline:11px;gap:5px;}
 .topbar .assistant-launch{margin-left:0;}
@@ -118,7 +126,208 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .pane-detail .detail-bottom
 .swipe-row,.home-loading{--card-radius:26px;}
 .swipe-row{--card-inset:12px;}
 .ting-name{font-weight:600;letter-spacing:-.02em;line-height:1.3;}
-.ting-cue{line-height:1.45;}
+.ting-cue{line-height:1.4;}
+
+/* Compact, concentric, borderless Home cards:
+   Row 1: Title (left) + Time (right)
+   Row 2: Cue (left) + concise meta or drop countdown (right)
+   Row 3: Activity trail (left) + overflow/dropping meta (right); expands full width on +N */
+#list .ting-card{
+  padding:var(--card-inset) 14px var(--card-inset) var(--card-inset);
+  gap:12px;align-items:center;
+}
+#list .ting-card:has(.ting-info.no-trail){padding-block:10px;}
+#list .ting-card.timer-running{
+  background:color-mix(in srgb,var(--teal-bg) 28%,var(--bg));
+  box-shadow:none;
+}
+#list .ting-info:not(.has-breakable-progress){
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:auto;
+  grid-auto-rows:auto;
+  align-items:center;
+  column-gap:8px;row-gap:3px;
+}
+#list .ting-main{align-items:baseline;gap:8px;}
+#list .ting-name{font-size:calc(16px * var(--font-scale));overflow-wrap:anywhere;}
+.compact-mode #list .ting-name{font-size:calc(14.5px * var(--font-scale));}
+.compact-mode #list .ting-cue{font-size:calc(12px * var(--font-scale));}
+#list .agenda-lead{
+  padding:0;gap:4px;font-size:calc(12px * var(--font-scale));line-height:1.25;
+  letter-spacing:0;font-weight:550;
+}
+#list .agenda-lead.agenda-anytime:not(.icon-only) i{display:none;}
+#list .agenda-lead.agenda-dropping:not(.icon-only){
+  display:grid;grid-template-columns:auto auto;gap:2px 4px;justify-items:end;
+}
+#list .agenda-lead small{
+  grid-column:1 / -1;font-size:calc(11px * var(--font-scale));font-weight:600;line-height:1.3;
+}
+#list .agenda-dropping > span{color:var(--text2);font-weight:500;}
+/* Keep Row 1 single-line when dropping: time aligns with title, countdown aligns with cue. */
+#list .ting-info:has(> .ting-cue) .ting-main:has(.agenda-dropping small){display:contents;}
+#list .ting-info:has(> .ting-cue) .ting-main:has(.agenda-dropping small) > .ting-title{
+  grid-column:1;grid-row:1;align-self:start;
+}
+#list .ting-info:has(> .ting-cue) .agenda-dropping:has(small){
+  grid-column:2;grid-row:1 / span 2;align-self:stretch;
+  grid-template-rows:auto 1fr;align-items:start;row-gap:3px;
+}
+#list .ting-info:has(> .ting-cue) .agenda-dropping:has(small) > small{
+  grid-row:2;align-self:end;
+}
+#list .ting-info:has(> .ting-cue):has(.agenda-dropping small) > .ting-cue{
+  grid-column:1;grid-row:2;align-self:end;
+}
+/* Dropping card with meta: pair concise meta beside trail on Row 3 (no extra row!),
+   or place cleanly on Row 3 full-width when there is no trail. */
+#list .ting-info:has(> .ting-cue):has(.agenda-dropping small):has(> .ting-visual) > .ting-meta:not(:empty):not(.meta-expanded){
+  grid-column:2;grid-row:3;align-self:center;justify-content:flex-end;
+}
+#list .ting-info:has(> .ting-cue):has(.agenda-dropping small):has(> .ting-visual) > .ting-visual{
+  grid-column:1;grid-row:3;
+}
+#list .ting-info.no-trail:has(> .ting-cue):has(.agenda-dropping small) > .ting-meta:not(:empty):not(.meta-expanded){
+  grid-column:1 / -1;grid-row:3;align-self:start;justify-content:flex-start;padding-top:2px;
+}
+#list .ting-cue{grid-column:1;grid-row:2;}
+#list .ting-cue .ti-flag{margin-right:4px;color:var(--amber-icon);}
+#list .ting-cue.past-deadline .ti-flag{color:var(--red-icon);}
+#list .ting-cue:has(.home-log-hint){display:block;}
+#list .ting-meta{
+  grid-column:2;grid-row:2;align-self:center;justify-content:flex-end;
+  gap:4px 8px;max-width:min(54vw,190px);max-height:none;overflow:visible;
+}
+#list .ting-meta:empty{display:none;}
+#list .ting-info:not(.has-breakable-progress):not(:has(.agenda-dropping small)):not(:has(> .ting-meta:not(:empty))) > .ting-cue{
+  grid-column:1 / -1;
+}
+/* Weather + cadence habit stays 3 rows: weather on Row 2 right, cadence on Row 3 right beside trail. */
+#list .ting-info:has(.ting-trail):not(:has(.agenda-dropping small)) > .ting-meta:not(.meta-expanded):has(> .weather-period-pill):has(> :nth-child(2):last-child .ti-repeat){
+  grid-row:2 / span 2;flex-direction:column;align-items:flex-end;gap:4px;
+}
+#list .ting-meta:not(.meta-expanded) > .meta-extra{display:none;}
+#list .ting-info:has(> .meta-expanded){
+  grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;row-gap:4px;
+}
+#list .ting-info:not(:has(.agenda-dropping small)):has(> .meta-expanded) > .ting-cue{
+  grid-column:1 / -1;grid-row:2;
+}
+#list .ting-info:has(> .meta-expanded) > .ting-meta.meta-expanded{
+  grid-column:1 / -1;grid-row:auto;justify-content:flex-start;
+  max-width:100%;max-height:none;gap:6px 10px;padding-top:2px;
+}
+#list .ting-info:has(> .meta-expanded) > .ting-visual{
+  grid-column:1 / -1;grid-row:auto;
+}
+#list .ting-card:has(.meta-expanded) .pulse-btn,
+#list .ting-card.breakable-card .pulse-btn{align-self:flex-start;}
+#list .ting-meta .context-pill{border:0;box-shadow:none;}
+#list .ting-meta .context-pill:not(.hard,.order-mark,.weather-pill,.weather-period-pill,.schedule-link-blocked-pill){
+  background:transparent;padding:0;border-radius:0;font-size:calc(11.5px * var(--font-scale));
+  font-weight:500;line-height:1.35;gap:3px;
+}
+#list .ting-meta .context-pill.schedule.has-preferred{box-shadow:none;}
+#list .ting-meta .context-pill.schedule.has-preferred i{color:var(--green-icon);}
+#list .ting-meta .context-pill.quiet .ti-tag{font-size:10px;opacity:0.62;}
+/* Flat tonal badges — zero strokes or borders. */
+#list .ting-meta .context-pill:is(.hard,.schedule-link-blocked-pill,.weather-pill){
+  min-height:22px;padding:2px 7px;border-radius:8px;font-size:calc(11px * var(--font-scale));
+  font-weight:600;line-height:1.2;
+}
+#list .ting-meta .context-pill.weather-pill.icon-only{width:24px;padding:0;}
+#list .ting-meta .context-pill.schedule-link-blocked-pill{
+  background:var(--home-missed-bg);color:var(--amber-text);
+}
+#list .ting-meta .order-mark{
+  height:20px;padding:0 5px 0 4px;border-radius:7px;border:0;box-shadow:none;
+}
+#list .ting-meta .order-mark:not(.has-bg){
+  background:color-mix(in srgb,var(--text) 7%,var(--bg));
+}
+.weather-period-pill{
+  min-height:22px;padding:3px 7px;border:0;border-radius:8px;box-shadow:none;
+  font-size:calc(11px * var(--font-scale));font-weight:620;gap:4px;
+}
+.weather-period-pill .weather-period-signal{padding-left:0;border-left:0;}
+.weather-period-pill .weather-period-signal::before{
+  content:"·";margin-right:4px;opacity:0.5;font-weight:700;
+}
+.weather-period-pill.guidance-caution,
+.weather-period-pill.guidance-blocked{
+  box-shadow:none;background:var(--home-weather-sun-bg);color:var(--amber-text);
+}
+.weather-period-pill.guidance-override{
+  box-shadow:none;background:var(--home-weather-storm-bg);color:var(--red-text);
+}
+#list .meta-toggle{
+  appearance:none;-webkit-appearance:none;
+  background:color-mix(in srgb,var(--text) 7%,var(--bg));
+  color:var(--text2);font:inherit;font-size:calc(11px * var(--font-scale));font-weight:600;
+  line-height:1;min-width:28px;height:22px;min-height:22px;padding:0 7px;
+  border:0;border-radius:8px;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;
+  transition:background var(--dur-fast) ease,color var(--dur-fast) ease,transform var(--dur-fast) var(--ease-tight);
+}
+#list .meta-toggle:active{
+  transform:scale(0.95);background:color-mix(in srgb,var(--text) 13%,var(--bg));color:var(--text);
+}
+@media (hover:hover) and (pointer:fine){
+  #list .meta-toggle:hover{background:color-mix(in srgb,var(--text) 11%,var(--bg));color:var(--text);}
+}
+/* Inner radii stay concentric with the outer card (outer − inset). */
+#list .ting-card .pulse-btn{
+  width:50px;min-width:50px;height:50px;min-height:50px;align-self:center;
+  border-radius:calc(var(--card-radius) - var(--card-inset));
+}
+body.compact-mode #list .ting-card .pulse-btn{
+  width:44px;min-width:44px;height:44px;min-height:44px;
+}
+#list .ting-card button.pulse-btn:not(.has-emoji-bg){
+  background:color-mix(in srgb,var(--card-priority) 14%,var(--bg)) !important;
+}
+#list .ting-card .pulse-btn .emoji-mark{font-size:28px;}
+#list .ting-card .pulse-btn .ti{font-size:26px;}
+body.compact-mode #list .ting-card .pulse-btn .emoji-mark{font-size:24px;}
+body.compact-mode #list .ting-card .pulse-btn .ti{font-size:22px;}
+body:not(.home-select-mode) #list .ting-card:not(.is-done) button.pulse-btn::before,
+body:not(.home-select-mode) #list .ting-card:not(.is-done) button.pulse-btn::after{display:none;}
+#list .breakable-progress,#list .session-progress{
+  border:0;box-shadow:none;
+  border-radius:calc(var(--card-radius) - var(--card-inset));
+}
+#list .home-log-hint{display:block;color:var(--teal-text);font-weight:550;}
+#list .home-log-hint.learned,body.home-select-mode #list .home-log-hint{visibility:hidden;}
+#list .ting-trail{gap:5px;}
+#list .ting-trail .trail-dot{width:6px;height:6px;}
+#list .ting-trail > .empty{background:color-mix(in srgb,var(--text) 7%,var(--bg3));}
+#list .ting-trail > .logged{background:var(--teal-icon);}
+#list .ting-visual:has(.ting-trail){padding:4px 0 1px;}
+/* Travel & blocked timeline cards follow the same concentric nesting. */
+#list .travel-card,#list .blocked-card{
+  --timeline-card-radius:20px;--timeline-card-inset:9px;
+  border-radius:var(--timeline-card-radius);
+  padding:var(--timeline-card-inset) 12px var(--timeline-card-inset) var(--timeline-card-inset);
+}
+#list .blocked-card:not(.blocked-card-merge){padding-right:48px;}
+#list .timeline-card-icon{
+  border-radius:calc(var(--timeline-card-radius,20px) - var(--timeline-card-inset,9px));
+}
+@media (max-width:340px){
+  #list .swipe-row,#list .home-loading{--card-radius:24px;}
+  #list .swipe-row{--card-inset:10px;}
+  #list .ting-card{padding:var(--card-inset) 12px var(--card-inset) var(--card-inset);gap:10px;}
+  #list .agenda-lead{font-size:calc(11px * var(--font-scale));}
+  #list .ting-info:not(.has-breakable-progress){
+    grid-template-columns:minmax(0,1fr) auto;
+  }
+  #list .ting-info > .ting-meta:not(.meta-expanded){
+    max-width:min(54vw,150px);
+  }
+  #list .ting-info.no-trail:not(:has(.agenda-dropping small)) > .ting-meta:not(.meta-expanded):has(> :nth-child(2)){
+    grid-column:1 / -1;grid-row:3;justify-content:flex-start;max-width:100%;
+  }
+}
 /* Every sticky section header (Today, Tomorrow, Coming up, etc.) shares one
    consistent height. Spacing between sections uses margin-top rather than
    padding-top so sticky bars never vary in height and opening search never

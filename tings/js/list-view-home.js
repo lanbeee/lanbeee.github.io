@@ -1589,7 +1589,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     const vm = presenceChipViewModel(presence, registry, anchor);
     statusHtml = `<button type="button" class="topic-filter presence-filter ${vm.classes}" data-home-presence="1" aria-haspopup="dialog" aria-controls="presence-picker-sheet" data-gps-state="${vm.gpsState}" title="${escapeHtml(vm.title)}" aria-label="${escapeHtml(vm.ariaLabel)}">
       ${presenceChipIconHtml(vm)}
-      <span class="presence-copy"><small>${escapeHtml(vm.eyebrow)}</small><b>${escapeHtml(vm.label)}</b></span>
+      <span class="presence-copy"><small>${presenceSourceHtml(vm)}</small><b>${escapeHtml(vm.label)}</b></span>
     </button>`;
   }
   const activeCount = view.activeCount;
@@ -1653,7 +1653,7 @@ function syncAppBarChrome(dataOverride = null){
   const icon = document.getElementById('app-bar-place-icon');
   if(icon)icon.outerHTML = presenceChipIconHtml(vm, 'app-bar-place-icon');
   const eyebrow = document.getElementById('app-bar-place-eyebrow');
-  if(eyebrow)eyebrow.textContent = vm.eyebrow;
+  if(eyebrow)eyebrow.innerHTML = presenceSourceHtml(vm);
   const name = document.getElementById('app-bar-place-name');
   if(name)name.textContent = vm.label;
 }
@@ -1738,17 +1738,19 @@ function presenceChipViewModel(presence, registry, anchor){
   return {label, kind, eyebrow, glyph, gpsState, pinned, pinMismatch, gpsDetectedLoc, bgActive, classes, title, ariaLabel};
 }
 
-// PURE: render the multi-element location symbol (place glyph + live GPS
-// beacon + optional manual pin badge + optional background beacon).
-function presenceChipIconHtml(vm, id = ''){
-  const idAttr = id ? ` id="${id}"` : '';
+function presenceSourceHtml(vm){
   const pinBadge = vm.pinned
     ? `<span class="presence-pin-badge${vm.pinMismatch ? ' is-mismatch' : ''}" aria-hidden="true"><i class="ti ti-pin-filled"></i></span>`
     : '';
+  return pinBadge + `<span hidden>${escapeHtml(vm.eyebrow)}</span>`;
+}
+
+function presenceChipIconHtml(vm, id = ''){
+  const idAttr = id ? ` id="${id}"` : '';
   const bgBadge = vm.bgActive
     ? '<span class="presence-bg-badge" aria-hidden="true"></span>'
     : '';
-  return `<span class="presence-icon"${idAttr}><i class="ti ${vm.glyph} presence-glyph" aria-hidden="true"></i>${bgBadge}${pinBadge}<i class="presence-signal" aria-hidden="true"></i></span>`;
+  return `<span class="presence-icon"${idAttr}><i class="ti ${vm.glyph} presence-glyph" aria-hidden="true"></i>${bgBadge}<i class="presence-signal" aria-hidden="true"></i></span>`;
 }
 
 // PURE: build weekday and month-day chips
@@ -2869,7 +2871,7 @@ function homeAgendaRows(data){
     .filter(row=>row.kind === 'fill' || row.kind === 'scheduled');
 }
 
-// PURE: priority hue for the corner tick. Lower priorities use distinct
+// PURE: priority hue for the log tile. Lower priorities use distinct
 // green, purple and neutral tones; CSS softens them for the active theme.
 function priorityColor(p){
   if(p <= 0)return 'var(--red-icon)';
@@ -2909,6 +2911,7 @@ function agendaLeadStatus(row,h = null,now = Date.now()){
     const mins = Math.max(1,Math.round((dropAt - now) / 60000));
     return {
       cls:'agenda-dropping',
+      dropMinutes:mins,
       icon:'ti-clock-exclamation',
       title:`${baseTitle} · dropping in ${mins} min`,
       chunkMinutes
@@ -2960,8 +2963,10 @@ function agendaCardPill(row,h = null,now = Date.now(),modeOverride = null){
     ? ` · ${compactHomeDuration(status.chunkMinutes)}`
     : '';
   const timeHtml = mode === 'icon' ? '' : `<span>${escapeHtml(label)}${escapeHtml(chunk)}</span>`;
+  const warning = status.dropMinutes && mode !== 'icon'
+    ? `<small>Drops in ${status.dropMinutes}m</small>` : '';
   const cls = `${status.cls}${mode === 'icon' ? ' icon-only' : ''}`;
-  return `<span class="context-pill agenda-lead ${cls}" title="${escapeHtml(status.title)}"><i class="ti ${status.icon}" aria-hidden="true"></i>${timeHtml}</span>`;
+  return `<span class="context-pill agenda-lead ${cls}" title="${escapeHtml(status.title)}"><i class="ti ${status.icon}" aria-hidden="true"></i>${timeHtml}${warning}</span>`;
 }
 
 function timelineCardCopyHtml(titleHtml,subHtml,weatherHtml){
