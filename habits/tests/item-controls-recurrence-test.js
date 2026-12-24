@@ -126,7 +126,7 @@ const assert=require('node:assert/strict');
       assert.equal(detailBadge?.circle,'none',`event detail drops the completion circle: ${context}`);
       assert.equal(eventPriority,taskPriority,`priority color preserved via card accent: ${context}`);
       assert.notEqual(eventPriority,'',`event card carries the priority color: ${context}`);
-      assert.notEqual(taskBadge.tick,'none',`task tick remains: ${context}`);
+      assert.equal(taskBadge.tick,'none',`unfinished task cards hide the corner tick; the emoji tile is the affordance: ${context}`);
       assert.notEqual(taskDetailBadge.tick,'none',`task detail tick remains: ${context}`);
     }
     assert.deepEqual(errors,[]);console.log('PASS ordinal dates, both planners, editor persistence, alternatives, ignore/reimport/restore/credits/reminders/widgets and duplication Save/Cancel');

@@ -250,9 +250,13 @@ function task(name,dueDate,priority = 1){
   async function tripleTap(selector){
     const header = page.locator(selector);
     await header.waitFor({state:'visible'});
-    await header.tap();
-    await header.tap();
-    await header.tap();
+    // Tap the day label, not the whole header: the free-pill can occupy the
+    // header's center, and a header-center tap then opens Availability instead
+    // of counting toward the header triple-tap.
+    const headerTapTarget = header.locator('.section-header-label');
+    await headerTapTarget.tap();
+    await headerTapTarget.tap();
+    await headerTapTarget.tap();
     await page.waitForTimeout(100);
     const opened = await page.locator('#day-capacity-sheet').evaluate(el=>el.classList.contains('open'));
     if(!opened){

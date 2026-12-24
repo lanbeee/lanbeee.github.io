@@ -1,7 +1,7 @@
 /* Calm finish: tonal surfaces, clear hierarchy, and quiet touch feedback.
    After the legacy sweep; display-mode retains its final say. */
 body{
-  font-family:ui-rounded,"SF Pro Rounded","Google Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-family:"Google Sans Flex",ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif;
   -webkit-font-smoothing:antialiased;
 }
 :root{
@@ -136,6 +136,27 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .pane-detail .detail-bottom
   padding:var(--card-inset) 14px var(--card-inset) var(--card-inset);
   gap:12px;align-items:center;
 }
+#list .swipe-row:not([data-swipe-open]):not(.is-agenda-dragging) .ting-card:active:not(:has(.pulse-btn:active,.meta-toggle:active,.weather-period-pill:active)){
+  background:color-mix(in srgb,var(--text) 4%,var(--bg));
+}
+/* Satisfying completion contrast during strike-through settle: fade text while
+   keeping the emoji tile and teal check badge crisp and rewarding. */
+#list .ting-card.is-done{opacity:1;}
+#list .ting-card.is-done .ting-info{opacity:0.46;}
+#list .ting-card.is-done .ting-cue{font-style:normal;}
+#list .ting-card.is-done .pulse-btn{opacity:0.95;}
+#list .ting-card.is-done button.pulse-btn:not(.has-emoji-bg){
+  background:color-mix(in srgb,var(--teal-bg) 56%,var(--bg)) !important;
+}
+#list .ting-card.is-done .pulse-btn::after{
+  right:-3px;bottom:-3px;width:20px;height:20px;font-size:12px;
+}
+/* The armed reorder lane must out-rank the ID-specificity card padding above,
+   or the grip overlaps the leading controls when reorder is armed. */
+#list .swipe-row.agenda-drag-ready .ting-card,
+#list .swipe-row.is-agenda-dragging .ting-card{
+  padding-left:34px;gap:8px;
+}
 #list .ting-card:has(.ting-info.no-trail){padding-block:10px;}
 #list .ting-card.timer-running{
   background:color-mix(in srgb,var(--teal-bg) 28%,var(--bg));
@@ -148,22 +169,23 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .pane-detail .detail-bottom
   align-items:center;
   column-gap:8px;row-gap:3px;
 }
-#list .ting-main{align-items:baseline;gap:8px;}
+#list .ting-main{align-items:center;gap:8px;}
 #list .ting-name{font-size:calc(16px * var(--font-scale));overflow-wrap:anywhere;}
 .compact-mode #list .ting-name{font-size:calc(14.5px * var(--font-scale));}
 .compact-mode #list .ting-cue{font-size:calc(12px * var(--font-scale));}
 #list .agenda-lead{
-  padding:0;gap:4px;font-size:calc(12px * var(--font-scale));line-height:1.25;
-  letter-spacing:0;font-weight:550;
+  padding:0;gap:4px;font-size:calc(12.5px * var(--font-scale));line-height:1.25;
+  letter-spacing:-0.01em;font-weight:600;
 }
+#list .agenda-lead.agenda-anytime{color:color-mix(in srgb,var(--text) 78%,var(--text2));}
 #list .agenda-lead.agenda-anytime:not(.icon-only) i{display:none;}
 #list .agenda-lead.agenda-dropping:not(.icon-only){
   display:grid;grid-template-columns:auto auto;gap:2px 4px;justify-items:end;
 }
 #list .agenda-lead small{
-  grid-column:1 / -1;font-size:calc(11px * var(--font-scale));font-weight:600;line-height:1.3;
+  grid-column:1 / -1;font-size:calc(11.5px * var(--font-scale));font-weight:600;line-height:1.3;
 }
-#list .agenda-dropping > span{color:var(--text2);font-weight:500;}
+#list .agenda-dropping > span{color:var(--text2);font-weight:550;}
 /* Keep Row 1 single-line when dropping: time aligns with title, countdown aligns with cue. */
 #list .ting-info:has(> .ting-cue) .ting-main:has(.agenda-dropping small){display:contents;}
 #list .ting-info:has(> .ting-cue) .ting-main:has(.agenda-dropping small) > .ting-title{
@@ -190,13 +212,17 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .pane-detail .detail-bottom
 #list .ting-info.no-trail:has(> .ting-cue):has(.agenda-dropping small) > .ting-meta:not(:empty):not(.meta-expanded){
   grid-column:1 / -1;grid-row:3;align-self:start;justify-content:flex-start;padding-top:2px;
 }
-#list .ting-cue{grid-column:1;grid-row:2;}
+#list .ting-cue{grid-column:1;grid-row:2;font-size:calc(12.5px * var(--font-scale));}
 #list .ting-cue .ti-flag{margin-right:4px;color:var(--amber-icon);}
+#list .ting-cue.past-deadline{color:color-mix(in srgb,var(--red-text) 82%,var(--text2));font-weight:520;}
 #list .ting-cue.past-deadline .ti-flag{color:var(--red-icon);}
 #list .ting-cue:has(.home-log-hint){display:block;}
 #list .ting-meta{
   grid-column:2;grid-row:2;align-self:center;justify-content:flex-end;
   gap:4px 8px;max-width:min(54vw,190px);max-height:none;overflow:visible;
+}
+#list .ting-meta:not(.meta-expanded):has(> .meta-toggle){
+  flex-wrap:nowrap;max-width:none;
 }
 #list .ting-meta:empty{display:none;}
 #list .ting-info:not(.has-breakable-progress):not(:has(.agenda-dropping small)):not(:has(> .ting-meta:not(:empty))) > .ting-cue{
@@ -223,9 +249,10 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .pane-detail .detail-bottom
 #list .ting-card:has(.meta-expanded) .pulse-btn,
 #list .ting-card.breakable-card .pulse-btn{align-self:flex-start;}
 #list .ting-meta .context-pill{border:0;box-shadow:none;}
+/* Tier 3 metadata steps softly behind title/time/cue so the eye scans effortlessly. */
 #list .ting-meta .context-pill:not(.hard,.order-mark,.weather-pill,.weather-period-pill,.schedule-link-blocked-pill){
-  background:transparent;padding:0;border-radius:0;font-size:calc(11.5px * var(--font-scale));
-  font-weight:500;line-height:1.35;gap:3px;
+  background:transparent;padding:0;border-radius:0;color:var(--text3);
+  font-size:calc(11.5px * var(--font-scale));font-weight:500;line-height:1.35;gap:3px;
 }
 #list .ting-meta .context-pill.schedule.has-preferred{box-shadow:none;}
 #list .ting-meta .context-pill.schedule.has-preferred i{color:var(--green-icon);}
@@ -261,7 +288,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .pane-detail .detail-bottom
   box-shadow:none;background:var(--home-weather-storm-bg);color:var(--red-text);
 }
 #list .meta-toggle{
-  appearance:none;-webkit-appearance:none;
+  appearance:none;-webkit-appearance:none;flex:0 0 auto;
   background:color-mix(in srgb,var(--text) 7%,var(--bg));
   color:var(--text2);font:inherit;font-size:calc(11px * var(--font-scale));font-weight:600;
   line-height:1;min-width:28px;height:22px;min-height:22px;padding:0 7px;
@@ -280,11 +307,22 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .pane-detail .detail-bottom
   width:50px;min-width:50px;height:50px;min-height:50px;align-self:center;
   border-radius:calc(var(--card-radius) - var(--card-inset));
 }
+#list .ting-card button.pulse-btn:active{transform:scale(0.92);}
 body.compact-mode #list .ting-card .pulse-btn{
   width:44px;min-width:44px;height:44px;min-height:44px;
 }
 #list .ting-card button.pulse-btn:not(.has-emoji-bg){
-  background:color-mix(in srgb,var(--card-priority) 14%,var(--bg)) !important;
+  background:color-mix(in srgb,var(--card-priority) var(--tile-tint,14%),var(--bg)) !important;
+}
+:root[data-theme="dark"] #list .ting-card{--tile-tint:19%;}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) #list .ting-card{--tile-tint:19%;}
+}
+@media (hover:hover) and (pointer:fine){
+  #list .ting-card button.pulse-btn:not(.has-emoji-bg):hover{
+    background:color-mix(in srgb,var(--card-priority) 20%,var(--bg)) !important;
+    filter:none;
+  }
 }
 #list .ting-card .pulse-btn .emoji-mark{font-size:28px;}
 #list .ting-card .pulse-btn .ti{font-size:26px;}
@@ -296,13 +334,27 @@ body:not(.home-select-mode) #list .ting-card:not(.is-done) button.pulse-btn::aft
   border:0;box-shadow:none;
   border-radius:calc(var(--card-radius) - var(--card-inset));
 }
+#list .breakable-progress-title{
+  font-size:11px;font-weight:600;letter-spacing:0;text-transform:none;
+}
 #list .home-log-hint{display:block;color:var(--teal-text);font-weight:550;}
 #list .home-log-hint.learned,body.home-select-mode #list .home-log-hint{visibility:hidden;}
 #list .ting-trail{gap:5px;}
 #list .ting-trail .trail-dot{width:6px;height:6px;}
+#list .ting-trail .trail-week{height:5px;}
 #list .ting-trail > .empty{background:color-mix(in srgb,var(--text) 7%,var(--bg3));}
 #list .ting-trail > .logged{background:var(--teal-icon);}
-#list .ting-visual:has(.ting-trail){padding:4px 0 1px;}
+#list .ting-visual:has(.ting-trail){padding:5px 0 1px;}
+/* Harmonize the Samples card with the Home card geometry. */
+#list .home-samples-link{
+  --card-radius:26px;--card-inset:12px;
+  padding:var(--card-inset) 14px var(--card-inset) var(--card-inset);
+}
+#list .home-samples-mark{
+  flex:0 0 50px;width:50px;height:50px;
+  border-radius:calc(var(--card-radius) - var(--card-inset));
+}
+#list .home-samples-mark i{font-size:24px;}
 /* Travel & blocked timeline cards follow the same concentric nesting. */
 #list .travel-card,#list .blocked-card{
   --timeline-card-radius:20px;--timeline-card-inset:9px;
@@ -313,15 +365,17 @@ body:not(.home-select-mode) #list .ting-card:not(.is-done) button.pulse-btn::aft
 #list .timeline-card-icon{
   border-radius:calc(var(--timeline-card-radius,20px) - var(--timeline-card-inset,9px));
 }
+#list .timeline-card-copy b{font-size:calc(13.5px * var(--font-scale));font-weight:600;letter-spacing:-0.01em;}
+#list .timeline-card-copy small{font-size:calc(11.5px * var(--font-scale));font-weight:500;}
 @media (max-width:340px){
-  #list .swipe-row,#list .home-loading{--card-radius:24px;}
-  #list .swipe-row{--card-inset:10px;}
+  #list .swipe-row,#list .home-loading,#list .home-samples-link{--card-radius:24px;}
+  #list .swipe-row,#list .home-samples-link{--card-inset:10px;}
   #list .ting-card{padding:var(--card-inset) 12px var(--card-inset) var(--card-inset);gap:10px;}
-  #list .agenda-lead{font-size:calc(11px * var(--font-scale));}
+  #list .agenda-lead{font-size:calc(11.5px * var(--font-scale));}
   #list .ting-info:not(.has-breakable-progress){
     grid-template-columns:minmax(0,1fr) auto;
   }
-  #list .ting-info > .ting-meta:not(.meta-expanded){
+  #list .ting-info > .ting-meta:not(.meta-expanded):not(:has(> .meta-toggle)){
     max-width:min(54vw,150px);
   }
   #list .ting-info.no-trail:not(:has(.agenda-dropping small)) > .ting-meta:not(.meta-expanded):has(> :nth-child(2)){

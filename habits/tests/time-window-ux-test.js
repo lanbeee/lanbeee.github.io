@@ -71,7 +71,7 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
       refreshSampleHabitsSheet();
     });
     await page.locator('#settings-prayer-head').scrollIntoViewIfNeeded();
-    assert.equal(await page.locator('#settings-prayer-head').innerText(),'relative times');
+    assert.equal(await page.locator('#settings-prayer-head .settings-label').textContent(),'relative times');
     assert.equal(await page.locator('#settings-prayer-calculation').isVisible(),false);
     assert.equal(await page.locator('#sample-prayers-section').getAttribute('hidden'),null);
     assert.match(await page.locator('#sample-blocks-preview').textContent(),/Night/);

@@ -1973,8 +1973,8 @@ function appendHomeSamplesLink(list){
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'home-samples-link';
-  btn.setAttribute('aria-label','samples, add a habit or task');
-  btn.innerHTML = `<span class="home-samples-mark" aria-hidden="true"><i class="ti ti-sparkles"></i></span><span class="home-samples-copy"><b>samples</b><small>add a habit or task</small></span><i class="ti ti-chevron-right home-samples-chevron" aria-hidden="true"></i>`;
+  btn.setAttribute('aria-label','Samples, add a habit or task');
+  btn.innerHTML = `<span class="home-samples-mark" aria-hidden="true"><i class="ti ti-sparkles"></i></span><span class="home-samples-copy"><b>Samples</b><small>Add a habit or task</small></span><i class="ti ti-chevron-right home-samples-chevron" aria-hidden="true"></i>`;
   list.appendChild(btn);
   if(typeof bindTap === 'function'){
     bindTap(btn,()=>{
@@ -2329,8 +2329,9 @@ function render(opts){
         : `<button class="swipe-action sa-timer" data-action="timer" aria-label="start session"><i class="ti ti-player-play" aria-hidden="true"></i>session</button>`)
       : '';
     const snoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil);
+    const isOverdueTask = !event && h.type === 'task' && h.eventTime == null && h.dueDate != null && daysUntil(h.dueDate) < 0;
     let cueHtml = escapeHtml(cue);
-    if(hintAvailable && !agendaPill.includes('agenda-dropping') && showCue && !event && !snoozed && !isDoneTask && !h.breakable &&
+    if(hintAvailable && !agendaPill.includes('agenda-dropping') && !isOverdueTask && showCue && !event && !snoozed && !isDoneTask && !h.breakable &&
       !timerRunning && !h.tapStartsSession && !h.trackValue && h.type !== 'zero' &&
       (dayBase == null || dayBase === dayStart(Date.now())) && !completedToday(h)){
       hintAvailable = false;

@@ -1,4 +1,4 @@
-const CACHE = 'tings-v1141';
+const CACHE = 'tings-v1144';
 const MAPS_CACHE = 'tings-maps-v3';
 // Map tiles accumulate forever in a cache-first cache; this is the ceiling
 // where the oldest tiles get dropped (bounded, insertion-order eviction).
@@ -60,6 +60,8 @@ const PRECACHE = [
   './agenda-display.html',
   './css/vendor/tabler-icons.min.css',
   './css/vendor/fonts/tabler-icons.woff2',
+  './css/vendor/fonts/GoogleSansFlex-latin.woff2',
+  './css/vendor/fonts/GoogleSansFlex-latin-ext.woff2',
   './css/vendor/leaflet.css',
   './css/vendor/images/layers.png',
   './css/vendor/images/layers-2x.png',
@@ -67,6 +69,7 @@ const PRECACHE = [
   './css/vendor/images/marker-icon-2x.png',
   './css/vendor/images/marker-shadow.png',
   './lib/js/leaflet.js',
+  './css/fonts.css',
   './css/tokens.css',
   './css/base.css',
   './css/chrome.css',

@@ -225,7 +225,8 @@ const {chromium,BASE,baseHabit,plannerSettings} = require('./helpers/planner-tes
       return {icon:shapes.some(shape=>shape.dataset.part === 'icon'),
         phantomGrip:shapes.some(shape=>{
           const slot = shape.getBoundingClientRect();
-          return shape.dataset.part === 'icon' && slot.left < grip.right && slot.right > grip.left;
+          return shape.dataset.part === 'icon' && slot.left < grip.right && slot.right > grip.left
+            && Math.abs((slot.left+slot.right)/2-(grip.left+grip.right)/2) < 12;
         }),
         text:shapes.some(shape=>shape.dataset.part === 'text'),
         fits:shapes.every(shape=>{

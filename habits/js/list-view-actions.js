@@ -727,7 +727,20 @@ function setupCardTap(row,realIdx){
     if(row.classList.contains('is-agenda-dragging') || row.classList.contains('agenda-longpress-armed'))return;
     if(swipeOpenCard){closeAllSwipes();return;}
     if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'tap'))return;
-    const toggle = target?.closest?.('.meta-toggle');
+    let toggle = target?.closest?.('.meta-toggle');
+    // Ergonomic forgiving hit-zone (~44px) around the compact +N/Less chip so
+    // near-misses expand details instead of accidentally opening the item sheet.
+    if(!toggle && e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)){
+      const candidate = card.querySelector('.meta-toggle');
+      if(candidate){
+        const r = candidate.getBoundingClientRect();
+        if(r.width > 0 && r.height > 0
+          && e.clientX >= r.left - 11 && e.clientX <= r.right + 11
+          && e.clientY >= r.top - 11 && e.clientY <= r.bottom + 11){
+          toggle = candidate;
+        }
+      }
+    }
     if(toggle){
       const meta = toggle.parentElement;
       const expanded = meta.classList.toggle('meta-expanded');

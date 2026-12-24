@@ -485,7 +485,7 @@ async function launchBrowser(){
     };
   });
   assert(!placement.ting && !placement.swipe && placement.emptyHidden, 'samples card is a list footer, not a habit card');
-  assert(placement.name === 'samples', 'card is labeled samples');
+  assert(/^samples$/i.test(placement.name), 'card is labeled samples');
   await page.locator('#list .home-samples-link').click();
   await page.waitForSelector('#sample-habits-sheet.open');
   const opened = await page.evaluate(() => ({

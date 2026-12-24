@@ -164,3 +164,4 @@ assistant-focus-test.js	diagnostics	once
 today-obligation-test.js	planner	once
 event-relative-emoji-header-test.js	ui	once
 home-log-hint-test.js	ui	once
+font-stack-test.js	ui	once
