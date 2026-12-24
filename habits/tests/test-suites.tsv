@@ -121,6 +121,7 @@ home-refresh-integration-test.js	integrations	page-both
 assistant-mobile-layout-test.js	assistant	once
 detail-open-efficiency-test.js	ui	once
 detail-summary-strip-test.js	ui	once
+detail-summary-restart-test.js	ui	once
 week-view-layout-test.js	ui	once
 overview-week-view-test.js	ui	once
 bulk-add-test.js	ui	once

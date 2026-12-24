@@ -17,6 +17,17 @@
 // IMPORTANT: loaded before data.js. See index.html script order.
 // ─────────────────────────────────────────────────────────────────────────
 
+// Disposable previews must never crowd out a saved edit or cause log pruning.
+const DETAIL_SUMMARY_STORAGE_KEY = 'tings_detail_summaries_v1';
+function writeLocalValue(key,json){
+  try{ localStorage.setItem(key,json); }
+  catch(error){
+    if(error.name !== 'QuotaExceededError' || key === DETAIL_SUMMARY_STORAGE_KEY)throw error;
+    localStorage.removeItem(DETAIL_SUMMARY_STORAGE_KEY);
+    localStorage.setItem(key,json);
+  }
+}
+
 const Storage = {
   /**
    * Read and JSON-parse a key. Returns null if the key is missing or invalid.
@@ -34,7 +45,7 @@ const Storage = {
    * @param {any} value
    */
   write(key, value){
-    localStorage.setItem(key, JSON.stringify(value));
+    writeLocalValue(key,JSON.stringify(value));
   },
   /**
    * Write an already-stringified value. Used by data.js save() which
@@ -43,6 +54,6 @@ const Storage = {
    * @param {string} json
    */
   writeRaw(key, json){
-    localStorage.setItem(key, json);
+    writeLocalValue(key,json);
   },
 };
