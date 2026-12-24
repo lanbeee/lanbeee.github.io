@@ -268,7 +268,7 @@ body[data-pane-count="3"] .pane-overview .overview-page-close{display:none;}
 .ting-card .pulse-btn::after{
   content:"";position:absolute;right:-5px;bottom:-5px;width:21px;height:21px;
   border:0;border-radius:999px;
-  background:color-mix(in srgb,var(--card-priority,var(--text3)) 55%,var(--text));
+  background:color-mix(in srgb,var(--text3) 55%,var(--text));
   box-shadow:none;
 }
 .ting-card .pulse-btn::before{

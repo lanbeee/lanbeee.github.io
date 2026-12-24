@@ -501,7 +501,7 @@ function defaultSettings(overrides = {}) {
     check('3c legacy item still placed in agenda', normalized.placed, '');
   }
 
-  // (d) Card priority pill renders with the right tone class per level.
+  // (d) Cards no longer tint by priority; the emoji bg color is the only tile hue.
   {
     const ago = atTime(9) - 2 * 86400000;
     await seed(
@@ -513,9 +513,8 @@ function defaultSettings(overrides = {}) {
     );
     const critStyle = await page.locator('.ting-card:has-text("Crit")').first().getAttribute('style');
     const lowStyle = await page.locator('.ting-card:has-text("Low")').first().getAttribute('style');
-    const compactStyle = (s = '') => s.replace(/\s+/g, '');
-    check('3d P0 card left bar shows --card-priority:var(--red-icon)', compactStyle(critStyle).includes(compactStyle('--card-priority:var(--red-icon)')), 'style=' + critStyle);
-    check('3d P5 card priority mark uses the neutral tone', compactStyle(lowStyle).includes(compactStyle('--card-priority:var(--text3)')), 'style=' + lowStyle);
+    check('3d P0 card style carries no priority color', !critStyle.includes('--card-priority'), 'style=' + critStyle);
+    check('3d P5 card style carries no priority color', !lowStyle.includes('--card-priority'), 'style=' + lowStyle);
   }
 
   // ==========================================================================

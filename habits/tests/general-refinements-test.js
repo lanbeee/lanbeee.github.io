@@ -86,7 +86,6 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       logs:h.logs,
       lastLog:h.lastLog
     };
-    const beforePriority = row.querySelector('.ting-card')?.style.getPropertyValue('--card-priority') || '';
     h.name = 'Renamed right away';
     h.emoji = '🎯';
     h.emojiBgColor = 'teal';
@@ -97,12 +96,10 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     await waitForHomeAgendaRender();
     const card = document.querySelector(`#list .swipe-row[data-hid="${hid}"]`);
     const pulse = card?.querySelector('.pulse-btn');
-    const afterPriority = card?.querySelector('.ting-card')?.style.getPropertyValue('--card-priority') || '';
     const renamed = {
       name:card?.querySelector('.ting-name')?.textContent || '',
       emoji:card?.querySelector('.emoji-mark')?.textContent || '',
-      color:pulse?.getAttribute('style') || '',
-      priorityMoved:Boolean(afterPriority) && afterPriority !== beforePriority
+      color:pulse?.getAttribute('style') || ''
     };
     const logged = typeof logTing === 'function' && logTing(idx,{feedback:false});
     if(typeof refreshOpenViews === 'function')refreshOpenViews();
@@ -126,12 +123,11 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     const restored = document.querySelector(`#list .swipe-row[data-hid="${hid}"] .ting-name`)?.textContent || '';
     return {renamed,logged,coveredRename,coveredLog,gone:!afterLog,restored,originalName:original.name};
   });
-  check('home cards show saved name, emoji, color, and priority after the loading buffer',
+  check('home cards show saved name, emoji, and color after the loading buffer',
     cardFace.coveredRename && cardFace.renamed
       && cardFace.renamed.name === 'Renamed right away'
       && cardFace.renamed.emoji === '🎯'
-      && cardFace.renamed.color.includes('--teal-bg')
-      && cardFace.renamed.priorityMoved,
+      && cardFace.renamed.color.includes('--teal-bg'),
     JSON.stringify(cardFace));
   check('marking a home card done covers the intermediate plan and removes it when ready',
     cardFace.coveredLog && cardFace.logged === true && cardFace.gone === true && cardFace.restored === cardFace.originalName,

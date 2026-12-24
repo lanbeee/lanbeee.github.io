@@ -40,7 +40,6 @@ function paintDetailHeader(h){
   const detailSnoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil);
   $('detail-head-card').className = `detail-head ting-card ${cardScoreTone}${isEventItem(h)?' event-card':''}${detailSnoozed?' snoozed':''}`;
   $('detail-head-card').style.setProperty('--card-accent',accent);
-  $('detail-head-card').style.setProperty('--card-priority',priorityColor(effectivePriority(h)));
   $('detail-about').textContent = aboutText(h);
   $('detail-trend').textContent = trendText(h);
   $('detail-habit-message').value = h.name || '';

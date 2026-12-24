@@ -110,22 +110,18 @@ const assert=require('node:assert/strict');
         const eventBadge=badge(event?.querySelector('.pulse-btn')),taskBadge=badge(task?.querySelector('.pulse-btn'));
         openDetail(0);const detailBadge=badge($('detail-mark'));
         closeDetail();openDetail(1);const taskDetailBadge=badge($('detail-mark'));closeDetail();
-        badges.push({source,minimalMode,eventBadge,taskBadge,detailBadge,taskDetailBadge,
-          eventPriority:getComputedStyle(event).getPropertyValue('--card-priority').trim(),
-          taskPriority:getComputedStyle(task).getPropertyValue('--card-priority').trim()});
+        badges.push({source,minimalMode,eventBadge,taskBadge,detailBadge,taskDetailBadge});
       }
       openDetail(0);const noCompletion=$('detail-mark-log').hidden && Boolean($('detail-mark').querySelector('.ti-calendar-time'));closeDetail();
       return {persisted,layouts,noCompletion,badges};
     });
     assert.equal(controls.persisted,true);assert.ok(controls.layouts.every(Boolean),JSON.stringify(controls.layouts));assert.equal(controls.noCompletion,true);
-    for(const {source,minimalMode,eventBadge,taskBadge,detailBadge,taskDetailBadge,eventPriority,taskPriority} of controls.badges){
+    for(const {source,minimalMode,eventBadge,taskBadge,detailBadge,taskDetailBadge} of controls.badges){
       const context=`${source}, minimal=${minimalMode}`;
       assert.equal(eventBadge?.tick,'none',`calendar tick hidden: ${context}`);
       assert.equal(eventBadge?.circle,'none',`event cards drop the completion circle outside select mode: ${context}`);
       assert.equal(detailBadge?.tick,'none',`event detail mark keeps no tick: ${context}`);
       assert.equal(detailBadge?.circle,'none',`event detail drops the completion circle: ${context}`);
-      assert.equal(eventPriority,taskPriority,`priority color preserved via card accent: ${context}`);
-      assert.notEqual(eventPriority,'',`event card carries the priority color: ${context}`);
       assert.equal(taskBadge.tick,'none',`unfinished task cards hide the corner tick; the emoji tile is the affordance: ${context}`);
       assert.notEqual(taskDetailBadge.tick,'none',`task detail tick remains: ${context}`);
     }
