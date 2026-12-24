@@ -1294,11 +1294,15 @@ function assistantFieldSpanExecutable(def, row, evidence, session, guidedField){
   return true;
 }
 
+function assistantFieldRankEntry(def){
+  return {id:def.id,text:`${def.label}. ${def.hint} ${def.aliases}`};
+}
+
 async function assistantFieldRetrieve(state, rank){
   const defs=state.catalog.filter(d=>assistantFieldApplicable(d,state.session));
   const queries=[...new Set([...assistantFieldInferenceContexts(state),...state.spans.map(s=>s.text)])];
   for(let offset=0;offset<queries.length;offset+=13){
-    const raw=await rank({queries:queries.slice(offset,offset+13),fields:defs.map(d=>({id:d.id,text:`${d.label}. ${d.hint} ${d.aliases}`}))});
+    const raw=await rank({queries:queries.slice(offset,offset+13),fields:defs.map(assistantFieldRankEntry)});
     assistantFocusEnsure(state.session,state.revision);
     state.session.trace.push({family:'retrieval',ranking:raw.rankings,workerLane:raw._workerLane});
     for(const list of raw.rankings || [])for(const row of list.slice(0,3)){
@@ -2519,6 +2523,19 @@ async function assistantFieldReadActions(state, extract){
   }
 }
 
+// Only whole commands qualify. A matching keyword alone could hide another
+// setting, a condition, or a correction that needs the full search.
+const ASSISTANT_CLOSED_COMMANDS = [
+  ['tapStartsSession', /^(?:(?:enable|disable|turn on|turn off) )?(?:start with a tap|tap to start)$/i],
+  ['reminderDnd', /^(?:enable|disable|turn on|turn off) (?:dnd|do not disturb)(?: during (?:this|the) session)?$/i],
+  ['allowedTimeFixedStart', /^(?:(?:use|set) (?:a |the )?)?(?:fixed|flexible|exact) start(?: time)?$/i],
+  ['repeatMode', /^(?:only when conditions fit|use (?:a regular rhythm|routine recurrence|opportunity recurrence))$/i],
+  ['earlyWindowDays', /^(?:allow )?\d+ days? early$/i],
+  ['delayAllowanceDays', /^(?:allow )?\d+ days? late$/i],
+  ['emojiBgColor', /^(?:(?:set|change) (?:the |its )?)?(?:background )?colou?r(?: to|:)? (?:red|blue|green|purple|orange|yellow|pink)$/i],
+  ['emoji', /^(?:use (?:the )?\p{Extended_Pictographic}\uFE0F? (?:emoji|icon)|(?:set |change )?(?:the )?(?:emoji|icon)(?: to|:)? \p{Extended_Pictographic}\uFE0F?)$/iu]
+];
+
 // Additional bounded single-clause settings the coverage shortcut recognizes
 // (frequency, window, task dates, splitting, snooze, native start reminders).
 // Same safety model as the original four: a cue narrows the candidate, the
@@ -2532,6 +2549,11 @@ function assistantFieldClosedBoundedId(state,session,text){
   // conflicting wording the audit exists for ("20 minutes before sunset");
   // bounded candidates never claim it.
   if(typeof assistantDurationHits==='function'&&assistantDurationHits(text).length)return null;
+  for(const [id,pattern] of ASSISTANT_CLOSED_COMMANDS){
+    if(!pattern.test(text))continue;
+    const def=state.catalog.find(row=>row.id===id);
+    if(def&&assistantFieldApplicable(def,session)&&assistantFieldNormalize(def,text,session).ok)return id;
+  }
   const cue=(re)=>re.test(text);
   const candidates=[
     {id:'scheduleOptions',when:typeof assistantParseConditionalSchedule==='function'&&Boolean(assistantParseConditionalSchedule(text))},
@@ -2572,7 +2594,12 @@ function assistantFieldClosedInstructions(state){
   const quantity=assistantSpokenQuantitySource();
   const duration=new RegExp(`^(?:(?:(?:make|set|change|use)\\s+)?(?:(?:each|every|the|its)\\s+)?(?:session(?:\\s+length)?|duration|length)(?:\\s+(?:to|of|is|should be))?\\s*:?\\s*)?${quantity}(?:\\s+(?:each|per session|long|too))?$`,'i');
   const day=`(?:${ASSISTANT_WEEKDAY_TOKEN})s?`;
-  const weekdays=new RegExp(`^(?:(?:only|allowed|allow|on|use)\\s+)*(?:weekdays?|weekends?|${day}(?:\\s*(?:to|through|thru|and|plus|[-–—/&])\\s*${day})*)(?:\\s+only)?$`,'i');
+  const days=String.raw`(?:weekdays?|weekends?|${day}(?:\s*(?:to|through|thru|and|plus|[-–—/&])\s*${day})*)`;
+  const weekdays=new RegExp(String.raw`^(?:(?:only|allowed|allow|on|use)\s+)*${days}(?:\s+only)?$`,'i');
+  const clock=String.raw`(?:\d{1,2}(?::\d{2})?\s*[ap]m|\d{1,2}:\d{2}|noon|midnight|sunrise|sunset)`;
+  const hours=String.raw`(?:mornings?|afternoons?|evenings?|nights?|(?:before|after) ${clock}|(?:from )?${clock} (?:to|until|till) ${clock}|between ${clock} and ${clock})`;
+  const dayWindow=new RegExp(`^(?:only )?(?:on )?(?:${days} (?:only )?${hours}|${hours} on ${days})(?: only)?$`,'i');
+  const rhythmLength=new RegExp(`^(?:daily|weekly|every (?:other )?(?:day|week)|(?:once|twice|[1-9] times) (?:a|per) (?:day|week)) for ${quantity}$`,'i');
   const settings=assistantFocusSettings(),fields=[],collections=new Set();let end=0;
   for(const span of state.spans){
     // Source segmentation must also account for every gap, not just the
@@ -2580,6 +2607,16 @@ function assistantFieldClosedInstructions(state){
     if(span.start<end||!/^(?:\s|[,;.!]|\band\b)*$/i.test(state.request.slice(end,span.start)))return null;
     end=span.end;
     const text=assistantFieldDialogue(span.text).text;
+    // Two readers can own the same clause. Require both nominations here
+    // and both validated proposals before omitting completeness.
+    const pair=session.kind==='habit'&&dayWindow.test(text)?['allowedWeekdays','allowedWindow']
+      :session.kind==='habit'&&rhythmLength.test(text)?['frequency','durationMinutes']
+      :!text.includes('?')&&assistantFieldFixedClock(text)!=null?['allowedTimeFixedStart','allowedWindow']:null;
+    if(pair){
+      if(pair.some(id=>fields.includes(id)))return null;
+      fields.push(...pair);
+      continue;
+    }
     const collection=!text.includes('?')&&['places','topics'].find(id=>assistantFieldCollectionOperand(id,text)
       &&assistantFieldCollectionValue(state.catalog.find(def=>def.id===id),text,session)?.ok);
     const preference=assistantFieldPlacePreferenceOperand(text);
@@ -2594,7 +2631,7 @@ function assistantFieldClosedInstructions(state){
         &&assistantFieldNormalize(def,text,session).ok;
     });
     const id=duration.test(text)||assistantFieldDurationOperation(text)?'durationMinutes'
-      :/^(?:(?:set|change|use)\s+)?(?:(?:the|its)\s+)?(?:priority(?:\s+(?:to|is))?\s*:?\s*p?[0-5]|p[0-5])$/i.test(text)?'priority'
+      :/^(?:(?:set|change|use)\s+)?(?:(?:the|its)\s+)?(?:priority(?:\s+(?:to|is))?\s*:?\s*(?:p?[0-5]|urgent|high|medium|normal|low)|p[0-5])$/i.test(text)?'priority'
       :/^(?:pin|unpin)\s+(?:it|this|that)$/i.test(text)?'pinned'
       :session.kind==='habit'&&weekdays.test(text)?'allowedWeekdays'
       :collection||named||assistantFieldClosedBoundedId(state,session,text);
@@ -2652,9 +2689,19 @@ function assistantFieldPrepare(state){
   const nameReply=session.operation==='create'||ASSISTANT_FIELD_SIGNALS.name.test(request);
   if(questionField&&(questionField.id!=='name'||nameReply))assistantFieldEnqueue(state,questionField.id,'explicit');
   assistantGuidePin(state);
+  state.needsCandidates=false;
+  // A standalone, explicit action has no settings to discover. Keep the
+  // normal action evidence read, date validation and confirmation below.
+  const action=state.actionRegions?.[0];
+  if(action?.explicit&&state.actionRegions.length===1&&!state.spans.length&&!state.jobs.length
+    &&!session.bulk&&session.kind!=='event'&&session.requests.length===1&&!session.unresolved.length
+    &&/^(?:please )?(?:(?:log|undo|unplan|plan) (?:it|this)|mark (?:it|this) (?:as )?done)(?: (?:for |on )?(?:today|yesterday|tomorrow))?[.!]*$/i.test(request)){
+    state.coverage=true;
+    state.fallback=true;
+    return;
+  }
   state.closedFields=assistantFieldClosedInstructions(state);
   if(!state.closedFields)assistantFieldQueueAudit(state);
-  state.needsCandidates=false;
 }
 
 function assistantFieldHistory(state,row){

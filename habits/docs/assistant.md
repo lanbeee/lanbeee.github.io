@@ -266,9 +266,11 @@ words such as “Tomorrow,” “Blue,” “Please,” and “Instead”; those
 nominate sibling settings inside an explicit naming or tagging instruction.
 Completed jobs update the editable preview while siblings run.
 
-For a fresh habit/task edit consisting entirely of bounded duration, allowed
-weekday, priority and pin instructions, the host can prove that every word has
-an owner before inference. Those fields still receive the same independent
+For fresh habit and task edits, the host can recognize complete instructions
+before inference. Examples include priority, duration, a tap-to-start switch,
+and an icon or color change. A single clause can also name two settings, as
+in “weekday mornings” or “every day for 20 minutes”. Both jobs must be
+requested and both must succeed. Those fields still receive the same independent
 Needle evidence reads and validators. When every field stages successfully,
 discovery, embedding retrieval, completeness and fallback routing are omitted.
 Low confidence remains marked for interpretation review. Extra wording,
@@ -278,6 +280,15 @@ discovery when the previous turn staged a setting and no question remains.
 Declined, suppressed, failed or invalid field reads restore the full pipeline. This is a narrow coverage shortcut, not a parser fallback for
 model-selected values. `tests/assistant-field-jobs-test.js` covers the boundary
 and optionally replays the requests with the pinned model assets.
+
+A standalone explicit log, undo, plan or unplan such as “Log it for yesterday”
+can skip the settings search when no setting clauses or pending jobs remain.
+The action reader, date checks and confirmation still run. Mixed actions and
+edits keep the full pipeline.
+
+Browser retrieval reuses an optional [static settings index](../lib/needle/README.md#optional-settings-index).
+It stores only embeddings of the app's own field descriptions. Queries and
+unrecognized descriptions still run through the local model.
 
 Short replies can use a single previous setting or a just-answered field
 question. A follow-up about another day keeps the previous availability

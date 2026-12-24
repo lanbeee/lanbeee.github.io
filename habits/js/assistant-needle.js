@@ -422,6 +422,7 @@ async function assistantNeedleFocusRequest(payload, type = 'focus'){
     await assistantNeedleEnsureLane(lane);
     const readyMs = performance.now() - readyStarted;
     if(epoch !== _assistantNeedlePoolEpoch)throw new DOMException('Cancelled', 'AbortError');
+    if(type==='rankFields')payload={...payload,revision:ASSISTANT_NEEDLE_BASE};
     const raw = lane.index ? await assistantNeedleLaneRequest(lane, type, payload)
       : await assistantNeedleRequest(type, payload);
     if(epoch !== _assistantNeedlePoolEpoch)throw new DOMException('Cancelled', 'AbortError');

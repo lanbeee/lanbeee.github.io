@@ -1011,6 +1011,11 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       ['Monday to Friday and make it 20 minutes',{allowedWeekdays:[1,2,3,4,5],durationMinutes:20}],
       ['Set priority P1 and pin it',{priority:1,pinned:true}],
       ['Only on Tuesdays and Thursdays',{allowedWeekdays:[2,4]}],
+      ['Start with a tap',{tapStartsSession:true}],
+      ['Set priority to high',{priority:1}],
+      ['Set the color to blue',{emojiBgColor:'blue'}],
+      ['Use the 💪 emoji',{emoji:'💪'}],
+      ['Allow 2 days late',{delayAllowanceDays:2}],
       ['Unpin it',{pinned:false}]
     ];
     for(const [prompt,expected] of latencyCases){
@@ -1026,7 +1031,30 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       assert(result.correct&&result.onlyReads&&result.audited&&result.canSave&&result.unchanged&&result.logs===1,
         `bounded edit reads every field once and finishes without extra inference: ${prompt} (${JSON.stringify(result)})`);
     }
+    for(const [prompt,ids,expected] of [
+      ['Weekday mornings',['allowedWeekdays','allowedWindow'],{allowedWeekdays:[1,2,3,4,5],allowedTimeStart:360,allowedTimeEnd:720}],
+      ['Monday to Friday from 9am to 5pm',['allowedWeekdays','allowedWindow'],{allowedWeekdays:[1,2,3,4,5],allowedTimeStart:540,allowedTimeEnd:1020}],
+      ['Every day for 20 minutes',['frequency','durationMinutes'],{target:1,durationMinutes:20}],
+      ['Start exactly at 9am',['allowedTimeFixedStart','allowedWindow'],{allowedTimeFixedStart:true,allowedTimeStart:540}],
+      ['Log it for yesterday',['log'],null]
+    ]){
+      const result=await page.evaluate(async({prompt,expected})=>{
+        const t=latencyTest,s=t.open(),before=JSON.stringify(load()),seen=[];
+        await assistantFocusTurn(s,prompt,{extract:async spec=>{seen.push(spec.jobId||spec.family);return t.reply(spec);},
+          rank:async()=>{seen.push('retrieval');return {rankings:[]};}});
+        const record=assistantFocusMaterialize(s);
+        const correct=expected?assistantFocusCanSave(s)&&Object.entries(expected).every(([id,v])=>JSON.stringify(record[id])===JSON.stringify(v))
+          :s.itemActions.length===1&&s.itemActions[0].kind==='log'&&!s.changes.length;
+        return {correct,seen,unchanged:before===JSON.stringify(load())};
+      },{prompt,expected});
+      assert(result.correct&&result.unchanged&&result.seen.length===ids.length&&ids.every(id=>result.seen.includes(id)),
+        `read only the requested settings or action and wait for confirmation: ${prompt} (${JSON.stringify(result)})`);
+    }
     const latencyAdversarial=[
+      'Weekday mornings unless I am travelling',
+      'Start with a tap or use a fixed start',
+      'Set the color to blue and log it for yesterday',
+      'Every day for 20 minutes except Fridays',
       'Make it 20 minutes before sunset',
       'Make it 20 minutes and only when dry',
       'Make it 20 minutes; include a quantitative reading at check-in',
@@ -1122,6 +1150,19 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       await live.route('https://huggingface.co/**',r=>r.fulfill({body:fs.readFileSync(r.request().url().endsWith('.wasm')?process.env.NEEDLE_WASM_PATH:process.env.NEEDLE_MODEL_PATH)}));
       await live.goto(BASE);await waitForAssistant(live);
       await live.evaluate(async()=>{patchLocalAssistant({localAssistant:true,localAssistantProvider:'needle'});await assistantNeedleDownload();});
+      const parity=await live.evaluate(async()=>{
+        const fields=assistantFieldCatalog().slice(0,79).map(assistantFieldRankEntry);
+        fields.push({id:'new',text:'Previously unseen setting description'});
+        const payload={fields,queries:['All days except Friday','Once before 4pm','Log it for yesterday','every 3 weeks','Delay my task until next Friday'],topK:10};
+        const indexed=await assistantNeedleFocusRequest(payload,'rankFields');
+        assistantNeedleStop();
+        await assistantNeedleEnsureReady();
+        // No revision in this fresh worker forces ordinary WASM embedding.
+        const plain=await assistantNeedleRequest('rankFields',payload);
+        return indexed.indexedFields===fields.length-1&&plain.indexedFields===0
+          &&JSON.stringify(indexed.rankings)===JSON.stringify(plain.rankings);
+      });
+      assert(parity,'indexed and freshly computed Needle rankings and scores match, including an unknown label');
       const cases=[
         {id:'edit-after-before-dotted-clocks',operation:'edit',kind:'habit',prompt:'I have to do it after 4:00 p.m. and before 6:00 p.m.',expected:{name:'Gym',allowedTimeStart:960,allowedTimeEnd:1080}},
         {id:'edit-labeled-after-before-dotted-clocks',operation:'edit',kind:'habit',prompt:'Allowed hours: After 4:00 p.m. and before 6:00 p.m.',expected:{name:'Gym',allowedTimeStart:960,allowedTimeEnd:1080}},
