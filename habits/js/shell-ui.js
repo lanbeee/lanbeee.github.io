@@ -1686,6 +1686,17 @@ function openSheet(id,opts = {}){
     const anim = inner.animate([
       {transform:'translate3d(16%,0,0)'},{transform:'translate3d(0,0,0)'}
     ],{duration:210,easing});
+    if(id === 'detail-sheet'){
+      // WebKit can spend the entire slide revealing a content-visibility:hidden
+      // sheet, even on a Summary cache hit. Keep the animation cancellable and
+      // running at frame zero until the sheet has had a paint opportunity.
+      anim.playbackRate = 0;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(sheetEnterMotions.get(wrap) === anim && anim.playState === 'running'){
+          anim.updatePlaybackRate(1);
+        }
+      }));
+    }
     const finishEntry = ()=>{
       if(sheetEnterMotions.get(wrap) === anim){
         inner.style.willChange = '';

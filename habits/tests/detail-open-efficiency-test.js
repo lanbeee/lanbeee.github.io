@@ -1,8 +1,9 @@
 // Detail must not reread/normalize the saved list for each Summary label.
 const assert = require('node:assert/strict');
-const {chromium,BASE,baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
-(async()=>{
-  const browser = await chromium.launch();
+const {chromium,webkit} = require('playwright');
+const {BASE,baseHabit,waitForAssistant} = require('./helpers/planner-test-helpers');
+async function checkOpening(engine){
+  const browser = await engine.launch();
   try{
     const page = await browser.newPage({viewport:{width:412,height:892},serviceWorkers:'block'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -163,6 +164,35 @@ const {chromium,BASE,baseHabit,waitForAssistant} = require('./helpers/planner-te
       assert.ok(result.restored,'returning after another card restores the original groups without a skeleton');
       assert.deepEqual(result.paints,[[result.second,false],[result.first,false]],'each settled card builds settings once after entry');
     }
+    // Simulate a long first render when a hidden phone sheet becomes visible.
+    // Sample the actual sheet position, since a running animation can still
+    // expire before the browser gets to show any of its movement.
+    const slide=await page.evaluate(async()=>{
+      const card=document.querySelectorAll('#list .ting-name')[5];
+      const group=$('detail-summary').querySelector('.detail-group');
+      card.click();
+      const cached=!!group && group===$('detail-summary').querySelector('.detail-group');
+      const inner=getSheetInner('detail-sheet');
+      const left=()=>inner.getBoundingClientRect().left;
+      const start=left();
+      await new Promise(requestAnimationFrame);
+      const until=performance.now()+250;
+      while(performance.now()<until){}
+      await new Promise(requestAnimationFrame);
+      const afterDelay=left();
+      const positions=[];
+      while(isSheetEntering('detail-sheet') && positions.length<90){
+        await new Promise(requestAnimationFrame);
+        positions.push(left());
+      }
+      const end=left();
+      closeDetail();
+      return {cached,start,afterDelay,positions,end};
+    });
+    assert.ok(slide.cached && slide.start>0 && slide.afterDelay>=slide.start-1,
+      'cached entry retains its starting offset across a slow first frame '+JSON.stringify(slide));
+    assert.ok(slide.positions.some(x=>x>1 && x<slide.start-1) && slide.end===0,
+      'cached entry travels through intermediate positions and settles');
     const refresh=await page.evaluate(async()=>{
       const host=$('detail-summary');
       const originalNow=Date.now;
@@ -240,6 +270,7 @@ const {chromium,BASE,baseHabit,waitForAssistant} = require('./helpers/planner-te
     });
     assert.deepEqual(eviction,{bounded:true,retained:true,evicted:true},'cache evicts the least recently visited Summary');
     assert.deepEqual(errors,[]);
-    console.log('detail opening efficiency: bounded reads, fresh references, live tab labels');
+    console.log(engine.name(), 'detail opening efficiency and cached slide passed');
   }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exit(1)});
+}
+checkOpening(chromium).then(()=>checkOpening(webkit)).catch(e=>{console.error(e);process.exit(1)});
