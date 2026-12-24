@@ -148,7 +148,7 @@ function renderOverviewFilters(data,library,opts = {}){
           <span>Showing every item</span>
         </div>
         <button type="button" class="home-filter-trigger" data-open-overview-filters="1" aria-label="open calendar filters" title="Filters">
-          <i class="ti ti-filter" aria-hidden="true"></i>
+          ${filterGlyphSvg()}
         </button>
       </div>`;
     _overviewFilterCacheKey = cacheKey;
@@ -178,7 +178,7 @@ function renderOverviewFilters(data,library,opts = {}){
         ${!activeCount ? '<span>Showing every item</span>' : ''}
       </div>
       <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-overview-filters="1" aria-label="open calendar filters${activeCount ? `, ${activeCount} active` : ''}" title="Filters">
-        <i class="ti ti-filter" aria-hidden="true"></i>${activeCount ? `<b>${activeCount}</b>` : ''}
+        ${filterGlyphSvg()}${activeCount ? `<b>${activeCount}</b>` : ''}
       </button>
     </div>` : ''}`;
 

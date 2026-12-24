@@ -141,8 +141,9 @@ function fitDayHeaderChips(header){
     + Math.max(0,chips.length - 1) * chipGap;
   const cue = button?.querySelector('.weather-day-cue');
   const cueIsClipped = ()=>Boolean(cue) && cue.scrollWidth > cue.clientWidth + 1;
+  const labelIsClipped = ()=>label.scrollWidth > label.clientWidth + 1;
   const inlineFits = ()=>label.scrollWidth + contextWidth() + gap <= availableWidth + 1
-    && !cueIsClipped();
+    && !cueIsClipped() && !labelIsClipped();
   if(!button && inlineFits())return;
   let level = 0;
   while(button){

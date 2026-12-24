@@ -35,6 +35,12 @@ function uiAboutBlockHtml({id, label, summary, body}){
   return `<section class="about-block about-collapsible calm-block"><button type="button" class="about-collapse-head" data-collapse-target="${id}" aria-expanded="false" aria-controls="${id}"><span class="about-head-text"><span class="about-label">${label}</span><span class="about-summary">${summary}</span></span><i class="ti ti-chevron-down" aria-hidden="true"></i></button><div class="about-collapse-body" id="${id}" hidden>${body.map(p=>`<p>${p}</p>`).join('')}</div></section>`;
 }
 
+// Google Sheets-style filter states: centered inverted-pyramid bars normally;
+// filled 45-degree funnel with flat-cut stem when the trigger carries .has-active.
+function filterGlyphSvg(){
+  return '<svg class="filter-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="filter-lines" fill="currentColor" d="M3 6h18v2H3V6zm3.75 5h10.5v2H6.75v-2zm3.75 5h3v2h-3v-2z"/><path class="filter-funnel" fill="currentColor" d="M3 4h18l-7.4 7.4V20h-3.2v-8.6L3 4z"/></svg>';
+}
+
 function uiLeaveBtnHtml({id, aria, body}){
   return `<button type="button" class="info-btn leave-btn" data-tip="${id}" aria-label="${aria}"><i class="ti ti-cloud-up" aria-hidden="true"></i></button><div class="info-tooltip leave-tooltip" id="${id}" role="tooltip" hidden>${body}</div>`;
 }
@@ -45,7 +51,7 @@ function uiFilterSheetHtml({wrapId, extraClass, titleId, title, summaryId, close
   // The Home filters sheet carries the bulk-edit entry; the calendar twin does not.
   // Both links share one centered row so bulk edit costs no extra vertical space.
   const bulkBtn = bulkEdit ? `<button type="button" class="filter-settings-link bulk-edit-link" data-open-bulk-edit><i class="ti ti-checks" aria-hidden="true"></i><span>bulk edit</span></button>` : '';
-  return `<div class="sheet-wrap home-page" id="${wrapId}"><div class="sheet home-filter-sheet${sheetCls}" role="dialog" aria-modal="true" aria-labelledby="${titleId}"><div class="home-filter-sheet-head"><i class="ti ti-filter" aria-hidden="true"></i><div><p class="sheet-title" id="${titleId}">${title}</p><p class="about-copy" id="${summaryId}" aria-live="polite"></p></div>
+  return `<div class="sheet-wrap home-page" id="${wrapId}"><div class="sheet home-filter-sheet${sheetCls}" role="dialog" aria-modal="true" aria-labelledby="${titleId}"><div class="home-filter-sheet-head">${filterGlyphSvg()}<div><p class="sheet-title" id="${titleId}">${title}</p><p class="about-copy" id="${summaryId}" aria-live="polite"></p></div>
     <select class="filter-jump" id="${prefix}-jump" aria-label="Jump to filter group" hidden></select>
     <button type="button" class="icon-btn home-filter-close" id="${closeId}" aria-label="${closeAria}"><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="home-filter-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" id="${prefix}-search" placeholder="Search filters, topics, places…" autocomplete="off" spellcheck="false" aria-label="search filters" /><button type="button" class="home-filter-search-clear" id="${prefix}-search-clear" aria-label="clear filter search" hidden><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="home-filter-sheet-active" id="${prefix}-active" aria-label="active filters" hidden></div><div class="home-filter-groups" id="${groupsId}"></div><div class="btn-row home-filter-sheet-actions"><button class="btn" type="button" id="${resetId}">Reset</button><button class="btn primary" type="button" id="${doneId}">Show results</button></div><div class="filter-links-row">${bulkBtn}<button type="button" class="filter-settings-link" data-filter-settings><i class="ti ti-settings" aria-hidden="true"></i><span>app settings</span></button></div></div></div>`;
 }

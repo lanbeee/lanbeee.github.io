@@ -188,7 +188,7 @@ body[data-pane-count="3"] .home-agenda-progress{
 .section-header-label{min-width:0;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .day-header-context{
   display:flex;align-items:center;justify-content:flex-end;gap:6px;
-  min-width:0;flex:0 1 auto;position:relative;
+  flex:0 0 auto;position:relative;
 }
 /* If even an emoji-only weather cue cannot share one line with the label and
    other chips, give the context a deliberate second row as the last fallback.

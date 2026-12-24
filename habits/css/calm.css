@@ -711,7 +711,7 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
 :root body.assistant-on .topbar .assistant-launch{
   flex:0 0 44px;width:44px;height:44px;border-radius:15px;
 }
-:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters,.home-help,.assistant-launch) > i{
+:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters,.home-help,.assistant-launch) > :is(i,.filter-glyph){
   color:var(--teal-icon);
 }
 :root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters,.home-help,.assistant-launch):active{
@@ -720,7 +720,7 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
 :root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters).has-active{
   background:var(--teal-icon);color:var(--bg);
 }
-:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters).has-active > i{
+:root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters).has-active > :is(i,.filter-glyph){
   color:var(--bg);
 }
 :root :is(.topbar,.app-bar) button:is([data-open-home-filters],#app-bar-filters).has-active > b{
@@ -882,7 +882,7 @@ body[data-pane-count] .home-page > :is(.home-filter-sheet,.about-sheet){padding-
   padding:14px 10px 14px 14px;border-radius:18px;
   background:linear-gradient(115deg,var(--teal-bg),color-mix(in srgb,var(--teal-bg) 38%,var(--bg)));
 }
-.home-page .home-filter-sheet-head :is(.filter-jump,.icon-btn,i.ti-filter,i.ti-adjustments-horizontal){background:var(--bg);}
+.home-page .home-filter-sheet-head :is(.filter-jump,.icon-btn,.filter-glyph,i.ti-filter,i.ti-adjustments-horizontal){background:var(--bg);}
 .home-page .home-filter-sheet-head:has(.filter-jump:not([hidden]))::after{right:76px;}
 .home-page .home-filter-sheet-head .filter-jump{width:100px;}
 @media(max-width:360px){

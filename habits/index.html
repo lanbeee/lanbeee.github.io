@@ -93,8 +93,7 @@
         <span class="presence-icon" id="app-bar-place-icon"><i class="ti ti-map-pin-off presence-glyph" aria-hidden="true"></i><i class="presence-signal" aria-hidden="true"></i></span>
         <span class="presence-copy"><small id="app-bar-place-eyebrow">Currently</small><b id="app-bar-place-name">set place</b></span>
       </button>
-      <button type="button" class="home-filter-trigger app-bar-filters" id="app-bar-filters" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters" title="Filters" hidden>
-        <i class="ti ti-filter" aria-hidden="true"></i>
+      <button type="button" class="home-filter-trigger app-bar-filters" id="app-bar-filters" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters" title="Filters" hidden><svg class="filter-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="filter-lines" fill="currentColor" d="M3 6h18v2H3V6zm3.75 5h10.5v2H6.75v-2zm3.75 5h3v2h-3v-2z"/><path class="filter-funnel" fill="currentColor" d="M3 4h18l-7.4 7.4V20h-3.2v-8.6L3 4z"/></svg>
         <b hidden>0</b>
       </button>
       <button class="icon-btn" id="bar-open-overview" aria-label="calendar">
@@ -1093,6 +1092,7 @@
             <button type="button" class="btn" id="open-feedback" hidden><svg class="feedback-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-feedback"/></svg> Send feedback</button>
             <span data-ui-leave="feedback"></span>
           </div>
+          <button class="btn" id="open-app-settings" type="button"><i class="ti ti-settings" aria-hidden="true"></i> App settings</button>
           <button class="btn" id="open-privacy" type="button"><i class="ti ti-shield-lock" aria-hidden="true"></i> Privacy</button>
           <button class="btn primary" id="about-close"><i class="ti ti-check" aria-hidden="true"></i> done</button>
         </div>

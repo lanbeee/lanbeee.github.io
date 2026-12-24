@@ -152,6 +152,6 @@
 :root[data-palette="default"] .topbar .home-filter-trigger{
   background:var(--teal-bg);color:var(--teal-text);
 }
-:root[data-palette="default"] .topbar .home-filter-trigger > i{
+:root[data-palette="default"] .topbar .home-filter-trigger > :is(i,.filter-glyph){
   color:var(--teal-icon);
 }
