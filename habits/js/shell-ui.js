@@ -1678,9 +1678,11 @@ function openSheet(id,opts = {}){
       // Start partially on-screen so frame 0 already presents recognizable
       // destination content (never a blank backdrop flash) and rasterizes
       // tiles on the first commit instead of stalling mid-slide.
+      // Spread Detail's travel over more frames on low-refresh displays.
+      const easing = id === 'detail-sheet' ? 'cubic-bezier(.25,.55,.35,1)' : 'cubic-bezier(.22,1,.36,1)';
       const anim = inner.animate([
         {transform:'translate3d(16%,0,0)'},{transform:'translate3d(0,0,0)'}
-      ],{duration:210,easing:'cubic-bezier(.22,1,.36,1)'});
+      ],{duration:210,easing});
       const finishEntry = ()=>{
         if(sheetEnterMotions.get(wrap) === anim){
           inner.style.willChange = '';

@@ -126,7 +126,10 @@ function applyDetailMinimalMode(){
     // Switching modes keeps the user on Summary or on the settings they were in.
     if(minimal){
       if(!wasMinimal)setDetailMinimalView(!fromNav || fromNav === 'summary' ? 'summary' : 'settings');
-      pager.scrollTo({left:detailMinimalView() === 'settings' ? pager.clientWidth : 0,top:0,behavior:'instant'});
+      // Filling in deferred fields must not rewind an in-progress swipe.
+      if(!wasMinimal || !_detailOpeningBatch){
+        pager.scrollTo({left:detailMinimalView() === 'settings' ? pager.clientWidth : 0,top:0,behavior:'instant'});
+      }
     }else if(wasMinimal){
       pager.scrollTo({top:0,behavior:'auto'});
       scrollDetailToNav(fromNav,'auto');
@@ -286,7 +289,9 @@ function bindDetailPagerScroll(pager){
     const firstMeasure = !width;
     width = pager.clientWidth;
     pageSignature = signature;
-    if(firstMeasure && _detailPagerScrolled)return false;
+    // A swipe during entry owns the offset even if the previous item
+    // used a different set of tabs. Sync the selection from that offset.
+    if(_detailPagerScrolled && (firstMeasure || isSheetEntering('detail-sheet')))return false;
     const index = detailIsSingleView() ? Number(detailMinimalView() === 'settings') : Math.max(0,pages.findIndex(page=>page.dataset.detailNav === detailCurrentNav()));
     const left = detailIsSingleView() ? index * width : fullDetailPageLeft(pager,pages[index]);
     pager.scrollTo({left,behavior:'instant'});
@@ -320,7 +325,11 @@ function bindDetailPagerScroll(pager){
   };
   pager.addEventListener('scroll',()=>{
     _detailPagerScrolled = pager.scrollLeft > 1;
-    if(_detailPagerScrolled && typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
+    if(_detailPagerScrolled){
+      // A swipe can expose the next panel before the selected tab changes.
+      $('detail-sheet').classList.remove('sheet-entering');
+      if(typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
+    }
     syncFromScroll();
   },{passive:true});
   new ResizeObserver(align).observe(pager);

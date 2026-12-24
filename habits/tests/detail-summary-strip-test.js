@@ -95,6 +95,10 @@ function fixtureItems(){
       allowedTimeFixedStart:true,allowedTimeStart:540,durationMinutes:60,logs:[],lastLog:null}),
     // New item: first-entry state, no empty history pushed into view.
     baseHabit({hid:'sum-new',name:'Brand New',createdAt:now,logs:[]}),
+    baseHabit({hid:'sum-custom',name:'Training',durationMinutes:60,
+      allowedWeekdays:[1,3,5],preferredWeekdays:[1,5],breakable:true,
+      minChunkMinutes:15,minGapMinutes:15,timerAutoStopMinutes:15,trackValue:true,
+      topics:['Strength training','Rehabilitation'],locationIds:['loc-home','loc-gym']}),
     // Heavy logs for the one-scan contract.
     baseHabit({hid:'sum-heavy',name:'Heavy',createdAt:now - 800 * DAY,
       lastLog:day(1),logs:Array.from({length:500},(_,k)=>day(k + 1,k % 10 + 7))})
@@ -470,6 +474,33 @@ async function runSuite(engine,label,profile){
       assert.match(cue.boundary,/7 days overdue/,'the day branch still owns ≤7 overdue days');
       assert.match(cue.oneWeek,/1 week overdue/,'8 overdue days round to one week');
       assert.match(cue.two,/2 weeks overdue/);
+    });
+
+    await page.setViewportSize({width:320,height:740});
+    const dense = await page.evaluate(async ()=>{
+      closeDetail();
+      openDetail(load().findIndex(h=>h.hid==='sum-custom'));
+      await new Promise(resolve=>afterSheetEntry('detail-sheet',resolve));
+      const host=$('detail-summary');
+      const fields={};
+      for(const button of host.querySelectorAll('button[data-summary-field]')){
+        fields[button.dataset.summaryField]=[
+          button.closest('.detail-group').querySelector('h4').textContent,
+          button.querySelector('.detail-value-label')?.textContent
+        ];
+      }
+      const fits=[host,...host.querySelectorAll('.detail-group,button')].every(el=>el.scrollWidth<=el.clientWidth+1);
+      closeDetail();
+      return {fields,fits};
+    });
+    await page.setViewportSize(profile.viewport);
+    check('custom settings distinguish identical durations and weekday lists at 320px',()=>{
+      assert.ok(dense.fits,'all settings wrap within the narrow pane');
+      assert.deepEqual(dense.fields.minChunkMinutes,['Sessions','Min session']);
+      assert.deepEqual(dense.fields.minGapMinutes,['Sessions','Min gap']);
+      assert.deepEqual(dense.fields.timerAutoStopMinutes,['Tracking','Timer']);
+      assert.deepEqual(dense.fields.allowedWeekdays,['Schedule','Allowed']);
+      assert.deepEqual(dense.fields.preferredWeekdays,['Schedule','Preferred']);
     });
 
     check('no page errors',()=>{

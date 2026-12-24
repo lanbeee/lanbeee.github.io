@@ -355,7 +355,7 @@ function openDetail(i){
     || inner?.classList.contains('event-detail') || inner?.classList.contains('local-appointment') || inner?.classList.contains('phone-calendar-detail'));
   const targetNav = changedHabit ? 'summary' : (detailCurrentNav() || 'summary');
   const searchOpen = !changedHabit && $('detail-search-panel') && !$('detail-search-panel').hidden;
-  const deferInactive = targetNav === 'summary' && !isMinimalMode() && !isEventItem(h) && !isLocalAppointment(h) && !wasSpecial && !searchOpen;
+  const deferInactive = targetNav === 'summary' && !isEventItem(h) && !isLocalAppointment(h) && !wasSpecial && !searchOpen;
   if(typeof _detailOpeningBatch !== 'undefined')_detailOpeningBatch = true;
   try{
     syncDetailSearchAssistant(h);
@@ -364,7 +364,9 @@ function openDetail(i){
     if(deferInactive){
       paintDetailHeader(h);
       detailTuneOriginal = detailTuneSnapshot(h);
-      applyDetailMinimalMode();
+      // An existing minimal strip already has Summary and Settings. Leave
+      // place chips and disclosures to the deferred editor paint.
+      if(!isMinimalMode() || !inner?.classList.contains('minimal-detail'))applyDetailMinimalMode();
       _detailHydration = {
         token:openToken,
         idx:i,

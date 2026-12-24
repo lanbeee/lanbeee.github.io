@@ -87,6 +87,38 @@ const {chromium,BASE,baseHabit,waitForAssistant} = require('./helpers/planner-te
     assert.deepEqual(topics.cancelled,[],'Cancel restores saved topics after a cached paint');
     assert.deepEqual(topics.nextItem,[],'unsaved topics do not carry into another item with the same saved selections');
     assert.deepEqual(topics.saved,[],'cancelled topic edits stay unsaved');
+    await page.setViewportSize({width:320,height:740});
+    for(const minimal of [false,true]){
+      const entry=await page.evaluate(minimal=>{
+        closeDetail();
+        setMinimalMode(minimal);
+        openDetail(0);
+        const pager=getSheetInner('detail-sheet').querySelector('.detail-pager');
+        const settings=pager.querySelector(minimal ? '.detail-minimal-settings' : '[data-detail-nav="identity"]');
+        const summary=pager.querySelector('.detail-summary-page');
+        const visible=summary.getBoundingClientRect().width>0 && $('detail-summary').childElementCount>0;
+        const deferred=getComputedStyle(settings).contentVisibility==='hidden' && _detailHydration?.fields===false;
+        scrollDetailToNav('identity','instant');
+        const ready=getComputedStyle(settings).contentVisibility==='visible' && pager.scrollLeft>0 && currentDetailTune().name;
+        return {visible,deferred,ready};
+      },minimal);
+      assert.deepEqual(entry,{visible:true,deferred:true,ready:'Item 0'},'Summary paints first and immediate navigation reveals the correct editor');
+    }
+    for(const minimal of [false,true]){
+      const landed=await page.evaluate(async minimal=>{
+        closeDetail();
+        setMinimalMode(minimal);
+        openDetail(1);
+        const pager=getSheetInner('detail-sheet').querySelector('.detail-pager');
+        await new Promise(requestAnimationFrame);
+        pager.scrollLeft=pager.clientWidth;
+        await new Promise(resolve=>afterSheetEntry('detail-sheet',resolve));
+        await new Promise(requestAnimationFrame);
+        return pager.scrollLeft===pager.clientWidth && detailCurrentNav()!=='summary'
+          && getComputedStyle(pager.children[1]).contentVisibility==='visible';
+      },minimal);
+      assert.ok(landed,'a swipe during entry survives the change of tab layout');
+    }
     assert.deepEqual(errors,[]);
     console.log('detail opening efficiency: bounded reads, fresh references, live tab labels');
   }finally{await browser.close()}
