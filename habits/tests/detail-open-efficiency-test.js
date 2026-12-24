@@ -167,32 +167,41 @@ async function checkOpening(engine){
     // Simulate a long first render when a hidden phone sheet becomes visible.
     // Sample the actual sheet position, since a running animation can still
     // expire before the browser gets to show any of its movement.
-    const slide=await page.evaluate(async()=>{
-      const card=document.querySelectorAll('#list .ting-name')[5];
-      const group=$('detail-summary').querySelector('.detail-group');
-      card.click();
-      const cached=!!group && group===$('detail-summary').querySelector('.detail-group');
-      const inner=getSheetInner('detail-sheet');
-      const left=()=>inner.getBoundingClientRect().left;
-      const start=left();
-      await new Promise(requestAnimationFrame);
-      const until=performance.now()+250;
-      while(performance.now()<until){}
-      await new Promise(requestAnimationFrame);
-      const afterDelay=left();
-      const positions=[];
-      while(isSheetEntering('detail-sheet') && positions.length<90){
+    for(const id of ['detail-sheet','settings-sheet','overview-sheet','about-sheet']){
+      const slide=await page.evaluate(async id=>{
+        if(id==='detail-sheet'){
+          const card=document.querySelectorAll('#list .ting-name')[5];
+          const group=$('detail-summary').querySelector('.detail-group');
+          card.click();
+          if(!group || group!==$('detail-summary').querySelector('.detail-group')){
+            throw new Error('expected cached Detail');
+          }
+        }else{
+          openSheet(id);
+        }
+        const inner=getSheetInner(id);
+        const left=()=>inner.getBoundingClientRect().left;
+        const start=left();
         await new Promise(requestAnimationFrame);
-        positions.push(left());
-      }
-      const end=left();
-      closeDetail();
-      return {cached,start,afterDelay,positions,end};
-    });
-    assert.ok(slide.cached && slide.start>0 && slide.afterDelay>=slide.start-1,
-      'cached entry retains its starting offset across a slow first frame '+JSON.stringify(slide));
-    assert.ok(slide.positions.some(x=>x>1 && x<slide.start-1) && slide.end===0,
-      'cached entry travels through intermediate positions and settles');
+        const until=performance.now()+250;
+        while(performance.now()<until){}
+        await new Promise(requestAnimationFrame);
+        const afterDelay=left();
+        const positions=[];
+        while(isSheetEntering(id) && positions.length<90){
+          await new Promise(requestAnimationFrame);
+          positions.push(left());
+        }
+        const end=left();
+        if(id==='detail-sheet')closeDetail();
+        else closeSheet(id);
+        return {id,start,afterDelay,positions,end};
+      },id);
+      assert.ok(slide.start>0 && slide.afterDelay>=slide.start-1,
+        id+' entry retains its starting offset across a slow first frame '+JSON.stringify(slide));
+      assert.ok(slide.positions.some(x=>x>1 && x<slide.start-1) && slide.end===0,
+        id+' entry travels through intermediate positions and settles');
+    }
     const refresh=await page.evaluate(async()=>{
       const host=$('detail-summary');
       const originalNow=Date.now;

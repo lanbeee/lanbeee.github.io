@@ -1681,22 +1681,17 @@ function openSheet(id,opts = {}){
     // Start partially on-screen so frame 0 already presents recognizable
     // destination content (never a blank backdrop flash) and rasterizes
     // tiles on the first commit instead of stalling mid-slide.
-    // Spread Detail's travel over more frames on low-refresh displays.
-    const easing = id === 'detail-sheet' ? 'cubic-bezier(.25,.55,.35,1)' : 'cubic-bezier(.22,1,.36,1)';
     const anim = inner.animate([
       {transform:'translate3d(16%,0,0)'},{transform:'translate3d(0,0,0)'}
-    ],{duration:210,easing});
-    if(id === 'detail-sheet'){
-      // WebKit can spend the entire slide revealing a content-visibility:hidden
-      // sheet, even on a Summary cache hit. Keep the animation cancellable and
-      // running at frame zero until the sheet has had a paint opportunity.
-      anim.playbackRate = 0;
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        if(sheetEnterMotions.get(wrap) === anim && anim.playState === 'running'){
-          anim.updatePlaybackRate(1);
-        }
-      }));
-    }
+    ],{duration:210,easing:'cubic-bezier(.25,.55,.35,1)'});
+    // WebKit can spend the entire slide revealing a content-visibility:hidden
+    // sheet. Keep entry cancellable at frame zero through the first paint.
+    anim.playbackRate = 0;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(sheetEnterMotions.get(wrap) === anim && anim.playState === 'running'){
+        anim.updatePlaybackRate(1);
+      }
+    }));
     const finishEntry = ()=>{
       if(sheetEnterMotions.get(wrap) === anim){
         inner.style.willChange = '';
