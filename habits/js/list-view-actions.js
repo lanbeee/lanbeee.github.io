@@ -727,6 +727,16 @@ function setupCardTap(row,realIdx){
     if(row.classList.contains('is-agenda-dragging') || row.classList.contains('agenda-longpress-armed'))return;
     if(swipeOpenCard){closeAllSwipes();return;}
     if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'tap'))return;
+    const toggle = target?.closest?.('.meta-toggle');
+    if(toggle){
+      const meta = toggle.parentElement;
+      const expanded = meta.classList.toggle('meta-expanded');
+      const count = meta.querySelectorAll('.meta-extra').length;
+      toggle.setAttribute('aria-expanded',String(expanded));
+      toggle.setAttribute('aria-label',expanded ? 'Show fewer details' : `Show ${count} more details`);
+      toggle.textContent = expanded ? 'Less' : '+' + count;
+      return;
+    }
     openDetail(realIdx);
   },{ignoreSelector:'button.pulse-btn',immediateTouch:true});
 }
@@ -1545,6 +1555,44 @@ function applyQuickLogCardVisual(card,i,loggedDelta = null){
   return Boolean(doneForCard);
 }
 
+// Local onboarding progress survives card removal and agenda rebuilds.
+const HOME_LOG_HINT_KEY = 'tings_home_log_hint_v1';
+function homeLogHintFinished(progress,now = Date.now()){
+  return progress.count >= 5 || (progress.count >= 2 && now - progress.started >= 7 * 86400000);
+}
+
+function homeLogHintProgress(data){
+  try{
+    const saved = localStorage.getItem(HOME_LOG_HINT_KEY);
+    if(saved)return JSON.parse(saved);
+    if(!data)return null;
+    // Existing users already have a history. Plans and seeded examples do
+    // not demonstrate logging, and must not retire a new user's hint.
+    const progress = {started:Date.now(),count:0};
+    for(const h of data){
+      if(h.sample || isEventItem(h))continue;
+      for(const entry of h.logs || []){
+        const ts = logTime(entry);
+        if(isPlanLog(entry) || !ts || ts > Date.now())continue;
+        progress.started = Math.min(progress.started,ts);
+        if(++progress.count >= 5)break;
+      }
+      if(homeLogHintFinished(progress))break;
+    }
+    localStorage.setItem(HOME_LOG_HINT_KEY,JSON.stringify(progress));
+    return progress;
+  }catch(_){return null;}
+}
+
+function recordHomeQuickLog(){
+  const progress = homeLogHintProgress();
+  if(!progress || homeLogHintFinished(progress))return;
+  progress.count++;
+  try{localStorage.setItem(HOME_LOG_HINT_KEY,JSON.stringify(progress));}catch(_){}
+  // Keep the row stationary while the normal strike-through settles.
+  document.querySelector('#list .home-log-hint')?.classList.add('learned');
+}
+
 // HYBRID: log entry and flash card
 function quickLog(i,card){
   if(isEventItem(load()[i]))return;
@@ -1574,7 +1622,10 @@ function quickLog(i,card){
     const loggedDelta = beforeBreakableDone != null && afterH?.breakable && typeof breakableProgressMinutes === 'function'
       ? Math.max(0,breakableProgressMinutes(afterH) - beforeBreakableDone)
       : null;
-    if(card)applyQuickLogCardVisual(card,i,loggedDelta);
+    if(card){
+      recordHomeQuickLog();
+      applyQuickLogCardVisual(card,i,loggedDelta);
+    }
     if(deferStationary && typeof queueHomeQuickLogSettle === 'function' && queueHomeQuickLogSettle(card)){
       if(typeof refreshCompanionOpenViews === 'function')refreshCompanionOpenViews();
       return;

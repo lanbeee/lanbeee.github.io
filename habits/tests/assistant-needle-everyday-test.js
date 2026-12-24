@@ -23,6 +23,24 @@ const CASES = [
   { id: 'done-statement', kind: 'habit', prompt: 'Done today',
     check: r => r.actions.length === 1 && r.actions[0].kind === 'log' && r.actions[0].ready && !r.unresolved.length },
 
+  ...[
+    ['Change the due date to January 15, 2027','2027-01-15'],
+    ['Set its deadline to January 15','2027-01-15'],
+    ['Make it due on the 21st of March 2027 at 5 PM','2027-03-21',1020],
+    ['Set the deadline to 2027-12-31','2027-12-31'],
+    ['Due 3/15/2027','2027-03-15'],
+    ['Due Friday, January 15, 2027','2027-01-15'],
+    ['Due Monday, January 15, 2027',null],
+    ['Due February 30, 2027',null],
+    ['Due 2027-03-14 at 2:30 am',null]
+  ].map(([prompt,key,minute]) => ({ id:'specific-date', prompt, kind:'task',
+    check:r => r.reads===0 && (key ? r.dueKey===key && r.changes.dueTime===minute && !r.unresolved.length
+      : !Object.keys(r.changes).length && r.unresolved.length===1) })),
+  { id:'direct-duration', prompt:'Set its duration to 40 minutes', kind:'habit',
+    check:r => r.reads===0 && r.changes.durationMinutes===40 },
+  { id:'direct-priority', prompt:'Make it high priority', kind:'task',
+    check:r => r.reads===0 && r.changes.priority===1 },
+
   // Reported failures
   { id: 'R01-min-chunks', kind: 'habit', seed: { durationMinutes: 360 }, prompt: 'This can be done in the minimum chunks of 30 minutes', check: r => r.changes.breakable === true && r.changes.minChunkMinutes === 30 && !r.changes.durationMinutes && !r.unresolved.length },
   { id: 'R02-breakable-sessions', kind: 'habit', seed: { durationMinutes: 360 }, prompt: 'This is breakable in 30 minutes sessions', check: r => r.changes.breakable === true && r.changes.minChunkMinutes === 30 && !r.changes.durationMinutes && !r.unresolved.length },
@@ -162,7 +180,9 @@ const CASES = [
         if (typeof NATIVE_REMINDERS_KEY !== 'undefined') localStorage.setItem(NATIVE_REMINDERS_KEY, JSON.stringify(remPrefs));
         _homeRenderedWeek = buildWeekAgenda(load(), loadSortSettings(), 7);
         const session = assistantFocusOpen({ operation: 'edit', kind: tc.kind || 'habit', targetId: 'target', now: Date.now() });
+        let reads=0;
         const extract = async spec => {
+          reads++;
           const [key, property] = Object.entries(spec.tool.parameters.properties)[0];
           const args = spec.family === 'families' ? { evidence: '', outside: '' }
             : spec.family === 'completeness' ? { missing: '' }
@@ -172,6 +192,7 @@ const CASES = [
         };
         await assistantFocusTurn(session, tc.prompt, { extract, rank: async () => ({ rankings: [] }) });
         return {
+          reads, dueKey:dateKey(assistantFocusMaterialize(session).dueDate),
           changes: Object.fromEntries((session.changes || []).map(c => [c.field, c.value])),
           unresolved: (session.unresolved || []).map(u => `[${u.field}] ${u.question}`),
           actions: (session.itemActions || []).map(a => ({ kind: a.kind, ready: a.ready, summary: a.summary })),

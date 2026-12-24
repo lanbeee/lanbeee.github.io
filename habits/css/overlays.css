@@ -372,15 +372,6 @@ body:not(.home-select-mode) .ting-card.event-card .pulse-btn::after{display:none
 .presence-filter.gps-off .presence-signal{
   background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--text3);
 }
-/* Top-right pin micro-badge when place is pinned manually. */
-.presence-pin-badge{
-  position:absolute;right:-3px;top:-3px;width:14px;height:14px;border-radius:50%;
-  display:grid;place-items:center;background:var(--text);color:var(--bg);
-  border:1.5px solid var(--bg);font-size:8px;line-height:1;
-}
-.presence-pin-badge.is-mismatch{
-  background:var(--amber-icon);color:var(--bg);
-}
 /* Top-left subtle background-updates indicator on native builds. */
 .presence-bg-badge{
   position:absolute;left:3px;top:3px;width:4px;height:4px;border-radius:50%;

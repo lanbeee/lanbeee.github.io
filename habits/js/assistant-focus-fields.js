@@ -3583,10 +3583,48 @@ async function assistantFocusAnswerAvailability(session,args){
   return {type:'focus',session,html:assistantFocusReviewHtml(session)};
 }
 
+// Keep the usual draft, review and commit checks. Only skip model selection
+// when the complete instruction identifies a single setting or date + clock.
+function assistantFieldDirectEdit(state){
+  const {session,request}=state;
+  if(session.bulk || session.operation!=='edit' || session.kind==='event' || state.jobs.length
+    || session.unresolved.some(row=>!['dueDate','dueTime'].includes(row.field)))return false;
+  const stage=(field,value,op='set')=>{
+    const proposal=assistantFocusStage(session,{field,value,op,source:request});
+    state.jobs.push({id:field,request,revision:state.revision,status:'staged',proposal});
+  };
+  const q=assistantNormText(request).replace(/[.!]+$/,'');
+  const priority=q.match(/^(?:make (?:it|this) )?(urgent|high|medium|normal|low) priority$/);
+  const length=q.match(/^(?:set|change) (?:its|the) duration to (\d{1,3}) minutes?$/);
+  if(priority)stage('priority',assistantParsePriority(priority[1]));
+  else if(length && +length[1]>0 && +length[1]<=720)stage('durationMinutes',+length[1]);
+  else if(session.kind==='task'){
+    const input=assistantTaskDeadlineInput(request,session.now,state.editBaseline.dueDate);
+    if(!input)return false;
+    if(input.askDate || input.error){
+      assistantFocusUnresolve(session,{field:input.askDate || input.dateError?'dueDate':'dueTime',family:'dates',
+        question:input.error || 'What due date should I use?'});
+    }else if(input.clear){
+      if(!input.clear.endsWith('time'))stage('dueDate',null,'clear');
+      if(input.clear.endsWith('time') || session.changes.some(c=>c.field==='dueTime'))stage('dueTime',null,'clear');
+    }else{
+      if(!input.timeOnly)stage('dueDate',input.day);
+      if(input.minute!=null)stage('dueTime',input.minute);
+    }
+  }else return false;
+  for(const issue of assistantFocusDraftIssues(session)){
+    if(!session.unresolved.some(row=>row.field===issue.field))assistantFocusUnresolve(session,issue);
+  }
+  state.needsCandidates=false;
+  session.continuationError='';
+  assistantFocusThinkFinish(session,'done');
+  return true;
+}
+
 async function assistantFocusRunFieldTurn(session,text,opts){
   opts=opts||{};
   const extract=opts.extract||assistantFocusLiveExtract;
-  let state=session._fieldState;
+  let state=session._fieldState,other;
   if(!opts.resume){
     const raw=String(text||'').trim();if(!raw)return {type:'focus',empty:true};
     const offer=session.localLlmOffer;
@@ -3605,7 +3643,7 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     const guide=assistantGuideParse(request,session);
     const availability=session.operation==='edit'&&assistantFocusAvailability(request,session);
     if(availability)return assistantFocusAnswerAvailability(session,availability);
-    const other=assistantFocusOtherTarget(session,request);
+    other=assistantFocusOtherTarget(session,request);
     const revisionBeforeProbe=session.requestRevision;
     // Answer before starting an edit revision. A read must leave pending
     // confirmations, clarifications, and the last editable request intact.
@@ -3655,7 +3693,6 @@ async function assistantFocusRunFieldTurn(session,text,opts){
       }
     }
     if(typeof assistantFocusThinkStart === 'function')assistantFocusThinkStart(session);
-    if(typeof assistantFocusLoadSounds === 'function')await assistantFocusLoadSounds();
     if(!assistantFocusAlive(session) || revisionBeforeProbe!==session.requestRevision)return {type:'focus',cancelled:true,session};
     session._guideRevision={request,requestCount:session.requests.length,state,
       savedResult:session.savedResult,
@@ -3690,7 +3727,7 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     state.jobs.filter(j=>j.status==='retryable_failed').forEach(j=>{j.status='queued';});
   }
   if(!state)return {type:'focus',empty:true};
-  const other=assistantFocusOtherTarget(session,state.request);
+  if(opts.resume)other=assistantFocusOtherTarget(session,state.request);
   if(other){
     // Preserve earlier proposals for review, but never run or confirm an
     // action from a request whose subject is another saved item.
@@ -3698,7 +3735,12 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     assistantFocusUnresolve(session,{field:'request',family:'request',notice:'other',openItem:{hid:other.hid,name:other.name},question:`This chat only changes ${session.source.name}. Open ${other.name} to edit or log that item.`});
     return {type:'focus',session,html:assistantFocusReviewHtml(session)};
   }
+  if(state.needsCandidates && assistantFieldDirectEdit(state)){
+    return {type:'focus',session,html:assistantFocusReviewHtml(session)};
+  }
   if(state.needsCandidates){
+    if(typeof assistantFocusLoadSounds === 'function')await assistantFocusLoadSounds();
+    if(!assistantFocusAlive(session) || state.revision!==session.requestRevision)return {type:'focus',cancelled:true,session};
     const native=window.TingsNative?.isNative;
     if(session.operation==='edit' && /^(?:please\s+)?(?:make (?:it|this) )?silent[.!?]*$/i.test(state.request.trim())){
       if(!native){

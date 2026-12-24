@@ -288,7 +288,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.equal(headerPhone.filterWidth, 44, 'phone filter button stays a compact 44px square when inactive');
     assert.equal(headerPhone.hasChevron, false, 'phone location button omits the down arrow');
     assert.ok(headerPhone.presenceGap >= 24, `phone location button hugs its label and leaves breathing space (gap=${headerPhone.presenceGap}px)`);
-    assert.ok(headerPhone.iconBg && headerPhone.iconBg !== 'rgba(0, 0, 0, 0)' && headerPhone.iconBg !== headerPhone.presenceBg, `location icon uses a subtle tinted surface distinct from the button (${headerPhone.iconBg} vs ${headerPhone.presenceBg})`);
+    assert.equal(headerPhone.iconBg, 'rgba(0, 0, 0, 0)', 'place glyph sits directly on the button');
     assert.equal(headerPhone.eyebrow, 'Last known', 'saved fallback is distinct from a live fix');
     assert.equal(headerPhone.place, 'Home', 'presence place label stays clear');
     assert.equal(headerPhone.gpsState, 'off', 'live GPS off state is reflected on the location symbol');
@@ -327,6 +327,10 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     const pinnedMismatch = await page.evaluate(() => {
       setManualLocationId('work');
       renderHomeTagFilter(load());
+      const button = document.querySelector('#home-tag-filter [data-home-presence]');
+      const pin = button.querySelector('.presence-pin-badge').getBoundingClientRect();
+      const name = button.querySelector('b').getBoundingClientRect();
+      if(pin.width < 1 || pin.left < name.right || pin.top >= name.bottom)throw Error('Pin should follow the name on one line');
       openPresencePicker();
       const presence = document.querySelector('#home-tag-filter [data-home-presence]');
       const liveCard = document.querySelector('#presence-picker-chips .presence-live-card');
@@ -334,7 +338,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         eyebrow: presence?.querySelector('small')?.textContent?.trim(),
         place: presence?.querySelector('b')?.textContent?.trim(),
         glyphClass: presence?.querySelector('.presence-glyph')?.className || '',
-        hasPinBadge: Boolean(presence?.querySelector('.presence-pin-badge')),
+        hasPinBadge: Boolean(presence?.querySelector('.presence-copy small .presence-pin-badge')),
         isMismatch: Boolean(presence?.querySelector('.presence-pin-badge.is-mismatch')),
         gpsState: presence?.dataset.gpsState,
         liveCardText: liveCard?.querySelector('.presence-live-text')?.textContent?.trim() || '',
@@ -344,7 +348,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.equal(pinnedMismatch.eyebrow, 'Pinned', 'pinned state uses crisp "Pinned" eyebrow');
     assert.equal(pinnedMismatch.place, 'Work', 'pinned place displays Work');
     assert.match(pinnedMismatch.glyphClass, /ti-briefcase/, 'Work place renders briefcase glyph');
-    assert.equal(pinnedMismatch.hasPinBadge, true, 'pinned state shows pin micro-badge on location symbol');
+    assert.equal(pinnedMismatch.hasPinBadge, true, 'manual pin sits beside the source label');
     assert.equal(pinnedMismatch.isMismatch, true, 'mismatch badge flags when pinned place differs from live GPS');
     assert.equal(pinnedMismatch.gpsState, 'live', 'live GPS beacon stays visible even while manually pinned');
     assert.match(pinnedMismatch.liveCardText, /GPS sees Gym/i, 'presence picker live card reports live GPS mismatch');
