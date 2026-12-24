@@ -750,7 +750,7 @@ function setupCardTap(row,realIdx){
       toggle.textContent = expanded ? 'Less' : '+' + count;
       return;
     }
-    openDetail(realIdx);
+    openDetail(realIdx,{fromCard:true});
   },{ignoreSelector:'button.pulse-btn',immediateTouch:true});
 }
 

@@ -447,6 +447,20 @@ body .detail-sheet:not(.detail-search-open) #detail-search-toggle span{display:i
 /* Let settings wrap across the full pane, including long place names and
    translated values. Keep the touch target inside each visible control. */
 .detail-summary{display:flex;flex-wrap:wrap;gap:14px 12px;}
+/* Static placeholders keep the slide as the only animation. */
+.detail-summary-placeholder{display:grid;gap:16px;width:100%;}
+.detail-summary-placeholder span{
+  display:flex;gap:6px;padding-top:24px;
+  background:linear-gradient(var(--border),var(--border)) 0 3px / 24% 11px no-repeat;
+}
+.detail-summary-placeholder span::before,.detail-summary-placeholder span::after{
+  content:"";height:36px;border-radius:10px;background:var(--bg3);
+}
+.detail-summary-placeholder span::before{width:38%;}
+.detail-summary-placeholder span::after{width:46%;}
+.detail-summary-placeholder span:nth-child(2)::before{width:54%;}
+.detail-summary-placeholder span:nth-child(2)::after{width:27%;}
+.detail-summary-placeholder span:last-child::after{display:none;}
 .detail-group{min-width:0;flex:1 1 100%;}
 /* Two short sections can share a line, with DOM and reading order intact. */
 .detail-group:has(> .detail-group-body > .assistant-chip-row:only-child > .assistant-chip:only-child){

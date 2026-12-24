@@ -119,6 +119,48 @@ const {chromium,BASE,baseHabit,waitForAssistant} = require('./helpers/planner-te
       },minimal);
       assert.ok(landed,'a swipe during entry survives the change of tab layout');
     }
+    for(const minimal of [false,true]){
+      const result=await page.evaluate(async minimal=>{
+        closeDetail();
+        setMinimalMode(minimal);
+        const cards=document.querySelectorAll('#list .ting-name');
+        const host=$('detail-summary');
+        const original=window.detailSummaryFacts;
+        const paints=[];
+        window.detailSummaryFacts=(item,...args)=>{
+          paints.push([item.hid,isSheetEntering('detail-sheet')]);
+          return original(item,...args);
+        };
+        try{
+          cards[0].click();
+          const first=detailSummary.hid;
+          closeDetail();
+          cards[1].click();
+          const second=detailSummary.hid;
+          const loading=isSheetEntering('detail-sheet') && host.ariaBusy==='true'
+            && !!host.querySelector('.detail-summary-placeholder') && !host.querySelector('button')
+            && $('detail-name').textContent===loadReadonly()[detailIdx].name;
+          await new Promise(resolve=>afterSheetEntry('detail-sheet',resolve));
+          const group=host.querySelector('.detail-group');
+          const ready=!!group && !host.hasAttribute('aria-busy');
+          closeDetail();
+          cards[1].click();
+          const reused=!!group && group===host.querySelector('.detail-group');
+          closeDetail();
+          return {first,second,loading,ready,reused,paints};
+        }finally{window.detailSummaryFacts=original;}
+      },minimal);
+      assert.notEqual(result.first,result.second);
+      assert.ok(result.loading,'card slides with its header and a non-interactive placeholder');
+      assert.ok(result.ready,'real settings replace the placeholder');
+      assert.ok(result.reused,'a valid Summary reopens immediately');
+      assert.deepEqual(result.paints,[[result.second,false]],'only the current card builds settings after entry');
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.ok(await page.evaluate(()=>{
+      document.querySelector('#list .ting-name').click();
+      return !isSheetEntering('detail-sheet') && !!$('detail-summary').querySelector('.detail-group');
+    }),'reduced motion makes settings available synchronously');
     assert.deepEqual(errors,[]);
     console.log('detail opening efficiency: bounded reads, fresh references, live tab labels');
   }finally{await browser.close()}

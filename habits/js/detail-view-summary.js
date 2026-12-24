@@ -743,24 +743,12 @@ function detailSummaryGroups(item,summary,facts,items){
 
 let _detailSummaryCacheKey = '';
 let _detailSummaryCacheRaw;
-function renderDetailSummaryOverview(held = null,items = null){
+function renderDetailSummaryOverview(held = null,items = null,deferOverview = false){
   const host = $('detail-summary');
   if(!host)return;
+  host.removeAttribute('aria-busy');
   const item = held || detailSummaryRecord();
   if(!item){_detailSummaryCacheKey = '';host.replaceChildren();return;}
-  if(typeof assistantFocusItemSummary !== 'function'){
-    _detailSummaryCacheKey = '';
-    host.innerHTML = '<p class="focus-note">Loading summary…</p>';
-    if(!detailSummaryLoadPending && typeof tingsLoadAssistant === 'function'){
-      detailSummaryLoadPending = true;
-      void tingsLoadAssistant().then(ok=>{
-        detailSummaryLoadPending = false;
-        if(ok)renderDetailSummary();
-        else host.innerHTML = '<p class="focus-note">The summary is unavailable right now. The other tabs have every setting.</p>';
-      });
-    }
-    return;
-  }
   const isSavedRecord = Boolean(item.hid && !detailUnsavedCreate && (!held || (items && detailIdx != null && held === items[detailIdx])));
   let raw;
   let cacheKey = '';
@@ -778,6 +766,27 @@ function renderDetailSummaryOverview(held = null,items = null){
     if(raw !== undefined && raw === _detailSummaryCacheRaw && cacheKey === _detailSummaryCacheKey && host.childElementCount > 0){
       return;
     }
+  }
+  // Keep a valid, already mounted overview. On a miss, avoid building
+  // the settings and activity graph until the card slide has settled.
+  if(deferOverview){
+    _detailSummaryCacheKey = '';
+    host.setAttribute('aria-busy','true');
+    host.innerHTML = '<div class="detail-summary-placeholder" aria-hidden="true"><span></span><span></span><span></span></div>';
+    return;
+  }
+  if(typeof assistantFocusItemSummary !== 'function'){
+    _detailSummaryCacheKey = '';
+    host.innerHTML = '<p class="focus-note">Loading summary…</p>';
+    if(!detailSummaryLoadPending && typeof tingsLoadAssistant === 'function'){
+      detailSummaryLoadPending = true;
+      void tingsLoadAssistant().then(ok=>{
+        detailSummaryLoadPending = false;
+        if(ok)renderDetailSummary();
+        else host.innerHTML = '<p class="focus-note">The summary is unavailable right now. The other tabs have every setting.</p>';
+      });
+    }
+    return;
   }
   // The paint's saved list feeds name lookups without another load().
   const summary = assistantFocusItemSummary(item,items ? {items} : null);
@@ -969,7 +978,7 @@ function detailSummaryReset(hid = null,preserve = false){
 
 // Called on every detail paint. A new item starts over; the same item keeps
 // its conversation, and an idle session rebuilds from the saved record.
-function renderDetailSummary(held = null,items = null){
+function renderDetailSummary(held = null,items = null,deferOverview = false){
   const item = held || detailSummaryRecord();
   const hid = item?.hid || null;
   if(detailIdx === null || hid !== detailSummary.hid){
@@ -991,7 +1000,7 @@ function renderDetailSummary(held = null,items = null){
     }
   }
   else if(detailSummary.session && !detailSummary.busy && !detailSummaryHasWork())detailSummary.session = null;
-  renderDetailSummaryOverview(item,items);
+  renderDetailSummaryOverview(item,items,deferOverview);
   syncDetailSummaryDock();
 }
 
@@ -1820,7 +1829,7 @@ $('detail-ask-input').addEventListener('blur',()=>{
   });
 });
 document.addEventListener('tings-needle-state',()=>{
-  if(detailSummary.hid)renderDetailSummaryOverview();
+  if(detailSummary.hid && !$('detail-summary').hasAttribute('aria-busy'))renderDetailSummaryOverview();
   syncDetailSummaryDock();
 });
 document.addEventListener('tings-local-llm-state',()=>{
