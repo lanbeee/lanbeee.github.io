@@ -49,6 +49,31 @@ function needleComplete(text, maxNewTokens = 768){
   return result;
 }
 
+// The index contains only static setting descriptions. Query embeddings
+// always come from this worker. Use the exact pinned model and label text,
+// falling back to local computation offline or after a catalog change.
+let fieldIndex;
+async function needleLoadFieldIndex(revision){
+  if(!revision||fieldIndex)return;
+  fieldIndex=new Map();
+  try{
+    const response=await fetch('../lib/needle/field-index.json',{
+      integrity:'sha256-UWIYSXoOKkhvAtMPOqRu6iKx5Ele6mz2fXIw4hzMpCg=',
+      signal:AbortSignal.timeout(1500)
+    });
+    if(!response.ok)return;
+    const index=await response.json();
+    if(index.revision!==revision)return;
+    for(const [text,encoded] of Object.entries(index.fields)){
+      const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+      fieldIndex.set(text,new Float32Array(bytes.buffer));
+    }
+  }catch(_){fieldIndex.clear();}
+}
+function needleFieldEmbedding(text){
+  return fieldIndex?.get(text) || needleEmbedding(text);
+}
+
 function needleEmbedding(text){
   if(embeddings.has(text))return embeddings.get(text);
   const types = ['string','number','number','number','number'];
@@ -260,15 +285,17 @@ self.onmessage = event=>{
       }else if(data.type === 'rankFields'){
         if(!engine)throw new Error('The assistant is not loaded.');
         active=null;
+        await needleLoadFieldIndex(data.revision);
         const fields=Array.isArray(data.fields) ? data.fields.slice(0,80) : [];
         const queries=Array.isArray(data.queries) ? data.queries.slice(0,13) : [];
+        const indexedFields=fields.filter(field=>fieldIndex?.has(field.text)).length;
         const topK=Math.max(1, Math.min(10, Number(data.topK) || 3));
         const useCenter=Boolean(data.center) && fields.length >= 2;
         if(useCenter){
           // Mean-centering removes Needle 3's narrow decoder anisotropy cone
           // (~0.86-0.94 raw baseline cosine) so genuine semantic matches stand
           // cleanly above background noise.
-          const fieldVecs=fields.map(field=>needleEmbedding(String(field.text)));
+          const fieldVecs=fields.map(field=>needleFieldEmbedding(String(field.text)));
           const dim=fieldVecs[0]?.length || 0;
           const mean=new Float32Array(dim);
           for(const vec of fieldVecs)for(let i=0;i<dim;i++)mean[i]+=vec[i] / fieldVecs.length;
@@ -278,14 +305,14 @@ self.onmessage = event=>{
             return fields.map((field, idx)=>({id:field.id,score:needleDot(qCentered, centeredFields[idx])}))
               .sort((a,b)=>b.score-a.score).slice(0,topK);
           });
-          self.postMessage({id:data.id,result:{rankings,centered:true}});
+          self.postMessage({id:data.id,result:{rankings,indexedFields,centered:true}});
         }else{
           const rankings=queries.map(text=>{
             const query=needleEmbedding(String(text));
-            return fields.map(field=>({id:field.id,score:needleSimilarity(query,String(field.text))}))
+            return fields.map(field=>({id:field.id,score:needleDot(query,needleFieldEmbedding(String(field.text)))}))
               .sort((a,b)=>b.score-a.score).slice(0,topK);
           });
-          self.postMessage({id:data.id,result:{rankings}});
+          self.postMessage({id:data.id,result:{rankings,indexedFields}});
         }
       }else if(data.type === 'focus'){
         if(!engine)throw new Error('The assistant is not loaded.');

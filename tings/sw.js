@@ -1,4 +1,4 @@
-const CACHE = 'tings-v1154';
+const CACHE = 'tings-v1155';
 const MAPS_CACHE = 'tings-maps-v3';
 // Map tiles accumulate forever in a cache-first cache; this is the ceiling
 // where the oldest tiles get dropped (bounded, insertion-order eviction).
@@ -397,6 +397,12 @@ self.addEventListener('fetch', event => {
   if (new URL(req.url).origin === self.location.origin) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
+      // Needle workers share this optional, integrity-pinned static index.
+      // Keep it out of the required app download.
+      if(new URL(req.url).pathname.endsWith('/lib/needle/field-index.json')){
+        const cached = await cache.match(req);
+        if(cached)return cached;
+      }
       try {
         const res = await fetch(req, { cache: 'no-cache' });
         await cachePutResponse(cache, req, res);
