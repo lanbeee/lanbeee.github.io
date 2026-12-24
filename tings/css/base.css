@@ -23,6 +23,8 @@ body[data-tier="desktop"]{
   --cal-cell-h:48px;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+/* Controls carry UA-default fonts (Arial) otherwise; family-only, so no sizes move. */
+button,input,select,textarea{font-family:inherit;}
 [hidden]{display:none !important;}
 /* Android's real status-bar insets arrive after page commit. Preserve layout
    while the native adapter waits for them, then paint the settled shell. */
@@ -30,7 +32,7 @@ html[data-native-insets="pending"] body{visibility:hidden;}
 html{font-size:16px;-webkit-text-size-adjust:100%;}
 html{scroll-behavior:smooth;color-scheme:light dark;}
 body{
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-family:"Google Sans Flex",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   background:var(--bg2);
   color:var(--text);
   min-height:100dvh;padding:0 0 132px;

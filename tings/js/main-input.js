@@ -359,6 +359,11 @@ $('open-install-guide')?.addEventListener('click',()=>{
 $('open-sample-habits')?.addEventListener('click',()=>{
   if(typeof openSampleHabitsSheet === 'function')openSampleHabitsSheet();
 });
+$('open-app-settings')?.addEventListener('click',()=>{
+  closeSheet('about-sheet');
+  if(typeof openSettingsSheet === 'function')openSettingsSheet();
+  else openSheet('settings-sheet');
+});
 $('open-docs')?.addEventListener('click',()=>{
   // The anchor itself navigates (target=_blank opens the real browser tab from
   // an installed PWA — window.open would keep the docs in the standalone app).

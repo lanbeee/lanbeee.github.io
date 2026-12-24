@@ -85,6 +85,12 @@
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
 .home-filter-trigger > i{font-size:16px;color:var(--text2);}
+.home-filter-trigger .filter-glyph{width:20px;height:20px;display:block;}
+/* Sheets-style states: funnel lines normally; the filled funnel renders once
+   filters are active. */
+.filter-funnel{display:none;}
+.home-filter-trigger.has-active .filter-lines{display:none;}
+.home-filter-trigger.has-active .filter-funnel{display:block;}
 .home-filter-trigger b{
   min-width:18px;height:18px;padding:0 5px;border-radius:999px;
   display:inline-flex;align-items:center;justify-content:center;
@@ -508,10 +514,11 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .home-filter-sheet .home-fi
 .capacity-empty{margin:11px 0 2px;color:var(--text2);font-size:12.5px;}
 
 .home-filter-sheet .home-filter-sheet-head{gap:9px;}
-.home-filter-sheet-head > i{
+.home-filter-sheet-head > :is(i,.filter-glyph){
   flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:14px;
   color:var(--teal-icon);background:var(--teal-bg);font-size:21px;
 }
+.home-filter-sheet-head > .filter-glyph{display:block;padding:11px;box-sizing:border-box;}
 .home-filter-sheet-head > div{flex:1;}
 .home-filter-sheet-head .about-copy{font-size:12px;color:var(--text2);line-height:1.35;}
 .home-filter-sheet-head .filter-jump{
@@ -533,7 +540,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .home-filter-sheet .home-fi
 .home-filter-sheet .home-filter-option.is-all{min-height:44px;}
 .home-filter-sheet .home-filter-sheet-actions .btn{border-radius:15px;min-height:46px;}
 @media(max-width:370px){
-  .home-filter-sheet-head > i,.home-filter-group-head small{display:none;}
+  .home-filter-sheet-head > :is(i,.filter-glyph),.home-filter-group-head small{display:none;}
   .home-filter-sheet .home-filter-option{padding-inline:6px;gap:5px;grid-template-columns:24px minmax(0,1fr) 18px;}
   .home-filter-sheet .home-filter-option-icon{width:24px;height:26px;}
 }

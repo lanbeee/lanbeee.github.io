@@ -1601,7 +1601,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
       ${view.chipsHtml}
     </div>
     <button type="button" class="home-filter-trigger${activeCount ? ' has-active' : ''}" data-open-home-filters="1" aria-haspopup="dialog" aria-controls="home-filter-sheet" aria-label="open filters${activeCount ? `, ${activeCount} active` : ''}" title="Filters">
-      <i class="ti ti-filter" aria-hidden="true"></i>
+      ${filterGlyphSvg()}
       ${activeCount ? `<b>${activeCount}</b>` : ''}
     </button>`;
 
@@ -2707,7 +2707,7 @@ function cardBreakableSlider(h){
   const label = `progress ${done} of ${total} minutes`;
   return `<div class="breakable-progress" data-breakable-progress>
     <div class="breakable-progress-head">
-      <span class="breakable-progress-title"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>progress</span>
+      <span class="breakable-progress-title"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>Progress</span>
       <span class="breakable-progress-label" aria-hidden="true">${done}/${total}m</span>
     </div>
     <div class="breakable-status-bar" aria-hidden="true">
