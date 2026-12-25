@@ -226,6 +226,143 @@ function collectAppointmentMarkersInRange(h,startTs,endTs){
   return markers;
 }
 
+// Calendar, week picker and detail strip share the same history colors.
+// Store only long histories. One character per day keeps dense months small.
+// Plans are overlaid from current data, never restored from disk.
+const CALENDAR_TONES_LIMIT = 64 * 1024;
+const calendarTonePreviews = new Map();
+const calendarToneLabels = ['','hit','warn','miss'];
+let calendarTonesPending = false;
+
+function calendarToneSignature(h,actual){
+  return previewFingerprint(JSON.stringify([h.type,h.target,h.repeatMode,actual]));
+}
+
+function restoreCalendarTones(){
+  try{
+    const raw = localStorage.getItem(CALENDAR_TONES_KEY);
+    if(!raw)return;
+    const saved = raw.length <= CALENDAR_TONES_LIMIT && JSON.parse(raw);
+    if(!saved || saved.day !== dayStart(Date.now()) || saved.zone !== Intl.DateTimeFormat().resolvedOptions().timeZone
+      || !Array.isArray(saved.entries)){
+      localStorage.removeItem(CALENDAR_TONES_KEY);
+      return;
+    }
+    for(const entry of saved.entries.slice(-128)){
+      if(typeof entry?.id !== 'string' || typeof entry.signature !== 'string' ||
+        !Array.isArray(entry.months) || !entry.months.every(s=>typeof s === 'string' && /^\d{4}-\d\d[0-3.]{31}$/.test(s)))continue;
+      // A calendar opened during boot already has a newer result.
+      if(calendarTonePreviews.size >= 128)break;
+      if(!calendarTonePreviews.has(entry.id))calendarTonePreviews.set(entry.id,{...entry,day:saved.day,zone:saved.zone});
+    }
+  }catch(_){ /* Unavailable or malformed previews are ordinary misses. */ }
+}
+
+function readCalendarTones(h,actual,day,zone){
+  const entry = calendarTonePreviews.get(h.hid);
+  if(!entry?.months || entry.day !== day || entry.zone !== zone ||
+    entry.signature !== calendarToneSignature(h,actual))return null;
+  const map = new Map();
+  for(const month of entry.months){
+    const prefix = month.slice(0,7)+'-';
+    for(let i=1;i<=31;i++){
+      const code = month[i+6];
+      if(code !== '.')map.set(prefix+String(i).padStart(2,'0'),calendarToneLabels[code]);
+    }
+  }
+  return map;
+}
+
+function queueCalendarTones(h,actual,map,day,zone){
+  // Default monthly cleanup retains 30 logs. Skip short or sparse
+  // histories where unpacking a month per few dates costs more than scoring.
+  if(!h.hid || actual.length < 24 || actual.at(-1)-actual[0] > actual.length*7*86400000)return;
+  calendarTonePreviews.delete(h.hid);
+  calendarTonePreviews.set(h.hid,{id:h.hid,type:h.type,target:h.target,repeatMode:h.repeatMode,actual,map,day,zone});
+  if(calendarTonePreviews.size > 128)calendarTonePreviews.delete(calendarTonePreviews.keys().next().value);
+  if(calendarTonesPending)return;
+  calendarTonesPending=true;
+  previewWhenIdle(()=>persistCalendarTones());
+}
+
+function packCalendarTones(entry){
+  const months = new Map();
+  for(const [key,tone] of entry.map){
+    if(tone === 'plan')continue;
+    const prefix = key.slice(0,7);
+    if(!months.has(prefix))months.set(prefix,Array(31).fill('.'));
+    months.get(prefix)[Number(key.slice(8))-1] = calendarToneLabels.indexOf(tone);
+  }
+  entry.months = Array.from(months,([prefix,codes])=>prefix+codes.join(''));
+  entry.signature = calendarToneSignature(entry,entry.actual);
+  delete entry.map;
+  delete entry.actual;
+}
+
+function persistCalendarTones(flush = false){
+  if(!calendarTonesPending)return;
+  const background = flush || document.hidden;
+  if(!background && document.querySelector('.sheet-entering')){
+    previewWhenIdle(()=>persistCalendarTones());
+    return;
+  }
+  try{
+    // Packed entries stay ready between slices. On exit finish pending work
+    // immediately because another idle callback may never run.
+    const deadline = performance.now()+2;
+    for(const entry of calendarTonePreviews.values()){
+      if(!entry.map)continue;
+      packCalendarTones(entry);
+      if(!background && performance.now() >= deadline){
+        previewWhenIdle(()=>persistCalendarTones());
+        return;
+      }
+    }
+    calendarTonesPending = false;
+    if(!localStorage.getItem(KEY))return;
+    const day = dayStart(Date.now()), zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const entries = [];
+    let budget = CALENDAR_TONES_LIMIT-256;
+    for(const {id,signature,months,day:date,zone:tz} of [...calendarTonePreviews.values()].reverse()){
+      if(date !== day || tz !== zone)continue;
+      const row = {id,signature,months};
+      const size = JSON.stringify(row).length+1;
+      if(size > budget)continue;
+      budget -= size;
+      entries.unshift(row);
+    }
+    Storage.write(CALENDAR_TONES_KEY,{day,zone,entries});
+  }catch(_){ calendarTonesPending = false; }
+}
+window.addEventListener('load',()=>previewWhenIdle(restoreCalendarTones),{once:true});
+window.addEventListener('pagehide',()=>persistCalendarTones(true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)persistCalendarTones(true);});
+
+// Reuse the day colors across the month, week picker and item strip. A new
+// log projection, local day, time zone or rhythm invalidates just this item.
+const logToneCache = new WeakMap();
+function logToneMap(h,zone = Intl.DateTimeFormat().resolvedOptions().timeZone){
+  const history = logTimesReadonly(h.logs,Date.now(),h.hid);
+  const {actual,plans} = history;
+  const day = dayStart(Date.now());
+  const cached = logToneCache.get(history);
+  if(cached && cached.day === day && cached.zone === zone && cached.type === h.type
+    && cached.target === h.target && cached.repeatMode === h.repeatMode)return cached.map;
+  const restored = readCalendarTones(h,actual,day,zone);
+  const map = restored || new Map();
+  if(!restored)actual.forEach((ts,i)=>{
+    const days = i === 0 ? Math.max(1,daysSince(ts) || 1) : Math.max(1,Math.round((ts - actual[i - 1]) / 86400000));
+    map.set(dateKey(ts),intervalTone(h,days));
+  });
+  if(!restored)queueCalendarTones(h,actual,map,day,zone);
+  plans.forEach(({ts})=>{
+    const key = dateKey(ts);
+    if(!map.has(key))map.set(key,'plan');
+  });
+  logToneCache.set(history,{day,zone,type:h.type,target:h.target,repeatMode:h.repeatMode,map});
+  return map;
+}
+
 // Tallies every log/marker that passes `included(ts)` into a per-day map.
 // PURE: tallies per-day log entries and totals
 function buildDayTally(data,included,rangeBounds = null){
@@ -234,6 +371,7 @@ function buildDayTally(data,included,rangeBounds = null){
   let actual = 0;
   let planned = 0;
   const toneCounts = {hit:0,warn:0,miss:0,plan:0};
+  let zone;
   const addEntry = (ts,entry)=>{
     if(ts == null || !included(ts))return;
     const key = dateKey(ts);
@@ -253,7 +391,7 @@ function buildDayTally(data,included,rangeBounds = null){
       if(!ts || !included(ts))continue;
       const isPlan = isPlanLog(log) || (typeof log === 'number' && ts > Date.now());
       const key = dateKey(ts);
-      if(!isPlan && toneByDay === null)toneByDay = logToneMap(h);
+      if(!isPlan && toneByDay === null)toneByDay = logToneMap(h,zone ||= Intl.DateTimeFormat().resolvedOptions().timeZone);
       const tone = isPlan ? 'plan' : (toneByDay.get(key) || entryTone(h.type));
       const timed = isPlan && typeof planTimed === 'function' ? planTimed(log) : false;
       addEntry(ts,{hid:h.hid,name:h.name,type:h.type,tone,planned:isPlan,kind:isPlan ? 'plan' : 'actual',ts,timed});
@@ -363,28 +501,38 @@ function overviewWeekCoversKey(week,key){
   return week.days.some(day=>dateKey(day.dayBase) === key);
 }
 
-// PURE: home's mounted week, else a calendar snapshot from an off-main fill.
-function cachedOverviewWeek(data){
-  if(typeof _homeRenderedWeek !== 'undefined' && _homeRenderedWeek && Array.isArray(_homeRenderedWeek.days) && _homeRenderedWeek.days.length){
-    return _homeRenderedWeek;
-  }
-  const key = overviewWeekCacheKey(data);
-  if(_overviewWeekSnapshot && _overviewWeekSnapshotKey === key && Array.isArray(_overviewWeekSnapshot.days) && _overviewWeekSnapshot.days.length){
-    return _overviewWeekSnapshot;
-  }
-  return null;
+// Validate the shared off-main result only when a caller needs a date
+// beyond Home. The revision includes live planner inputs, so never memoize
+// its validity across renders.
+function currentOverviewSnapshot(data){
+  if(!_overviewWeekSnapshot?.days?.length)return null;
+  return _overviewWeekSnapshotKey === overviewWeekCacheKey(data) ? _overviewWeekSnapshot : null;
 }
 
-// PURE: week that actually contains `dayKey` (home week may only cover today+6).
+function cachedOverviewWeek(data){
+  if(typeof _homeRenderedWeek !== 'undefined' && _homeRenderedWeek?.days?.length)return _homeRenderedWeek;
+  return currentOverviewSnapshot(data);
+}
+
 function weekForOverviewDay(data,dayKey){
-  if(typeof _homeRenderedWeek !== 'undefined' && overviewWeekCoversKey(_homeRenderedWeek,dayKey)){
-    return _homeRenderedWeek;
-  }
-  const dirty = overviewWeekCacheKey(data);
-  if(_overviewWeekSnapshot && _overviewWeekSnapshotKey === dirty && overviewWeekCoversKey(_overviewWeekSnapshot,dayKey)){
-    return _overviewWeekSnapshot;
-  }
-  return null;
+  if(typeof _homeRenderedWeek !== 'undefined' && overviewWeekCoversKey(_homeRenderedWeek,dayKey))return _homeRenderedWeek;
+  if(!overviewWeekCoversKey(_overviewWeekSnapshot,dayKey))return null;
+  return currentOverviewSnapshot(data);
+}
+
+// Open Hours and Weather ask for a whole strip. Resolve the same two
+// sources once per strip, with the mounted agenda winning overlaps.
+function overviewDaysForKeys(keys,data){
+  const days = new Map();
+  const add = week=>{
+    for(const day of week?.days || []){
+      const key = dateKey(day.dayBase);
+      if(!days.has(key))days.set(key,day);
+    }
+  };
+  if(typeof _homeRenderedWeek !== 'undefined')add(_homeRenderedWeek);
+  if(keys.some(key=>!days.has(key)))add(currentOverviewSnapshot(data));
+  return days;
 }
 
 function storeOverviewWeekSnapshot(week,data){
@@ -396,11 +544,11 @@ function storeOverviewWeekSnapshot(week,data){
 
 // ASYNC: pack a week that covers `dayKey` off the UI thread. Used by the day
 // sheet Agenda section — never by calendar-open.
-function ensureOverviewWeekForDay(dayKey){
+function ensureOverviewWeekForDay(dayKey,items){
   if(!dayLogsCanPlan(dayKey))return;
   if(typeof buildWeekAgendaOffMain !== 'function' || !sortSettings)return;
-  const data = typeof load === 'function' ? load() : [];
-  if(weekForOverviewDay(data,dayKey))return;
+  const data = items || (typeof load === 'function' ? load() : []);
+  if(!items && weekForOverviewDay(data,dayKey))return;
   const dirty = overviewWeekCacheKey(data);
   const dayBase = dayStart(new Date(`${dayKey}T12:00:00`).getTime());
   const today = dayStart(Date.now());
@@ -946,7 +1094,8 @@ let _overviewLastRenderRaw;
 let _overviewLastSortRaw;
 let _overviewLastRenderWeek;
 // RENDER: orchestrates full overview sheet render
-function renderOverview(){
+function renderOverview({cachedOnly = false} = {}){
+  if($('overview-sheet')?.classList.contains('sheet-body-pending'))return false;
   const grid = $('overview-calendar');
   const filterHost = $('overview-filter');
   let raw,sortRaw;
@@ -967,8 +1116,9 @@ function renderOverview(){
     && sortRaw === _overviewLastSortRaw && week === _overviewLastRenderWeek
     && grid && grid.childElementCount > 0 && (!filterHost || filterHost.childElementCount > 0)){
     syncOverviewSelectedDay(dayLogsKey);
-    return;
+    return true;
   }
+  if(cachedOnly)return false;
   const library = typeof loadReadonly === 'function' ? loadReadonly() : load();
   settleCalendarFilterChoices(library);
   const allData = library.filter(h=>!isCalendarIgnored(h));
@@ -1098,18 +1248,26 @@ function overviewToneLabel(tone){
 }
 
 // PURE: collect day rows; when dayLogsScopeIndex is set, only that habit
-function collectDayLogRows(key,dataOverride = null){
-  const data = Array.isArray(dataOverride) ? dataOverride : load();
+function collectDayLogRows(key,dataOverride = null,onlyIndex = null){
+  const data = Array.isArray(dataOverride) ? dataOverride : loadReadonly();
+  const start = dayStart(new Date(`${key}T12:00:00`).getTime());
+  const end = offsetCalendarDay(start,1);
   const rows = [];
   const scoped = Number.isInteger(dayLogsScopeIndex);
   data.forEach((h,i)=>{
+    if(onlyIndex != null && i !== onlyIndex)return;
     if(isCalendarIgnored(h))return;
     if(scoped){
       if(i !== dayLogsScopeIndex)return;
     }else if(!matchesOverviewFilters(h)){
       return;
     }
-    const entries = normalizeLogs(h.logs).filter(log=>dateKey(logTime(log)) === key);
+    // Keep notes and values live. Only normalize entries for this local
+    // day, preserving the global retention cutoff for oversized imports.
+    const logs = Array.isArray(h.logs) ? h.logs : [];
+    const onDay = log=>{const ts = logTime(log);return ts >= start && ts < end;};
+    const entries = logs.length > MAX_LOGS
+      ? normalizeLogs(logs).filter(onDay) : normalizeLogs(logs.filter(onDay));
     const scheduled = [];
     let eventStart = null;
     let eventDuration = null;
@@ -1289,9 +1447,8 @@ function overviewDayRhythmHtml(items){
     </button>`).join('');
 }
 
-function overviewDayAgendaSectionHtml(key,data){
+function overviewDayAgendaSectionHtml(key,data,week = weekForOverviewDay(data,key)){
   if(!dayLogsCanPlan(key))return '';
-  const week = weekForOverviewDay(data,key);
   if(week){
     const timed = overviewDayTimedAgendaHtml(week,key,data);
     return dayLogSectionHtml('Agenda','agenda',timed || dayLogEmptyRowHtml('nothing placed',''));
@@ -1460,15 +1617,15 @@ function renderDayLogs(key){
 
 // RENDER: list step — agenda / planned / activity (overview only)
 function renderDayLogsListStep(key){
-  const data = typeof load === 'function' ? load() : [];
+  const data = loadReadonly();
   const rows = collectDayLogRows(key,data);
   const journal = splitDayLogJournal(rows);
   const ts = new Date(`${key}T12:00:00`).getTime();
   const pastDay = key < todayIso();
   const showAgenda = dayLogsCanPlan(key);
-  if(showAgenda)ensureOverviewWeekForDay(key);
-  const agendaHtml = showAgenda && $('day-logs-sheet').dataset.hideAgenda !== '1' ? overviewDayAgendaSectionHtml(key,data) : '';
   const week = showAgenda ? weekForOverviewDay(data,key) : null;
+  if(showAgenda && !week)ensureOverviewWeekForDay(key,data);
+  const agendaHtml = showAgenda && $('day-logs-sheet').dataset.hideAgenda !== '1' ? overviewDayAgendaSectionHtml(key,data,week) : '';
   const weatherDay=showAgenda ? week?.days?.find(day=>dateKey(day.dayBase)===key) || null : null;
   const weatherHtml=showAgenda && typeof weatherDayPresentation==='function'
     ? overviewDayWeatherBlockHtml(key,weatherDay,data)
@@ -1545,11 +1702,10 @@ function renderDayLogsListStep(key){
 
 // RENDER: item step — actions for one habit on that day
 function renderDayLogsItemStep(key){
-  const data = load();
+  const data = loadReadonly();
   const idx = dayLogsScoped() ? dayLogsScopeIndex : dayLogsItemIndex;
   const h = data[idx];
-  const rows = collectDayLogRows(key);
-  let row = rows.find(item=>item.index === idx);
+  let row = collectDayLogRows(key,data,idx)[0];
   if(!h){
     if(dayLogsScoped()){
       $('day-logs-title').textContent = 'item';

@@ -1618,6 +1618,86 @@ function afterSheetEntry(id,fn){
   if(!list){ list = []; sheetEnterCallbacks.set(anim,list); }
   list.push(fn);
 }
+// Keep stale rows out of the first layout. A Back/Forward or a second
+// opening can supersede the callback before the animation cancels.
+function openSheetWithBody(id,render,options = {}){
+  const wrap = $(id);
+  if(wrap.classList.contains('open') || paneTierActive()){
+    wrap.classList.remove('sheet-body-pending');
+    wrap.removeAttribute('aria-busy');
+    openSheet(id,options);
+    render();
+    return;
+  }
+  wrap.classList.add('sheet-body-pending');
+  wrap.setAttribute('aria-busy','true');
+  openSheet(id,{reopen:()=>openSheetWithBody(id,render,options),...options});
+  const sequence = wrap.dataset.backSequence;
+  afterSheetEntry(id,()=>{
+    if(sequence !== wrap.dataset.backSequence)return;
+    wrap.classList.remove('sheet-body-pending');
+    wrap.removeAttribute('aria-busy');
+    if(wrap.classList.contains('open'))render();
+  });
+}
+
+// Managers keep their controls mounted when closed. Only reuse a completed
+// render with the same inputs. A partial row replacement or an uncommitted
+// input must never be mistaken for a clean saved form.
+const managerRenders = new WeakMap();
+function openManagerSheet(id,listId,keyForView,render,options,refreshLive){
+  const list = $(listId);
+  const cached = managerRenders.get(list);
+  if(cached && !$(id).classList.contains('open') &&
+    cached.rows.length === list.childElementCount &&
+    cached.rows.every((row,i)=>row === list.children[i]) &&
+    cached.key === keyForView()){
+    if(refreshLive)refreshLive();
+    openSheet(id,options);
+    return;
+  }
+  managerRenders.delete(list);
+  openSheetWithBody(id,()=>{
+    render();
+    const key = keyForView();
+    if(key !== null && list.childElementCount){
+      managerRenders.set(list,{key,rows:Array.from(list.children)});
+    }
+  },options);
+}
+function invalidateManagerEdit(event){
+  const list = event.target.closest?.('.location-list,.blocked-time-list,.weather-profile-list');
+  if(list)managerRenders.delete(list);
+}
+document.addEventListener('input',invalidateManagerEdit,true);
+document.addEventListener('change',invalidateManagerEdit,true);
+
+// Day tools build multi-day strips, charts or review rows. Keep that work
+// outside the slide, including on repeat visits with a large previous DOM.
+function openDayContextPage(name,prepare,fill){
+  const id = name + '-sheet';
+  const wrap = $(id);
+  const content = $(name + '-content');
+  if(wrap.classList.contains('open')){
+    content.removeAttribute('aria-busy');
+    fill();
+    return;
+  }
+  prepare();
+  content.replaceChildren();
+  content.setAttribute('aria-busy','true');
+  // Back can interrupt entry. Forward must still populate that page.
+  let resume = ()=>openDayContextPage(name,prepare,fill);
+  openSheet(id,{reopen:()=>resume ? resume() : openSheet(id)});
+  const sequence = wrap.dataset.backSequence;
+  afterSheetEntry(id,()=>{
+    if(sequence !== wrap.dataset.backSequence || !content.hasAttribute('aria-busy'))return;
+    content.removeAttribute('aria-busy');
+    if(!wrap.classList.contains('open'))return;
+    fill();
+    resume = null;
+  });
+}
 document.addEventListener('focusin',event=>{
   // A focused editor must meet the keyboard immediately, even during entry.
   if(event.target.matches('input,textarea,select,[contenteditable="true"]')){
@@ -1752,6 +1832,11 @@ function closeSheet(id){
   sheetEnterMotions.get($(id))?.cancel();
   if(id === 'detail-sheet' && typeof invalidateDetailHydration === 'function')invalidateDetailHydration();
   rememberBrowserPageScroll();
+  // Reset after saving history while the visible layout is still current.
+  // Setting scrollTop on a warm reopen would force the first layout on tap.
+  if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet'){
+    $(id).querySelector('.manager-body').scrollTop = 0;
+  }
   // If this sheet is currently mounted in the pane, unmount it instead.
   const pane = getPane();
   if (pane && pane.dataset.activeSheet === id) {
@@ -1782,6 +1867,10 @@ function closeSheet(id){
     if(body)body.hidden = true;
   });
   $(id).classList.remove('open','sheet-entering');
+  if($(id).classList.contains('sheet-body-pending')){
+    $(id).classList.remove('sheet-body-pending');
+    $(id).removeAttribute('aria-busy');
+  }
   $(id).style.zIndex = '';
   updateFullPageState();
   if(isFullPageSheet(id))suppressBottomNav(450);

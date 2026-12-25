@@ -1943,6 +1943,7 @@ function weekViewBuildMarkersByDay(data,topicMap,settings,visibleHids){
 }
 
 function renderWeekView(opts = {}){
+  if($('week-sheet').classList.contains('sheet-body-pending'))return;
   const body = $('week-view-body');
   const markersEl = $('week-view-markers');
   if(!body)return;
@@ -2620,11 +2621,14 @@ function openWeekView(){
   _weekViewOpener = document.activeElement;
   weekViewLoadPreferences();
   weekViewGen += 1;
-  // Build board markup while the sheet still has content-visibility:hidden,
-  // then reveal once, size/scroll in a single layout pass, and focus close.
-  const finalizeScroll = renderWeekView({deferScroll:true,deferHorizon:true,deferOffscreenCols:true});
-  openSheet('week-sheet',{reopen:openWeekView});
-  if(typeof finalizeScroll === 'function')finalizeScroll();
+  $('week-view-body').setAttribute('aria-busy','true');
+  $('week-view-label-text').textContent = 'Week';
+  $('week-view-sub').textContent = '';
+  weekViewPaintTodayButton();
+  openSheetWithBody('week-sheet',()=>{
+    const finalizeScroll = renderWeekView({deferScroll:true,deferHorizon:true,deferOffscreenCols:true});
+    if(typeof finalizeScroll === 'function')finalizeScroll();
+  },{reopen:openWeekView});
   $('week-view-close').focus({preventScroll:true});
   if(!_weekViewTimer)_weekViewTimer = setInterval(weekViewTick,60000);
 }

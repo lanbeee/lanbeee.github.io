@@ -53,7 +53,7 @@ const payload = {
       assert.equal(await page.evaluate(()=>Boolean(loadSortSettings()._weatherContext)),false,
         'an expired forecast is unavailable to the planner');
       await pill.tap();
-      await page.locator('#weather-context-sheet.open').waitFor();
+      await page.locator('#weather-context-sheet.open .weather-day-body').waitFor();
       assert.match(await page.locator('#weather-context-sub').innerText(),/saved forecast/i);
       assert.equal(await page.locator('#weather-context-content [data-weather-metric]').count(),0,
         'saved daily metrics have no stale hourly drill-down');

@@ -180,12 +180,12 @@ function makeLog(ts){
   return dateKey(ts) > dateKey(Date.now()) ? makePlanLog(ts) : ts;
 }
 function latestActualLog(logs){
-  const actual = actualLogs(logs);
+  const actual = logTimesReadonly(logs).actual;
   return actual.length ? actual[actual.length - 1] : null;
 }
 
 function hasPlannedEntryForDay(h,key){
-  return plannedLogs(h.logs).some(ts=>dateKey(ts) === key);
+  return logTimesReadonly(h.logs,Date.now(),h.hid).plans.some(plan=>dateKey(plan.ts) === key);
 }
 
 function hasScheduledMarkerForDay(h,key){
@@ -207,11 +207,11 @@ function hasPlannedToday(h){
 }
 
 function nextPlannedLog(h){
-  return plannedLogs(h.logs)[0] || null;
+  return logTimesReadonly(h.logs,Date.now(),h.hid).plans[0]?.ts || null;
 }
 
 function intervalValues(h,limit = null){
-  const logs = actualLogs(h.logs);
+  const logs = logTimesReadonly(h.logs,Date.now(),h.hid).actual;
   if(!logs.length)return [];
   const intervals = [];
   for(let i = 1;i < logs.length;i += 1){
@@ -241,11 +241,77 @@ function intervalToneSummary(h,precomputed = null){
     : counts.miss > counts.hit ? 'needs care' : 'mixed';
   return {hit,warn,miss,label};
 }
+// Shared read-only timestamp projection for calendars, scoring and Detail.
+// Callers can edit records in place. Check the exact fields that affect this
+// projection, including legacy numeric plans crossing their scheduled time.
+// The cache never holds notes, log values, or references back to the source.
+const logTimeCache = new WeakMap();
+// load() clones records and a save replaces the read-only library. A small
+// set of recently viewed histories survives both, validated just like a
+// same-array hit. No log contents or timestamps go to persistent storage.
+const recentLogTimes = new Map();
+function logTimesReadonly(logs,now = Date.now(),hid = ''){
+  if(!Array.isArray(logs) || !logs.length)return {actual:[],plans:[]};
+  const sameArray = logTimeCache.get(logs);
+  const cached = sameArray || (hid && recentLogTimes.get(hid));
+  if(cached && cached.times.length === logs.length && now >= cached.from && now < cached.until){
+    let i = 0;
+    for(;i < logs.length;i++){
+      const log = logs[i];
+      if(cached.times[i] !== logTime(log) || cached.kinds[i] !== logTimeKind(log))break;
+    }
+    if(i === logs.length){
+      if(hid && (!sameArray || recentLogTimes.get(hid)!==cached))rememberLogTimes(hid,cached);
+      if(!sameArray)logTimeCache.set(logs,cached);
+      return cached;
+    }
+  }
+  // normalizeLogs trims to the newest MAX_LOGS after sorting legacy imports.
+  const oversized = logs.length > MAX_LOGS;
+  const source = oversized ? normalizeLogs(logs) : logs;
+  const actual = [], plans = [], times = [], kinds = [];
+  let until = Infinity, ascending = true, last = -Infinity;
+  for(const log of source){
+    const ts = logTime(log), kind = logTimeKind(log);
+    times.push(ts);
+    kinds.push(kind);
+    if(!ts)continue;
+    if(ts < last)ascending = false;
+    last = ts;
+    if(kind >= 2)plans.push({ts,timed:kind === 3});
+    else if(ts <= now)actual.push(ts);
+    else{
+      until = Math.min(until,ts);
+      if(!oversized && kind === 0)plans.push({ts,timed:false});
+    }
+  }
+  if(!ascending){
+    actual.sort((a,b)=>a-b);
+    plans.sort((a,b)=>a.ts-b.ts);
+  }
+  const entry = {actual,plans,times,kinds,from:now,until};
+  if(!oversized){
+    logTimeCache.set(logs,entry);
+    if(hid)rememberLogTimes(hid,entry);
+  }
+  return entry;
+}
+function rememberLogTimes(hid,entry){
+  recentLogTimes.delete(hid);
+  recentLogTimes.set(hid,entry);
+  if(recentLogTimes.size > 128)recentLogTimes.delete(recentLogTimes.keys().next().value);
+}
+// Keep legacy numeric entries distinct from object logs at future times.
+function logTimeKind(log){
+  if(typeof log === 'number')return 0;
+  if(!isPlanLog(log))return 1;
+  return planTimed(log) ? 3 : 2;
+}
 function actualLogs(logs){
-  return normalizeLogs(logs).filter(log=>!isPlanLog(log) && logTime(log) <= Date.now()).map(logTime).sort((a,b)=>a-b);
+  return logTimesReadonly(logs).actual.slice();
 }
 function plannedLogs(logs){
-  return normalizeLogs(logs).filter(isPlanLog).map(logTime).sort((a,b)=>a-b);
+  return logTimesReadonly(logs).plans.map(plan=>plan.ts);
 }
 function sampleActual(daysAgo,hour = 9){
   if(daysAgo === 0){

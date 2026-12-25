@@ -324,7 +324,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     // Pinned at Work while live GPS sees Gym -> shows Work briefcase + Pinned + mismatch badge + live card in picker!
     await page.setViewportSize({width:320,height:700});
     assert.ok(await page.locator('#home-tag-filter .presence-copy').isVisible(),'small phones keep the place name');
-    const pinnedMismatch = await page.evaluate(() => {
+    const pinnedMismatch = await page.evaluate(async () => {
       setManualLocationId('work');
       renderHomeTagFilter(load());
       const button = document.querySelector('#home-tag-filter [data-home-presence]');
@@ -332,6 +332,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       const name = button.querySelector('b').getBoundingClientRect();
       if(pin.width < 1 || pin.left < name.right || pin.top >= name.bottom)throw Error('Pin should follow the name on one line');
       openPresencePicker();
+      await new Promise(resolve=>afterSheetEntry('presence-picker-sheet',resolve));
       const presence = document.querySelector('#home-tag-filter [data-home-presence]');
       const liveCard = document.querySelector('#presence-picker-chips .presence-live-card');
       return {

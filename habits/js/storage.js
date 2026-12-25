@@ -19,11 +19,23 @@
 
 // Disposable previews must never crowd out a saved edit or cause log pruning.
 const DETAIL_SUMMARY_STORAGE_KEY = 'tings_detail_summaries_v1';
+const CALENDAR_TONES_KEY = 'tings_calendar_tones_v1';
+function previewFingerprint(value){
+  let hash=2166136261;
+  for(let i=0;i<value.length;i++)hash=Math.imul(hash ^ value.charCodeAt(i),16777619);
+  return value.length + ':' + hash;
+}
+function previewWhenIdle(fn){
+  if(typeof requestIdleCallback === 'function')requestIdleCallback(fn,{timeout:800});
+  else setTimeout(fn,32);
+}
+
 function writeLocalValue(key,json){
   try{ localStorage.setItem(key,json); }
   catch(error){
-    if(error.name !== 'QuotaExceededError' || key === DETAIL_SUMMARY_STORAGE_KEY)throw error;
-    localStorage.removeItem(DETAIL_SUMMARY_STORAGE_KEY);
+    if(error.name !== 'QuotaExceededError' || key === CALENDAR_TONES_KEY)throw error;
+    localStorage.removeItem(CALENDAR_TONES_KEY);
+    if(key !== DETAIL_SUMMARY_STORAGE_KEY)localStorage.removeItem(DETAIL_SUMMARY_STORAGE_KEY);
     localStorage.setItem(key,json);
   }
 }

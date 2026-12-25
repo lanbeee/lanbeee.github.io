@@ -224,7 +224,7 @@ function attachWeatherIndicator(header,day){
   if(!button){
     button=document.createElement('button');
     button.type='button';
-    bindDayHeaderPill(button,()=>openWeatherContextSheet(day.dayBase,day));
+    bindDayHeaderPill(button,()=>showWeatherContextPage(day.dayBase,day));
     const host=dayHeaderContextHost(header);
     host.insertBefore(button,host.querySelector('.dropped-pill,.unplaced-pill,.planner-state-indicator'));
   }
@@ -824,13 +824,12 @@ function attachDroppedIndicator(header,list,todayHids){
   dayHeaderContextHost(header)?.appendChild(pill);
 }
 
-function renderDroppedPanel(items,opts = {}){
+function renderDroppedPanel(items,opts = {},data = load()){
   const showDayTag = Boolean(opts.showDayTag);
   const hidden = Boolean(opts.hidden);
   const unplaced = Boolean(opts.unplaced);
   const panel = document.createElement('div');
   panel.className = 'dropped-panel';
-  const data = load();
   items.forEach(item=>{
     const h = data[item.idx];
     // The row is a div (not a button) so the log affordance below can be its
@@ -917,11 +916,7 @@ function renderDroppedPanel(items,opts = {}){
   return panel;
 }
 
-function slippedItemsWithTags(items){
-  const data = load();
-  const dayLabelMap = typeof buildHidDayLabelMap === 'function'
-    ? buildHidDayLabelMap(data,sortSettings)
-    : new Map();
+function slippedItemsWithTags(items,dayLabelMap){
   return (items || []).map(item=>({
     ...item,
     dayLabel:item.dayLabel || dayLabelMap.get(item.hid) || 'behind'
@@ -959,6 +954,7 @@ function fillSlippedSheet(){
     sub.textContent = hasMissed ? '' : (isFuture ? `Expected ${dayLabel} — didn’t fit on the agenda.` : 'Due today — didn’t fit.');
   }
   content.innerHTML = '';
+  const labels = hasMissed && buildHidDayLabelMap(data,sortSettings);
   if(visible.length){
     const head1 = document.createElement('div');
     head1.className = 'slipped-section-head';
@@ -966,7 +962,7 @@ function fillSlippedSheet(){
     head1.textContent = `missed · ${dayLabel}`;
     head1.hidden = true;
     content.appendChild(head1);
-    content.appendChild(renderDroppedPanel(slippedItemsWithTags(visible),{showDayTag:true}));
+    content.appendChild(renderDroppedPanel(slippedItemsWithTags(visible,labels),{showDayTag:true},data));
   }
   if(hidden.length){
     const head2 = document.createElement('div');
@@ -974,7 +970,7 @@ function fillSlippedSheet(){
     head2.dataset.section = 'hidden';
     head2.textContent = 'hidden until tonight';
     content.appendChild(head2);
-    content.appendChild(renderDroppedPanel(slippedItemsWithTags(hidden),{showDayTag:true,hidden:true}));
+    content.appendChild(renderDroppedPanel(slippedItemsWithTags(hidden,labels),{showDayTag:true,hidden:true},data));
   }
   if(unplaced.length){
     const head3 = document.createElement('div');
@@ -983,7 +979,7 @@ function fillSlippedSheet(){
     head3.textContent = 'not placed';
     head3.hidden = !hasMissed;
     content.appendChild(head3);
-    content.appendChild(renderDroppedPanel(unplaced,{unplaced:true,future:isFuture}));
+    content.appendChild(renderDroppedPanel(unplaced,{unplaced:true,future:isFuture},data));
   }
   return {visible, hidden, unplaced};
 }
@@ -991,6 +987,7 @@ function fillSlippedSheet(){
 function refreshSlippedSheet(){
   const sheet = document.getElementById('slipped-sheet');
   if(!sheet || !sheet.classList.contains('open'))return;
+  if($('slipped-content').hasAttribute('aria-busy'))return;
   const {visible, hidden, unplaced} = fillSlippedSheet();
   if(!visible.length && !hidden.length && !unplaced.length)closeSheet('slipped-sheet');
 }
@@ -1018,8 +1015,14 @@ function toggleMissedHide(item, hide){
 function openSlippedSheet(items,dayLabel,dayBase = null){
   _slippedSheetDayLabel = dayLabel || (typeof items === 'string' ? items : 'today');
   _slippedSheetDayBase = dayBase != null ? dayStart(dayBase) : null;
-  fillSlippedSheet();
-  openSheet('slipped-sheet');
+  openDayContextPage('slipped',()=>{
+    const future = _slippedSheetDayBase > dayStart(Date.now());
+    const head = document.querySelector('#slipped-sheet .context-sheet-head');
+    head.querySelector('.sheet-eyebrow').textContent = future ? 'Agenda' : 'Today’s review';
+    head.querySelector('.sheet-name').textContent = (future ? 'not placed' : 'missed') + ' · ' + _slippedSheetDayLabel;
+    head.querySelector('.sheet-sub').hidden = true;
+    head.querySelector('.context-sheet-icon i').className = future ? 'ti ti-calendar-off' : 'ti ti-arrow-back-up';
+  },fillSlippedSheet);
 }
 
 function formatFreeDuration(minutes){
@@ -1801,7 +1804,7 @@ function freeTimeDayForKey(key){
   if(!key)return null;
   const dayBase = dayStart(new Date(`${key}T12:00:00`).getTime());
   if(!Number.isFinite(dayBase))return null;
-  const data = typeof load === 'function' ? load() : [];
+  const data = typeof loadReadonly === 'function' ? loadReadonly() : load();
   const week = agendaWeekCoveringDay(dayBase,data);
   return week?.days?.find(day=>dateKey(day.dayBase) === key) || freeTimeDaySkeleton(key);
 }
@@ -1842,7 +1845,7 @@ function renderFreeTimeContent(info,dayLabel,view){
   const existingSwitch = existingPanel?.querySelector(':scope > .free-day-switch');
   const existingBody = existingPanel?.querySelector(':scope > .free-day-body');
   const prevDayKey = existingPanel?.dataset.dayKey || '';
-  const freshSwitchHtml = dayKey && typeof plannerDaySwitchHtml === 'function'
+  const freshSwitchHtml = existingSwitch && existingBody && dayKey && typeof plannerDaySwitchHtml === 'function'
     ? plannerDaySwitchHtml(dayKey,'data-free-day','check the same time on another day','open')
     : '';
   if(existingPanel && existingSwitch && existingBody && dayKey
@@ -1873,6 +1876,16 @@ function openFreeTimeSheet(info,dayLabel,view){
 
 function openFreeTimeForDay(key,view){
   if(!key)return;
+  const preview = freeTimeDaySkeleton(key);
+  if(!Number.isFinite(preview.dayBase))return;
+  openDayContextPage('free-time',()=>{
+    _freeTimeView = null;
+    $('free-time-weather').hidden = true;
+    $('free-time-title').textContent = 'open time ' + freeTimeDayLabel(preview);
+  },()=>fillFreeTimeForDay(key,view));
+}
+
+function fillFreeTimeForDay(key,view){
   const day = freeTimeDayForKey(key);
   if(!day)return;
   const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});

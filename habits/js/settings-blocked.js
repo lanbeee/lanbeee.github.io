@@ -69,14 +69,24 @@ function blockedEndpointHtml(block, i, field){
 const busyManagerState = {search:'',filter:'all',sort:'saved',bulkMode:false,selected:new Set(),visible:[],signature:''};
 let busyManagerOnClose = null;
 
+function busyManagerKey(){
+  const {search,filter,sort,bulkMode} = busyManagerState;
+  const s = sortSettings;
+  // Device choices and sun-relative times have their own live inputs.
+  if(bulkMode || window.TingsNative?.isNative ||
+    s.blockedTimes?.some(b=>b.startAnchor || b.endAnchor))return null;
+  return JSON.stringify([s.blockedTimes,s.locations,s.prayerIslamicNames,s.use24HourTime,search,filter,sort]);
+}
+
 function openBusyManager(opts = {}){
   if(opts.search != null)Object.assign(busyManagerState,{search:String(opts.search),filter:'all'});
   if(opts.fromAdd && $('add-sheet').classList.contains('open'))closeSheet('add-sheet');
   busyManagerOnClose = typeof opts.onClose === 'function' ? opts.onClose : null;
   $('busy-manager-search').value = busyManagerState.search;
-  renderBlockedTimeControls({ includeManager: true });
   $('busy-manager-sheet').inert = false;
-  openSheet('busy-manager-sheet',{reopen:()=>openBusyManager(opts),fromAdd:opts.fromAdd});
+  openManagerSheet('busy-manager-sheet','blocked-time-list',busyManagerKey,()=>{
+    renderBlockedTimeControls({includeManager:true});
+  },{reopen:()=>openBusyManager(opts),fromAdd:opts.fromAdd});
 }
 
 function closeBusyManager(){
@@ -227,6 +237,7 @@ function renderBlockedTimeControls(opts = {}){
     }
     return;
   }
+  managerRenders.delete(wrap);
   const disclosureState = new Map([...wrap.querySelectorAll('.time-advanced')].map(el=>{
     const endpoint = el.closest('.blocked-endpoint');
     return [`${endpoint.dataset.blockedIndex}:${endpoint.dataset.blockedField}`,el.open];

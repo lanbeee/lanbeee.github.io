@@ -42,26 +42,26 @@ function feedbackEnvironment(){
   };
 }
 
-function feedbackDeviceReport(){
-  const items = typeof load === 'function' ? load() : [];
+function feedbackKnownAnswers(){
+  const items = typeof loadReadonly === 'function' ? loadReadonly() : (typeof load === 'function' ? load() : []);
   const settings = typeof loadSortSettings === 'function' ? loadSortSettings() : {};
+  return {
+    tenure:typeof feedbackTenureChoice === 'function' ? feedbackTenureChoice(items) : '',
+    uses:typeof feedbackUseChoices === 'function' ? feedbackUseChoices(items, settings) : []
+  };
+}
+
+function feedbackDeviceReport(known = feedbackKnownAnswers()){
   return JSON.stringify({
     report:'Tings feedback',
     version:2,
     capturedAt:new Date().toISOString(),
     environment:feedbackEnvironment(),
-    known:{
-      tenure:typeof feedbackTenureChoice === 'function' ? feedbackTenureChoice(items) : '',
-      uses:typeof feedbackUseChoices === 'function' ? feedbackUseChoices(items, settings) : []
-    }
+    known
   }, null, 2);
 }
 
-function feedbackKnownLines(){
-  const items = typeof load === 'function' ? load() : [];
-  const settings = typeof loadSortSettings === 'function' ? loadSortSettings() : {};
-  const tenure = typeof feedbackTenureChoice === 'function' ? feedbackTenureChoice(items) : '';
-  const uses = typeof feedbackUseChoices === 'function' ? feedbackUseChoices(items, settings) : [];
+function feedbackKnownLines({tenure,uses} = feedbackKnownAnswers()){
   return [
     ['How long', tenure || 'Not sure yet'],
     ['In use', uses.length ? uses.join(', ') : FEEDBACK_USE_NONE]
@@ -124,7 +124,8 @@ let feedbackContextText = '';
 
 function openFeedbackForm(opts){
   opts = opts || {};
-  feedbackContextText = String(opts.context || feedbackDeviceReport());
+  const answers = feedbackKnownAnswers();
+  feedbackContextText = String(opts.context || feedbackDeviceReport(answers));
   const note = $('feedback-note');
   if(note)note.value = opts.note || '';
   const email = $('feedback-email');
@@ -136,7 +137,7 @@ function openFeedbackForm(opts){
   const known = $('feedback-known');
   if(known){
     known.replaceChildren();
-    for(const [label, value] of feedbackKnownLines()){
+    for(const [label, value] of feedbackKnownLines(answers)){
       const row = document.createElement('p');
       row.className = 'feedback-known-row';
       const name = document.createElement('span');

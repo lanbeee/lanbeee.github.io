@@ -24,6 +24,20 @@ const locManagerState = {
 
 let locationsManagerReturnSheet = null;
 
+function locationsManagerKey(){
+  const {search,scope,env,type,status,sort,bulkMode} = locManagerState;
+  if(bulkMode || sort === 'nearest')return null;
+  const s = sortSettings;
+  // Only names and place references affect usage badges. Logging an item
+  // changes neither, so unrelated log history stays off this path.
+  const links = loadReadonly().map(h=>[h.name,h.locationIds,h.preferredLocationId,
+    h.weatherLocationId,h.scheduleOptions?.map(o=>o?.locationId),
+    Object.keys(h.locationPrefs || {}),h.locationTypes]);
+  return JSON.stringify([s.locations,s.weatherProfiles?.map(p=>[p.id,p.name]),links,
+    search,scope,env,type,status,sort,[...expandedLocationMores],
+    [...pendingLocationHoursEdit],[...expandedPerDayCopy]]);
+}
+
 function openLocationsManager(opts = {}){
   locationsManagerReturnSheet = opts.returnSheet || null;
   if(opts.resetFilters)Object.assign(locManagerState,{scope:'all',env:'all',type:'all',status:'all'});
@@ -33,13 +47,14 @@ function openLocationsManager(opts = {}){
   if(searchEl)searchEl.value = locManagerState.search;
   const sortEl = $('locations-manager-sort');
   if(sortEl)sortEl.value = locManagerState.sort;
-  renderLocationControls({ includeManager: true });
   const sheet = $('locations-manager-sheet');
   if(sheet){
     sheet.inert = false;
-    openSheet('locations-manager-sheet',{reopen:()=>openLocationsManager(opts)});
-    const body = $('locations-manager-body');
-    if(body)body.scrollTop = 0;
+    openManagerSheet('locations-manager-sheet','location-list',locationsManagerKey,()=>{
+      renderLocationControls({includeManager:true});
+      const body = $('locations-manager-body');
+      if(body)body.scrollTop = 0;
+    },{reopen:()=>openLocationsManager(opts)});
   }
 }
 
@@ -146,10 +161,9 @@ function locationUsageSummaryMap(locations, data){
   return map;
 }
 
-function filteredManagerLocations(locations, usageMap){
+function filteredManagerLocations(locations, usageMap, profiles = null){
   const q = String(locManagerState.search || '').trim().toLocaleLowerCase();
-  const weatherProfiles = typeof normalizeWeatherProfiles === 'function'
-    ? normalizeWeatherProfiles((sortSettings || loadSortSettings()).weatherProfiles) : [];
+  const weatherProfiles = profiles || normalizeWeatherProfiles((sortSettings || loadSortSettings()).weatherProfiles);
   const weatherById = new Map(weatherProfiles.map(p=>[p.id, p.name]));
   const ref = locationReferencePoint();
 
@@ -488,7 +502,7 @@ function renderLocationControls(opts = {}){
   }
 
   if(!includeManager)return;
-  const usageMap = locationUsageSummaryMap(locations);
+  const usageMap = locationUsageSummaryMap(locations,loadReadonly());
 
   // Cleanup bar for unused temporary places.
   const unusedTemp = temp.filter(l=>{
@@ -511,7 +525,9 @@ function renderLocationControls(opts = {}){
 
   const wrap = $('location-list');
   if(!wrap)return;
-  const displayLocations = filteredManagerLocations(locations, usageMap);
+  const profiles = normalizeWeatherProfiles((sortSettings || loadSortSettings()).weatherProfiles);
+  managerRenders.delete(wrap);
+  const displayLocations = filteredManagerLocations(locations, usageMap, profiles);
   locManagerState.visibleIds = displayLocations.map(({loc})=>loc.id);
   const empty = $('location-empty-hint');
   if(empty){
@@ -526,7 +542,7 @@ function renderLocationControls(opts = {}){
       empty.textContent = '';
     }
   }
-  wrap.innerHTML = displayLocations.map(({loc,index})=>locationRowMarkup(loc,index,usageMap)).join('');
+  wrap.innerHTML = displayLocations.map(({loc,index})=>locationRowMarkup(loc,index,usageMap,profiles)).join('');
   expandedLocationMores.forEach(i=>{
     const body = wrap.querySelector(`[data-location-more="${i}"]`);
     if(body)body.hidden = false;
@@ -555,6 +571,7 @@ function rerenderLocationRow(index){
   const loc = locations[index];
   if(!wrap || !row || !loc){ renderLocationControls(); return; }
   const usageMap = locationUsageSummaryMap(locations);
+  managerRenders.delete(wrap);
   row.outerHTML = locationRowMarkup(loc,index,usageMap);
 }
 
@@ -562,7 +579,7 @@ function rerenderLocationRow(index){
 // usage badge, temporary promote, hours, radius, and More options.
 // In bulk (select) mode every editor is disabled: the row becomes a pure
 // selection target, so taps can't silently edit a place while selecting.
-function locationRowMarkup(loc,i,usageMap = null){
+function locationRowMarkup(loc,i,usageMap = null,profiles = null){
   const hoursSaved = Number.isFinite(loc.allowedTimeStart) && Number.isFinite(loc.allowedTimeEnd);
   const hoursOpenUI = hoursSaved || pendingLocationHoursEdit.has(i);
   const startVal = hoursSaved ? minutesToTimeInput(loc.allowedTimeStart) : '';
@@ -574,8 +591,7 @@ function locationRowMarkup(loc,i,usageMap = null){
   const moreOpen = expandedLocationMores.has(i);
   const radius = Number.isFinite(loc.radiusM) ? Math.round(loc.radiusM) : DEFAULT_LOCATION_RADIUS_M;
   const closedCount = closedSet.size;
-  const weatherProfiles = typeof normalizeWeatherProfiles === 'function'
-    ? normalizeWeatherProfiles((sortSettings || loadSortSettings()).weatherProfiles) : [];
+  const weatherProfiles = profiles || normalizeWeatherProfiles((sortSettings || loadSortSettings()).weatherProfiles);
   const weatherProfile = weatherProfiles.find(profile=>profile.id===loc.weatherProfileId) || null;
   const weatherOptions = '<option value="">none</option>'+weatherProfiles.map(profile=>
     `<option value="${escapeHtml(profile.id)}"${profile.id===loc.weatherProfileId?' selected':''}>${escapeHtml(profile.name)}</option>`

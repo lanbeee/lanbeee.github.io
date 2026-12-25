@@ -420,6 +420,15 @@ const WEATHER_PROFILE_TEMPLATES = [
   ]}
 ];
 
+function weatherManagerKey(){
+  const {search,filter,bulkMode} = weatherManagerState;
+  if(bulkMode)return null;
+  const s = sortSettings;
+  const links = loadReadonly().map(h=>[h.name,h.weatherProfileMode,h.weatherProfileId,h.scheduleOptions]);
+  return JSON.stringify([s.weatherProfiles,s.locations?.map(l=>[l.id,l.name,l.weatherProfileId]),
+    links,search,filter,weatherEffectiveTempUnit(s),weatherEffectivePrecipUnit(s),weatherEffectiveWindUnit(s)]);
+}
+
 function openWeatherManager(opts = {}){
   if(opts.search != null)Object.assign(weatherManagerState,{search:String(opts.search),filter:'all'});
   if(opts.fromAdd && $('add-sheet').classList.contains('open'))closeSheet('add-sheet');
@@ -427,13 +436,14 @@ function openWeatherManager(opts = {}){
   weatherManagerOnClose = typeof opts.onClose === 'function' ? opts.onClose : null;
   const searchEl = $('weather-manager-search');
   if(searchEl)searchEl.value = weatherManagerState.search;
-  renderWeatherControls({ includeManager: true });
   const sheet = $('weather-manager-sheet');
   if(sheet){
     sheet.inert = false;
-    openSheet('weather-manager-sheet',{reopen:()=>openWeatherManager(opts),fromAdd:opts.fromAdd});
-    const body = $('weather-manager-body');
-    if(body)body.scrollTop = 0;
+    openManagerSheet('weather-manager-sheet','weather-profile-list',weatherManagerKey,()=>{
+      renderWeatherControls({includeManager:true});
+      const body = $('weather-manager-body');
+      if(body)body.scrollTop = 0;
+    },{reopen:()=>openWeatherManager(opts),fromAdd:opts.fromAdd},()=>syncWeatherManagerStatus(sortSettings));
   }
 }
 
@@ -638,6 +648,37 @@ function applyWeatherBulkEdit(){
   showToast(`Updated ${updated} ${updated === 1 ? 'profile' : 'profiles'}`);
 }
 
+function syncWeatherManagerStatus(settings,profiles=normalizeWeatherProfiles(settings.weatherProfiles)){
+  const cache=weatherCacheRead();
+  let statusText = '';
+  if(!profiles.length)statusText='No saved weather yet.';
+  else if(!Number.isFinite(settings.homeCityLat) || !Number.isFinite(settings.homeCityLng))statusText='Set your city under Locations to load a forecast.';
+  else if(cache.lastError)statusText=`Forecast unavailable · using normal planning (${cache.lastError})`;
+  else {
+    statusText=`7-day ${weatherAgeLabel(cache.weekly?.fetchedAt)} · near-term ${cache.near?.fetchedAt ? weatherAgeLabel(cache.near.fetchedAt) : 'waits until a weather item starts within 90 min'}`;
+    const extras=Object.keys(cache.places || {}).filter(id=>cache.places[id]?.weekly);
+    if(extras.length){
+      const names=extras.map(id=>{
+        const loc=typeof weatherLocationById === 'function' ? weatherLocationById(id,settings) : null;
+        return loc?.name || 'far place';
+      });
+      statusText += ` · ${names.slice(0,2).join(', ')} ${weatherAgeLabel(cache.places[extras[0]]?.weekly?.fetchedAt)}`;
+    }
+  }
+  const status=$('weather-status');
+  if(status)status.textContent=statusText;
+  const mgrStatus=$('weather-manager-status');
+  if(mgrStatus)mgrStatus.textContent=statusText;
+  // No city → the refresh would silently no-op (refreshWeatherForecast returns
+  // false); disable it and say what to do instead of offering a dead control.
+  const noHomeCity=!Number.isFinite(settings.homeCityLat) || !Number.isFinite(settings.homeCityLng);
+  for(const btn of [$('weather-refresh'),$('weather-manager-refresh')]){
+    if(!btn)continue;
+    btn.disabled=noHomeCity || weatherManagerRefreshPending;
+    btn.title=noHomeCity ? 'Set your city under Locations first' : '';
+  }
+}
+
 function renderWeatherControls(opts = {}){
   const includeManager = opts.includeManager !== false;
   syncWeatherUnitControls();
@@ -667,8 +708,8 @@ function renderWeatherControls(opts = {}){
   }
 
   if(includeManager){
-    const habits=load();
-    const usagesById = new Map(profiles.map(p=>[p.id, weatherProfileUsages(p.id, habits, settings)]));
+    const habits=loadReadonly();
+    const usagesById = weatherProfileUsageMap(habits,settings);
 
     const clearBtn = $('weather-manager-search-clear');
     if(clearBtn)clearBtn.hidden = !weatherManagerState.search;
@@ -677,6 +718,7 @@ function renderWeatherControls(opts = {}){
 
     const list=$('weather-profile-list');
     if(list){
+      managerRenders.delete(list);
       const q = String(weatherManagerState.search || '').trim().toLocaleLowerCase();
       const visible = profiles.map((profile, profileIndex)=>({profile, profileIndex})).filter(({profile})=>{
         const usages = usagesById.get(profile.id) || [];
@@ -767,34 +809,7 @@ function renderWeatherControls(opts = {}){
     const add=$('weather-profile-add');
     if(add)add.disabled=profiles.length>=MAX_WEATHER_PROFILES;
   }
-  const cache=weatherCacheRead();
-  let statusText = '';
-  if(!profiles.length)statusText='No saved weather yet.';
-  else if(!Number.isFinite(settings.homeCityLat) || !Number.isFinite(settings.homeCityLng))statusText='Set your city under Locations to load a forecast.';
-  else if(cache.lastError)statusText=`Forecast unavailable · using normal planning (${cache.lastError})`;
-  else {
-    statusText=`7-day ${weatherAgeLabel(cache.weekly?.fetchedAt)} · near-term ${cache.near?.fetchedAt ? weatherAgeLabel(cache.near.fetchedAt) : 'waits until a weather item starts within 90 min'}`;
-    const extras=Object.keys(cache.places || {}).filter(id=>cache.places[id]?.weekly);
-    if(extras.length){
-      const names=extras.map(id=>{
-        const loc=typeof weatherLocationById === 'function' ? weatherLocationById(id,settings) : null;
-        return loc?.name || 'far place';
-      });
-      statusText += ` · ${names.slice(0,2).join(', ')} ${weatherAgeLabel(cache.places[extras[0]]?.weekly?.fetchedAt)}`;
-    }
-  }
-  const status=$('weather-status');
-  if(status)status.textContent=statusText;
-  const mgrStatus=$('weather-manager-status');
-  if(mgrStatus)mgrStatus.textContent=statusText;
-  // No city → the refresh would silently no-op (refreshWeatherForecast returns
-  // false); disable it and say what to do instead of offering a dead control.
-  const noHomeCity=!Number.isFinite(settings.homeCityLat) || !Number.isFinite(settings.homeCityLng);
-  for(const btn of [$('weather-refresh'),$('weather-manager-refresh')]){
-    if(!btn)continue;
-    btn.disabled=noHomeCity || weatherManagerRefreshPending;
-    btn.title=noHomeCity ? 'Set your city under Locations first' : '';
-  }
+  syncWeatherManagerStatus(settings,profiles);
   const panel=$('weather-forecast-data');
   const forecastDetails=$('weather-forecast-details');
   if(panel && (!forecastDetails || forecastDetails.open)){
@@ -826,28 +841,37 @@ $('weather-forecast-details')?.addEventListener('toggle',e=>{
 function weatherProfileUsages(id,data=null,settings=null){
   const clean=cleanWeatherProfileId(id);
   if(!clean)return [];
+  return weatherProfileUsageMap(data,settings).get(clean) || [];
+}
+
+// Normalize each item's schedule once for the entire manager.
+function weatherProfileUsageMap(data,settings){
   const list=Array.isArray(data)?data:(typeof load==='function'?load():[]);
   const cfg=settings || (typeof loadSortSettings==='function'?loadSortSettings():(sortSettings||{}));
-  const out=[];
+  const out=new Map();
+  function record(id,usage){
+    if(!out.has(id))out.set(id,[]);
+    out.get(id).push(usage);
+  }
   const itemName=h=>String((typeof sampleDisplayName==='function'?sampleDisplayName(h):h?.name)||'habit').trim();
   for(const h of list){
     if(!h)continue;
     const mode=typeof normalizeWeatherProfileMode==='function'
       ? normalizeWeatherProfileMode(h.weatherProfileMode,h.weatherProfileId) : (h.weatherProfileId?'profile':'inherit');
-    if(mode==='profile' && cleanWeatherProfileId(h.weatherProfileId)===clean){
-      out.push({kind:'item',label:itemName(h),h});
+    if(mode==='profile' && h.weatherProfileId){
+      record(cleanWeatherProfileId(h.weatherProfileId),{kind:'item',label:itemName(h),h});
     }
     const options=typeof normalizeHabitScheduleOptions==='function'
       ? normalizeHabitScheduleOptions(h.scheduleOptions,cfg.locations) : [];
     options.forEach((option,index)=>{
-      if(option.weatherProfileMode==='profile' && option.weatherProfileId===clean){
-        out.push({kind:'option',label:`${itemName(h)} · option ${index+1}`,h,option});
+      if(option.weatherProfileMode==='profile' && option.weatherProfileId){
+        record(option.weatherProfileId,{kind:'option',label:`${itemName(h)} · option ${index+1}`,h,option});
       }
     });
   }
   for(const loc of normalizeLocationRegistry(cfg.locations)){
-    if(cleanWeatherProfileId(loc.weatherProfileId)===clean){
-      out.push({kind:'location',label:`${loc.name} · place`,location:loc});
+    if(loc.weatherProfileId){
+      record(cleanWeatherProfileId(loc.weatherProfileId),{kind:'location',label:`${loc.name} · place`,location:loc});
     }
   }
   return out;

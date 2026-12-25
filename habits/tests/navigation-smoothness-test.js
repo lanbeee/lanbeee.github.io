@@ -146,7 +146,7 @@ const { chromium, BASE, baseHabit } = require('./helpers/planner-test-helpers');
     assert.ok(detailCheck.dotSyncs <= 2, `openDetail batches updateDetailPagerDots work (got ${detailCheck.dotSyncs})`);
 
     // 3. Settings defers closed manager DOM, populates on manager open, and skips detail dirty when Detail closed
-    const settingsCheck = await page.evaluate(() => {
+    const settingsCheck = await page.evaluate(async () => {
       document.getElementById('location-list').innerHTML = '';
       document.getElementById('blocked-time-list').innerHTML = '';
       document.getElementById('weather-profile-list').innerHTML = '';
@@ -160,6 +160,7 @@ const { chromium, BASE, baseHabit } = require('./helpers/planner-test-helpers');
         const locListWhileClosed = document.getElementById('location-list').childElementCount;
         const busyListWhileClosed = document.getElementById('blocked-time-list').childElementCount;
         openBusyManager();
+        await new Promise(resolve=>afterSheetEntry('busy-manager-sheet',resolve));
         const busyListWhenOpen = document.getElementById('blocked-time-list').childElementCount;
         closeBusyManager();
         closeSettingsSheet();
@@ -176,8 +177,9 @@ const { chromium, BASE, baseHabit } = require('./helpers/planner-test-helpers');
     assert.equal(settingsCheck.dirtyCalls, 0, 'closing Settings skips setDetailDirty when Detail is closed');
 
     // 4. Calendar Overview defers filter sheet until opened, and day tap updates selection in-place
-    const calCheck = await page.evaluate(() => {
+    const calCheck = await page.evaluate(async () => {
       openCalendarOverview({ range: 'recent' });
+      await new Promise(resolve=>afterSheetEntry('overview-sheet',resolve));
       const origRenderOverview = window.renderOverview;
       let overviewRerenders = 0;
       window.renderOverview = function(...args) { overviewRerenders++; return origRenderOverview.apply(this, args); };
@@ -203,8 +205,9 @@ const { chromium, BASE, baseHabit } = require('./helpers/planner-test-helpers');
     await page.evaluate(() => { closeSheet('calendar-filter-sheet'); closeSheet('overview-sheet'); });
 
     // 5. Week View sizes board properly despite content-visibility:hidden when closed, and cleans up DOM on close
-    const weekCheck = await page.evaluate(() => {
+    const weekCheck = await page.evaluate(async () => {
       openWeekView();
+      await new Promise(resolve=>afterSheetEntry('week-sheet',resolve));
       const board = document.querySelector('#week-view-body .wv-board');
       const boardWidth = parseFloat(board?.style.width || '0');
       const colCount = document.querySelectorAll('#week-view-body .wv-col').length;

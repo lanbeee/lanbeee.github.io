@@ -49,8 +49,8 @@ function bindCollapseAccordion(rootSelector, exclusive){
   function reset(){
     heads().forEach(head=>{
       const body = $(head.dataset.collapseTarget);
-      if(body)body.hidden = true;
-      head.setAttribute('aria-expanded','false');
+      if(body && !body.hidden)body.hidden = true;
+      if(head.getAttribute('aria-expanded') !== 'false')head.setAttribute('aria-expanded','false');
     });
   }
   heads().forEach(head=>{
@@ -1174,8 +1174,8 @@ function openCalendarOverview(options = {}){
   overviewRangeFilter = month ? 'month' : 'recent';
   overviewListPane = 'plan';
   if(typeof resetOverviewListExpanded === 'function')resetOverviewListExpanded();
-  renderOverview();
-  openSheet('overview-sheet');
+  if(renderOverview({cachedOnly:true}))openSheet('overview-sheet');
+  else openSheetWithBody('overview-sheet',()=>renderOverview());
 }
 function openRememberedCalendar(){
   let view = 'overview';

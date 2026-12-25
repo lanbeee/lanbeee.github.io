@@ -584,3 +584,11 @@
 .weather-overlay-chart.metric-wind .scrubdot:not(.overlay){fill:var(--cyan-icon);}
 .weather-overlay-chart.metric-uv .scrubdot:not(.overlay){fill:var(--amber-icon);}
 .weather-overlay-chart.metric-precip .scrubdot:not(.overlay){fill:var(--purple-icon);}
+
+/* Static shapes keep the entering surface cheap to paint on low-power phones. */
+:is(#weather-context-content,#slipped-content,#free-time-content)[aria-busy="true"]{
+  height:64px;border-radius:16px;background:var(--bg2);
+  box-shadow:0 76px var(--bg2),0 152px var(--bg2);
+  margin-bottom:164px;
+}
+#weather-context-content[aria-busy="true"] + .weather-context-actions{display:none;}

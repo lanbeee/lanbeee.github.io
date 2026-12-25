@@ -148,6 +148,7 @@ async function pillCenter(page, selector){
     // ── Sheet content & free/busy strip verification (from free-time-indicator) ──
     await page.locator('.free-pill').nth(1).click();
     assert.equal(await sheetIsOpen(page,'#free-time-sheet'),true,'free-time sheet opens on click');
+    await page.locator('#free-time-sheet .free-day-strip').waitFor();
     assert.equal(await page.locator('#free-time-sheet .free-day-strip').count(),1,'day free/busy strip renders');
     const busySegs = await page.locator('#free-time-sheet .free-day-seg.busy').count();
     const freeSegs = await page.locator('#free-time-sheet .free-day-seg.free').count();
@@ -338,6 +339,7 @@ async function pillCenter(page, selector){
       return document.querySelector('#slipped-sheet.open') != null;
     });
     assert.equal(binderOk,true,'missed pill click opens slipped sheet');
+    await page.locator('#slipped-sheet .dropped-item').first().waitFor();
     assert.ok(await page.locator('#slipped-sheet .dropped-item').filter({hasText:'Deep Work'}).count() > 0);
     await closeSheetIfOpen(page,'#slipped-sheet','#slipped-close');
 

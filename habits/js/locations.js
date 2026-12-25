@@ -1969,7 +1969,8 @@ async function resetTravelEditFromSheet(){
 
 function openPresencePicker(){
   $('presence-query').value = '';
-  renderPresencePickerBody();
-  openSheet('presence-picker-sheet');
-  $('presence-picker-chips').parentElement.scrollTop = 0;
+  openSheetWithBody('presence-picker-sheet',()=>{
+    renderPresencePickerBody();
+    $('presence-picker-chips').parentElement.scrollTop = 0;
+  });
 }

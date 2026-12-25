@@ -120,6 +120,7 @@ async function checkOpening(engine){
       },minimal);
       assert.ok(landed,'a swipe during entry survives the change of tab layout');
     }
+    let cachedHid;
     for(const minimal of [false,true]){
       const result=await page.evaluate(async minimal=>{
         closeDetail();
@@ -157,6 +158,7 @@ async function checkOpening(engine){
           return {first,second,loading,ready,reused,restored,paints};
         }finally{window.detailSummaryFacts=original;}
       },minimal);
+      cachedHid=result.second;
       assert.notEqual(result.first,result.second);
       assert.ok(result.loading,'card slides with its header and a non-interactive placeholder');
       assert.ok(result.ready,'real settings replace the placeholder');
@@ -168,9 +170,10 @@ async function checkOpening(engine){
     // Sample the actual sheet position, since a running animation can still
     // expire before the browser gets to show any of its movement.
     for(const id of ['detail-sheet','settings-sheet','overview-sheet','about-sheet']){
-      const slide=await page.evaluate(async id=>{
+      const slide=await page.evaluate(async ({id,cachedHid})=>{
         if(id==='detail-sheet'){
-          const card=document.querySelectorAll('#list .ting-name')[5];
+          // A planner refresh can reorder Home between evaluations.
+          const card=document.querySelector(`#list .swipe-row[data-hid="${CSS.escape(cachedHid)}"] .ting-name`);
           const group=$('detail-summary').querySelector('.detail-group');
           card.click();
           if(!group || group!==$('detail-summary').querySelector('.detail-group')){
@@ -196,7 +199,7 @@ async function checkOpening(engine){
         if(id==='detail-sheet')closeDetail();
         else closeSheet(id);
         return {id,start,afterDelay,positions,end};
-      },id);
+      },{id,cachedHid});
       assert.ok(slide.start>0 && slide.afterDelay>=slide.start-1,
         id+' entry retains its starting offset across a slow first frame '+JSON.stringify(slide));
       assert.ok(slide.positions.some(x=>x>1 && x<slide.start-1) && slide.end===0,

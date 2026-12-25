@@ -48,7 +48,7 @@ const {chromium,BASE} = require('./helpers/planner-test-helpers');
     await page.locator('#open-about').click();
     await page.locator('#settings-blocked-head').click();
     await page.locator('#open-busy-manager').click();
-    await page.waitForSelector('#busy-manager-sheet.open');
+    await page.waitForSelector('#busy-manager-sheet.open [data-blocked-row]');
     assert.equal(await page.locator('[data-blocked-row]').count(),4);
     assert.deepEqual(await blocks(),before,'opening does not rewrite recurring rules');
     assert.equal(await page.evaluate(()=>getComputedStyle($('busy-manager-sheet')).zIndex > getComputedStyle($('about-sheet')).zIndex),true);

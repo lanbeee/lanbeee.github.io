@@ -131,20 +131,6 @@ function intervalTone(h,days){
   return 'miss';
 }
 
-function logToneMap(h){
-  const actual = actualLogs(h.logs);
-  const map = new Map();
-  actual.forEach((ts,i)=>{
-    const days = i === 0 ? Math.max(1,daysSince(ts) || 1) : Math.max(1,Math.round((ts - actual[i - 1]) / 86400000));
-    map.set(dateKey(ts),intervalTone(h,days));
-  });
-  plannedLogs(h.logs).forEach(ts=>{
-    const key = dateKey(ts);
-    if(!map.has(key))map.set(key,'plan');
-  });
-  return map;
-}
-
 // ─── Numeric primitives ───
 
 function settingScale(value){

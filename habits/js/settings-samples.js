@@ -20,8 +20,7 @@ function sampleDisplayName(h){
 }
 
 // PURE: whether a catalog sample is already on home (by hid, or legacy name match)
-function sampleAlreadyOnHome(hid, displayName){
-  const data = load();
+function sampleAlreadyOnHome(hid, displayName, data = loadReadonly()){
   if(hid && data.some(h => h.hid === hid))return true;
   if(displayName){
     const full = `Sample: ${displayName}`;
@@ -90,12 +89,12 @@ function renderSamplePreviewList(hostId, rows, onHome){
   host.innerHTML = rows.map(row => renderSampleHabitRow(row, typeof onHome === 'function' ? onHome(row) : onHome)).join('');
 }
 
-function renderSampleHabitsPreview(){
-  renderSamplePreviewList('sample-habits-preview', featureSamplePreviews());
+function renderSampleHabitsPreview(data = loadReadonly()){
+  renderSamplePreviewList('sample-habits-preview', featureSamplePreviews(),row=>sampleAlreadyOnHome(row.hid,row.title,data));
 }
 
-function renderPrayerSamplesPreview(){
-  renderSamplePreviewList('sample-prayers-preview', prayerSamplePreviews());
+function renderPrayerSamplesPreview(data = loadReadonly()){
+  renderSamplePreviewList('sample-prayers-preview', prayerSamplePreviews(),row=>sampleAlreadyOnHome(row.hid,row.title,data));
 }
 
 // ── Sample busy times ─────────────────────────────────────────────────────
@@ -169,16 +168,17 @@ function addBlockSample(){
 }
 
 // RENDER: refresh the preview lists on the sample sheet
-function refreshSampleHabitsSheet(){
-  renderSampleHabitsPreview();
-  renderPrayerSamplesPreview();
+function refreshSampleHabitsSheet(data = loadReadonly()){
+  renderSampleHabitsPreview(data);
+  renderPrayerSamplesPreview(data);
   renderBlockSamplesPreview();
 }
 
 // HYBRID: open sample habits sheet from About
 function openSampleHabitsSheet(){
-  refreshSampleHabitsSheet();
-  updateSortSampleCount();
+  const data = loadReadonly();
+  refreshSampleHabitsSheet(data);
+  updateSortSampleCount(data);
   const prayersBody = $('sample-prayers-body');
   const prayersHead = $('sample-prayers-head');
   if(prayersBody)prayersBody.hidden = true;

@@ -141,6 +141,9 @@ missed-sheet-test.js	ui	once
 assistant-general-tools-test.js	assistant	once
 planner-horizon-and-bulk-test.js	planner	once
 opportunity-conditions-ui-test.js	ui	once
+shared-view-cache-test.js	ui	once
+calendar-cache-restart-test.js	ui	once
+day-context-entry-test.js	ui	once
 day-header-pills-test.js	ui	once
 planner-forecast-and-drop-reminders-test.js	planner	once
 assistant-qwen-live-test.js	diagnostics	once

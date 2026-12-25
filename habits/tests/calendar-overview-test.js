@@ -292,11 +292,12 @@ function seedScript(){
   assert(dayMenu.presets.join(',') === 'No time,2h,4h,8h', 'open-time editor offers understandable presets');
   assert(/save open time/i.test(dayMenu.saveCopy), 'open-time editor has an explicit save action');
 
-  const openHoursShortcut = await page.evaluate(() => {
+  const openHoursShortcut = await page.evaluate(async () => {
     const key = todayIso();
     resetDayLogsStep();
     renderDayLogs(key);
     document.getElementById('day-logs-open-hours')?.click();
+    await new Promise(resolve=>afterSheetEntry('free-time-sheet',resolve));
     return {
       sheetOpen: document.getElementById('free-time-sheet')?.classList.contains('open') || false,
       title: document.getElementById('free-time-title')?.textContent || '',

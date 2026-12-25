@@ -86,30 +86,7 @@ function detailSummaryFacts(item,items){
   const dayBase = dayStart(now);
   const settings = detailSummarySettingsRef();
   const registry = Array.isArray(settings.locations) ? settings.locations : null;
-  // One walk over raw logs, splitting plans from actual entries with the same
-  // semantics actualLogs()/plannedLogs() derive from normalizeLogs: plan
-  // objects, future plain-number entries, and future object plans are plans;
-  // actual entries are everything else at or before now.
-  const logs = Array.isArray(item.logs) ? item.logs : [];
-  const actual = [];
-  const plans = [];
-  for(let i = 0;i < logs.length;i++){
-    const log = logs[i];
-    const ts = logTime(log);
-    if(!ts)continue;
-    if(isPlanLog(log) || (typeof log !== 'object' && ts > now)){
-      plans.push({ts,timed:planTimed(log)});
-      continue;
-    }
-    if(ts <= now)actual.push(ts);
-  }
-  // Stored logs are ascending; defend legacy order without re-sorting happily
-  // sorted data (the parity test pins this against actualLogs()).
-  let ascending = true;
-  for(let i = 1;i < actual.length;i++){
-    if(actual[i] < actual[i - 1]){ascending = false;break;}
-  }
-  if(!ascending)actual.sort((a,b)=>a - b);
+  const {actual,plans} = logTimesReadonly(item.logs,now,item.hid);
   const plansToday = [];
   const timedPlansToday = [];
   const todayKey = dateKey(now);
@@ -752,14 +729,9 @@ let _detailSummaryCacheSettings;
 // Persist only the saved overview, never a draft or conversation. Keep the
 // serialized copy small and limit idle preparation to recently visited cards.
 const DETAIL_SUMMARY_STORAGE_LIMIT = 96 * 1024;
-function summaryFingerprint(value){
-  let hash=2166136261;
-  for(let i=0;i<value.length;i++)hash=Math.imul(hash ^ value.charCodeAt(i),16777619);
-  return value.length + ':' + hash;
-}
 
 function detailSummarySnapshot(){
-  return summaryFingerprint(localStorage.getItem(SORT_SETTINGS_KEY) || '');
+  return previewFingerprint(localStorage.getItem(SORT_SETTINGS_KEY) || '');
 }
 
 // Order links display names. Habit-relative clocks also depend on the
@@ -776,17 +748,12 @@ function summaryItemSignature(item,items){
       anchors.push([id,anchor?.name,timed ? anchor?.lastLog : null]);
     }
   }
-  return summaryFingerprint(JSON.stringify([item,anchors]));
-}
-
-function summaryWhenIdle(fn){
-  if(typeof requestIdleCallback === 'function')requestIdleCallback(fn,{timeout:800});
-  else setTimeout(fn,32);
+  return previewFingerprint(JSON.stringify([item,anchors]));
 }
 
 // Read once after boot, outside the card handler. A tap that beats startup
 // takes the normal cold path and owns the cache from then on.
-window.addEventListener('load',()=>summaryWhenIdle(restoreDetailSummaries),{once:true});
+window.addEventListener('load',()=>previewWhenIdle(restoreDetailSummaries),{once:true});
 function restoreDetailSummaries(){
   if(_detailSummaryCacheSettings !== undefined)return;
   try{
@@ -808,9 +775,9 @@ function restoreDetailSummaries(){
       if(document.hidden || $('detail-sheet').classList.contains('open'))return;
       const entry=recent.pop();
       if(entry && !entry.groups)entry.groups=restoredSummaryGroups(entry.html);
-      if(recent.length)summaryWhenIdle(warm);
+      if(recent.length)previewWhenIdle(warm);
     }
-    if(recent.length)summaryWhenIdle(warm);
+    if(recent.length)previewWhenIdle(warm);
   }catch(_){ /* Missing or corrupt previews are ordinary cache misses. */ }
 }
 
@@ -818,7 +785,7 @@ let summaryWritePending=false;
 function scheduleSummaryWrite(){
   if(summaryWritePending)return;
   summaryWritePending=true;
-  summaryWhenIdle(()=>{
+  previewWhenIdle(()=>{
     if(isSheetEntering('detail-sheet'))afterSheetEntry('detail-sheet',persistDetailSummaries);
     else persistDetailSummaries();
   });

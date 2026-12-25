@@ -153,7 +153,7 @@ function assert(cond,msg){
   assert(Boolean(pill), 'pill shows on day rollover');
   if(pill){
     await pill.click();
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const items = await page.$$eval('#slipped-sheet .dropped-item', els => els.map(el => el.textContent.trim()));
     assert(items.some(i => i.includes('Errand')), 'Errand shown as missed (due today, window closed)');
     assert(!items.some(i => i.includes('Deep Work')), 'Deep Work NOT missed (upcoming, was never due today)');
@@ -247,7 +247,7 @@ function assert(cond,msg){
     const text = await pill.textContent();
     assert(text.includes('1'), `pill counts only the true miss: "${text}"`);
     await pill.click();
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const names = await page.$$eval('#slipped-sheet .dropped-item', els => els.map(el => el.textContent.trim()));
     assert(names.some(i => i.includes('Run')), 'Run (not snoozed, window closed) shown as missed');
     assert(!names.some(i => i.includes('Meditate')), 'Meditate NOT missed (deliberately snoozed)');
@@ -291,7 +291,7 @@ function assert(cond,msg){
   console.log('\n[H] Tap dropped item opens detail');
   if(pill){
     await pill.click();
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const item = await page.$('#slipped-sheet .dropped-item');
     if(item){
       await item.click();
@@ -337,7 +337,7 @@ function assert(cond,msg){
   pill = await page.$('.dropped-pill');
   if(pill){
     await pill.click();
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const missedHead = await page.$('#slipped-sheet .slipped-section-head');
     assert(Boolean(missedHead), 'section header rendered in slipped sheet');
     const allItems = await page.$$eval('#slipped-sheet .dropped-item', els => els.map(el => el.textContent.trim()));
@@ -368,7 +368,7 @@ function assert(cond,msg){
   pill = await page.$('.dropped-pill');
   if(pill){
     await pill.click();
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const allItems = await page.$$eval('#slipped-sheet .dropped-item:not([data-unplaced])', els => els.map(el => el.textContent.trim()));
     assert(!allItems.some(i => i.includes('Yoga')), 'Yoga gone after completion');
     await page.click('#slipped-close');
@@ -403,7 +403,7 @@ function assert(cond,msg){
   pill = await page.$('.dropped-pill');
   if(pill){
     await pill.click();
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const missedHeads = await page.$$eval('#slipped-sheet .slipped-section-head', els => els.map(el => el.textContent));
     assert(!missedHeads.some(t => /yesterday|still open/i.test(t)), 'no missed-from-yesterday section when baseline is null');
     await page.click('#slipped-close');
@@ -466,7 +466,7 @@ function assert(cond,msg){
   assert(Boolean(pill), 'pill shows for overdue weekly/task even if tomorrow catch-up exists');
   if(pill){
     await pill.click();
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const names = await page.$$eval('#slipped-sheet .dropped-item', els => els.map(el => el.textContent.trim()));
     assert(names.some(i => i.includes('Weekly Review')), 'Weekly Review (overdue, window closed) shown as missed');
     assert(names.some(i => i.includes('File taxes')), 'File taxes (overdue task) shown as missed');
@@ -498,7 +498,7 @@ function assert(cond,msg){
     const text = await pill.textContent();
     assert(/missed/i.test(text), `pill uses missed wording: "${text}"`);
     await pill.click();
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const names = await page.$$eval('#slipped-sheet .dropped-item', els => els.map(el => el.textContent.trim()));
     assert(names.some(i => i.includes('Morning Walk')), 'Morning Walk listed as missed');
     await page.click('#slipped-close');
@@ -523,7 +523,7 @@ function assert(cond,msg){
   assert(Boolean(pill), 'week-on-home: morning miss still has a today missed pill when today has no remaining rows');
   if(pill){
     await pill.click();
-    await page.waitForTimeout(300);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const names = await page.$$eval('#slipped-sheet .dropped-item', els => els.map(el => el.textContent.trim()));
     assert(names.some(i => i.includes('Morning Walk')), 'week-on-home: Morning Walk listed as missed');
     await page.click('#slipped-close');
@@ -573,7 +573,7 @@ function assert(cond,msg){
   if(pill){
     assert((await pill.textContent()).trim() === '1 missed','40 off-day items and one impossible item do not inflate the count');
     await pill.click();
-    await page.waitForTimeout(250);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const names = await page.$$eval('#slipped-sheet .dropped-item:not([data-unplaced]) .dropped-name',els=>els.map(el=>el.textContent.trim()));
     const unplaced = await page.$$eval('#slipped-sheet .dropped-item[data-unplaced="1"] .dropped-name',els=>els.map(el=>el.textContent.trim()));
     assert(names.length === 1 && names[0] === 'Valid Morning',`only planner-backed miss is listed: ${names.join(', ')}`);
@@ -662,7 +662,7 @@ function assert(cond,msg){
   if(pill){
     assert((await pill.textContent()).trim() === '1 missed','cold-plan drop adds exactly one missed item');
     await pill.click();
-    await page.waitForTimeout(200);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const names = await page.$$eval('#slipped-sheet .dropped-name',els=>els.map(el=>el.textContent.trim()));
     assert(names.length === 1 && names[0] === 'Throw trash','the dropped rendered row is preserved precisely');
     await page.click('#slipped-close');
@@ -728,7 +728,7 @@ function assert(cond,msg){
   if(pill){
     assert((await pill.textContent()).trim() === '1 missed', 'still-doable yesterday daily does not inflate the missed count');
     await pill.click();
-    await page.waitForTimeout(250);
+    await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const names = await page.$$eval('#slipped-sheet .dropped-name', els => els.map(el => el.textContent.trim()));
     assert(names.includes('Breakfast'), 'closed morning window is listed as missed');
     assert(!names.includes('Dinner'), 'still-doable daily is not listed as missed after midnight');

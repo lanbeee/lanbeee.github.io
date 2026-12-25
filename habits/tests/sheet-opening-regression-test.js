@@ -194,13 +194,16 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     // 4. Week <-> Calendar Month rapid switching, off-screen column hydration, and cached event tap
     const calWeekCheck = await page.evaluate(async () => {
       openWeekView();
+      const pending = $('week-sheet').classList.contains('sheet-body-pending') && !$('week-view-body').childElementCount;
+      await new Promise(resolve=>afterSheetEntry('week-sheet',resolve));
       const colCountImmediate = document.querySelectorAll('#week-view-body .wv-col').length;
       const deferredBefore = document.querySelectorAll('#week-view-body .wv-col[data-wv-deferred="1"]').length;
-      // Trigger immediate nudge before entry finishes -> must hydrate synchronously
+      // A nudge as soon as the board appears must hydrate synchronously.
       weekViewNudge(1);
       const deferredAfterNudge = document.querySelectorAll('#week-view-body .wv-col[data-wv-deferred="1"]').length;
       // Switch rapidly Week -> Month -> Week -> Home
       openCalendarOverview({ range: 'month' });
+      await new Promise(resolve=>afterSheetEntry('overview-sheet',resolve));
       const monthCells = document.querySelectorAll('#overview-calendar .cal-day:not(.blank)').length;
       openWeekView();
       await new Promise(r => setTimeout(r, 320));
@@ -215,10 +218,11 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       closeSheet('week-sheet');
       await new Promise(r => setTimeout(r, 60));
       const weekBodyAfterClose = document.getElementById('week-view-body').childElementCount;
-      return { colCountImmediate, deferredBefore, deferredAfterNudge, monthCells, deferredAfterEntry, hasEvent: Boolean(firstEv), tappedDetailOpened, weekBodyAfterClose };
+      return { pending, colCountImmediate, deferredBefore, deferredAfterNudge, monthCells, deferredAfterEntry, hasEvent: Boolean(firstEv), tappedDetailOpened, weekBodyAfterClose };
     });
-    assert.ok(calWeekCheck.colCountImmediate >= 14, `Week renders full 14-day shell immediately (got ${calWeekCheck.colCountImmediate})`);
-    assert.ok(calWeekCheck.deferredBefore > 0, `Week defers off-screen columns on phone Frame 0 (got ${calWeekCheck.deferredBefore})`);
+    assert.ok(calWeekCheck.pending,'Week starts the slide before building the board');
+    assert.ok(calWeekCheck.colCountImmediate >= 14, `Week renders full 14-day shell on first board paint (got ${calWeekCheck.colCountImmediate})`);
+    assert.ok(calWeekCheck.deferredBefore > 0, `Week defers off-screen columns on first board paint (got ${calWeekCheck.deferredBefore})`);
     assert.equal(calWeekCheck.deferredAfterNudge, 0, 'immediate horizontal navigation hydrates off-screen columns synchronously');
     assert.ok(calWeekCheck.monthCells >= 28, `Month overview renders calendar cells (got ${calWeekCheck.monthCells})`);
     assert.equal(calWeekCheck.deferredAfterEntry, 0, 'off-screen columns hydrate automatically after entry');
@@ -227,12 +231,13 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     }
     assert.equal(calWeekCheck.weekBodyAfterClose, 0, 'closing Week clears board DOM');
 
-    const monthBoundary = await page.evaluate(() => {
+    const monthBoundary = await page.evaluate(async () => {
       save([
         { hid: 'last-in-march', name: 'Last March log', type: 'keepup', logs: [new Date(2024, 2, 31, 23, 30).getTime()] },
         { hid: 'first-in-april', name: 'First April log', type: 'keepup', logs: [new Date(2024, 3, 1, 0, 30).getTime()] },
       ]);
       openCalendarOverview({ range: 'month', dayKey: '2024-03-31' });
+      await new Promise(resolve=>afterSheetEntry('overview-sheet',resolve));
       return {
         marchLog: document.querySelector('#overview-calendar [data-log-day="2024-03-31"]').classList.contains('has-entry'),
         aprilLog: document.getElementById('overview-list').textContent.includes('First April log'),
