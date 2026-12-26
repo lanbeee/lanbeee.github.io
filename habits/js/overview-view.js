@@ -121,7 +121,7 @@ function renderOverviewFilters(data,library,opts = {}){
   let raw;
   try{ raw = localStorage.getItem(KEY); }catch(_){}
   const cacheKey = JSON.stringify([
-    rev,Math.floor(Date.now() / 60000),library.length,data.length,minimal,selection,query,
+    rev,Math.floor(Date.now() / 60000),library.length,data.length,minimal,selection,
     sortSettings?.calendarIgnores,(sortSettings?.locations || []).map(l=>[l.id,l.name,l.placeType]),sortSettings?.topics
   ]);
   if(raw !== undefined && raw === _overviewFilterRaw && cacheKey === _overviewFilterCacheKey
@@ -132,6 +132,7 @@ function renderOverviewFilters(data,library,opts = {}){
       btn.classList.toggle('on',on);
       btn.setAttribute('aria-pressed',String(on));
     });
+    if(includeSheet && typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('calendar-filter', query);
     return;
   }
   const activeCountFast = typeof countActiveFilters === 'function' ? countActiveFilters(selection) : 0;
@@ -1125,8 +1126,7 @@ function renderOverview({cachedOnly = false} = {}){
     rev,Math.floor(Date.now() / 60000),overviewRangeFilter,overviewRecentOffset,overviewMonthOffset,
     overviewListPane,_overviewListExpanded,overviewFilterSelection(),
     typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(sortSettings?.minimalMode),
-    sortSettings?._weatherContext?.revision,
-    $('calendar-filter-sheet')?.classList.contains('open'),filterSheetQuery('calendar-filter')
+    sortSettings?._weatherContext?.revision
   ]);
   if(raw !== undefined && raw === _overviewLastRenderRaw && renderKey === _overviewLastRenderKey
     && sortRaw === _overviewLastSortRaw && week === _overviewLastRenderWeek

@@ -15,7 +15,7 @@ body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-she
 }
 /* These phone pages close immediately. Keep their controls in the DOM but
    skip their layout and paint while another page or the keyboard is moving. */
-body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-sheet,#overview-sheet,#week-sheet,#settings-sheet,#sample-habits-sheet,#assistant-sheet,#feedback-sheet,#home-filter-sheet,#calendar-filter-sheet,#locations-manager-sheet,#weather-manager-sheet,#busy-manager-sheet):not(.open){
+body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-sheet,#overview-sheet,#week-sheet,#settings-sheet,#sample-habits-sheet,#assistant-sheet,#feedback-sheet,#home-filter-sheet,#calendar-filter-sheet,#locations-manager-sheet,#weather-manager-sheet,#busy-manager-sheet,#bulk-edit-sheet,#bulk-batch-sheet,#slipped-sheet,#weather-context-sheet,#weather-metric-sheet,#weather-agenda-sheet,#free-time-sheet,#presence-picker-sheet):not(.open){
   content-visibility:hidden;
 }
 /* During phone entry keep the header and close control usable. Hide the
@@ -142,6 +142,11 @@ body[data-pane-count="1"] #add-sheet{background:var(--bg);}
   body.native-ios[data-pane-count="1"] .add-sheet{
     transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
   }
+}
+/* A keyboard dismissing from the previous page must not resize an entering
+   page during its slide. Focused fields still follow the IME. */
+body.native-ios[data-pane-count="1"] .sheet-entering > :is(.add-sheet,.feedback-sheet):not(:focus-within){
+  height:100%;max-height:100%;transition:none;
 }
 .add-content{
   flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
@@ -439,8 +444,8 @@ body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-shee
 body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-sheet,#presence-picker-sheet) > .sheet{
   max-height:100%;padding-block:8px;
 }
-body.keyboard-visible[data-pane-count="1"] .settings-sheet{padding-top:calc(6px + var(--content-safe-top));}
-body.keyboard-visible[data-pane-count="1"] .settings-page-head{margin-bottom:4px;}
-body.keyboard-visible[data-pane-count="1"] :is(.feedback-head,.manager-sheet:focus-within .manager-head){
+body.keyboard-visible[data-pane-count="1"] .settings-sheet:focus-within{padding-top:calc(6px + var(--content-safe-top));}
+body.keyboard-visible[data-pane-count="1"] .settings-sheet:focus-within .settings-page-head{margin-bottom:4px;}
+body.keyboard-visible[data-pane-count="1"] :is(.feedback-sheet:focus-within .feedback-head,.manager-sheet:focus-within .manager-head){
   padding-block:calc(4px + var(--content-safe-top)) 4px;
 }

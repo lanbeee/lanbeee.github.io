@@ -977,14 +977,14 @@ body[data-pane-count="1"] .settings-sheet.detail-search-open .settings-page-head
 }
 
 /* Keep search and results together while typing on a phone. */
-body.keyboard-visible[data-pane-count="1"] .home-page > .home-filter-sheet{
+body.keyboard-visible[data-pane-count="1"] .home-page > .home-filter-sheet:focus-within{
   padding-block:6px;overflow-y:auto;
 }
-body.keyboard-visible[data-pane-count="1"] .home-page .home-filter-sheet-head{
+body.keyboard-visible[data-pane-count="1"] .home-page .home-filter-sheet:focus-within .home-filter-sheet-head{
   padding-block:0;margin-bottom:6px;
 }
-body.keyboard-visible[data-pane-count="1"] .home-filter-sheet :is(.about-copy,.filter-links-row){display:none;}
-body.keyboard-visible[data-pane-count="1"] .home-filter-groups{min-height:88px;}
+body.keyboard-visible[data-pane-count="1"] .home-filter-sheet:focus-within :is(.about-copy,.filter-links-row){display:none;}
+body.keyboard-visible[data-pane-count="1"] .home-filter-sheet:focus-within .home-filter-groups{min-height:88px;}
 
 /* ── Add sheet: steady, borderless, zero-friction form polish ─────────────── */
 .add-sheet .add-sheet-head{

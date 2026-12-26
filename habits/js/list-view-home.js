@@ -1276,22 +1276,20 @@ function filterOptionCount(items, selection, dimension, key){
   return (items || []).filter(h=>matchesFilterSelection(h, next)).length;
 }
 
-function filterChoiceMatchesQuery(choice, kind, groupTitle, query){
-  if(!query)return true;
-  const hay = `${filterChoiceLabel(choice, kind)} ${choice.title || ''} ${choice.key || ''} ${groupTitle || ''}`.toLowerCase();
-  return hay.includes(query);
+function filterChoiceSearchText(choice, kind, groupTitle){
+  return `${filterChoiceLabel(choice, kind)} ${choice.title || ''} ${choice.key || ''} ${groupTitle || ''}`.toLowerCase();
 }
 
-function filterGroupHtml({prefix, attrPrefix, kind, title, hint, choices, selected, items, selection, searchQuery = ''}){
+function filterChoiceMatchesQuery(choice, kind, groupTitle, query){
+  if(!query)return true;
+  return filterChoiceSearchText(choice, kind, groupTitle).includes(query);
+}
+
+function filterGroupHtml({prefix, attrPrefix, kind, title, hint, choices, selected, items, selection}){
   if(!choices || choices.length < 2)return '';
   const ci = kind === 'topic';
   const selectedKeys = filterSelectedKeys(selected);
-  const query = String(searchQuery || '').trim().toLowerCase();
-  const visibleChoices = query
-    ? choices.filter(choice=>choice.key !== 'all' && filterChoiceMatchesQuery(choice, kind, title, query))
-    : choices;
-  if(!visibleChoices.length)return '';
-  const options = visibleChoices.map(choice=>{
+  const options = choices.map(choice=>{
     const on = choice.key === 'all'
       ? selectedKeys.length === 0
       : filterHasKey(selected, choice.key, {caseInsensitive:ci});
@@ -1302,7 +1300,8 @@ function filterGroupHtml({prefix, attrPrefix, kind, title, hint, choices, select
     const prioCls = kind === 'priority' && choice.key !== 'all' ? ` is-${choice.key}` : '';
     const zeroCls = choice.key !== 'all' && count === 0 && !on ? ' is-zero' : '';
     const extra = `${choice.key === 'all' ? ' is-all' : ''}${filterChoiceIsOverdue(choice.key) ? ' is-overdue' : ''}${prioCls}${zeroCls}`;
-    return `<button type="button" class="home-filter-option ${kind}${extra}${on ? ' on' : ''}" data-${attrPrefix}-${kind}="${escapeHtml(choice.key)}" aria-pressed="${on}"${titleAttr}>
+    const searchAttr = choice.key === 'all' ? '' : ` data-filter-search="${escapeHtml(filterChoiceSearchText(choice, kind, title))}"`;
+    return `<button type="button" class="home-filter-option ${kind}${extra}${on ? ' on' : ''}" data-${attrPrefix}-${kind}="${escapeHtml(choice.key)}" aria-pressed="${on}"${titleAttr}${searchAttr}>
       <i class="ti ${icon} home-filter-option-icon" aria-hidden="true"></i>
       <span><b>${escapeHtml(label)}</b><small>${count} ${count === 1 ? 'item' : 'items'}</small></span>
       <span class="home-filter-check-box" aria-hidden="true"><i class="ti ti-check home-filter-check"></i></span>
@@ -1372,16 +1371,11 @@ function libraryFilterView({prefix, attrPrefix, items, selection, topicChoices, 
     });
   });
   const hasAnyGroup = groups.some(group=>group.choices && group.choices.length >= 2);
-  const rawQuery = String(searchQuery || '').trim();
   const groupHtmlList = groups.map(group=>filterGroupHtml({
     prefix, attrPrefix, kind:group.kind, title:group.title, hint:group.hint,
-    choices:group.choices, selected:selection[group.kind] || 'all', items:list, selection, searchQuery:rawQuery
+    choices:group.choices, selected:selection[group.kind] || 'all', items:list, selection
   })).filter(Boolean);
-  const groupsHtml = groupHtmlList.length
-    ? groupHtmlList.join('')
-    : (rawQuery && hasAnyGroup
-      ? `<div class="home-filter-search-empty"><i class="ti ti-search-off" aria-hidden="true"></i><p>No filter matches “${escapeHtml(rawQuery)}”</p><button type="button" class="btn" data-clear-filter-search="${escapeHtml(prefix)}">Clear search</button></div>`
-      : '');
+  const groupsHtml = groupHtmlList.join('');
   const matchedCount = list.filter(h=>matchesFilterSelection(h, selection)).length;
   const clearAllHtml = chips.length >= 3
     ? `<button type="button" class="home-clear-all-filters" data-clear-${attrPrefix}-all="1">Clear all</button>`
@@ -1395,6 +1389,78 @@ function libraryFilterView({prefix, attrPrefix, items, selection, topicChoices, 
     totalCount:list.length,
     hasAnyGroup
   };
+}
+
+// Cache mounted filter-sheet group/option nodes so searching detaches only
+// non-matching buttons and reattaches them on backspace/clear with zero
+// innerHTML, zero load(), and zero Home/Calendar rebuilds.
+const _filterSheetDomCache = new WeakMap();
+
+function captureFilterSheetDomCache(groups){
+  if(!groups)return null;
+  const sections = [...groups.querySelectorAll(':scope > .home-filter-group')].map(section=>{
+    const grid = section.querySelector('.home-filter-option-grid');
+    const options = grid ? [...grid.children] : [];
+    return {section,grid,options};
+  });
+  const entry = {sections,empty:null};
+  _filterSheetDomCache.set(groups,entry);
+  return entry;
+}
+
+function applyFilterSheetQuery(prefix, value = filterSheetQuery(prefix)){
+  const rawQuery = String(value || '').trim();
+  const query = rawQuery.toLowerCase();
+  const searchInput = $(`${prefix}-search`);
+  const searchClear = $(`${prefix}-search-clear`);
+  if(searchInput && searchInput.value !== String(value || ''))searchInput.value = String(value || '');
+  if(searchClear)searchClear.hidden = !rawQuery;
+  const groups = $(`${prefix}-groups`);
+  if(!groups)return;
+  const cache = _filterSheetDomCache.get(groups) || captureFilterSheetDomCache(groups);
+  if(!cache)return;
+  const mountedSections = [];
+  for(const {section,grid,options} of cache.sections){
+    if(!grid)continue;
+    const matched = [];
+    for(const btn of options){
+      const match = !query || (!btn.classList.contains('is-all') && (btn.dataset.filterSearch || '').includes(query));
+      if(match)matched.push(btn);
+    }
+    if(matched.length){
+      const wanted = new Set(matched);
+      for(const child of Array.from(grid.children)){
+        if(!wanted.has(child))child.remove();
+      }
+      let next = grid.firstElementChild;
+      for(const btn of matched){
+        if(btn === next)next = next.nextElementSibling;
+        else grid.insertBefore(btn,next);
+      }
+      mountedSections.push(section);
+    }
+  }
+  const wantedSections = new Set(mountedSections);
+  for(const child of Array.from(groups.children)){
+    if(!wantedSections.has(child))child.remove();
+  }
+  let nextSec = groups.firstElementChild;
+  for(const section of mountedSections){
+    if(section === nextSec)nextSec = nextSec.nextElementSibling;
+    else groups.insertBefore(section,nextSec);
+  }
+  if(rawQuery && cache.sections.length > 0 && mountedSections.length === 0){
+    if(!cache.empty){
+      const empty = document.createElement('div');
+      empty.className = 'home-filter-search-empty';
+      empty.innerHTML = `<i class="ti ti-search-off" aria-hidden="true"></i><p></p><button type="button" class="btn" data-clear-filter-search="${escapeHtml(prefix)}">Clear search</button>`;
+      cache.empty = empty;
+    }
+    cache.empty.querySelector('p').textContent = `No filter matches “${rawQuery}”`;
+    groups.appendChild(cache.empty);
+  }
+  const jump = $(`${prefix}-jump`);
+  if(jump)jump.hidden = cache.sections.length < 3 || Boolean(rawQuery);
 }
 
 function syncFilterSheetChrome({prefix, view, surfaceLabel}){
@@ -1435,6 +1501,7 @@ function syncFilterSheetChrome({prefix, view, surfaceLabel}){
   if(groups){
     const prevScroll = groups.scrollTop;
     groups.innerHTML = view.groupsHtml;
+    captureFilterSheetDomCache(groups);
     groups.scrollTop = prevScroll;
     const jump = $(`${prefix}-jump`);
     if(jump){
@@ -1449,6 +1516,7 @@ function syncFilterSheetChrome({prefix, view, surfaceLabel}){
         section.querySelector('button')?.focus({preventScroll:true});
       };
     }
+    applyFilterSheetQuery(prefix, query);
   }
 }
 
@@ -1534,7 +1602,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     ? matchLocationId(currentCoord.lat, currentCoord.lng, registry) : null;
   const nativeBgOn = Boolean(typeof nativeBackgroundLastState !== 'undefined' && nativeBackgroundLastState?.background);
   const cacheKey = JSON.stringify([
-    rev,data.length,Math.floor(Date.now() / 60000),selection,query,sortSettings?.showSnoozed,
+    rev,data.length,Math.floor(Date.now() / 60000),selection,sortSettings?.showSnoozed,
     sortSettings?.calendarIgnores,sortSettings?.pinnedLocationId,anchor,
     liveOptIn,hasLiveCoord,gpsMatchedId,nativeBgOn,
     presence && [presence.kind,presence.name,presence.gps,Boolean(presence.pinned),presence.metres != null ? Math.round(presence.metres / 50) : null],
@@ -1542,6 +1610,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
   ]);
   if(raw !== undefined && raw === _homeTagFilterRenderedRaw && cacheKey === _homeTagFilterRenderedKey
     && wrap.childElementCount > 0 && (!groups || groups.childElementCount > 0)){
+    applyFilterSheetQuery('home-filter', query);
     return;
   }
   // "Real" usage = at least one habit carries this dimension. Without this

@@ -454,6 +454,11 @@ const scheduleSearchRender = () => {
   },SEARCH_RENDER_DEBOUNCE_MS);
 };
 $('habit-search').addEventListener('input',e=>{
+  if(e.isComposing)return;
+  searchQuery = e.target.value;
+  scheduleSearchRender();
+});
+$('habit-search').addEventListener('compositionend',e=>{
   searchQuery = e.target.value;
   scheduleSearchRender();
 });

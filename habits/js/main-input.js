@@ -768,7 +768,10 @@ $('picker-env-seg')?.addEventListener('click',e=>{
 $('loc-open-picker')?.addEventListener('click',()=>openLocationPicker());
 $('picker-search-btn')?.addEventListener('click',searchPickerLocations);
 $('picker-search')?.addEventListener('keydown',e=>{ if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); searchPickerLocations(); } });
-$('picker-search')?.addEventListener('input',handlePickerSearchInput);
+$('picker-search')?.addEventListener('input',e=>{
+  if(!e.isComposing)handlePickerSearchInput();
+});
+$('picker-search')?.addEventListener('compositionend',handlePickerSearchInput);
 $('picker-search')?.addEventListener('focus',showPickerRecents);
 $('picker-search-back')?.addEventListener('click',()=>leavePickerSearch({focusMap:true}));
 document.querySelector('.picker-search-scope')?.addEventListener('click',e=>{
@@ -1273,7 +1276,8 @@ $('calendar-filter-groups')?.addEventListener('click',e=>{
   const clearSearch = e.target.closest('[data-clear-filter-search]');
   if(clearSearch){
     setFilterSheetQuery('calendar-filter', '');
-    renderOverview();
+    if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('calendar-filter', '');
+    else renderOverview();
     return;
   }
   const clearGroup = e.target.closest('[data-clear-overview-group]');
@@ -1294,12 +1298,20 @@ $('calendar-filter-groups')?.addEventListener('click',e=>{
   syncSharedFilterSurfaces('calendar');
 });
 $('calendar-filter-search')?.addEventListener('input',e=>{
+  if(e.isComposing)return;
   setFilterSheetQuery('calendar-filter', e.target.value);
-  renderOverview();
+  if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('calendar-filter', e.target.value);
+  else renderOverview();
+});
+$('calendar-filter-search')?.addEventListener('compositionend',e=>{
+  setFilterSheetQuery('calendar-filter', e.target.value);
+  if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('calendar-filter', e.target.value);
+  else renderOverview();
 });
 $('calendar-filter-search-clear')?.addEventListener('click',()=>{
   setFilterSheetQuery('calendar-filter', '');
-  renderOverview();
+  if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('calendar-filter', '');
+  else renderOverview();
   $('calendar-filter-search')?.focus();
 });
 const closeCalendarFilters = ()=>closeSheet('calendar-filter-sheet');
@@ -1394,7 +1406,8 @@ $('home-filter-groups')?.addEventListener('click',e=>{
   const clearSearch = e.target.closest('[data-clear-filter-search]');
   if(clearSearch){
     setFilterSheetQuery('home-filter', '');
-    renderHomeTagFilter(load());
+    if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('home-filter', '');
+    else renderHomeTagFilter(load());
     return;
   }
   const clearGroup = e.target.closest('[data-clear-home-group]');
@@ -1414,12 +1427,20 @@ $('home-filter-groups')?.addEventListener('click',e=>{
   }
 });
 $('home-filter-search')?.addEventListener('input',e=>{
+  if(e.isComposing)return;
   setFilterSheetQuery('home-filter', e.target.value);
-  renderHomeTagFilter(load());
+  if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('home-filter', e.target.value);
+  else renderHomeTagFilter(load());
+});
+$('home-filter-search')?.addEventListener('compositionend',e=>{
+  setFilterSheetQuery('home-filter', e.target.value);
+  if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('home-filter', e.target.value);
+  else renderHomeTagFilter(load());
 });
 $('home-filter-search-clear')?.addEventListener('click',()=>{
   setFilterSheetQuery('home-filter', '');
-  renderHomeTagFilter(load());
+  if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('home-filter', '');
+  else renderHomeTagFilter(load());
   $('home-filter-search')?.focus();
 });
 $('home-filter-reset')?.addEventListener('click',()=>{
@@ -1445,7 +1466,10 @@ document.querySelectorAll('[data-filter-settings]').forEach(button=>{
     if(typeof openSettingsSheet === 'function')openSettingsSheet();
   });
 });
-$('presence-query')?.addEventListener('input',filterPresencePlaces);
+$('presence-query')?.addEventListener('input',e=>{
+  if(!e.isComposing)filterPresencePlaces();
+});
+$('presence-query')?.addEventListener('compositionend',filterPresencePlaces);
 $('presence-picker-chips')?.addEventListener('click',async e=>{
   const liveToggle = e.target.closest('[data-presence-live-toggle]');
   if(liveToggle){

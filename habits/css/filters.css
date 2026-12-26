@@ -531,7 +531,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .home-filter-sheet .home-fi
   border-right:1.5px solid var(--text2);border-bottom:1.5px solid var(--text2);transform:rotate(45deg);pointer-events:none;
 }
 .home-filter-sheet .home-filter-group-head > span{font-size:15px;letter-spacing:-.02em;}
-.home-filter-group + .home-filter-group{padding-top:14px;border-top:1px solid var(--border);}
+.home-filter-group:not([hidden]) ~ .home-filter-group:not([hidden]){padding-top:14px;border-top:1px solid var(--border);}
 .home-filter-sheet .home-filter-option:not(.on){background:var(--bg2);}
 .home-filter-sheet .home-filter-option.on:not(.is-all){box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 25%,transparent);}
 .home-filter-sheet .home-filter-option.is-zero{background:transparent;opacity:.72;min-height:44px;padding-block:3px;}

@@ -78,6 +78,84 @@ function busyManagerKey(){
   return JSON.stringify([s.blockedTimes,s.locations,s.prayerIslamicNames,s.use24HourTime,search,filter,sort]);
 }
 
+function busyManagerSearchKey(){
+  const {filter,sort,bulkMode} = busyManagerState;
+  if(bulkMode)return null;
+  const s = sortSettings;
+  return JSON.stringify([s.blockedTimes,s.locations,s.prayerIslamicNames,s.use24HourTime,filter,sort]);
+}
+
+function busyManagerFilteredVisible(blocks, locations){
+  const state = busyManagerState;
+  const query = state.search.trim().toLocaleLowerCase();
+  const visible = blocks.map((block,index)=>({block,index})).filter(({block})=>{
+    const place = locations.find(loc=>loc.id === block.locationId);
+    const text = [block.label,place?.name,place?.label,place?.address].filter(Boolean).join(' ').toLocaleLowerCase();
+    if(query && !text.includes(query))return false;
+    if(state.filter === 'daily')return !block.days.length && !block.ordinalWeekdays.length;
+    if(state.filter === 'weekly')return block.days.length || block.ordinalWeekdays.length;
+    if(state.filter === 'relative')return block.startAnchor || block.endAnchor;
+    if(state.filter === 'place')return Boolean(block.locationId);
+    return true;
+  });
+  if(state.sort === 'name')visible.sort((a,b)=>a.block.label.localeCompare(b.block.label) || a.index-b.index);
+  if(state.sort === 'start'){
+    const start = b=>resolveBlockedTimeMinutes(b,'start',dayStart(Date.now())) ?? b.start;
+    visible.sort((a,b)=>start(a.block)-start(b.block) || a.index-b.index);
+  }
+  return visible;
+}
+
+// Reuse clean busy-time editors while refining a search query (including on
+// native iOS and with prayer-anchored blocks). Uncommitted edits clear
+// managerRenders via invalidateManagerEdit and fall back to a clean rebuild.
+function searchManagerBusyTimes(value){
+  const wrap = $('blocked-time-list');
+  const cached = wrap ? managerRenders.get(wrap) : null;
+  const sKey = busyManagerSearchKey();
+  const reuse = Boolean(wrap && cached && sKey && cached.searchKey === sKey
+    && cached.rows.length === wrap.childElementCount
+    && cached.rows.every((row,i)=>row === wrap.children[i]));
+  busyManagerState.search = value;
+  if(!reuse){
+    renderBlockedTimeControls();
+    return;
+  }
+  const editors = cached.editors || new Map(cached.rows.map(row=>[Number(row.dataset.blockedRow),row]));
+  const blocks = cached.blocks || normalizeBlockedTimes(sortSettings.blockedTimes);
+  const locations = cached.locations || locationOptions();
+  $('busy-manager-search-clear').hidden = !busyManagerState.search;
+  const visible = busyManagerFilteredVisible(blocks, locations);
+  busyManagerState.visible = visible.map(row=>row.index);
+  const empty = $('busy-manager-empty');
+  if(empty){
+    empty.hidden = visible.length > 0;
+    empty.innerHTML = blocks.length
+      ? 'No busy times match. <button type="button" class="mini-text-btn" data-busy-reset>clear search &amp; filters</button>'
+      : 'No busy times yet.';
+  }
+  const wanted = new Set(busyManagerState.visible);
+  for(const row of Array.from(wrap.children)){
+    if(!wanted.has(Number(row.dataset.blockedRow)))row.remove();
+  }
+  let next = wrap.firstElementChild;
+  for(const {index} of visible){
+    const row = editors.get(index);
+    if(!row){
+      renderBlockedTimeControls();
+      return;
+    }
+    if(row === next)next = next.nextElementSibling;
+    else wrap.insertBefore(row,next);
+  }
+  managerRenders.set(wrap,{
+    key:busyManagerKey(),
+    searchKey:sKey,
+    rows:Array.from(wrap.children),
+    editors,blocks,locations
+  });
+}
+
 function openBusyManager(opts = {}){
   if(opts.search != null)Object.assign(busyManagerState,{search:String(opts.search),filter:'all'});
   if(opts.fromAdd && $('add-sheet').classList.contains('open'))closeSheet('add-sheet');
@@ -132,23 +210,8 @@ function renderBusyManagerChrome(blocks){
   $('busy-bulk-toggle').setAttribute('aria-pressed',String(state.bulkMode));
   const filters = [['all','All'],['daily','Every day'],['weekly','Selected days'],['relative','Relative times'],['place','With a place']];
   $('busy-manager-filters').innerHTML = filters.map(([key,label])=>`<button type="button" class="manager-filter-chip${state.filter === key ? ' on' : ''}" data-busy-filter="${key}" aria-pressed="${state.filter === key}">${label}</button>`).join('');
-  const query = state.search.trim().toLocaleLowerCase();
   const locations = locationOptions();
-  const visible = blocks.map((block,index)=>({block,index})).filter(({block})=>{
-    const place = locations.find(loc=>loc.id === block.locationId);
-    const text = [block.label,place?.name,place?.label,place?.address].filter(Boolean).join(' ').toLocaleLowerCase();
-    if(query && !text.includes(query))return false;
-    if(state.filter === 'daily')return !block.days.length && !block.ordinalWeekdays.length;
-    if(state.filter === 'weekly')return block.days.length || block.ordinalWeekdays.length;
-    if(state.filter === 'relative')return block.startAnchor || block.endAnchor;
-    if(state.filter === 'place')return Boolean(block.locationId);
-    return true;
-  });
-  if(state.sort === 'name')visible.sort((a,b)=>a.block.label.localeCompare(b.block.label) || a.index-b.index);
-  if(state.sort === 'start'){
-    const start = b=>resolveBlockedTimeMinutes(b,'start',dayStart(Date.now())) ?? b.start;
-    visible.sort((a,b)=>start(a.block)-start(b.block) || a.index-b.index);
-  }
+  const visible = busyManagerFilteredVisible(blocks, locations);
   state.visible = visible.map(row=>row.index);
   const empty = $('busy-manager-empty');
   empty.hidden = visible.length > 0;
@@ -289,6 +352,19 @@ function renderBlockedTimeControls(opts = {}){
     wrap.querySelectorAll('input,select,button').forEach(control=>{
       if(!control.matches('[data-busy-select]'))control.disabled = true;
     });
+  }else{
+    const sKey = busyManagerSearchKey();
+    if(sKey){
+      const rows = Array.from(wrap.children);
+      managerRenders.set(wrap,{
+        key:busyManagerKey(),
+        searchKey:sKey,
+        rows,
+        editors:new Map(rows.map(row=>[Number(row.dataset.blockedRow),row])),
+        blocks,
+        locations:locationOptions()
+      });
+    }
   }
 }
 
@@ -332,13 +408,14 @@ $('busy-manager-sheet')?.addEventListener('click',event=>{
   if(event.target === event.currentTarget && !sheetBackdropArmed('busy-manager-sheet'))closeBusyManager();
 });
 $('busy-manager-search')?.addEventListener('input',event=>{
-  busyManagerState.search = event.target.value;
-  renderBlockedTimeControls();
+  if(!event.isComposing)searchManagerBusyTimes(event.target.value);
+});
+$('busy-manager-search')?.addEventListener('compositionend',event=>{
+  searchManagerBusyTimes(event.target.value);
 });
 $('busy-manager-search-clear')?.addEventListener('click',()=>{
-  busyManagerState.search = '';
   $('busy-manager-search').value = '';
-  renderBlockedTimeControls();
+  searchManagerBusyTimes('');
   $('busy-manager-search').focus();
 });
 $('busy-manager-sort')?.addEventListener('change',event=>{

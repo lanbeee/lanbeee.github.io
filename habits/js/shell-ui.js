@@ -1648,7 +1648,7 @@ const managerRenders = new WeakMap();
 function openManagerSheet(id,listId,keyForView,render,options,refreshLive){
   const list = $(listId);
   const cached = managerRenders.get(list);
-  if(cached && !$(id).classList.contains('open') &&
+  if(cached && cached.key !== null && !$(id).classList.contains('open') &&
     cached.rows.length === list.childElementCount &&
     cached.rows.every((row,i)=>row === list.children[i]) &&
     cached.key === keyForView()){
@@ -1834,8 +1834,12 @@ function closeSheet(id){
   rememberBrowserPageScroll();
   // Reset after saving history while the visible layout is still current.
   // Setting scrollTop on a warm reopen would force the first layout on tap.
-  if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet'){
-    $(id).querySelector('.manager-body').scrollTop = 0;
+  if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet'){
+    const body = $(id).querySelector('.manager-body');
+    if(body)body.scrollTop = 0;
+  }else if(id === 'weather-context-sheet' || id === 'slipped-sheet' || id === 'free-time-sheet'){
+    const panel = $(id).querySelector('.context-sheet');
+    if(panel)panel.scrollTop = 0;
   }
   // If this sheet is currently mounted in the pane, unmount it instead.
   const pane = getPane();
@@ -1849,11 +1853,13 @@ function closeSheet(id){
   }
   if(id === 'home-filter-sheet' && typeof setFilterSheetQuery === 'function' && filterSheetQuery('home-filter')){
     setFilterSheetQuery('home-filter', '');
-    if(typeof renderHomeTagFilter === 'function')renderHomeTagFilter(load());
+    if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('home-filter', '');
+    else if(typeof renderHomeTagFilter === 'function')renderHomeTagFilter(load());
   }
   if(id === 'calendar-filter-sheet' && typeof setFilterSheetQuery === 'function' && filterSheetQuery('calendar-filter')){
     setFilterSheetQuery('calendar-filter', '');
-    if(typeof renderOverview === 'function')renderOverview();
+    if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('calendar-filter', '');
+    else if(typeof renderOverview === 'function')renderOverview();
   }
   if(returningSearchDock && $(id)?.contains(returningSearchDock)){
     clearTimeout(nativeIosKeyboardHideTimer);

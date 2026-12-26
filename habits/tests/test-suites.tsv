@@ -171,3 +171,4 @@ event-relative-emoji-header-test.js	ui	once
 home-log-hint-test.js	ui	once
 font-stack-test.js	ui	once
 week-reopen-test.js	ui	once
+search-and-context-cache-test.js	ui	once

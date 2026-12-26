@@ -1788,7 +1788,8 @@ function renderPresencePickerBody(){
   $('presence-list').innerHTML = places.map(({loc,distance})=>{
     const selected = presence.kind === 'at' && presence.id === loc.id;
     const address = loc.address && loc.address !== loc.name ? loc.address : '';
-    return `<button type="button" class="presence-row" data-presence-pick="${escapeHtml(loc.id)}" aria-pressed="${Boolean(vm.pinned && selected)}">
+    const searchText = `${loc.name || ''} ${address}`.toLocaleLowerCase();
+    return `<button type="button" class="presence-row" data-presence-pick="${escapeHtml(loc.id)}" data-presence-search="${escapeHtml(searchText)}" aria-pressed="${Boolean(vm.pinned && selected)}">
       <i class="ti ${presencePlaceIcon(loc)}" aria-hidden="true"></i>
       <span>${escapeHtml(loc.name)} ${address ? `<small>${escapeHtml(address)}</small>` : ''}</span>
       ${selected ? `<em>${vm.pinned ? 'Pinned' : presence.gps ? 'Here' : 'Last known'}</em>`
@@ -1803,7 +1804,8 @@ function filterPresencePlaces(){
   const rows = $('presence-list').children;
   let count = 0;
   for(const row of rows){
-    row.hidden = !row.querySelector('span').textContent.toLocaleLowerCase().includes(query);
+    const text = row.dataset.presenceSearch ?? (row.querySelector('span')?.textContent.toLocaleLowerCase() || '');
+    row.hidden = Boolean(query) && !text.includes(query);
     if(!row.hidden)count++;
   }
   $('presence-empty').textContent = rows.length ? 'No matching places' : 'Add a place in Manage places.';

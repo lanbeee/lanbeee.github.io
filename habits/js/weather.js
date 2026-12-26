@@ -3004,8 +3004,14 @@ function renderWeatherContextSheet(model){
     if(!content)return;
     const existingSwitch=content.querySelector(':scope > .free-day-switch');
     const existingBody=content.querySelector(':scope > .weather-day-body');
-    if(existingSwitch && existingBody && plannerDaySwitchSync(existingSwitch,dayKey,'data-weather-day',switchHtml)){
-      existingBody.innerHTML=bodyHtml;
+    if(existingSwitch && plannerDaySwitchSync(existingSwitch,dayKey,'data-weather-day',switchHtml)){
+      if(existingBody)existingBody.innerHTML=bodyHtml;
+      else{
+        const body=document.createElement('div');
+        body.className='weather-day-body';
+        body.innerHTML=bodyHtml;
+        content.appendChild(body);
+      }
     }else{
       content.innerHTML=`${switchHtml}<div class="weather-day-body">${bodyHtml}</div>`;
       plannerDaySwitchReveal(content);
@@ -3058,8 +3064,157 @@ function renderWeatherContextSheet(model){
 // The day the forecast context sheet is showing; the metric drill-down reads
 // it so it always describes the same day as the summary cards.
 let _weatherContextDay=null;
-let _weatherContextAgendaRows=[];
+let _weatherContextAgendaRows=null;
 let _weatherMetricKey='';
+
+// Bounded in-memory cache of rendered weather context days so reopening the
+// same day (or switching back and forth between days) paints immediately with
+// no skeleton flash or SVG rebuild. Stale hour ticks refresh quietly post-slide.
+const WEATHER_CONTEXT_CACHE_LIMIT=8;
+const _weatherContextCache=new Map();
+let _weatherContextActiveCache=null;
+
+function ensureWeatherContextAgendaRows(){
+  if(_weatherContextAgendaRows===null && _weatherContextDay!=null){
+    _weatherContextAgendaRows=weatherAgendaComparisonRows(_weatherContextDay,_weatherDayContext);
+  }
+  return _weatherContextAgendaRows || [];
+}
+
+function weatherContextCacheKey(dayBase,focusHid,overlayKeys,settings){
+  const key=weatherRequestedDayKey(dayBase);
+  if(!key)return null;
+  const ctx=settings?._weatherContext;
+  const todayKey=typeof dateKey==='function' ? dateKey(Date.now()) : '';
+  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const rev=typeof plannerDataRevision==='function' ? plannerDataRevision() : 0;
+  const weekSig=(typeof _homeRenderedWeek!=='undefined' && _homeRenderedWeek)
+    ? (_homeRenderedWeek.generatedAt || _homeRenderedWeek.days?.length || 1) : 0;
+  const ovWeekSig=(typeof _overviewWeekSnapshot!=='undefined' && _overviewWeekSnapshot)
+    ? (_overviewWeekSnapshot.generatedAt || _overviewWeekSnapshot.days?.length || 1) : 0;
+  return JSON.stringify([
+    key,todayKey,zone,String(focusHid || ''),(overlayKeys || ['temp']).join(','),
+    ctx?.revision || 0,ctx?.weeklyFetchedAt || 0,ctx?.nearFetchedAt || 0,
+    ctx?.timezone || '',String(settings?.homeCityName || ''),
+    weatherEffectiveTempUnit(settings),weatherEffectivePrecipUnit(settings),weatherEffectiveWindUnit(settings),
+    Boolean(settings?.use24HourTime),
+    typeof isMinimalMode==='function' ? isMinimalMode() : Boolean(settings?.minimalMode),
+    rev,weekSig,ovWeekSig
+  ]);
+}
+
+function weatherContextReadCache(dayBase,focusHid,overlayKeys,settings){
+  const key=weatherContextCacheKey(dayBase,focusHid,overlayKeys,settings);
+  if(!key)return null;
+  const entry=_weatherContextCache.get(key);
+  if(!entry)return null;
+  const dataRef=typeof loadReadonly==='function' ? loadReadonly() : null;
+  const weekRef=typeof _homeRenderedWeek!=='undefined' ? _homeRenderedWeek : null;
+  const ovWeekRef=typeof _overviewWeekSnapshot!=='undefined' ? _overviewWeekSnapshot : null;
+  if(entry.settingsRef!==settings || entry.dataRef!==dataRef
+    || entry.weekRef!==weekRef || entry.ovWeekRef!==ovWeekRef){
+    _weatherContextCache.delete(key);
+    return null;
+  }
+  _weatherContextCache.delete(key);
+  _weatherContextCache.set(key,entry);
+  return entry;
+}
+
+function weatherContextParkActive(){
+  if(!_weatherContextActiveCache)return;
+  const content=document.getElementById('weather-context-content');
+  const body=content?.querySelector(':scope > .weather-day-body');
+  if(body && body===_weatherContextActiveCache.bodyNode && body.isConnected){
+    body.remove();
+  }
+  _weatherContextActiveCache=null;
+}
+
+function weatherContextSaveCache(model,settings,overlayKeys){
+  const content=document.getElementById('weather-context-content');
+  const bodyNode=content?.querySelector(':scope > .weather-day-body');
+  if(!model || !bodyNode || !settings)return;
+  const key=weatherContextCacheKey(model.dayBase,model.focusHid,overlayKeys,settings);
+  if(!key)return;
+  const headEl=document.getElementById('weather-context-icon')?.closest('.context-sheet-head');
+  const entry={
+    key,
+    settingsRef:settings,
+    dataRef:typeof loadReadonly==='function' ? loadReadonly() : null,
+    weekRef:typeof _homeRenderedWeek!=='undefined' ? _homeRenderedWeek : null,
+    ovWeekRef:typeof _overviewWeekSnapshot!=='undefined' ? _overviewWeekSnapshot : null,
+    dayBase:model.dayBase,
+    focusHid:String(model.focusHid || ''),
+    overlayKeys:(overlayKeys || ['temp']).slice(),
+    hourBucket:Math.floor(Date.now()/3600000),
+    isToday:typeof dateKey==='function' && weatherRequestedDayKey(model.dayBase)===dateKey(Date.now()),
+    summary:model.summary,
+    head:{
+      sky:headEl?.dataset.sky || 'cloud',
+      iconHtml:document.getElementById('weather-context-icon')?.innerHTML || '',
+      eyebrow:document.getElementById('weather-context-eyebrow')?.textContent || 'Forecast',
+      title:document.getElementById('weather-context-title')?.textContent || 'weather',
+      sub:document.getElementById('weather-context-sub')?.textContent || ''
+    },
+    bodyNode,
+    chartMeta:_weatherPageChartMeta
+  };
+  _weatherContextCache.delete(key);
+  _weatherContextCache.set(key,entry);
+  while(_weatherContextCache.size>WEATHER_CONTEXT_CACHE_LIMIT){
+    const oldest=_weatherContextCache.keys().next().value;
+    _weatherContextCache.delete(oldest);
+  }
+  _weatherContextActiveCache=entry;
+}
+
+function weatherContextMountCached(entry,dayContext,{keepView = false} = {}){
+  const content=document.getElementById('weather-context-content');
+  if(!content || !entry?.bodyNode)return false;
+  const icon=document.getElementById('weather-context-icon');
+  const eyebrow=document.getElementById('weather-context-eyebrow');
+  const title=document.getElementById('weather-context-title');
+  const sub=document.getElementById('weather-context-sub');
+  const date=new Date(entry.dayBase).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  if(icon){
+    icon.closest('.context-sheet-head').dataset.sky=entry.head.sky;
+    if(icon.innerHTML!==entry.head.iconHtml)icon.innerHTML=entry.head.iconHtml;
+  }
+  if(eyebrow)eyebrow.textContent=entry.head.eyebrow;
+  if(title)title.textContent=entry.head.title;
+  if(sub)sub.textContent=entry.summary
+    ? `${date} · ${weatherDayFreshnessText(entry.summary)}`
+    : entry.head.sub;
+  content.removeAttribute('aria-busy');
+  const dayKey=typeof dateKey==='function' ? dateKey(entry.dayBase) : '';
+  const existingSwitch=content.querySelector(':scope > .free-day-switch');
+  const existingBody=content.querySelector(':scope > .weather-day-body');
+  if(existingBody!==entry.bodyNode){
+    weatherContextParkActive();
+    const switchHtml=plannerDaySwitchHtml(dayKey,'data-weather-day','see this forecast on another day','weather');
+    if(existingSwitch && plannerDaySwitchSync(existingSwitch,dayKey,'data-weather-day',switchHtml)){
+      if(existingBody && existingBody.isConnected)existingBody.replaceWith(entry.bodyNode);
+      else content.appendChild(entry.bodyNode);
+    }else{
+      content.innerHTML=switchHtml;
+      content.appendChild(entry.bodyNode);
+      plannerDaySwitchReveal(content);
+    }
+  }
+  _weatherContextActiveCache=entry;
+  _weatherContextDay=entry.dayBase;
+  _weatherFocusHid=entry.focusHid;
+  _weatherDayContext=dayContext;
+  _weatherContextAgendaRows=null;
+  _weatherOverlayKeys=entry.overlayKeys.slice();
+  if(!keepView){
+    _weatherMetricOverlays=[];
+    _weatherMetricKey='';
+  }
+  _weatherPageChartMeta=entry.chartMeta || null;
+  return true;
+}
 
 // Timed habit/task rows shown in the day's agenda, regardless of whether the
 // item opted into weather guidance. Blocked (busy) times are included so the
@@ -3101,7 +3256,7 @@ function weatherAgendaComparisonRows(dayBase,dayContext=null,data=null){
 function syncWeatherAgendaCompareButton(){
   const button=document.getElementById('weather-metric-agenda');
   if(!button)return;
-  const count=_weatherContextAgendaRows.length;
+  const count=ensureWeatherContextAgendaRows().length;
   button.hidden=!count;
   button.disabled=!count;
   button.innerHTML=`<i class="ti ti-calendar-time" aria-hidden="true"></i> day × weather${count>1?` (${count})`:''}`;
@@ -3110,7 +3265,29 @@ function syncWeatherAgendaCompareButton(){
 // Interactive entry can wait for the slide. Day changes and direct renders
 // still update synchronously so metric drill-downs see the new forecast.
 function showWeatherContextPage(dayBase,dayContext=null,focusHid=''){
-  if(weatherDayTimestamp(dayBase)==null)return;
+  const ts=weatherDayTimestamp(dayBase);
+  if(ts==null)return;
+  const sheet=document.getElementById('weather-context-sheet');
+  const settings=typeof sortSettings!=='undefined' && sortSettings ? sortSettings : loadSortSettings();
+  if(!sheet?.classList.contains('open')){
+    const cached=weatherContextReadCache(ts,focusHid,['temp'],settings);
+    if(cached && weatherContextMountCached(cached,dayContext)){
+      if(typeof openSheet==='function'){
+        openSheet('weather-context-sheet',{reopen:()=>showWeatherContextPage(dayBase,dayContext,focusHid)});
+      }
+      const staleHour=cached.isToday && cached.hourBucket!==Math.floor(Date.now()/3600000);
+      const sequence=sheet?.dataset.backSequence;
+      if(staleHour && typeof afterSheetEntry==='function'){
+        afterSheetEntry('weather-context-sheet',()=>{
+          if(!sheet?.classList.contains('open') || sequence!==sheet.dataset.backSequence)return;
+          openWeatherContextSheet(dayBase,dayContext,focusHid,{fromEntry:true,keepView:true});
+        });
+      }
+      if(focusHid)requestAnimationFrame(()=>document.querySelector(`#weather-context-content [data-weather-context-hid="${CSS.escape(focusHid)}"]`)?.scrollIntoView({block:'nearest'}));
+      return;
+    }
+    weatherContextParkActive();
+  }
   openDayContextPage('weather-context',()=>{
     _weatherOverlayKeys=['temp'];
     _weatherMetricOverlays=[];
@@ -3127,18 +3304,21 @@ function showWeatherContextPage(dayBase,dayContext=null,focusHid=''){
 function openWeatherContextSheet(dayBase,dayContext=null,focusHid='',opts={}){
   const model=weatherContextSheetModel(dayBase,dayContext,focusHid);
   if(!model)return false;
+  const settings=typeof sortSettings!=='undefined' && sortSettings ? sortSettings : loadSortSettings();
   const sheet=document.getElementById('weather-context-sheet');
   const alreadyOpen=Boolean(sheet?.classList.contains('open'));
   if(!alreadyOpen && !opts.keepView){
     _weatherOverlayKeys=['temp'];
     _weatherMetricOverlays=[];
   }
+  weatherContextParkActive();
   if(!renderWeatherContextSheet(model))return false;
   _weatherContextDay=model.dayBase;
   _weatherFocusHid=String(focusHid || '');
   _weatherDayContext=dayContext;
-  _weatherContextAgendaRows=weatherAgendaComparisonRows(model.dayBase,dayContext);
+  _weatherContextAgendaRows=null;
   if(!alreadyOpen)_weatherMetricKey='';
+  weatherContextSaveCache(model,settings,_weatherOverlayKeys);
   if(!alreadyOpen && typeof openSheet==='function'){
     openSheet('weather-context-sheet');
     const panel=sheet?.querySelector('.weather-context-sheet');
@@ -3156,7 +3336,14 @@ function switchWeatherContextDay(nextKey){
   const metricOpen=document.getElementById('weather-metric-sheet')?.classList.contains('open');
   const agendaOpen=document.getElementById('weather-agenda-sheet')?.classList.contains('open');
   const metricKey=_weatherMetricKey;
-  if(!openWeatherContextSheet(nextBase,dayContext,_weatherFocusHid,{keepView:true}))return;
+  const settings=typeof sortSettings!=='undefined' && sortSettings ? sortSettings : loadSortSettings();
+  const cached=weatherContextReadCache(nextBase,_weatherFocusHid,_weatherOverlayKeys,settings);
+  const freshCache=cached && (!cached.isToday || cached.hourBucket===Math.floor(Date.now()/3600000));
+  if(freshCache && weatherContextMountCached(cached,dayContext,{keepView:true})){
+    // Mounted cached day body in-place.
+  }else if(!openWeatherContextSheet(nextBase,dayContext,_weatherFocusHid,{keepView:true})){
+    return;
+  }
   if(metricOpen && metricKey){
     if(!renderWeatherMetricSheet(metricKey) && typeof closeSheet==='function')closeSheet('weather-metric-sheet');
   }
@@ -3380,7 +3567,8 @@ function renderWeatherMetricSheet(metricKey){
 
 function renderWeatherAgendaSheet(metricKey){
   const detail=WEATHER_METRIC_DETAILS[metricKey];
-  if(!detail || !_weatherContextDay || !_weatherContextAgendaRows.length)return false;
+  const agendaRows=ensureWeatherContextAgendaRows();
+  if(!detail || !_weatherContextDay || !agendaRows.length)return false;
   _weatherMetricKey=metricKey;
   const settings=typeof sortSettings!=='undefined' && sortSettings ? sortSettings : loadSortSettings();
   const summary=weatherDaySummary(settings?._weatherContext,_weatherContextDay,settings);
@@ -3405,7 +3593,7 @@ function renderWeatherAgendaSheet(metricKey){
   }
   if(content){
     const nowTs=todayIso()===dateKey(_weatherContextDay) ? Date.now() : null;
-    content.innerHTML=weatherAgendaTimelineHtml(_weatherContextAgendaRows,summary,metricKey,rows,nowTs);
+    content.innerHTML=weatherAgendaTimelineHtml(agendaRows,summary,metricKey,rows,nowTs);
     content.scrollTop=0;
     if(nowTs!=null)weatherScrollAgendaToNow(content);
   }
@@ -3480,7 +3668,15 @@ if(typeof document!=='undefined')document.addEventListener('click',event=>{
     _weatherOverlayKeys=_weatherOverlayKeys.includes(key)
       ? _weatherOverlayKeys.filter(item=>item!==key)
       : weatherNormalizeOverlayKeys([..._weatherOverlayKeys,key],available);
-    weatherFillOverlayHost(weatherContextSheetModel(_weatherContextDay,_weatherDayContext,_weatherFocusHid));
+    // Changing overlays mutates the mounted body; drop the old entry so a fresh
+    // reopen with ['temp'] never sees an altered overlay selection.
+    if(_weatherContextActiveCache){
+      _weatherContextCache.delete(_weatherContextActiveCache.key);
+      _weatherContextActiveCache=null;
+    }
+    const model=weatherContextSheetModel(_weatherContextDay,_weatherDayContext,_weatherFocusHid);
+    weatherFillOverlayHost(model);
+    if(model)weatherContextSaveCache(model,settings,_weatherOverlayKeys);
     return;
   }
   const metricOverlay=event.target.closest('[data-weather-metric-overlay]');
@@ -3504,7 +3700,7 @@ if(typeof document!=='undefined')document.addEventListener('click',event=>{
     return;
   }
   if(event.target.closest('#weather-metric-agenda')){
-    if(!_weatherContextAgendaRows.length || !_weatherMetricKey)return;
+    if(!ensureWeatherContextAgendaRows().length || !_weatherMetricKey)return;
     openWeatherAgendaSheet(_weatherMetricKey);
     return;
   }

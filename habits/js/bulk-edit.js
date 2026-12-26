@@ -56,8 +56,6 @@ function openBulkEditPicker(copyHome){
   };
   setBulkStep('pick');
   renderBulkPicker();
-  renderBulkEditStep();
-  renderBulkReview();
   openSheet('bulk-edit-sheet');
 }
 
@@ -83,10 +81,8 @@ function openBulkEditWithSelection(hids, opts = {}){
   if(typeof bulkAssistantReset === 'function')bulkAssistantReset();
   const wantAi = opts.mode === 'ai' && typeof bulkAssistantAvailable === 'function' && bulkAssistantAvailable();
   bulkChangeMode = wantAi ? 'ai' : 'manual';
-  renderBulkPicker();
   setBulkStep('change');
   renderBulkEditStep();
-  renderBulkReview();
   openSheet('bulk-edit-sheet');
   if(wantAi){
     if(typeof bulkAssistantEnsureLoaded === 'function')void bulkAssistantEnsureLoaded();
@@ -227,12 +223,7 @@ function bulkPickerRowVisible(h){
   return true;
 }
 
-function bulkPickerMatches(h){
-  const query = bulkFilters.search.trim().toLowerCase();
-  if(query){
-    const haystack = `${h.name || ''} ${(h.topics || []).join(' ')}`.toLowerCase();
-    if(!haystack.includes(query))return false;
-  }
+function bulkPickerMatchesFilters(h){
   if(!matchesWhenFilter(h,bulkFilters.when))return false;
   if(!matchesTypeFilter(h,bulkFilters.type))return false;
   if(!matchesPriorityFilter(h,bulkFilters.priority))return false;
@@ -241,6 +232,16 @@ function bulkPickerMatches(h){
   if(!matchesDurationFilter(h,bulkFilters.duration))return false;
   if(!matchesTraitFilter(h,bulkFilters.trait))return false;
   return true;
+}
+
+function bulkPickerSearchText(h){
+  return `${h.name || ''} ${(h.topics || []).join(' ')}`.toLowerCase();
+}
+
+function bulkPickerMatches(h){
+  const query = bulkFilters.search.trim().toLowerCase();
+  if(query && !bulkPickerSearchText(h).includes(query))return false;
+  return bulkPickerMatchesFilters(h);
 }
 
 function bulkPickerChoices(){
@@ -288,6 +289,56 @@ function bulkRenderFilterChips(){
   ].join('');
 }
 
+const _bulkPickerDomCache = new WeakMap();
+const _bulkSettingsDomCache = new WeakMap();
+
+function applyBulkPickerSearch(){
+  const rowsHost = $('bulk-rows');
+  if(!rowsHost)return;
+  const allRows = _bulkPickerDomCache.get(rowsHost) || Array.from(rowsHost.children);
+  const query = bulkFilters.search.trim().toLowerCase();
+  let shownCount = 0;
+  let lockedCount = 0;
+  const shownIds = new Set();
+  const matched = [];
+  for(const li of allRows){
+    const hay = li.dataset.bulkSearch || '';
+    const match = !query || hay.includes(query);
+    if(!match)continue;
+    matched.push(li);
+    if(li.dataset.bulkLocked === '1'){
+      lockedCount++;
+    }else{
+      shownCount++;
+      if(li.dataset.bulkHid)shownIds.add(li.dataset.bulkHid);
+    }
+  }
+  const wanted = new Set(matched);
+  for(const child of Array.from(rowsHost.children)){
+    if(!wanted.has(child))child.remove();
+  }
+  let next = rowsHost.firstElementChild;
+  for(const li of matched){
+    if(li === next)next = next.nextElementSibling;
+    else rowsHost.insertBefore(li,next);
+  }
+  const empty = $('bulk-empty');
+  if(empty)empty.hidden = Boolean(shownCount || lockedCount);
+  $('bulk-result-count').textContent = ` · ${shownCount} result${shownCount === 1 ? '' : 's'}${lockedCount ? ` · ${lockedCount} managed by calendar` : ''}`;
+  let outside = 0;
+  for(const hid of bulkSelected)if(!shownIds.has(hid))outside += 1;
+  const outsideCount = $('bulk-outside-count');
+  if(outsideCount){
+    outsideCount.hidden = outside === 0;
+    outsideCount.textContent = `${outside} selected not in these results`;
+  }
+  const selectAll = $('bulk-select-all');
+  if(selectAll){
+    selectAll.textContent = `Select all results (${shownCount})`;
+    selectAll.disabled = shownCount === 0;
+  }
+}
+
 function renderBulkPicker(){
   const data = load();
   const rowsHost = $('bulk-rows');
@@ -303,7 +354,7 @@ function renderBulkPicker(){
   const locked = [];
   for(const h of data){
     if(!bulkPickerRowVisible(h))continue;
-    if(!bulkPickerMatches(h))continue;
+    if(!bulkPickerMatchesFilters(h))continue;
     if(isDeviceCalendarTask(h))locked.push(h);
     else shown.push(h);
   }
@@ -313,7 +364,7 @@ function renderBulkPicker(){
     const badges = [];
     if(h.type === 'task' && isTaskDone(h))badges.push('completed');
     if(typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : (h.snoozedUntil && Date.now() < h.snoozedUntil))badges.push('snoozed');
-    return `<li>
+    return `<li data-bulk-hid="${escapeHtml(h.hid)}" data-bulk-search="${escapeHtml(bulkPickerSearchText(h))}">
       <label class="bulk-row${checked ? ' on' : ''}">
         <input type="checkbox" data-bulk-check="${escapeHtml(h.hid)}"${checked ? ' checked' : ''} />
         <span class="bulk-row-emoji" aria-hidden="true">${escapeHtml(h.emoji || '•')}</span>
@@ -321,33 +372,16 @@ function renderBulkPicker(){
         ${badges.length ? `<span class="bulk-row-badges">${badges.map(b=>`<small>${b}</small>`).join('')}</span>` : ''}
       </label>
     </li>`;
-  }).join('') + locked.map(h=>`<li><div class="bulk-row locked">
+  }).join('') + locked.map(h=>`<li data-bulk-locked="1" data-bulk-search="${escapeHtml(bulkPickerSearchText(h))}"><div class="bulk-row locked">
       <span class="bulk-row-emoji" aria-hidden="true">${escapeHtml(h.emoji || '•')}</span>
       <span class="bulk-row-copy"><strong>${escapeHtml(h.name)}</strong><small>managed by your phone calendar</small></span>
     </div></li>`).join('');
-  const empty = $('bulk-empty');
-  if(empty)empty.hidden = Boolean(shown.length || locked.length);
-  $('bulk-result-count').textContent = ` · ${shown.length} result${shown.length === 1 ? '' : 's'}${locked.length ? ` · ${locked.length} managed by calendar` : ''}`;
+  _bulkPickerDomCache.set(rowsHost,Array.from(rowsHost.children));
   const filterCount = countActiveFilters(bulkFilters)
     + Number(bulkFilters.snoozed) + Number(bulkFilters.completed);
   $('bulk-filter-summary').textContent = filterCount ? `Filter items · ${filterCount} active` : 'Filter items';
-  // Counts: selection is retained across filter changes; report what the
-  // current results do not show.
-  const shownIds = new Set(shown.map(h=>h.hid));
-  let outside = 0;
-  for(const hid of bulkSelected)if(!shownIds.has(hid))outside += 1;
   const count = $('bulk-count');
   if(count)count.textContent = `${bulkSelected.size} selected`;
-  const outsideCount = $('bulk-outside-count');
-  if(outsideCount){
-    outsideCount.hidden = outside === 0;
-    outsideCount.textContent = `${outside} selected not in these results`;
-  }
-  const selectAll = $('bulk-select-all');
-  if(selectAll){
-    selectAll.textContent = `Select all results (${shown.length})`;
-    selectAll.disabled = shown.length === 0;
-  }
   const clear = $('bulk-clear-selection');
   if(clear)clear.disabled = bulkSelected.size === 0;
   const cont = $('bulk-edit-continue');
@@ -358,6 +392,7 @@ function renderBulkPicker(){
       : `Edit ${bulkSelected.size} ${noun}`;
     cont.disabled = bulkSelected.size === 0;
   }
+  applyBulkPickerSearch();
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -616,6 +651,71 @@ function bulkAppliesLine(opDesc,pending,records,data){
   return bits.join(' · ');
 }
 
+function captureBulkSettingsDomCache(host){
+  const commonWrap = host.querySelector(':scope > .bulk-group-common');
+  const commonRows = commonWrap ? [...commonWrap.querySelectorAll(':scope > .bulk-op-row')] : [];
+  const groups = [...host.querySelectorAll(':scope > details.bulk-group')].map(group=>({
+    group,
+    summary:group.querySelector(':scope > summary'),
+    rows:[...group.querySelectorAll(':scope > .bulk-op-row')]
+  }));
+  const entry = {commonWrap,commonRows,groups,empty:null};
+  _bulkSettingsDomCache.set(host,entry);
+  return entry;
+}
+
+function applyBulkSettingsSearch(){
+  const host = $('bulk-edit-rows');
+  if(!host)return;
+  const cache = _bulkSettingsDomCache.get(host);
+  if(!cache)return;
+  const query = bulkSettingsQuery.trim().toLowerCase();
+  const mountedTop = [];
+  const syncChildren = (parent,items,startAfter = null)=>{
+    const wanted = new Set(items);
+    for(const child of Array.from(parent.children)){
+      if(child === startAfter)continue;
+      if(!wanted.has(child))child.remove();
+    }
+    let next = startAfter ? startAfter.nextElementSibling : parent.firstElementChild;
+    for(const el of items){
+      if(el === next)next = next.nextElementSibling;
+      else parent.insertBefore(el,next);
+    }
+  };
+  if(cache.commonWrap){
+    const matched = cache.commonRows.filter(row=>!query || (row.dataset.bulkOpSearch || '').includes(query));
+    if(matched.length){
+      syncChildren(cache.commonWrap,matched);
+      mountedTop.push(cache.commonWrap);
+    }
+  }
+  for(const {group,summary,rows} of cache.groups){
+    const matched = rows.filter(row=>!query || (row.dataset.bulkOpSearch || '').includes(query));
+    if(matched.length){
+      syncChildren(group,matched,summary);
+      if(query){
+        if(group.dataset.bulkSavedOpen === undefined)group.dataset.bulkSavedOpen = group.open ? '1' : '0';
+        group.open = true;
+      }else if(group.dataset.bulkSavedOpen !== undefined){
+        group.open = group.dataset.bulkSavedOpen === '1' || rows.some(r=>r.classList.contains('is-changed'));
+        delete group.dataset.bulkSavedOpen;
+      }
+      mountedTop.push(group);
+    }
+  }
+  syncChildren(host,mountedTop);
+  if(mountedTop.length === 0){
+    if(!cache.empty){
+      const empty = document.createElement('p');
+      empty.className = 'field-hint bulk-settings-empty';
+      empty.textContent = 'No settings match.';
+      cache.empty = empty;
+    }
+    host.appendChild(cache.empty);
+  }
+}
+
 function renderBulkEditStep(){
   const host = $('bulk-edit-rows');
   if(!host)return;
@@ -623,17 +723,16 @@ function renderBulkEditStep(){
   const records = bulkSelectedRecords(data);
   if(!records.length){host.innerHTML = '';return;}
   const expanded = new Set([...host.querySelectorAll('details.bulk-group[open] > summary')].map(el=>el.textContent));
-  const query = bulkSettingsQuery.trim().toLowerCase();
   const groups = bulkGroupOrder();
   const commonOps = BULK_FIELD_OPS.filter(op=>op.common);
-  const matchesQuery = op=>!query || `${op.label} ${op.hint || ''} ${op.group} ${(op.choices || []).map(choice=>choice.label).join(' ')}`.toLowerCase().includes(query);
-  const shown = op=>bulkOpVisible(op) && matchesQuery(op);
+  const visible = op=>bulkOpVisible(op);
+  const searchText = op=>`${op.label} ${op.hint || ''} ${op.group} ${(op.choices || []).map(choice=>choice.label).join(' ')}`.toLowerCase();
   const row = op=>{
     const pending = bulkPending.find(p=>p.id === op.id) || {id:op.id,op:'keep',value:null};
     const common = bulkCommonValue(op,records,data);
     const applies = bulkAppliesLine(op,pending,records,data);
     const needsValue = bulkOpNeedsValue(op,pending.op);
-    return `<div class="bulk-op-row${pending.op !== 'keep' ? ' is-changed' : ''}" data-bulk-op-row="${op.id}">
+    return `<div class="bulk-op-row${pending.op !== 'keep' ? ' is-changed' : ''}" data-bulk-op-row="${op.id}" data-bulk-op-search="${escapeHtml(searchText(op))}">
       <div class="bulk-op-head">
         <span class="bulk-op-label"><strong>${escapeHtml(op.label)}</strong><small>${escapeHtml(op.hint || '')}</small></span>
         <select class="mini-select bulk-op-select" data-bulk-op="${op.id}" aria-label="${escapeHtml(op.label)} operation">
@@ -645,16 +744,18 @@ function renderBulkEditStep(){
       <p class="bulk-op-applies" data-bulk-applies="${op.id}"${applies ? '' : ' hidden'}>${escapeHtml(applies)}</p>
     </div>`;
   };
-  const section = (title,ops,open)=>`<details class="bulk-group"${open ? ' open' : ''}><summary>${escapeHtml(title)}</summary>${ops.filter(shown).map(row).join('')}</details>`;
+  const section = (title,ops,open)=>`<details class="bulk-group"${open ? ' open' : ''}><summary>${escapeHtml(title)}</summary>${ops.filter(visible).map(row).join('')}</details>`;
   const parts = [];
-  if(commonOps.some(shown))parts.push(`<div class="bulk-group-common">${commonOps.filter(shown).map(row).join('')}</div>`);
+  if(commonOps.some(visible))parts.push(`<div class="bulk-group-common">${commonOps.filter(visible).map(row).join('')}</div>`);
   for(const group of groups){
     const ops = BULK_FIELD_OPS.filter(op=>op.group === group && !op.common);
-    if(!ops.some(shown))continue;
+    if(!ops.some(visible))continue;
     const hasPending = ops.some(op => bulkPending.some(p => p.id === op.id && p.op !== 'keep'));
-    parts.push(section(group,ops,query !== '' || hasPending || expanded.has(group)));
+    parts.push(section(group,ops,hasPending || expanded.has(group)));
   }
   host.innerHTML = parts.join('') || '<p class="field-hint">No settings match.</p>';
+  captureBulkSettingsDomCache(host);
+  applyBulkSettingsSearch();
   syncBulkReviewAction();
   void bulkRefreshSoundCatalog(host);
 }
@@ -1150,8 +1251,10 @@ $('bulk-edit-back')?.addEventListener('click',()=>{
   if(bulkStep === 'review'){
     setBulkStep('change');
     renderBulkEditStep();
-  }else if(bulkStep === 'change')setBulkStep('pick');
-  else closeBulkEditSheet();
+  }else if(bulkStep === 'change'){
+    setBulkStep('pick');
+    renderBulkPicker();
+  }else closeBulkEditSheet();
 });
 $('bulk-edit-sheet')?.addEventListener('click',e=>{
   if(e.target === e.currentTarget)closeBulkEditSheet();
@@ -1166,8 +1269,14 @@ for(const id of ['bulk-search','bulk-settings-search']){
   });
 }
 $('bulk-search')?.addEventListener('input',e=>{
+  if(e.isComposing)return;
   bulkFilters.search = e.target.value;
-  renderBulkPicker();
+  applyBulkPickerSearch();
+  $('bulk-edit-sheet').querySelector('.bulk-edit-scroll').scrollTop = 0;
+});
+$('bulk-search')?.addEventListener('compositionend',e=>{
+  bulkFilters.search = e.target.value;
+  applyBulkPickerSearch();
   $('bulk-edit-sheet').querySelector('.bulk-edit-scroll').scrollTop = 0;
 });
 $('bulk-filter-groups')?.addEventListener('click',e=>{
@@ -1221,8 +1330,14 @@ $('bulk-edit-continue')?.addEventListener('click',()=>{
   renderBulkEditStep();
 });
 $('bulk-settings-search')?.addEventListener('input',e=>{
+  if(e.isComposing)return;
   bulkSettingsQuery = e.target.value;
-  renderBulkEditStep();
+  applyBulkSettingsSearch();
+  $('bulk-edit-sheet').querySelector('.bulk-edit-scroll').scrollTop = 0;
+});
+$('bulk-settings-search')?.addEventListener('compositionend',e=>{
+  bulkSettingsQuery = e.target.value;
+  applyBulkSettingsSearch();
   $('bulk-edit-sheet').querySelector('.bulk-edit-scroll').scrollTop = 0;
 });
 $('bulk-review-continue')?.addEventListener('click',()=>{

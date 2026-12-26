@@ -1040,15 +1040,14 @@ function setPickerSearching(on){
 function clearPickerSearch(){
   pickerSearchGen += 1;
   pickerTypeaheadGen += 1;
-  clearTimeout(pickerTypeaheadTimer);
-  pickerTypeaheadTimer = null;
+  if(pickerTypeaheadTimer){ clearTimeout(pickerTypeaheadTimer); pickerTypeaheadTimer = null; }
   const results = $('picker-results');
-  results.hidden = true;
-  results.replaceChildren();
-  results.removeAttribute('aria-busy');
+  if(!results.hidden)results.hidden = true;
+  if(results.childElementCount)results.replaceChildren();
+  if(results.hasAttribute('aria-busy'))results.removeAttribute('aria-busy');
   const btn = $('picker-search-btn');
-  btn.disabled = false;
-  btn.textContent = 'search';
+  if(btn.disabled)btn.disabled = false;
+  if(btn.textContent !== 'search')btn.textContent = 'search';
   pendingPickerResults = [];
 }
 
