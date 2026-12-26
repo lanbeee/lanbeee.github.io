@@ -226,7 +226,8 @@ body[data-pane-count="3"] .bottom-nav{
   display:none;
 }
 body.nav-suppressed .bottom-nav{
-  pointer-events:none;opacity:0.48;
+  /* Guard against the closing tap without flashing the feed through the bar. */
+  pointer-events:none;
 }
 body.fullpage-open .bottom-nav{
   pointer-events:none;opacity:0;visibility:hidden;
@@ -271,7 +272,7 @@ body.fullpage-open .bottom-nav{
 /* Show search immediately at the top on phones, clear of the keyboard across
    iOS, Android, and PWA viewports. Keep sticky days below it. */
 body[data-pane-count="1"] .waiting-for-keyboard{display:none;}
-body[data-pane-count="1"] .bottom-nav{transition-property:left,opacity;}
+body[data-pane-count="1"] .bottom-nav{transition-property:left;}
 body[data-pane-count="1"].search-active{
   --search-edge:calc(var(--content-safe-top) + 68px);
   padding-bottom:16px;

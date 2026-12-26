@@ -103,7 +103,7 @@ function assert(cond, msg){
   await page.waitForSelector('#settings-sheet.open');
   await page.locator('#settings-locations-head').click();
   await page.locator('#open-locations-manager').click();
-  await page.waitForSelector('#locations-manager-sheet.open');
+  await page.waitForSelector('#locations-manager-sheet.open:not(.sheet-body-pending)');
 
   const mgrGeom = await page.evaluate(() => {
     const r = document.querySelector('#locations-manager-sheet .sheet').getBoundingClientRect();

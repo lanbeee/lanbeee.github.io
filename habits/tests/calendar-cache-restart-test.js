@@ -8,8 +8,8 @@ const {BASE,baseHabit} = require('./helpers/planner-test-helpers');
 
 async function restart(engine){
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'tings-tones-'));
-  const logs=Array.from({length:96},(_,i)=>Date.now()-(96-i)*86400000);
-  const items=['walk','read','short'].map(hid=>baseHabit({hid,name:hid,logs:hid==='short'?logs.slice(-2):logs}));
+  const logs=Array.from({length:30},(_,i)=>Date.now()-(30-i)*86400000);
+  const items=['walk','read','short'].map(hid=>baseHabit({hid,name:hid,target:32,logs:hid==='short'?logs.slice(-2):logs}));
   let expected;
   try{
     for(const first of [true,false]){
@@ -33,6 +33,9 @@ async function restart(engine){
             const colors=[...logToneMap(data.find(h=>h.hid==='read'))];
             data.find(h=>h.hid==='walk').logs.push(Date.now()-100);
             save(data);
+            persistCalendarTones(true);
+            const saved=Storage.read(CALENDAR_TONES_KEY);
+            Storage.write(CALENDAR_TONES_KEY,{...saved,day:dayStart(Date.now())-86400000});
             return colors;
           });
           await page.waitForFunction(()=>Storage.read(CALENDAR_TONES_KEY)?.entries.length===2);
@@ -41,18 +44,30 @@ async function restart(engine){
           const result=await page.evaluate(()=>{
             const day=dayStart(Date.now()),zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
             const read=load().find(h=>h.hid==='read');
-            const hit=(h,d=day,z=zone)=>readCalendarTones(h,actualLogs(h.logs),d,z);
+            const hit=(h,z=zone)=>readCalendarTones(h,actualLogs(h.logs),z);
             const restored=hit(read);
             const tomorrow=offsetCalendarDay(day,1);
             read.logs.push(makePlanLog(tomorrow));
             const plan=logToneMap(read).get(dateKey(tomorrow));
+            const now=Date.now;
+            const before=logToneMap(read);
+            const duplicate={...read,hid:'duplicate',logs:[read.logs[0],...read.logs]};
+            const firstKey=dateKey(actualLogs(read.logs)[0]);
+            const initial=before.get(firstKey);
+            logToneMap(duplicate);
+            let rollover;
+            try{
+              Date.now=()=>offsetCalendarDay(day,20);
+              const after=logToneMap(read);
+              rollover=[initial,before===after,after.get(firstKey),hit(read).get(firstKey),logToneMap(duplicate).get(firstKey)];
+            }finally{Date.now=now;}
             return {
               colors:[...restored],plan,short:calendarTonePreviews.has('short'),
               changed:!!hit(load().find(h=>h.hid==='walk')),
-              target:!!hit({...read,target:100}),rollover:!!hit(read,tomorrow),timezone:!!hit(read,day,zone+'-changed')
+              target:!!hit({...read,target:100}),rollover,timezone:!!hit(read,zone+'-changed')
             };
           });
-          assert.deepEqual(result,{colors:expected,plan:'plan',short:false,changed:false,target:false,rollover:false,timezone:false});
+          assert.deepEqual(result,{colors:expected,plan:'plan',short:false,changed:false,target:false,rollover:['hit',true,'miss','miss','hit'],timezone:false});
         }
         if(!first)await page.evaluate(()=>{
           // Simulate a full origin. A preview may fail but a real edit must

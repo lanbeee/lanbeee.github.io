@@ -696,14 +696,15 @@ $('locations-bulk-action')?.addEventListener('change',()=>{
 });
 $('locations-bulk-apply')?.addEventListener('click',()=>applyLocationsBulkEdit());
 $('locations-manager-search')?.addEventListener('input',e=>{
-  locManagerState.search = e.target.value;
-  renderLocationControls();
+  if(!e.isComposing)searchManagerPlaces(e.target.value);
+});
+$('locations-manager-search')?.addEventListener('compositionend',e=>{
+  searchManagerPlaces(e.target.value);
 });
 $('locations-manager-search-clear')?.addEventListener('click',()=>{
-  locManagerState.search = '';
   const el = $('locations-manager-search');
   if(el){ el.value = ''; el.focus(); }
-  renderLocationControls();
+  searchManagerPlaces('');
 });
 $('locations-manager-sort')?.addEventListener('change',e=>{
   locManagerState.sort = e.target.value || 'name';

@@ -1024,28 +1024,33 @@ function weekViewSyncRail(){
   if(_weekViewRailRaf)return;
   _weekViewRailRaf = requestAnimationFrame(()=>{
     _weekViewRailRaf = 0;
-    const host = document.querySelector('#week-view-body .wv-clock');
-    if(!host)return;
-    const y = host.querySelector('.wv-yscroll');
-    const rail = host.querySelector('.wv-rail');
-    const track = host.querySelector('.wv-rail .wv-gutter');
-    const cover = host.querySelector('.wv-corner-cover');
-    // Batch all layout reads before any style writes so scroll ticks never thrash.
-    const headH = host.querySelector('.wv-board-head')?.offsetHeight || 0;
-    const scrollTop = y ? y.scrollTop : 0;
-    const headPx = `${headH}px`;
-    if(host._wvLastHeadH !== headH){
-      host._wvLastHeadH = headH;
-      if(rail)rail.style.top = headPx;
-      if(cover)cover.style.height = headPx;
-      const nowrail = host.querySelector('.wv-nowrail');
-      if(nowrail)nowrail.style.top = headPx;
-    }
-    const nowtrack = host.querySelector('.wv-nowtrack');
-    const tf = `translate3d(0,${-scrollTop}px,0)`;
-    if(y && nowtrack && nowtrack.style.transform !== tf)nowtrack.style.transform = tf;
-    if(y && track && track.style.transform !== tf)track.style.transform = tf;
+    weekViewPositionRail();
   });
+}
+
+// A freshly scrolled board must have its time labels in place on first paint.
+function weekViewPositionRail(){
+  const host = document.querySelector('#week-view-body .wv-clock');
+  if(!host)return;
+  const y = host.querySelector('.wv-yscroll');
+  const rail = host.querySelector('.wv-rail');
+  const track = host.querySelector('.wv-rail .wv-gutter');
+  const cover = host.querySelector('.wv-corner-cover');
+  // Batch all layout reads before any style writes so scroll ticks never thrash.
+  const headH = host.querySelector('.wv-board-head')?.offsetHeight || 0;
+  const scrollTop = y ? y.scrollTop : 0;
+  const headPx = `${headH}px`;
+  if(host._wvLastHeadH !== headH){
+    host._wvLastHeadH = headH;
+    if(rail)rail.style.top = headPx;
+    if(cover)cover.style.height = headPx;
+    const nowrail = host.querySelector('.wv-nowrail');
+    if(nowrail)nowrail.style.top = headPx;
+  }
+  const nowtrack = host.querySelector('.wv-nowtrack');
+  const tf = `translate3d(0,${-scrollTop}px,0)`;
+  if(y && nowtrack && nowtrack.style.transform !== tf)nowtrack.style.transform = tf;
+  if(y && track && track.style.transform !== tf)track.style.transform = tf;
 }
 
 // Update the date title after the strip settles, without touching the day
@@ -1841,6 +1846,24 @@ function weekViewVisibleDays(days,scroller,slOverride){
   return days.slice(start,start + count);
 }
 
+// Offscreen markers keep their columns but must not reserve header height.
+// Change the sizing only when the horizontal strip settles.
+function weekViewSizeMarkers(scroller,start,count){
+  const grid = scroller.querySelector('.wv-marker-grid');
+  if(!grid || grid.dataset.start === String(start))return;
+  grid.dataset.start = String(start);
+  Array.from(grid.children).forEach((cell,i)=>{
+    cell.classList.toggle('is-offscreen',i < start || i >= start+count);
+  });
+  weekViewSyncRail();
+}
+
+function weekViewDateLabel(days){
+  return days.length === 1
+    ? new Date(days[0].dayBase).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})
+    : weekViewRangeLabel(days);
+}
+
 function weekViewPaintSelection(){
   const days = _weekViewStrip;
   const scroller = document.querySelector('#week-view-body .wv-scroller');
@@ -1848,13 +1871,11 @@ function weekViewPaintSelection(){
   const visible = weekViewVisibleDays(days,scroller,_weekViewAligning ? _weekViewAlignTarget : null);
   const selected = visible[0];
   if(!selected)return;
+  weekViewSizeMarkers(scroller,days.indexOf(selected),visible.length);
   const changed = weekViewDaySel !== selected.dayKey;
   weekViewDaySel = selected.dayKey;
   weekViewOffset = selected.offset;
-  const label = visible.length === 1
-    ? new Date(selected.dayBase).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})
-    : weekViewRangeLabel(visible);
-  renderWeekViewHeader(label,weekViewSubtitle(visible));
+  renderWeekViewHeader(weekViewDateLabel(visible),weekViewSubtitle(visible));
   if(!changed)return;
   const host = $('week-view-body');
   if(!host)return;
@@ -2051,10 +2072,7 @@ function renderWeekView(opts = {}){
   const visibleCount = desktop ? _weekViewWideDays : _weekViewPhoneDays;
   const guessStart = Math.max(0,days.findIndex(day=>day.dayKey === selectedDay.dayKey));
   const guess = days.slice(guessStart,guessStart + visibleCount);
-  renderWeekViewHeader(
-    guess.length === 1 ? new Date(guess[0].dayBase).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}) : weekViewRangeLabel(guess),
-    weekViewSubtitle(guess)
-  );
+  renderWeekViewHeader(weekViewDateLabel(guess),weekViewSubtitle(guess));
   if(_weekViewOptionsOpen)weekViewRenderOptionsContent(data);
 
   const active = document.activeElement;
@@ -2071,11 +2089,11 @@ function renderWeekView(opts = {}){
   const eagerRange = (opts.deferOffscreenCols && !desktop && visibleCount < days.length)
     ? { start: Math.max(0, guessStart), end: Math.min(days.length, guessStart + visibleCount + 1) }
     : null;
+  const reopenKey = weekViewReopenKey(dirtyKey,doing);
   const boardCacheKey = JSON.stringify([
-    dirtyKey,todayKey,days[0]?.dayKey,days.length,visibleCount,listMode,_weekViewZoom,_weekViewColor,
+    reopenKey,days[0]?.dayKey,days.length,visibleCount,
     _weekViewLayout,weekViewDaySel,filterKey,minuteBucket,preGrid?.widthPx || '',
-    initialSig,horizonSig,settings.topics,[..._weekViewOpenGaps],eagerRange ? `${eagerRange.start}:${eagerRange.end}` : 'all',
-    doing ? `${doing.hid}:${doing.startedAt}:${doing.targetAt}` : ''
+    initialSig,horizonSig,[..._weekViewOpenGaps],eagerRange ? `${eagerRange.start}:${eagerRange.end}` : 'all'
   ]);
   // Planner results can share dates and lengths while containing different rows.
   const cacheHit = _weekViewBoardCache?.key === boardCacheKey
@@ -2106,6 +2124,8 @@ function renderWeekView(opts = {}){
     boardHtml = weekViewBoardHtml(days,rowsByDay,layoutByDay,todayKey,listMode,axis,visibleCount,preGrid,eagerRange);
     _weekViewBoardCache = { key:boardCacheKey, initial, horizon, data, rowsByDay, layoutByDay, axis, boardHtml, ctxEntries:[..._weekViewCtx.entries()], deferredCols:null };
   }
+  _weekViewBoardCache.reopenKey = reopenKey;
+  _weekViewBoardCache.minute = minuteBucket;
   _weekViewRowsByDay = rowsByDay;
   _weekViewSharedAxis = axis;
   if(eagerRange){
@@ -2179,6 +2199,7 @@ function renderWeekView(opts = {}){
   const finalizeScroll = ()=>{
     const scroller = body.querySelector('.wv-scroller');
     if(!scroller)return;
+    weekViewSizeMarkers(scroller,guessStart,visibleCount);
     weekViewSizeBoard(scroller);
     const y = weekViewYScroller(scroller);
     const targetDayKey = _weekViewScrollToKey || (_weekViewScrollReset ? weekViewDaySel : '');
@@ -2203,6 +2224,7 @@ function renderWeekView(opts = {}){
     if(!(opts.deferScroll && guess[0]?.dayKey === weekViewDaySel && scroller.scrollLeft === 0)){
       weekViewPaintSelection();
     }
+    weekViewPositionRail();
     _weekViewScrollReset = false;
     if(scheduleDeferredHorizon){
       const fn = scheduleDeferredHorizon;
@@ -2575,6 +2597,65 @@ function weekViewSuspend(){
   _weekViewPending.clear();
 }
 
+// One detached phone board, owned by the existing render cache. Keep the
+// live event lookup too, including columns hydrated after the first paint.
+function weekViewReopenKey(dirtyKey,doing){
+  return JSON.stringify([dirtyKey,dateKey(Date.now()),Intl.DateTimeFormat().resolvedOptions().timeZone,
+    window.innerWidth,window.innerHeight,_weekViewMode,_weekViewPhoneDays,_weekViewZoom,_weekViewColor,
+    overviewFilterSelection(),sortSettings.topics,sortSettings.locations,sortSettings.use24HourTime,
+    doing && [doing.hid,doing.startedAt,doing.targetAt]]);
+}
+
+function weekViewParkBoard(){
+  const cache = _weekViewBoardCache;
+  const body = $('week-view-body');
+  if(!cache || _weekViewLayout !== 'phone' || _weekViewError || _weekViewDeferredHydrator ||
+    _weekViewAnchor || _weekViewSpan !== WEEK_VIEW_HORIZON || _weekViewOpenGaps.size ||
+    weekViewDaySel !== _weekViewTodayKey || _weekViewRenderedDay !== _weekViewTodayKey ||
+    body.getAttribute('aria-busy') !== 'false' || !body.querySelector('.wv-clock'))return;
+  const nodes = document.createDocumentFragment();
+  while(body.firstChild)nodes.appendChild(body.firstChild);
+  cache.parked = {nodes,ctx:_weekViewCtx,strip:_weekViewStrip,layouts:_weekViewColumnLayouts,
+    step:_weekViewColStep,sized:_weekViewLastSized};
+}
+
+function weekViewResumeBoard(){
+  const cache = _weekViewBoardCache;
+  const parked = cache?.parked;
+  if(!parked)return false;
+  delete cache.parked;
+  if(paneTierActive() || loadReadonly() !== cache.data)return false;
+  const dirtyKey = homePlannerDirtyKey(cache.data);
+  if(cache.reopenKey !== weekViewReopenKey(dirtyKey,getDoingNow()) || cache.initial !== weekViewInitialWeek(cache.data))return false;
+  _weekViewDirtyKey = dirtyKey;
+  _weekViewStrip = parked.strip;
+  _weekViewTodayKey = weekViewDaySel = _weekViewRenderedDay = parked.strip[0].dayKey;
+  _weekViewCtx = parked.ctx;
+  _weekViewRowsByDay = cache.rowsByDay;
+  _weekViewColumnLayouts = parked.layouts;
+  _weekViewSharedAxis = cache.axis;
+  _weekViewScrollReset = false;
+  const body = $('week-view-body');
+  body.appendChild(parked.nodes);
+  const scroller = body.querySelector('.wv-scroller');
+  updateWeekViewNowLine();
+  openSheet('week-sheet',{reopen:openWeekView});
+  // Reuse the measured column pitch at the same viewport size. The
+  // existing resize observer handles any subsequent geometry change.
+  _weekViewColStep = parked.step;
+  _weekViewLastSized = parked.sized;
+  scroller.scrollLeft = 0;
+  if(cache.axis)weekViewYScroller(scroller).scrollTop = Math.max(0,cache.axis.timeToY(weekViewMinuteOfDay(Date.now()))-72);
+  else weekViewScrollSeed(scroller,null,weekViewDaySel);
+  weekViewPositionRail();
+  // A quick close can cancel the horizon worker. Resume it after the slide.
+  if(!cache.horizon || cache.minute !== Math.floor(Date.now()/60000)){
+    const gen = weekViewGen;
+    afterSheetEntry('week-sheet',()=>{if(gen === weekViewGen)weekViewRequestRefresh();});
+  }
+  return true;
+}
+
 function weekViewCleanup(){
   _weekViewDeferredHydrator = null;
   if(_weekViewOptionsOpen)weekViewSetOptionsOpen(false,false);
@@ -2600,6 +2681,7 @@ function weekViewCleanup(){
   _weekViewAnchor = 0;
   _weekViewSpan = WEEK_VIEW_HORIZON;
   _weekViewMonthOpen = false;
+  weekViewRenderMonth();
   _weekViewMonthOffset = 0;
   _weekViewScrollLeft = 0;
   _weekViewScrollTop = 0;
@@ -2621,14 +2703,17 @@ function openWeekView(){
   _weekViewOpener = document.activeElement;
   weekViewLoadPreferences();
   weekViewGen += 1;
-  $('week-view-body').setAttribute('aria-busy','true');
-  $('week-view-label-text').textContent = 'Week';
-  $('week-view-sub').textContent = '';
   weekViewPaintTodayButton();
-  openSheetWithBody('week-sheet',()=>{
-    const finalizeScroll = renderWeekView({deferScroll:true,deferHorizon:true,deferOffscreenCols:true});
-    if(typeof finalizeScroll === 'function')finalizeScroll();
-  },{reopen:openWeekView});
+  if(!weekViewResumeBoard()){
+    $('week-view-body').setAttribute('aria-busy','true');
+    const count = weekViewDesktopLayout() === 'desktop' ? _weekViewWideDays : _weekViewPhoneDays;
+    $('week-view-label-text').textContent = weekViewDateLabel(weekViewRangeDays(0).slice(0,count));
+    $('week-view-sub').textContent = '';
+    openSheetWithBody('week-sheet',()=>{
+      const finalizeScroll = renderWeekView({deferScroll:true,deferHorizon:true,deferOffscreenCols:true});
+      if(typeof finalizeScroll === 'function')finalizeScroll();
+    },{reopen:openWeekView});
+  }
   $('week-view-close').focus({preventScroll:true});
   if(!_weekViewTimer)_weekViewTimer = setInterval(weekViewTick,60000);
 }
@@ -2868,6 +2953,7 @@ function bindWeekView(){
   // release preview work — observe the open class instead of hooking each.
   const observer = new MutationObserver(()=>{
     if(!sheet.classList.contains('open') && (_weekViewTodayKey || _weekViewTimer || _weekPreviewWorker)){
+      weekViewParkBoard();
       weekViewCleanup();
       _weekViewOpener?.focus({preventScroll:true});
       _weekViewOpener = null;

@@ -2246,9 +2246,18 @@ function setSearchOpen(open,options = {}){
     // Let the keyboard dismiss and the header paint before restoring a
     // filtered agenda. A quick close before the debounce needs no rebuild.
     _searchRenderedQuery = '';
-    if(_homeSearchIndexCache)requestAnimationFrame(()=>setTimeout(()=>{
-      if(!searchQuery && _homeSearchIndexCache)render();
-    },0));
+    if(_homeSearchIndexCache){
+      // A result can open a page in this same tap. Wait for its slide (or
+      // cancellation) before restoring Home, even if another page took over.
+      const restoreHome = ()=>{
+        if(searchQuery || !_homeSearchIndexCache)return;
+        const entering = [...document.querySelectorAll('.sheet-wrap.open.sheet-entering')]
+          .find(sheet=>isSheetEntering(sheet.id));
+        if(entering)afterSheetEntry(entering.id,()=>requestAnimationFrame(()=>setTimeout(restoreHome,0)));
+        else render();
+      };
+      requestAnimationFrame(()=>setTimeout(restoreHome,0));
+    }
   }else if(previousQuery !== searchQuery)render();
 }
 

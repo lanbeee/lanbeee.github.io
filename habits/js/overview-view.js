@@ -243,7 +243,7 @@ function restoreCalendarTones(){
     const raw = localStorage.getItem(CALENDAR_TONES_KEY);
     if(!raw)return;
     const saved = raw.length <= CALENDAR_TONES_LIMIT && JSON.parse(raw);
-    if(!saved || saved.day !== dayStart(Date.now()) || saved.zone !== Intl.DateTimeFormat().resolvedOptions().timeZone
+    if(!saved || saved.zone !== Intl.DateTimeFormat().resolvedOptions().timeZone
       || !Array.isArray(saved.entries)){
       localStorage.removeItem(CALENDAR_TONES_KEY);
       return;
@@ -253,14 +253,14 @@ function restoreCalendarTones(){
         !Array.isArray(entry.months) || !entry.months.every(s=>typeof s === 'string' && /^\d{4}-\d\d[0-3.]{31}$/.test(s)))continue;
       // A calendar opened during boot already has a newer result.
       if(calendarTonePreviews.size >= 128)break;
-      if(!calendarTonePreviews.has(entry.id))calendarTonePreviews.set(entry.id,{...entry,day:saved.day,zone:saved.zone});
+      if(!calendarTonePreviews.has(entry.id))calendarTonePreviews.set(entry.id,{...entry,zone:saved.zone});
     }
   }catch(_){ /* Unavailable or malformed previews are ordinary misses. */ }
 }
 
-function readCalendarTones(h,actual,day,zone){
+function readCalendarTones(h,actual,zone){
   const entry = calendarTonePreviews.get(h.hid);
-  if(!entry?.months || entry.day !== day || entry.zone !== zone ||
+  if(!entry?.months || entry.zone !== zone ||
     entry.signature !== calendarToneSignature(h,actual))return null;
   const map = new Map();
   for(const month of entry.months){
@@ -270,15 +270,25 @@ function readCalendarTones(h,actual,day,zone){
       if(code !== '.')map.set(prefix+String(i).padStart(2,'0'),calendarToneLabels[code]);
     }
   }
+  refreshFirstCalendarTone(h,actual,map);
   return map;
 }
 
-function queueCalendarTones(h,actual,map,day,zone){
+// Only the first interval depends on today. Multiple logs on the first
+// date share one color, with the last log on that date taking precedence.
+function refreshFirstCalendarTone(h,actual,map){
+  if(!actual.length)return;
+  const key = dateKey(actual[0]);
+  if(actual.length > 1 && dateKey(actual[1]) === key)return;
+  map.set(key,intervalTone(h,Math.max(1,daysSince(actual[0]) || 1)));
+}
+
+function queueCalendarTones(h,actual,map,zone){
   // Default monthly cleanup retains 30 logs. Skip short or sparse
   // histories where unpacking a month per few dates costs more than scoring.
   if(!h.hid || actual.length < 24 || actual.at(-1)-actual[0] > actual.length*7*86400000)return;
   calendarTonePreviews.delete(h.hid);
-  calendarTonePreviews.set(h.hid,{id:h.hid,type:h.type,target:h.target,repeatMode:h.repeatMode,actual,map,day,zone});
+  calendarTonePreviews.set(h.hid,{id:h.hid,type:h.type,target:h.target,repeatMode:h.repeatMode,actual,map,zone});
   if(calendarTonePreviews.size > 128)calendarTonePreviews.delete(calendarTonePreviews.keys().next().value);
   if(calendarTonesPending)return;
   calendarTonesPending=true;
@@ -320,18 +330,18 @@ function persistCalendarTones(flush = false){
     }
     calendarTonesPending = false;
     if(!localStorage.getItem(KEY))return;
-    const day = dayStart(Date.now()), zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const entries = [];
     let budget = CALENDAR_TONES_LIMIT-256;
-    for(const {id,signature,months,day:date,zone:tz} of [...calendarTonePreviews.values()].reverse()){
-      if(date !== day || tz !== zone)continue;
+    for(const {id,signature,months,zone:tz} of [...calendarTonePreviews.values()].reverse()){
+      if(tz !== zone)continue;
       const row = {id,signature,months};
       const size = JSON.stringify(row).length+1;
       if(size > budget)continue;
       budget -= size;
       entries.unshift(row);
     }
-    Storage.write(CALENDAR_TONES_KEY,{day,zone,entries});
+    Storage.write(CALENDAR_TONES_KEY,{zone,entries});
   }catch(_){ calendarTonesPending = false; }
 }
 window.addEventListener('load',()=>previewWhenIdle(restoreCalendarTones),{once:true});
@@ -339,22 +349,28 @@ window.addEventListener('pagehide',()=>persistCalendarTones(true));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persistCalendarTones(true);});
 
 // Reuse the day colors across the month, week picker and item strip. A new
-// log projection, local day, time zone or rhythm invalidates just this item.
+// log projection, time zone or rhythm invalidates just this item.
 const logToneCache = new WeakMap();
 function logToneMap(h,zone = Intl.DateTimeFormat().resolvedOptions().timeZone){
   const history = logTimesReadonly(h.logs,Date.now(),h.hid);
   const {actual,plans} = history;
   const day = dayStart(Date.now());
   const cached = logToneCache.get(history);
-  if(cached && cached.day === day && cached.zone === zone && cached.type === h.type
-    && cached.target === h.target && cached.repeatMode === h.repeatMode)return cached.map;
-  const restored = readCalendarTones(h,actual,day,zone);
+  if(cached && cached.zone === zone && cached.type === h.type
+    && cached.target === h.target && cached.repeatMode === h.repeatMode){
+    if(cached.day !== day){
+      refreshFirstCalendarTone(h,actual,cached.map);
+      cached.day = day;
+    }
+    return cached.map;
+  }
+  const restored = readCalendarTones(h,actual,zone);
   const map = restored || new Map();
   if(!restored)actual.forEach((ts,i)=>{
     const days = i === 0 ? Math.max(1,daysSince(ts) || 1) : Math.max(1,Math.round((ts - actual[i - 1]) / 86400000));
     map.set(dateKey(ts),intervalTone(h,days));
   });
-  if(!restored)queueCalendarTones(h,actual,map,day,zone);
+  if(!restored)queueCalendarTones(h,actual,map,zone);
   plans.forEach(({ts})=>{
     const key = dateKey(ts);
     if(!map.has(key))map.set(key,'plan');

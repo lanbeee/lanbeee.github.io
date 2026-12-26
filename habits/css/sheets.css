@@ -23,10 +23,10 @@ body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-she
 .sheet-wrap.sheet-body-pending > .sheet > :not(.manager-head,.overview-page-head,.wv-head,.presence-heading){
   display:none!important;
 }
-.sheet-wrap.sheet-body-pending :is(.manager-head-sub,.manager-select-btn,.manager-add-btn,#week-view-display-options,#week-view-label i){
+.sheet-wrap.sheet-body-pending :is(.manager-head-sub,.manager-select-btn,.manager-add-btn){
   visibility:hidden;
 }
-.sheet-wrap.sheet-body-pending :is(#week-view-label,#week-view-today){pointer-events:none;}
+.sheet-wrap.sheet-body-pending :is(#week-view-display-options,#week-view-label,#week-view-today){pointer-events:none;}
 .sheet-wrap.sheet-body-pending > .sheet::after{
   content:'';display:block;flex:none;align-self:stretch;height:60px;
   margin:12px 16px;border-radius:14px;background:var(--bg2);
@@ -441,6 +441,6 @@ body.keyboard-visible[data-pane-count="1"] :is(#value-log-sheet,#bulk-batch-shee
 }
 body.keyboard-visible[data-pane-count="1"] .settings-sheet{padding-top:calc(6px + var(--content-safe-top));}
 body.keyboard-visible[data-pane-count="1"] .settings-page-head{margin-bottom:4px;}
-body.keyboard-visible[data-pane-count="1"] :is(.feedback-head,.manager-head){
+body.keyboard-visible[data-pane-count="1"] :is(.feedback-head,.manager-sheet:focus-within .manager-head){
   padding-block:calc(4px + var(--content-safe-top)) 4px;
 }

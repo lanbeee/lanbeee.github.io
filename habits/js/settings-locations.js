@@ -467,6 +467,31 @@ function cleanupUnusedTemporaryLocations(data, {onlyIds = null, quiet = false} =
   return removedIds.size;
 }
 
+// Reuse clean editors while refining a query. Keep detached rows only for
+// this registry snapshot. Edits, bulk mode and live distance sorting bypass it.
+function searchManagerPlaces(value){
+  const wrap = $('location-list');
+  const cached = managerRenders.get(wrap);
+  const reuse = cached && cached.key === locationsManagerKey()
+    && cached.rows.length === wrap.childElementCount
+    && cached.rows.every((row,i)=>row === wrap.children[i]);
+  const hadSearch = Boolean(locManagerState.search);
+  locManagerState.search = value;
+  if(!reuse){
+    renderLocationControls();
+    const key = locationsManagerKey();
+    if(key !== null)managerRenders.set(wrap,{key,rows:Array.from(wrap.children)});
+    return;
+  }
+  const editors = cached.editors || new Map(cached.rows.map(row=>[row.dataset.locationId,row]));
+  const locations = cached.locations || normalizeLocationRegistry(sortSettings.locations);
+  const usageMap = cached.usageMap || locationUsageSummaryMap(locations,loadReadonly());
+  const profiles = cached.profiles || normalizeWeatherProfiles(sortSettings.weatherProfiles);
+  if(hadSearch !== Boolean(value))renderLocationsManagerFilters(locations,usageMap);
+  renderLocationResults(wrap,locations,usageMap,profiles,editors);
+  managerRenders.set(wrap,{key:locationsManagerKey(),rows:Array.from(wrap.children),editors,locations,usageMap,profiles});
+}
+
 // RENDER: the Settings summary card AND full Places Manager list.
 function renderLocationControls(opts = {}){
   const includeManager = opts.includeManager !== false;
@@ -518,14 +543,17 @@ function renderLocationControls(opts = {}){
     }
   }
 
-  const clearBtn = $('locations-manager-search-clear');
-  if(clearBtn)clearBtn.hidden = !locManagerState.search;
-
   renderLocationsManagerFilters(locations, usageMap);
 
   const wrap = $('location-list');
   if(!wrap)return;
   const profiles = normalizeWeatherProfiles((sortSettings || loadSortSettings()).weatherProfiles);
+  renderLocationResults(wrap,locations,usageMap,profiles);
+}
+
+function renderLocationResults(wrap,locations,usageMap,profiles,editors){
+  const clearBtn = $('locations-manager-search-clear');
+  if(clearBtn)clearBtn.hidden = !locManagerState.search;
   managerRenders.delete(wrap);
   const displayLocations = filteredManagerLocations(locations, usageMap, profiles);
   locManagerState.visibleIds = displayLocations.map(({loc})=>loc.id);
@@ -542,7 +570,28 @@ function renderLocationControls(opts = {}){
       empty.textContent = '';
     }
   }
-  wrap.innerHTML = displayLocations.map(({loc,index})=>locationRowMarkup(loc,index,usageMap,profiles)).join('');
+  if(editors){
+    // The sort order is unchanged. Leave surviving rows mounted and insert
+    // only matches that have reappeared after a backspace or clear.
+    const wanted = new Set(locManagerState.visibleIds);
+    for(const row of Array.from(wrap.children)){
+      if(!wanted.has(row.dataset.locationId))row.remove();
+    }
+    let next = wrap.firstElementChild;
+    for(const {loc,index} of displayLocations){
+      let row = editors.get(loc.id);
+      if(!row){
+        const template = document.createElement('template');
+        template.innerHTML = locationRowMarkup(loc,index,usageMap,profiles);
+        row = template.content.firstElementChild;
+        editors.set(loc.id,row);
+      }
+      if(row === next)next = next.nextElementSibling;
+      else wrap.insertBefore(row,next);
+    }
+  }else{
+    wrap.innerHTML = displayLocations.map(({loc,index})=>locationRowMarkup(loc,index,usageMap,profiles)).join('');
+  }
   expandedLocationMores.forEach(i=>{
     const body = wrap.querySelector(`[data-location-more="${i}"]`);
     if(body)body.hidden = false;

@@ -738,7 +738,7 @@ body[data-pane-count="2"] .week-view-sheet,body[data-pane-count="3"] .week-view-
   white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;
   -webkit-line-clamp:2;line-clamp:2;overflow:hidden;
 }
-.wv-body.is-flat .wv-marker-cell{max-height:none;overflow:visible;}
+
 .wv-body.is-flat .wv-marker-chip{max-width:100%;}
 .wv-body.is-flat .wv-marker-chip span{min-width:0;}
 .wv-body.is-flat[data-days="2"] .wv-marker-chip b,
@@ -821,3 +821,8 @@ body[data-pane-count="2"] .week-view-sheet,body[data-pane-count="3"] .week-view-
 .wv-options .home-filter-option-icon{display:none;}
 .wv-options .home-filter-option b{font-size:12px;white-space:normal;display:block;line-height:1.25;}
 .wv-options-note{margin:0;color:var(--text3);font-size:12px;line-height:1.5;}
+
+/* Let only the visible dates set the marker row's height. */
+.wv-board .wv-marker-cell.is-offscreen{contain:size;overflow:hidden;}
+.wv-marker-chips:empty,.wv-title small:empty{display:none;}
+.wv-body.is-flat .wv-list .wv-nowline{--wv-rail:12px;}
