@@ -21,6 +21,7 @@ let _assistantNeedleFocusLanes = [];
 const _assistantNeedleFocusWaiting = [];
 let _assistantNeedleNativeAvail = null;
 let _assistantNeedleNativeProgressSub = null;
+let _assistantNeedleVerifiedSession = false;
 
 function assistantNeedleNativeBridge(){
   return typeof window !== 'undefined' && window.TingsNative && window.TingsNative.needle || null;
@@ -74,7 +75,7 @@ function assistantNeedleWorkerLimit(){
     const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
     const native = typeof window !== 'undefined' && Boolean(window.TingsNative?.isNative);
     const mobile = native || /Android|iPhone|iPad|iPod/i.test(ua);
-    if(native && window.TingsNative?.needle)limit = 1;
+    if(native)limit = 1;
     else if(mobile){
       let ramMb = 0;
       try{ ramMb = Number(window.TingsNative?.device?.totalRamMb) || 0; }catch(_){}
@@ -237,6 +238,7 @@ async function assistantNeedleRemove(){
   assistantNeedleCancelDownload();
   if(_assistantNeedleDownload)await _assistantNeedleDownload;
   assistantNeedleStop();
+  _assistantNeedleVerifiedSession = false;
   if(await assistantNeedleUseNative()){
     await assistantNeedleNativeBridge().remove();
   }
@@ -301,9 +303,10 @@ function assistantNeedleEnsureReady(){
       const res = await cache.match(ASSISTANT_NEEDLE_BASE + asset.path);
       const bytes = await res.arrayBuffer();
       try{ await assistantNeedleVerify(asset, bytes); }
-      catch(err){ await cache.delete(ASSISTANT_NEEDLE_BASE + asset.path); assistantNeedleState({phase:'missing'}); throw err; }
+      catch(err){ _assistantNeedleVerifiedSession = false; await cache.delete(ASSISTANT_NEEDLE_BASE + asset.path); assistantNeedleState({phase:'missing'}); throw err; }
       buffers.push(bytes);
     }
+    _assistantNeedleVerifiedSession = true;
     if(generation !== _assistantNeedleGeneration || epoch !== _assistantNeedlePrimaryEpoch)throw new DOMException('Cancelled', 'AbortError');
     const worker = new Worker('./js/assistant-needle-worker.js');
     _assistantNeedleWorker = worker;
@@ -376,7 +379,12 @@ function assistantNeedleEnsureLane(lane){
       const response = await cache.match(ASSISTANT_NEEDLE_BASE + asset.path);
       if(!response)throw new Error('Download the assistant first.');
       const bytes = await response.arrayBuffer();
-      await assistantNeedleVerify(asset, bytes);buffers.push(bytes);
+      if(_assistantNeedleVerifiedSession){
+        if(bytes.byteLength !== asset.size)throw new Error('Assistant download was incomplete. Try downloading again.');
+      }else{
+        await assistantNeedleVerify(asset, bytes);
+      }
+      buffers.push(bytes);
     }
     if(epoch !== lane.epoch || poolEpoch !== _assistantNeedlePoolEpoch)throw new DOMException('Cancelled', 'AbortError');
     const worker = new Worker('./js/assistant-needle-worker.js');lane.worker = worker;

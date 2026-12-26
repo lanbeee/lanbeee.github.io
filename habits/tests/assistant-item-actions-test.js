@@ -474,6 +474,55 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     assert(afterLink.beforeSame&&afterLink.changes.some(change=>change.field==='scheduleLinks'&&change.op==='clear'),
       `an after-link is removed (${JSON.stringify(afterLink)})`);
 
+    // Everyday phrasing and voice-typing mistranscriptions for log, undo, plan, unplan
+    for(const [phrase, expectedKind, expectedDay] of [
+      ['Login entry for yesterday', 'log', '2026-11-07'],
+      ['log entry for yesterday', 'log', '2026-11-07'],
+      ['log in entry for yesterday', 'log', '2026-11-07'],
+      ['loged it yesterday', 'log', '2026-11-07'],
+      ['add an entry for yesterday', 'log', '2026-11-07'],
+      ['entry for yesterday', 'log', '2026-11-07'],
+      ['done for yesterday', 'log', '2026-11-07'],
+      ['check off yesterday', 'log', '2026-11-07'],
+      ['cross it off', 'log', '2026-11-08'],
+      ['forgot to check it off yesterday', 'log', '2026-11-07'],
+      ['uncheck it', 'undo', 'today'],
+      ['untick it', 'undo', 'today'],
+      ['clear yesterday\'s log', 'undo', '2026-11-07'],
+      ['reset today\'s log', 'undo', 'today'],
+      ['remove log for yesterday', 'undo', '2026-11-07'],
+      ['delete yesterday\'s entry', 'undo', '2026-11-07'],
+      ['on log yesterday', 'undo', '2026-11-07'],
+      ['plan it for tomorrow', 'plan', '2026-11-09'],
+      ['schedule for Friday', 'plan', '2026-11-13'],
+      ['on plan tomorrow', 'unplan', '2026-11-09'],
+      ['cancel tomorrow\'s plan', 'unplan', '2026-11-09']
+    ]){
+      const seedLogs = expectedKind === 'undo'
+        ? [{ts:new Date('2026-11-07T12:00:00-05:00').getTime()},{ts:new Date('2026-11-08T12:00:00-05:00').getTime()}]
+        : expectedKind === 'unplan'
+          ? [{ts:new Date('2026-11-09T12:00:00-05:00').getTime(),plan:true}]
+          : [];
+      const res = await turn(phrase, {logs:seedLogs});
+      const dayMatches = expectedKind === 'undo'
+        ? String(res.action?.summary || '').includes(expectedDay)
+        : (res.action?.complete?.day || res.action?.plan?.key || '') === expectedDay;
+      assert(res.beforeSame && res.action && res.action.ready && res.action.kind === expectedKind && dayMatches && !res.changes.length && !res.questions.length,
+        `voice/everyday action "${phrase}" stages ${expectedKind} on ${expectedDay} (${JSON.stringify(res)})`);
+    }
+    const renameLogin = await turn('Rename it to Login entry');
+    assert(renameLogin.beforeSame && !renameLogin.actions && renameLogin.changes.some(c => c.field === 'name'),
+      `literal rename "Login entry" is never hijacked as a log action (${JSON.stringify(renameLogin)})`);
+    const linkLogin = await turn('Add link https://example.com/login');
+    assert(linkLogin.beforeSame && !linkLogin.actions && linkLogin.changes.some(c => c.field === 'links'),
+      `URL containing /login is never hijacked as a log action (${JSON.stringify(linkLogin)})`);
+    const stayOnPlan = await turn('Stay on plan this week');
+    assert(stayOnPlan.beforeSame && !stayOnPlan.actions,
+      `"Stay on plan this week" does not false-positive as unplan (${JSON.stringify(stayOnPlan)})`);
+    const appLagged = await turn('The app lagged yesterday');
+    assert(appLagged.beforeSame && !appLagged.actions,
+      `"The app lagged yesterday" does not false-positive as log (${JSON.stringify(appLagged)})`);
+
     await page.evaluate(async()=>{
       actionTest.mode='';
       actionTest.seed();

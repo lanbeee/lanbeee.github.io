@@ -486,6 +486,22 @@ function assistantFocusStage(session, change){
   if(change.collectionEdits)next.collectionEdits = change.collectionEdits;
   if(change.preferencePatch)next.preferencePatch = change.preferencePatch;
   const index = session.changes.findIndex(row => row.field === next.field);
+  if(index >= 0 && (next.field === 'allowedWindow' || next.field === 'preferredWindow') && next.op === 'set' && next.value){
+    const prev = session.changes[index];
+    const merged = {...next.value};
+    if(merged.start && merged.start.kind === 'keep'){
+      merged.start = prev.op === 'clear' ? {kind:'unset'}
+        : (prev.value && prev.value.start && prev.value.start.kind !== 'keep' ? prev.value.start : merged.start);
+    }
+    if(merged.end && merged.end.kind === 'keep'){
+      merged.end = prev.op === 'clear' ? {kind:'unset'}
+        : (prev.value && prev.value.end && prev.value.end.kind !== 'keep' ? prev.value.end : merged.end);
+    }
+    if(merged.start && merged.start.kind === 'unset' && merged.end && merged.end.kind === 'unset'){
+      next.op = 'clear';
+      next.value = null;
+    }else next.value = merged;
+  }
   if(index >= 0)session.changes.splice(index, 1, next);
   else session.changes.push(next);
   session.unresolved = session.unresolved.filter(row => row.field !== next.field);
@@ -701,6 +717,14 @@ function assistantFocusNormalize(fieldId, raw, session){
     return {ok:true,op:rules.length?'set':'clear',value:rules};
   }
   if(fieldId === 'allowedWindow' || fieldId === 'preferredWindow'){
+    const role = fieldId === 'preferredWindow' ? 'preferred' : 'allowed';
+    const baseline = session && typeof assistantFocusMaterialize === 'function' ? assistantFocusMaterialize(session) : null;
+    const partial = typeof assistantParsePartialWindowEdit === 'function'
+      ? assistantParsePartialWindowEdit(text, baseline, role) : null;
+    if(partial){
+      if(!partial.ok)return fail(partial.error || 'I couldn’t read that time window.');
+      return {ok:true, op:'set', value:partial.window};
+    }
     const window = typeof assistantParseWindowFromText === 'function' ? (assistantParseWindowFromText(text,true) || (/^\d/.test(text) ? assistantParseWindowFromText(`from ${text}`,true) : null)) : null;
     if(!window)return fail('I couldn’t read that time window.');
     if(window.start && window.start.kind === 'unset' && window.end && window.end.kind === 'unset')return {ok:true, op:'clear', value:null};
@@ -894,22 +918,45 @@ function assistantFocusNormalize(fieldId, raw, session){
       if(!found || !found.ok)return fail(found && found.ask || 'Choose a saved item for the order.');
       links.push(found.link);
     }
+    if(session && session.operation === 'edit' && /^(?:also\b|add\b)/i.test(text.trim())){
+      const existing = (assistantFocusMaterialize(session).scheduleLinks || []).map(row => ({...row}));
+      for(const link of links){
+        const idx = existing.findIndex(row => row.anchorHid === link.anchorHid && row.direction === link.direction);
+        if(idx >= 0)existing.splice(idx, 1, link);
+        else existing.push(link);
+      }
+      return {ok:true, op:'set', value:existing};
+    }
     return {ok:true, op:'set', value:links};
   }
   return fail('I can’t apply that setting yet.');
 }
 
-function assistantFocusStageWeatherRules(session, rules){
+function assistantFocusStageWeatherRules(session, rules, merge){
   const settings = assistantFocusSettings();
   const currentId = session.source && session.source.weatherProfileId;
   const shared = load().some(item => item.hid !== session.targetId && item.weatherProfileId === currentId);
   const staged = session.dependencies.weatherProfile;
   const edit = currentId && !shared;
   const id = staged && staged.id || (edit ? currentId : `wx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`);
+  let nextRules = assistantFocusClone(rules);
+  if(merge){
+    const existing = staged && Array.isArray(staged.rules) ? staged.rules
+      : (currentId ? ((settings.weatherProfiles || []).find(profile => profile.id === currentId) || {}).rules : null);
+    if(Array.isArray(existing) && existing.length){
+      const merged = assistantFocusClone(existing);
+      for(const rule of nextRules){
+        const idx = merged.findIndex(row => row && row.metric === rule.metric);
+        if(idx >= 0)merged.splice(idx, 1, rule);
+        else merged.push(rule);
+      }
+      nextRules = merged;
+    }
+  }
   session.dependencies.weatherProfile = {
     mode:edit ? 'edit' : 'create', id,
     name:edit ? ((settings.weatherProfiles || []).find(profile => profile.id === currentId) || {}).name || 'Weather' : 'Weather for this item',
-    rules:assistantFocusClone(rules)
+    rules:nextRules
   };
 }
 

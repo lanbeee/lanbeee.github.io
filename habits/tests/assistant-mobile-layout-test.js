@@ -5,7 +5,7 @@ const playwright = require('playwright');
 const {BASE, baseHabit, waitForAssistant} = require('./helpers/planner-test-helpers');
 
 (async()=>{
-  const engine = process.env.BROWSER || 'chromium';
+  const engine = ['chromium','firefox','webkit'].includes(process.env.BROWSER) ? process.env.BROWSER : 'chromium';
   const browser = await playwright[engine].launch({headless:true});
   try{
     const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1'});

@@ -1142,6 +1142,193 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     assert(latencyRetainedContexts.every(row=>row.full&&row.unchanged&&!row.shortcut),
       `creation, events, history, open questions and unfinished work retain the full pipeline (${JSON.stringify(latencyRetainedContexts)})`);
 
+    // Partial edits of compound settings, voice mistranscriptions, and fast-path budgets
+    const expandedChecks=await page.evaluate(async()=>{
+      const t=latencyTest;
+      const runOne=async(prompt,opts={})=>{
+        const seed={hid:'latency',name:'Gym',type:opts.kind==='task'?'task':'keepup',target:opts.kind==='task'?null:7/3,
+          durationMinutes:45,priority:2,logs:[{ts:1}],topics:['Original'],pinned:false,breakable:true,
+          allowedTimeStart:540,allowedTimeEnd:1020,preferredTimeStart:600,preferredTimeEnd:960,
+          allowedWeekdays:[1,3],preferredWeekdays:[1,3],allowedMonthDays:[1,15],preferredMonthDays:[5,15],
+          ...(opts.seed||{})};
+        save([seed,...(opts.extraItems||[])]);
+        saveSortSettings({...loadSortSettings(),locations:[{id:'home',name:'Home',lat:40,lng:-74}],
+          weatherProfiles:opts.weatherProfiles||[{id:'wx1',name:'Wind',rules:[{metric:'wind_speed_10m',max:20,hard:true}]}]});
+        const s=assistantFocusOpen({operation:'edit',kind:opts.kind||'habit',targetId:'latency',now:new Date('2026-11-01T12:00:00-05:00').getTime()});
+        const seen=[],budgets={};
+        const options={
+          extract:async spec=>{
+            const id=spec.jobId||spec.family;
+            seen.push(id);
+            if(spec.maxNewTokens!=null)budgets[id]=spec.maxNewTokens;
+            return t.reply(spec);
+          },
+          rank:async()=>{seen.push('retrieval');return {rankings:[],indexedFields:50};}
+        };
+        await assistantFocusTurn(s,prompt,options);
+        if(opts.secondPrompt)await assistantFocusTurn(s,opts.secondPrompt,options);
+        const rec=assistantFocusMaterialize(s);
+        return {
+          rec, seen, budgets,
+          shortcut:s.trace.some(row=>row.method==='closed-instructions'),
+          actions:(s.itemActions||[]).map(a=>({kind:a.kind,ready:Boolean(a.ready),day:a.pendingComplete?.at?dateKey(a.pendingComplete.at):a.pendingPlan?.key||''})),
+          unresolved:(s.unresolved||[]).map(u=>u.question),
+          weatherRules:s.dependencies?.weatherProfile?.rules||null
+        };
+      };
+      const results={};
+      results.endTime=await runOne('Change the end time of allowed hours to 7pm');
+      results.endSunset=await runOne('Set the end of allowed hours to sunset');
+      results.startTime=await runOne('Change the start time of allowed hours to 8am');
+      results.extendEnd=await runOne('Extend allowed hours until 9pm');
+      results.clearEnd=await runOne('Clear the end time of allowed hours');
+      results.clearStart=await runOne('Clear the start time of allowed hours');
+      results.shiftEnd=await runOne('Push the end of allowed hours back 1 hour');
+      results.twoTurnWin=await runOne('Change the end time of allowed hours to 7pm',{secondPrompt:'Change the start time of allowed hours to 8am'});
+      results.prefEnd=await runOne('Change the end time of preferred hours to 6pm');
+      results.taskStartAllowed=await runOne('Change the start time of allowed hours to 8am',{kind:'task',seed:{dueDate:new Date('2026-11-05T00:00:00-05:00').getTime(),eventTime:new Date('2026-11-05T14:00:00-05:00').getTime()}});
+      results.periodOnly=await runOne('Change period length to 2 weeks');
+      results.countOnly=await runOne('Change times per period to 5');
+      results.addWeekday=await runOne('Add Friday to allowed days');
+      results.alsoAllowDay=await runOne('Also allow Saturday');
+      results.remWeekday=await runOne('Remove Wednesday from allowed days');
+      results.remLastWeekday=await runOne('Remove Monday from allowed days',{seed:{allowedWeekdays:[1]}});
+      results.addPrefDay=await runOne('Also prefer Friday');
+      results.remPrefDay=await runOne('Stop preferring Monday');
+      results.addMonthDay=await runOne('Add the 20th to allowed month days');
+      results.remMonthDay=await runOne('Remove the 1st from allowed month days');
+      results.remPrefMonthDay=await runOne('Stop preferring the 5th');
+      results.mergeWeather=await runOne('Also require temperature above 15 C',{seed:{weatherProfileId:'wx1'}});
+      const breakfast={hid:'brk',name:'Breakfast',type:'keepup',target:1,durationMinutes:20,logs:[]};
+      const dinner={hid:'din',name:'Dinner',type:'keepup',target:1,durationMinutes:30,logs:[]};
+      results.addOrder=await runOne('Also after Dinner',{seed:{scheduleLinks:[{anchorHid:'brk',direction:'after'}]},extraItems:[breakfast,dinner]});
+      results.remOrder=await runOne('Remove the order link with Breakfast',{seed:{scheduleLinks:[{anchorHid:'brk',direction:'after'},{anchorHid:'din',direction:'before'}]},extraItems:[breakfast,dinner]});
+      results.voicePrayer=await runOne('After magrib prayer');
+      results.voicePrayerRange=await runOne('From duhr salah to asar prayer');
+      results.voiceLoudClear=await runOne('Clear loud hours');
+      results.voiceLoudEnd=await runOne('Change the end time of loud hours to 8pm');
+      results.voiceDoDate=await runOne('Clear the do date',{kind:'task',seed:{dueDate:new Date('2026-11-05T00:00:00-05:00').getTime()}});
+      results.voiceRoutine=await runOne('Make this a rootine',{seed:{repeatMode:'opportunity'}});
+      results.voiceColor=await runOne('Coller blue');
+      results.voiceWeekdays=await runOne('Weakdays only');
+      results.notSunday=await runOne('Not on Sunday');
+      results.onwards=await runOne('From 6pm onwards');
+      results.oclock=await runOne('8 o\'clock am to 6 o\'clock pm');
+      results.voiceAloudOurs=await runOne('Clear a loud ours');
+      results.voiceWeakly=await runOne('Weakly');
+      results.voiceFortnite=await runOne('Once a fortnite');
+      const fwdFirst=await runOne('Push the end of allowed hours forward 1 hour');
+      const fwdResolved=await runOne('Push the end of allowed hours forward 1 hour',{secondPrompt:'Later'});
+      results.shiftForward={firstEnd:fwdFirst.rec.allowedTimeEnd,firstUnresolved:fwdFirst.unresolved,rec:fwdResolved.rec,unresolved:fwdResolved.unresolved};
+      results.eventAddWeekday=await runOne('Add Friday',{kind:'event',seed:{type:'appointment',target:null,appointment:{repeat:'weekly',startDate:'2026-11-02',startMinute:540,weekdays:[1,3]}}});
+      results.fastLogin=await runOne('Login entry for yesterday');
+      results.fastLogEntry=await runOne('log entry for yesterday');
+      results.fastClear=await runOne('Clear allowed hours');
+      results.fastGap=await runOne('Minimum gap 30 minutes');
+      // Native Capacitor WebView without native Needle bridge stays at 1 worker lane
+      const prevNative=window.TingsNative;
+      delete assistantNeedleWorkerLimit._limit;
+      window.TingsNative={isNative:true};
+      results.iosNativeLimit=assistantNeedleWorkerLimit();
+      delete assistantNeedleWorkerLimit._limit;
+      window.TingsNative=prevNative;
+      return results;
+    });
+    assert(expandedChecks.endTime.rec.allowedTimeStart===540&&expandedChecks.endTime.rec.allowedTimeEnd===1140&&expandedChecks.endTime.shortcut&&expandedChecks.endTime.seen.length===1,
+      `partial allowed end time preserves start and uses closed shortcut (${JSON.stringify(expandedChecks.endTime)})`);
+    assert(expandedChecks.endSunset.rec.allowedTimeStart===540&&expandedChecks.endSunset.rec.allowedTimeEndAnchor==='maghrib',
+      `partial allowed end anchor preserves start (${JSON.stringify(expandedChecks.endSunset)})`);
+    assert(expandedChecks.startTime.rec.allowedTimeStart===480&&expandedChecks.startTime.rec.allowedTimeEnd===1020&&expandedChecks.startTime.shortcut,
+      `partial allowed start time preserves end (${JSON.stringify(expandedChecks.startTime)})`);
+    assert(expandedChecks.extendEnd.rec.allowedTimeStart===540&&expandedChecks.extendEnd.rec.allowedTimeEnd===1260,
+      `extend allowed hours updates only end (${JSON.stringify(expandedChecks.extendEnd)})`);
+    assert(expandedChecks.clearEnd.rec.allowedTimeStart===540&&expandedChecks.clearEnd.rec.allowedTimeEnd==null,
+      `clear end of allowed hours keeps start (${JSON.stringify(expandedChecks.clearEnd)})`);
+    assert(expandedChecks.clearStart.rec.allowedTimeStart==null&&expandedChecks.clearStart.rec.allowedTimeEnd===1020,
+      `clear start of allowed hours keeps end (${JSON.stringify(expandedChecks.clearStart)})`);
+    assert(expandedChecks.shiftEnd.rec.allowedTimeStart===540&&expandedChecks.shiftEnd.rec.allowedTimeEnd===1080&&expandedChecks.shiftEnd.rec.durationMinutes===45,
+      `relative shift of allowed end moves end by +1h without changing duration (${JSON.stringify(expandedChecks.shiftEnd)})`);
+    assert(expandedChecks.twoTurnWin.rec.allowedTimeStart===480&&expandedChecks.twoTurnWin.rec.allowedTimeEnd===1140,
+      `two partial window edits compose before Save (${JSON.stringify(expandedChecks.twoTurnWin)})`);
+    assert(expandedChecks.prefEnd.rec.preferredTimeStart===600&&expandedChecks.prefEnd.rec.preferredTimeEnd===1080,
+      `partial preferred hours end edit preserves preferred start (${JSON.stringify(expandedChecks.prefEnd)})`);
+    assert(expandedChecks.taskStartAllowed.rec.allowedTimeStart===480&&expandedChecks.taskStartAllowed.rec.allowedTimeEnd===1020&&expandedChecks.taskStartAllowed.rec.eventTime===new Date('2026-11-05T14:00:00-05:00').getTime(),
+      `task allowed-hours start edit does not steal dueTime (${JSON.stringify(expandedChecks.taskStartAllowed)})`);
+    assert(Math.abs(expandedChecks.periodOnly.rec.target - 14/3)<1e-6&&expandedChecks.periodOnly.shortcut,
+      `period-only frequency edit preserves count (${JSON.stringify(expandedChecks.periodOnly)})`);
+    assert(Math.abs(expandedChecks.countOnly.rec.target - 7/5)<1e-6&&expandedChecks.countOnly.shortcut,
+      `count-only frequency edit preserves period (${JSON.stringify(expandedChecks.countOnly)})`);
+    assert(JSON.stringify(expandedChecks.addWeekday.rec.allowedWeekdays)==='[1,3,5]'&&expandedChecks.addWeekday.shortcut,
+      `add weekday preserves existing allowed days (${JSON.stringify(expandedChecks.addWeekday)})`);
+    assert(JSON.stringify(expandedChecks.alsoAllowDay.rec.allowedWeekdays)==='[1,3,6]',
+      `also allow weekday preserves existing allowed days (${JSON.stringify(expandedChecks.alsoAllowDay)})`);
+    assert(JSON.stringify(expandedChecks.remWeekday.rec.allowedWeekdays)==='[1]',
+      `remove weekday removes only that day (${JSON.stringify(expandedChecks.remWeekday)})`);
+    assert(JSON.stringify(expandedChecks.remLastWeekday.rec.allowedWeekdays)==='[1]'&&expandedChecks.remLastWeekday.unresolved.length>0,
+      `removing the last allowed weekday asks instead of clearing (${JSON.stringify(expandedChecks.remLastWeekday)})`);
+    assert(JSON.stringify(expandedChecks.addPrefDay.rec.preferredWeekdays)==='[1,3,5]',
+      `add preferred weekday preserves existing preferred days (${JSON.stringify(expandedChecks.addPrefDay)})`);
+    assert(JSON.stringify(expandedChecks.remPrefDay.rec.preferredWeekdays)==='[3]',
+      `stop preferring weekday removes only that day (${JSON.stringify(expandedChecks.remPrefDay)})`);
+    assert(JSON.stringify(expandedChecks.addMonthDay.rec.allowedMonthDays)==='[1,15,20]',
+      `add month day preserves existing month days (${JSON.stringify(expandedChecks.addMonthDay)})`);
+    assert(JSON.stringify(expandedChecks.remMonthDay.rec.allowedMonthDays)==='[15]',
+      `remove month day removes only that date (${JSON.stringify(expandedChecks.remMonthDay)})`);
+    assert(JSON.stringify(expandedChecks.remPrefMonthDay.rec.preferredMonthDays)==='[15]',
+      `stop preferring month day works without literal word "month" (${JSON.stringify(expandedChecks.remPrefMonthDay)})`);
+    assert(Array.isArray(expandedChecks.mergeWeather.weatherRules)&&expandedChecks.mergeWeather.weatherRules.some(r=>r.metric==='wind_speed_10m')&&expandedChecks.mergeWeather.weatherRules.some(r=>r.metric==='temperature_2m'),
+      `additive weather rule merges by metric without dropping existing rules (${JSON.stringify(expandedChecks.mergeWeather)})`);
+    assert(expandedChecks.addOrder.rec.scheduleLinks?.length===2&&expandedChecks.addOrder.rec.scheduleLinks.some(l=>l.anchorHid==='brk')&&expandedChecks.addOrder.rec.scheduleLinks.some(l=>l.anchorHid==='din'),
+      `additive order link preserves existing links (${JSON.stringify(expandedChecks.addOrder)})`);
+    assert(expandedChecks.remOrder.rec.scheduleLinks?.length===1&&expandedChecks.remOrder.rec.scheduleLinks[0].anchorHid==='din',
+      `remove order link drops only the named partner (${JSON.stringify(expandedChecks.remOrder)})`);
+    assert(expandedChecks.voicePrayer.rec.allowedTimeStartAnchor==='maghrib'&&expandedChecks.voicePrayer.rec.allowedTimeEndAnchor==='sunrise',
+      `voice-typed prayer anchor + qualifier parses cleanly (${JSON.stringify(expandedChecks.voicePrayer)})`);
+    assert(expandedChecks.voicePrayerRange.rec.allowedTimeStartAnchor==='dhuhr'&&expandedChecks.voicePrayerRange.rec.allowedTimeEndAnchor==='asr',
+      `voice-typed prayer range with salah/prayer suffixes parses cleanly (${JSON.stringify(expandedChecks.voicePrayerRange)})`);
+    assert(expandedChecks.voiceLoudClear.rec.allowedTimeStart==null&&expandedChecks.voiceLoudClear.rec.allowedTimeEnd==null,
+      `voice-typed "Clear loud hours" clears allowed hours (${JSON.stringify(expandedChecks.voiceLoudClear)})`);
+    assert(expandedChecks.voiceLoudEnd.rec.allowedTimeStart===540&&expandedChecks.voiceLoudEnd.rec.allowedTimeEnd===1200,
+      `voice-typed "Change the end time of loud hours to 8pm" preserves start (${JSON.stringify(expandedChecks.voiceLoudEnd)})`);
+    assert(expandedChecks.voiceDoDate.rec.dueDate==null,
+      `voice-typed "Clear the do date" clears task due date (${JSON.stringify(expandedChecks.voiceDoDate)})`);
+    assert(expandedChecks.voiceRoutine.rec.repeatMode==='routine',
+      `voice-typed "Make this a rootine" switches to routine (${JSON.stringify(expandedChecks.voiceRoutine)})`);
+    assert(expandedChecks.voiceColor.rec.emojiBgColor==='blue',
+      `voice-typed "Coller blue" sets color (${JSON.stringify(expandedChecks.voiceColor)})`);
+    assert(JSON.stringify(expandedChecks.voiceWeekdays.rec.allowedWeekdays)==='[1,2,3,4,5]',
+      `voice-typed "Weakdays only" sets weekdays (${JSON.stringify(expandedChecks.voiceWeekdays)})`);
+    assert(JSON.stringify(expandedChecks.notSunday.rec.allowedWeekdays)==='[1,2,3,4,5,6]',
+      `"Not on Sunday" excludes Sunday (${JSON.stringify(expandedChecks.notSunday)})`);
+    assert(expandedChecks.onwards.rec.allowedTimeStart===1080&&expandedChecks.onwards.rec.allowedTimeEnd==null,
+      `"From 6pm onwards" sets open-ended start (${JSON.stringify(expandedChecks.onwards)})`);
+    assert(expandedChecks.oclock.rec.allowedTimeStart===480&&expandedChecks.oclock.rec.allowedTimeEnd===1080&&expandedChecks.oclock.shortcut&&expandedChecks.oclock.seen.length===1,
+      `o'clock range parses cleanly and uses closed shortcut (${JSON.stringify(expandedChecks.oclock)})`);
+    assert(expandedChecks.voiceAloudOurs.rec.allowedTimeStart==null&&expandedChecks.voiceAloudOurs.rec.allowedTimeEnd==null,
+      `voice-typed "Clear a loud ours" clears allowed hours (${JSON.stringify(expandedChecks.voiceAloudOurs)})`);
+    assert(Math.abs(expandedChecks.voiceWeakly.rec.target - 7)<1e-6,
+      `voice-typed "Weakly" sets weekly rhythm (${JSON.stringify(expandedChecks.voiceWeakly)})`);
+    assert(Math.abs(expandedChecks.voiceFortnite.rec.target - 14)<1e-6,
+      `voice-typed "Once a fortnite" sets fortnightly rhythm (${JSON.stringify(expandedChecks.voiceFortnite)})`);
+    assert(expandedChecks.shiftForward.firstEnd===1020&&expandedChecks.shiftForward.firstUnresolved.some(q=>/earlier or later/i.test(q))&&expandedChecks.shiftForward.rec.allowedTimeStart===540&&expandedChecks.shiftForward.rec.allowedTimeEnd===1080,
+      `"Push the end of allowed hours forward 1 hour" asks earlier vs later and resolves on "Later" (${JSON.stringify(expandedChecks.shiftForward)})`);
+    assert(JSON.stringify(expandedChecks.eventAddWeekday.rec.appointment?.weekdays)==='[1,3,5]',
+      `event weekday delta adds Friday without losing existing repeat days (${JSON.stringify(expandedChecks.eventAddWeekday)})`);
+    const workerSource=fs.readFileSync(require('node:path').join(__dirname,'../js/assistant-needle-worker.js'),'utf8');
+    const pinnedHash=(workerSource.match(/FIELD_INDEX_SHA256\s*=\s*'([^']+)'/)||[])[1];
+    const actualHash=require('node:crypto').createHash('sha256').update(fs.readFileSync(require('node:path').join(__dirname,'../lib/needle/field-index.json'))).digest('base64');
+    assert(pinnedHash&&pinnedHash===actualHash,`FIELD_INDEX_SHA256 matches lib/needle/field-index.json (${pinnedHash} vs ${actualHash})`);
+    assert(expandedChecks.fastLogin.actions.length===1&&expandedChecks.fastLogin.actions[0].kind==='log'&&expandedChecks.fastLogin.actions[0].day==='2026-10-31'&&expandedChecks.fastLogin.seen.length===1&&expandedChecks.fastLogin.seen[0]==='log'&&expandedChecks.fastLogin.budgets.log===128,
+      `"Login entry for yesterday" logs yesterday in 1 capped action call (${JSON.stringify(expandedChecks.fastLogin)})`);
+    assert(expandedChecks.fastLogEntry.actions.length===1&&expandedChecks.fastLogEntry.actions[0].kind==='log'&&expandedChecks.fastLogEntry.actions[0].day==='2026-10-31'&&expandedChecks.fastLogEntry.seen.length===1&&expandedChecks.fastLogEntry.seen[0]==='log',
+      `"log entry for yesterday" logs yesterday in 1 capped action call (${JSON.stringify(expandedChecks.fastLogEntry)})`);
+    assert(expandedChecks.fastClear.rec.allowedTimeStart==null&&expandedChecks.fastClear.rec.allowedTimeEnd==null&&expandedChecks.fastClear.shortcut&&expandedChecks.fastClear.seen.length===1,
+      `clear command takes closed-instructions fast path (${JSON.stringify(expandedChecks.fastClear)})`);
+    assert(expandedChecks.fastGap.rec.minGapMinutes===30&&expandedChecks.fastGap.shortcut&&expandedChecks.fastGap.seen.length===1,
+      `effort sub-field takes closed-instructions fast path (${JSON.stringify(expandedChecks.fastGap)})`);
+    assert(expandedChecks.iosNativeLimit===1,
+      `native WebView without native Needle bridge caps worker limit at 1 (${expandedChecks.iosNativeLimit})`);
+
     assert(!errors.length,`scripted field jobs have no page errors (${errors.join('; ')})`);
     await page.close();
     if(process.env.NEEDLE_MODEL_PATH&&process.env.NEEDLE_WASM_PATH){

@@ -42,7 +42,7 @@ function feedbackEnvironment(){
   };
 }
 
-function feedbackKnownAnswers(){
+function feedbackKnownState(){
   const items = typeof loadReadonly === 'function' ? loadReadonly() : (typeof load === 'function' ? load() : []);
   const settings = typeof loadSortSettings === 'function' ? loadSortSettings() : {};
   return {
@@ -51,7 +51,7 @@ function feedbackKnownAnswers(){
   };
 }
 
-function feedbackDeviceReport(known = feedbackKnownAnswers()){
+function feedbackDeviceReport(known = feedbackKnownState()){
   return JSON.stringify({
     report:'Tings feedback',
     version:2,
@@ -61,7 +61,7 @@ function feedbackDeviceReport(known = feedbackKnownAnswers()){
   }, null, 2);
 }
 
-function feedbackKnownLines({tenure,uses} = feedbackKnownAnswers()){
+function feedbackKnownLines({tenure,uses} = feedbackKnownState()){
   return [
     ['How long', tenure || 'Not sure yet'],
     ['In use', uses.length ? uses.join(', ') : FEEDBACK_USE_NONE]
@@ -124,7 +124,7 @@ let feedbackContextText = '';
 
 function openFeedbackForm(opts){
   opts = opts || {};
-  const answers = feedbackKnownAnswers();
+  const answers = feedbackKnownState();
   feedbackContextText = String(opts.context || feedbackDeviceReport(answers));
   const note = $('feedback-note');
   if(note)note.value = opts.note || '';

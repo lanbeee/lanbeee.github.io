@@ -1706,6 +1706,7 @@ async function detailSummaryHandleProposal(target){
   const openNav = target.closest('[data-focus-open-nav]');
   if(openNav){
     const nav = openNav.dataset.focusOpenNav;
+    if(typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
     const page = detailSummaryNavPage(nav);
     if(page)page.hidden = false;
     scrollDetailToNav(nav,'smooth');

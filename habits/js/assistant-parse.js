@@ -32,9 +32,39 @@ function assistantNormText(value){
     .toLowerCase()
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
-    .replace(/\b(\d{1,2})\s*([ap])\.?\s?m\.?(?![a-z])/g, '$1$2m')
+    .replace(/\b(\d{1,2}(?::\d{2})?)\s*([ap])\.?\s?m\.?(?![a-z])/g, '$1$2m')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// Conservative voice-dictation typo normalization for structured setting
+// commands (never applied to literal names, topics, links, or notes).
+function assistantNormalizeVoiceTypos(value){
+  return String(value || '')
+    .replace(/\b(?:a\s+loud|aloud|loud)\s+ours\b/gi, 'allowed hours')
+    .replace(/\b(?:a\s+loud|aloud|loud)\s+(hours?|time(?:\s+window)?|window|weekdays?|days?)\b/gi, 'allowed $1')
+    .replace(/\ballowed\s+ours\b/gi, 'allowed hours')
+    .replace(/\bprefer(?:r)?ed\s+ours\b/gi, 'preferred hours')
+    .replace(/\bprefered\b/gi, 'preferred')
+    .replace(/\b(?:do|dew)\s+date\b/gi, 'due date')
+    .replace(/\b(?:do|dew)\s+time\b/gi, 'due time')
+    .replace(/\b(?:weak|week)\s*days\b/gi, 'weekdays')
+    .replace(/\b(?:weak|week)\s*day\b/gi, 'weekday')
+    .replace(/\b(?:weak|week)\s*ends\b/gi, 'weekends')
+    .replace(/\b(?:weak|week)\s*end\b/gi, 'weekend')
+    .replace(/\bweakly\b/gi, 'weekly')
+    .replace(/\bfortnite\b/gi, 'fortnight')
+    .replace(/\b(?:rootine|roteen)\b/gi, 'routine')
+    .replace(/\b(?:priorty|prioity|pirority|piority)\b/gi, 'priority')
+    .replace(/\bcoller\b/gi, 'color')
+    .replace(/\b(?:duraton|durashun)\b/gi, 'duration')
+    .replace(/\b(?:frecuency|frequncy)\b/gi, 'frequency')
+    .replace(/\b(?:remidner|remider)(s?)\b/gi, 'reminder$1')
+    .replace(/\b(?:locaton|loction)(s?)\b/gi, 'location$1')
+    .replace(/\b(?:tommorow|tomorow|tmrw)\b/gi, 'tomorrow')
+    .replace(/\b(?:yestarday|yesterdy)\b/gi, 'yesterday')
+    .replace(/\bbrake\s+able\b/gi, 'breakable')
+    .replace(/\bsplit\s+able\b/gi, 'splittable');
 }
 
 function assistantDayBase(ts){
@@ -71,7 +101,12 @@ function assistantFriendlyClock(minutes){
 }
 
 function assistantParseClock(value){
-  const s = assistantNormText(value).replace(/\s+(?:sharp|exactly|on the dot)$/,'').replace(/(\d)\.(\d{2})(?=\s*(?:a\.?m\.?|p\.?m\.?)?$)/g, '$1:$2').replace(/\./g, '');
+  const s = assistantNormText(value)
+    .replace(/\s+(?:sharp|exactly|on the dot)$/,'')
+    .replace(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:o['’]?\s*clock|oh\s+clock)(?=\s*(?:am|pm|in (?:the )?(?:morning|afternoon|evening|night)|at night))/g, '$1')
+    .replace(/\bat night$/g, 'in the night')
+    .replace(/(\d)\.(\d{2})(?=\s*(?:a\.?m\.?|p\.?m\.?)?$)/g, '$1:$2')
+    .replace(/\./g, '');
   if(!s)return null;
   if(s === 'noon' || s === 'midday')return 12 * 60;
   if(s === 'midnight')return 0;
@@ -457,7 +492,7 @@ function assistantEditTarget(text){
 // boundary) and subtract exclusions before returning any executable value.
 // Unknown or contradictory pieces invalidate the whole expression.
 function assistantParseWeekdaySet(text){
-  let s=assistantNormText(assistantEditTarget(text)).replace(/\bworkdays\b/g,'weekdays').replace(/\bday['’]s\b/g,'days').replace(/[.!?]+$/,'').trim();
+  let s=assistantNormText(assistantNormalizeVoiceTypos(assistantEditTarget(text))).replace(/\bworkdays\b/g,'weekdays').replace(/\bday['’]s\b/g,'days').replace(/[.!?]+$/,'').trim();
   const day=`(?:${ASSISTANT_WEEKDAY_TOKEN})s?`;
   const group=part=>{
     let rest=part,days=[];
@@ -477,7 +512,7 @@ function assistantParseWeekdaySet(text){
   };
   // "Don't change weekdays" is preservation, not an exclusion.
   if(/\b(?:clear|remove|reset|keep|unchanged|prefer|next|month)\b/.test(s))return null;
-  const negative=/^(?:(?:do not|don't|never)\s+(?:(?:schedule|plan|run|do|allow)\s+)?(?:(?:it|this|that)\s+)?(?:on\s+)?|(?:skip|avoid)\s+(?:on\s+)?|no\s+(?:on\s+)?)(.+)$/.exec(s);
+  const negative=/^(?:(?:do not|don't|never)\s+(?:(?:schedule|plan|run|do|allow)\s+)?(?:(?:it|this|that)\s+)?(?:on\s+)?|(?:skip|avoid)\s+(?:on\s+)?|no\s+(?:on\s+)?|not\s+(?!only\b|just\b)(?:on\s+)?)(.+)$/.exec(s);
   let base,excluded;
   if(negative){base=[0,1,2,3,4,5,6];excluded=group(negative[1]);if(!excluded)return null;}
   else{
@@ -1385,7 +1420,7 @@ function assistantCalendarOffset(value, now, current){
 // A whole, unambiguous date phrase can be validated without field discovery.
 // Return null for compound edits, questions and other settings.
 function assistantTaskDeadlineInput(text, now, current, allowBare=false){
-  const q=assistantNormText(text).replace(/[.!]+$/,'').replace(/^(?:(?:can|could|would) you )?(?:please )?/,'').replace(/ please$/,'');
+  const q=assistantNormText(assistantNormalizeVoiceTypos(text)).replace(/[.!]+$/,'').replace(/^(?:(?:can|could|would) you )?(?:please )?/,'').replace(/ please$/,'');
   const clear=q.match(/^(?:clear|remove|delete|no) (?:(?:the|its|my) )?(due date|deadline|due time|start time|time)$/);
   if(clear)return {clear:clear[1]};
   if(/^(?:(?:edit|change|set|add|update) )?(?:(?:the|its|a) )?(?:due date|deadline)$/.test(q))return {askDate:true};
@@ -1894,7 +1929,7 @@ function assistantGuessItemName(text){
   return null;
 }
 
-const ASSISTANT_ANCHOR_WORD = 'sunset|sunrise|dawn|fajr|dhuhr|zuhr|noon|asr|maghrib|maghreb|isha|dusk';
+const ASSISTANT_ANCHOR_WORD = 'sunset|sunrise|dawn|fajr|fajar|fajer|fajir|fadjr|dhuhr|duhr|zuhr|zohr|dohr|dhohr|zohar|duhur|zuhur|noon|asr|asar|asur|asser|maghrib|maghreb|magrib|magreb|mughrib|isha|ishaa|esha|ishah|dusk';
 
 function assistantIsPronounName(name){
   return /^(it|this|that|this one|that one|the one|the habit|the task|the ting|the item)(?:\s+to)?$/.test(assistantNormText(name));
@@ -2092,9 +2127,10 @@ function assistantParseOffsetMinutes(num, unit, special){
 
 function assistantStripAnchorQualifier(s){
   return String(s || '')
-    .replace(/^(?:early\s+)?morning\s+(?=(?:sunrise|dawn|fajr)\b)/, '')
-    .replace(/^(?:afternoon|midday)\s+(?=(?:noon|midday|dhuhr|zuhr|asr)\b)/, '')
-    .replace(/^(?:evening|night(?:time)?)\s+(?=(?:sunset|dusk|maghrib|maghreb|isha)\b)/, '')
+    .replace(/^(?:early\s+)?morning\s+(?=(?:sunrise|dawn|fajr|fajar|fajer|fajir|fadjr)\b)/, '')
+    .replace(/^(?:afternoon|midday)\s+(?=(?:noon|midday|dhuhr|duhr|zuhr|zohr|dohr|dhohr|zohar|duhur|zuhur|asr|asar|asur|asser)\b)/, '')
+    .replace(/^(?:evening|night(?:time)?)\s+(?=(?:sunset|dusk|maghrib|maghreb|magrib|magreb|mughrib|isha|ishaa|esha|ishah)\b)/, '')
+    .replace(new RegExp(`\\b(${ASSISTANT_ANCHOR_WORD})\\s+(?:prayer|salah|salat|adhan|azan|time)\\b`, 'g'), '$1')
     .replace(/^12(?::00)?\s+(?=(?:noon|midday|midnight)\b)/, '');
 }
 
@@ -2142,6 +2178,7 @@ function assistantResolveBareClockNear(phrase, anchorMinutes, direction){
   if(!Number.isFinite(anchorMinutes))return null;
   let s = assistantNormText(phrase).replace(/[.!?]+$/g, '').trim();
   s = s.replace(/^(?:till|until|to|by|at|before|after)\s+/, '');
+  s = s.replace(/\s+(?:o['’]?\s*clock|oh\s+clock)$/, '');
   const match = s.match(/^(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?::(\d{2}))?$/);
   if(!match)return null;
   const h = /^\d+$/.test(match[1]) ? Number(match[1]) : assistantParseNumberPhrase(match[1]);
@@ -2246,14 +2283,29 @@ function assistantParseWindowRange(text){
 }
 
 function assistantParseWindowFromText(text, strict=false){
-  let s = assistantNormText(text);
+  let s = assistantNormText(assistantNormalizeVoiceTypos(text));
   s = s.replace(/[.?!,;:]+$/g, '').trim();
+  s = s.replace(new RegExp(`\\b(${ASSISTANT_ANCHOR_WORD})\\s+(?:prayer|salah|salat|adhan|azan|time)\\b`, 'g'), '$1');
   s = s.replace(/\s+(?:time )?window$/i,'');
   s = s.replace(/^(?:please |can you |could you )?(?:change|update|edit|make)(?: it| this| that| this one)?(?: to(?: be)?)?\s+/, '');
   s = s.replace(/^(?:only\s+)?(?:allowed|prefer(?:red|ably)?)(?: time(?: window)?| hours| window)?(?:\s*[:=]\s*|\s+(?:to be|is|are|to)\s+|\s+)/, '');
   s = s.replace(/^(?:time\s+)?window(?:\s*[:=]\s*|\s+(?:is|are|to)\s+|\s+)/, '');
   s = s.replace(/^only\s+/, '');
   s = s.replace(/^no later than\s+/, 'before ').replace(/^no earlier than\s+/, 'after ');
+  // Open-ended start/end phrasing without a second range bound ("from 6pm onwards",
+  // "6pm onwards", "starting at 6pm", "from fajr", "until 8pm", "up to 8pm").
+  const openStart = s.match(/^(?:from\s+)?(.+?)\s+onwards?$/)
+    || s.match(/^(?:starting|beginning)\s+(?:at|from)\s+(.+)$/)
+    || (!/\b(?:to|until|till|through|and)\b|[-–]/.test(s) && s.match(/^from\s+(.+)$/));
+  if(openStart){
+    const start = assistantParseEndpointPhrase(openStart[1]);
+    if(start)return {start, end:{kind:'unset'}};
+  }
+  const openEnd = s.match(/^(?:up\s+until|up\s+to|until|till|ending\s+at)\s+(.+)$/);
+  if(openEnd && !/\b(?:from|between)\b/.test(openEnd[1])){
+    const end = assistantParseEndpointPhrase(openEnd[1]);
+    if(end)return {start:{kind:'unset'}, end};
+  }
   const endBit = `(?:${ASSISTANT_ANCHOR_WORD}|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)`;
   const combineRange = s.match(new RegExp(`\\b(later|earlier)\\s+of\\s+(.+?)\\s+and\\s+(.+?)(?:\\s+(?:until|till|to)\\s+(${endBit}))?(?=\\s*[.?!,;:]|$)`));
   if(combineRange){
@@ -2320,7 +2372,7 @@ function assistantParseWindowFromText(text, strict=false){
     if(strict&&afterAnchor[0]!==s)return null;
     const anchor = typeof assistantCleanAnchor === 'function' ? assistantCleanAnchor(afterAnchor[1]) : afterAnchor[1];
     if(anchor){
-      const end = afterAnchor[1] === 'sunset' || afterAnchor[1] === 'maghrib' || afterAnchor[1] === 'dusk'
+      const end = anchor === 'maghrib'
         ? {kind:'anchor', anchor:'sunrise', offsetMin:0}
         : {kind:'unset'};
       return {start:{kind:'anchor', anchor, offsetMin:0}, end};
@@ -2355,6 +2407,108 @@ function assistantParseWindowFromText(text, strict=false){
   }
   if(/\bevery night\b|\bevery evening\b/.test(s)){
     return assistantWindowFromClocks(18 * 60, 22 * 60);
+  }
+  return null;
+}
+
+// Partial single-endpoint edits, clears, and relative shifts on allowed or
+// preferred hours ("change the end time of allowed hours to 7pm", "extend
+// allowed hours until sunset", "clear the end of allowed hours", "push the end
+// of allowed hours back 1 hour"). Keeps the untouched endpoint via {kind:'keep'}.
+function assistantParsePartialWindowEdit(text, baseline, role){
+  let s = assistantNormText(assistantNormalizeVoiceTypos(text)).replace(/[.?!,;:]+$/g, '').trim();
+  if(!s)return null;
+  s = s.replace(new RegExp(`\\b(${ASSISTANT_ANCHOR_WORD})\\s+(?:prayer|salah|salat|adhan|azan|time)\\b`, 'g'), '$1');
+  s = s.replace(/^(?:(?:can|could|would)\s+(?:you|u)\s+|please\s+|actually\s+|just\s+|only\s+)+/, '');
+  const isPreferred = role === 'preferred';
+  const scope = isPreferred
+    ? '(?:preferred\\s+(?:hours?|time(?:\\s+window)?|window))'
+    : '(?:(?:allowed\\s+)?(?:hours?|time(?:\\s+window)?|window))';
+  const hasPreferred = /\bprefer(?:red|ably)?\b/.test(s);
+  if(!isPreferred && hasPreferred)return null;
+  if(isPreferred && !hasPreferred)return null;
+  if(/\b(?:between|except|without|or)\b/.test(s))return null;
+
+  const sideOf = word => /^(?:start|begin(?:ning)?|open(?:ing)?|earliest|from)$/.test(word) ? 'start' : 'end';
+  const makeWindow = (side, ep) => side === 'start'
+    ? {start:ep, end:{kind:'keep'}}
+    : {start:{kind:'keep'}, end:ep};
+  const label = isPreferred ? 'preferred hours' : 'allowed hours';
+
+  const clearMatch = s.match(new RegExp(`^(?:clear|remove|delete|drop|unset|reset|no)\\s+(?:the\\s+|its\\s+|my\\s+)?(start|begin(?:ning)?|end(?:ing)?)(?:\\s+(?:time|hour|clock|bound|endpoint))?\\s+(?:of|for|on)\\s+(?:the\\s+|its\\s+|my\\s+)?${scope}$`))
+    || s.match(new RegExp(`^(?:clear|remove|delete|drop|unset|reset|no)\\s+(?:the\\s+|its\\s+|my\\s+)?${scope}\\s+(start|begin(?:ning)?|end(?:ing)?)(?:\\s+(?:time|hour|clock|bound|endpoint))?$`))
+    || s.match(new RegExp(`^(?:clear|remove|delete|drop|unset|reset|no)\\s+(?:the\\s+|its\\s+|my\\s+)?(?:${isPreferred ? 'preferred' : 'allowed'})\\s+(start|begin(?:ning)?|end(?:ing)?)(?:\\s+(?:time|hour|clock|bound|endpoint))?$`));
+  if(clearMatch){
+    return {ok:true, partial:true, window:makeWindow(sideOf(clearMatch[1]), {kind:'unset'})};
+  }
+
+  const qty = assistantSpokenQuantitySource();
+  const shiftSide = s.match(new RegExp(`^(?:move|push|shift|pull|bring|adjust|change)\\s+(?:the\\s+|its\\s+|my\\s+)?(?:(start|begin(?:ning)?|end(?:ing)?)(?:\\s+(?:time|hour|clock|bound|endpoint))?\\s+(?:of|for|on)\\s+(?:the\\s+|its\\s+|my\\s+)?${scope}|(?:the\\s+|its\\s+|my\\s+)?${scope}\\s+(start|begin(?:ning)?|end(?:ing)?)(?:\\s+(?:time|hour|clock|bound|endpoint))?|(?:the\\s+|its\\s+|my\\s+)?(?:${isPreferred ? 'preferred' : 'allowed'})\\s+(start|begin(?:ning)?|end(?:ing)?)(?:\\s+(?:time|hour|clock|bound|endpoint))?)\\s+(?:(back|forward|earlier|later|up)\\s+(?:by\\s+)?(${qty})|(?:by\\s+)?(${qty})\\s+(earlier|later|back|forward))$`))
+    || s.match(new RegExp(`^(extend|shorten)\\s+(?:the\\s+|its\\s+|my\\s+)?${scope}\\s+(?:by\\s+)?(${qty})$`))
+    || s.match(new RegExp(`^(start|end)\\s+(?:the\\s+|its\\s+|my\\s+)?${scope}\\s+(${qty})\\s+(earlier|later)$`));
+  if(shiftSide){
+    let side, deltaMin;
+    if(/^(?:extend|shorten)$/.test(shiftSide[1])){
+      side = 'end';
+      const mins = assistantParseDuration(shiftSide[2]);
+      if(mins == null)return null;
+      deltaMin = shiftSide[1] === 'shorten' ? -mins : mins;
+    }else if(/^(?:start|end)$/.test(shiftSide[1]) && shiftSide[3] && /^(?:earlier|later)$/.test(shiftSide[3])){
+      side = sideOf(shiftSide[1]);
+      const mins = assistantParseDuration(shiftSide[2]);
+      if(mins == null)return null;
+      deltaMin = shiftSide[3] === 'earlier' ? -mins : mins;
+    }else{
+      side = sideOf(shiftSide[1] || shiftSide[2] || shiftSide[3]);
+      const dir = shiftSide[4] || shiftSide[7];
+      if(dir === 'forward'){
+        return {ok:false, partial:true, error:`Do you mean earlier or later for the ${side} time of ${label}?`};
+      }
+      const mins = assistantParseDuration(shiftSide[5] || shiftSide[6]);
+      if(mins == null)return null;
+      const neg = dir === 'earlier' || dir === 'up';
+      deltaMin = neg ? -mins : mins;
+    }
+    const prefix = (isPreferred ? 'preferredTime' : 'allowedTime') + (side === 'start' ? 'Start' : 'End');
+    const existing = baseline && typeof assistantEndpointFromHabit === 'function'
+      ? assistantEndpointFromHabit(baseline, prefix) : null;
+    if(!existing || existing.kind === 'unset'){
+      return {ok:false, partial:true, error:`There is no ${side} time set on ${label} yet. Give a clock time or anchor.`};
+    }
+    if(existing.combine && existing.second){
+      return {ok:false, partial:true, error:`Give the exact ${side} time for ${label}.`};
+    }
+    if(existing.kind === 'clock'){
+      const next = existing.minutes + deltaMin;
+      if(next < 0 || next > 1440)return {ok:false, partial:true, error:`That moves the ${side} time of ${label} past midnight. Give an exact clock time instead.`};
+      const wrapped = next === 1440 ? 0 : next;
+      return {ok:true, partial:true, window:makeWindow(side, {kind:'clock', minutes:wrapped, clock:assistantClockLabel(wrapped)})};
+    }
+    if(existing.kind === 'anchor'){
+      const nextOff = (existing.offsetMin || 0) + deltaMin;
+      if(Math.abs(nextOff) > 360)return {ok:false, partial:true, error:'That anchor offset is too large. Give an exact time or smaller offset.'};
+      return {ok:true, partial:true, window:makeWindow(side, {...existing, offsetMin:nextOff})};
+    }
+    return {ok:false, partial:true, error:`Give the exact ${side} time for ${label}.`};
+  }
+
+  const verb = '(?:(?:change|set|move|update|make|adjust|put|have|let)\\s+)?';
+  const patterns = [
+    [new RegExp(`^${verb}(?:the\\s+|its\\s+|my\\s+)?(start|begin(?:ning)?|end(?:ing)?)(?:\\s+(?:time|hour|clock|bound|endpoint))?\\s+(?:of|for|on)\\s+(?:the\\s+|its\\s+|my\\s+)?${scope}\\s*(?::|=|\\b(?:to|at|until|till|is|should be)\\b)\\s*(.+)$`), 1, 2],
+    [new RegExp(`^${verb}(?:the\\s+|its\\s+|my\\s+)?${scope}\\s+(start|begin(?:ning)?|end(?:ing)?)(?:\\s+(?:time|hour|clock|bound|endpoint))?\\s*(?::|=|\\b(?:to|at|until|till|is|should be)\\b)?\\s+(.+)$`), 1, 2],
+    [new RegExp(`^${verb}(?:the\\s+|its\\s+|my\\s+)?(?:${isPreferred ? 'preferred' : 'allowed'})\\s+(start|begin(?:ning)?|end(?:ing)?)(?:\\s+(?:time|hour|clock|bound|endpoint))\\s*(?::|=|\\b(?:to|at|until|till|is|should be)\\b)?\\s+(.+)$`), 1, 2],
+    [new RegExp(`^${verb}(?:the\\s+|its\\s+|my\\s+)?${scope}\\s+(?:to\\s+|should\\s+)?(start|begin|end|stop|finish)\\s+(?:at|until|till|by|from|to)\\s+(.+)$`), 1, 2],
+    [new RegExp(`^(start|begin|end|finish|extend)\\s+(?:the\\s+|its\\s+|my\\s+)?${scope}\\s+(?:at|to|until|till|by|from)\\s+(.+)$`), 1, 2]
+  ];
+  for(const [re, sideIdx, valIdx] of patterns){
+    const m = s.match(re);
+    if(!m)continue;
+    const rawVal = m[valIdx].trim();
+    if(!rawVal)continue;
+    if(/\band\s+(?:start|begin|end|stop|finish)\b/i.test(rawVal))return null;
+    const ep = assistantParseEndpointPhrase(rawVal);
+    if(!ep)return {ok:false, partial:true, error:`I couldn’t read the ${sideOf(m[sideIdx])} time “${rawVal}”.`};
+    return {ok:true, partial:true, window:makeWindow(sideOf(m[sideIdx]), ep)};
   }
   return null;
 }
