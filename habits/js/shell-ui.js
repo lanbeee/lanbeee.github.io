@@ -1761,9 +1761,10 @@ function openSheet(id,opts = {}){
     // Start partially on-screen so frame 0 already presents recognizable
     // destination content (never a blank backdrop flash) and rasterizes
     // tiles on the first commit instead of stalling mid-slide.
+    // Ease into motion so a 30 Hz first step doesn't jump across the header.
     const anim = inner.animate([
-      {transform:'translate3d(16%,0,0)'},{transform:'translate3d(0,0,0)'}
-    ],{duration:210,easing:'cubic-bezier(.25,.55,.35,1)'});
+      {transform:'translate3d(13%,0,0)'},{transform:'translate3d(0,0,0)'}
+    ],{duration:280,easing:'cubic-bezier(.32,.32,.39,1)'});
     // WebKit can spend the entire slide revealing a content-visibility:hidden
     // sheet. Keep entry cancellable at frame zero through the first paint.
     anim.playbackRate = 0;

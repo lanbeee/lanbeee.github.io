@@ -68,6 +68,26 @@ const {BASE} = require('./helpers/planner-test-helpers');
         assert.ok(result.ready,name+' settles at 320px');
         console.log(engine.name(),name,'passed');
       }
+      // Seek each phone page's actual animation, independently of host frame rate.
+      const samples = await page.evaluate(()=>Array.from(document.querySelectorAll('.sheet-wrap'))
+        .filter(wrap=>isFullPageSheet(wrap.id) || wrap.id==='add-sheet')
+        .map(wrap=>{
+          const id = wrap.id;
+          openSheet(id);
+          const inner = getSheetInner(id);
+          const motion = sheetEnterMotions.get(wrap);
+          const initial = inner.getBoundingClientRect().left;
+          const opacity = getComputedStyle(inner).opacity;
+          motion.currentTime = 1000/30;
+          const step = (initial-inner.getBoundingClientRect().left)/inner.offsetWidth;
+          closeSheet(id);
+          return {id,opacity,step};
+        }));
+      for(const {id,opacity,step} of samples){
+        assert.equal(opacity,'1',id+' is visible from the first frame');
+        assert.ok(step>0 && step<0.024,id+' first step as a fraction of screen width: '+step);
+      }
+      console.log(engine.name(),samples.length,'phone page slides passed');
       assert.deepEqual(errors,[]);
     }finally{await browser.close();}
   }

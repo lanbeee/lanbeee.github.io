@@ -385,6 +385,7 @@ body[data-pane-count="1"] #add-sheet.open::before{
 
 #feedback-sheet{z-index:132;align-items:stretch;background:rgba(0,0,0,0.18);padding-top:0;}
 #feedback-sheet.open .feedback-sheet{transform:none;opacity:1;}
+body[data-pane-count="1"] .feedback-sheet{transform:none;opacity:1;transition:none;}
 .feedback-sheet{
   display:flex;flex-direction:column;overflow:hidden;width:100%;max-width:none;
   border-radius:0;min-height:0;height:min(100dvh,var(--add-viewport-height,100dvh));
