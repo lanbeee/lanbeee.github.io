@@ -1632,7 +1632,7 @@ function detailSummaryReveal(field,session,focus = true){
   }
   const selector = detailSummaryFieldSelector(field,session);
   const control = selector && getSheetInner('detail-sheet')?.querySelector(selector);
-  if(control)revealDetailSearchEntry({target:control,label:assistantFocusField(field)?.label || '',revealHidden:true,focus});
+  if(control)revealDetailSearchEntry({target:control,field,label:assistantFocusField(field)?.label || '',revealHidden:true,focus});
 }
 
 async function detailSummaryHandleProposal(target){
@@ -1736,8 +1736,8 @@ async function detailSummaryHandleProposal(target){
     detailSummaryRetireProposal('In editor');
     detailSummary.session = null;
     detailSummaryBubble('say','Opened in the editor with these changes. Save or cancel at the top.');
-    if(fieldId)requestAnimationFrame(()=>detailSummaryReveal(fieldId,session));
-    else if(session.changes.some(change=>change.field === 'name'))requestAnimationFrame(()=>openDetailNameEditor());
+    if(fieldId)detailSummaryReveal(fieldId,session);
+    else if(session.changes.some(change=>change.field === 'name'))openDetailNameEditor();
     return;
   }
   if(target.closest('[data-focus-save]')){
@@ -1804,10 +1804,10 @@ function detailSummaryStart(instruction = '',opts = {}){
     return true;
   }
   if(text)detailSummaryComposer(text);
-  requestAnimationFrame(()=>{
-    const input = $('detail-ask-input');
-    if(!input.disabled && !$('detail-ask').hidden)input.focus({preventScroll:true});
-  });
+  const input = $('detail-ask-input');
+  if(input && !input.disabled && !$('detail-ask').hidden){
+    input.focus({preventScroll:true});
+  }
   return true;
 }
 
@@ -1824,7 +1824,7 @@ $('detail-summary').addEventListener('click',event=>{
     return;
   }
   if(typeof assistantFocusSummarySession !== 'function')return;
-  detailSummaryReveal(pill.dataset.summaryField,assistantFocusSummarySession(item),event.detail === 0);
+  detailSummaryReveal(pill.dataset.summaryField,assistantFocusSummarySession(item),event.detail === 0 ? true : 'keyboard');
 });
 detailSummaryThread().addEventListener('input',event=>assistantFocusPickerFilter(event.target));
 detailSummaryThread().addEventListener('click',event=>{
@@ -1884,15 +1884,56 @@ $('detail-ask-guides').addEventListener('click',event=>{
 });
 // Keep compact chrome through the keyboard's closing animation. Restoring it
 // on blur would move the composer while the keyboard is still on screen.
+// On native iOS, wait for UIKit's keyboardWillShow (with a short hardware-
+// keyboard fallback) before collapsing the header/tabs so nothing snaps
+// ~100ms before the keyboard actually starts rising.
+let pendingIosDetailAskTypingTimer = 0;
+function clearPendingIosDetailAskTyping(){
+  if(!pendingIosDetailAskTypingTimer)return;
+  clearTimeout(pendingIosDetailAskTypingTimer);
+  pendingIosDetailAskTypingTimer = 0;
+}
+function flushPendingIosDetailAskTyping(){
+  clearPendingIosDetailAskTyping();
+  const inner = getSheetInner('detail-sheet');
+  if(!inner || inner.classList.contains('detail-ask-typing'))return;
+  if(!inner.classList.contains('detail-ask-on') || document.activeElement !== $('detail-ask-input'))return;
+  inner.classList.add('detail-ask-typing');
+  detailSummaryResizeComposer();
+}
 function syncDetailSummaryTyping(keyboardVisible){
   const inner = getSheetInner('detail-sheet');
   if(!inner)return;
   const wasTyping = inner.classList.contains('detail-ask-typing');
   const active = document.activeElement;
+  const focusedAsk = active === $('detail-ask-input');
   const typing = inner.classList.contains('detail-ask-on')
-    && (active === $('detail-ask-input') || (wasTyping && (keyboardVisible || $('detail-ask').contains(active))));
-  if(wasTyping === typing)return;
-  inner.classList.toggle('detail-ask-typing',typing);
+    && (focusedAsk || (wasTyping && (keyboardVisible || $('detail-ask').contains(active))));
+  if(!typing){
+    clearPendingIosDetailAskTyping();
+    if(!wasTyping)return;
+    inner.classList.remove('detail-ask-typing');
+    detailSummaryResizeComposer();
+    return;
+  }
+  if(wasTyping){
+    clearPendingIosDetailAskTyping();
+    return;
+  }
+  const waitForIosKeyboard = focusedAsk && !keyboardVisible
+    && typeof keyboardUsesIosNativeInset === 'function' && keyboardUsesIosNativeInset()
+    && !paneTierActive() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(waitForIosKeyboard){
+    if(!pendingIosDetailAskTypingTimer){
+      pendingIosDetailAskTypingTimer = setTimeout(()=>{
+        pendingIosDetailAskTypingTimer = 0;
+        flushPendingIosDetailAskTyping();
+      },180);
+    }
+    return;
+  }
+  clearPendingIosDetailAskTyping();
+  inner.classList.add('detail-ask-typing');
   detailSummaryResizeComposer();
 }
 // The dock follows viewport events. Focusing it must not start a delayed

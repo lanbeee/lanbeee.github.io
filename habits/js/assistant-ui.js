@@ -345,18 +345,13 @@ function openAssistantSheet(opts){
   if(!(opts && opts.skipWelcome))renderAssistantThread();
   syncAssistantFocusBar();
   assistantLockIOSPage();
-  openSheet('assistant-sheet');
+  const input = $('assistant-input');
+  const wantFocus = Boolean(input && !(external && !assistantEnabled()));
+  openSheet('assistant-sheet',{focusEl:wantFocus ? input : null});
   syncAssistantNeedleControls();
   if(assistantSettings().provider === 'needle')void assistantNeedleCheckDownload();
   assistantResizeComposer();
   assistantSyncSend();
-  const input = $('assistant-input');
-  if(input && !(external && !assistantEnabled())){
-    input.focus({preventScroll:true});
-    setTimeout(() => {
-      if(typeof updateKeyboardLift === 'function')updateKeyboardLift();
-    }, 260);
-  }
   return true;
 }
 
@@ -441,11 +436,6 @@ async function assistantOpenWithInstruction(text, opts){
     if(!assistantShowOpeningFocus()){
       appendAssistantBubble('say', `Working on ${draft.name}. Tell me what to do — change its schedule, log it, plan it, or ask a question.`);
     }
-    const input = $('assistant-input');
-    if(input)input.focus({preventScroll:true});
-    setTimeout(() => {
-      if(typeof updateKeyboardLift === 'function')updateKeyboardLift();
-    }, 260);
     return true;
   }
   const spoken = value;

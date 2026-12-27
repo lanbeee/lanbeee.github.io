@@ -51,12 +51,11 @@ function openValueLogSheet(idx,after,sessionMinutes,context = null){
   const noteEl = $('value-log-note');
   if(noteEl)noteEl.value = '';
   const hid = h?.hid;
+  const focusTarget = (valueLogMinutes != null && (!h || !h.trackValue)) ? noteEl : input;
   openSheet('value-log-sheet',{reopen:()=>{
     const index = load().findIndex(item=>item.hid === hid);
     if(index >= 0)openValueLogSheet(index,after,sessionMinutes,context);
-  }});
-  const focusTarget = (valueLogMinutes != null && (!h || !h.trackValue)) ? noteEl : input;
-  requestAnimationFrame(()=>focusTarget?.focus());
+  },focusEl:focusTarget});
 }
 function finishValueLog(opts){
   const idx = valueLogIdx;

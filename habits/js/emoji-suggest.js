@@ -2223,6 +2223,11 @@ function openDetailEmojiEditor(opts){
 function openDetailNameEditor(opts){
   cancelDetailEditorFocus();
   setDetailMarkMenuOpen(false);
+  const wrap = document.getElementById('detail-sheet');
+  if(wrap && typeof isSheetEntering === 'function' && isSheetEntering('detail-sheet')){
+    if(typeof cancelSheetEntry === 'function')cancelSheetEntry(wrap);
+  }
+  if(typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
   if(opts?.scroll !== false && typeof scrollDetailToNav === 'function'){
     scrollDetailToNav('identity', 'auto');
   }
@@ -2230,9 +2235,14 @@ function openDetailNameEditor(opts){
   if(disclosure)disclosure.open = true;
   const el = document.getElementById('detail-habit-message');
   if(el){
-    const focus = ()=>el.focus({preventScroll:true});
-    if(opts?.scroll === false)focus();
-    else detailEditorFocusTimer = setTimeout(()=>{detailEditorFocusTimer = null;focus();},280);
+    el.focus({preventScroll:true});
+    const page = el.closest('.detail-page');
+    const scroller = page && typeof detailIsSingleView === 'function' && detailIsSingleView()
+      ? page.closest('.detail-minimal-settings') || page : page;
+    if(scroller){
+      const rect = el.getBoundingClientRect(), bounds = scroller.getBoundingClientRect();
+      scroller.scrollTo({top:Math.max(0,scroller.scrollTop + rect.top - bounds.top - 16),behavior:'instant'});
+    }
   }
 }
 

@@ -412,27 +412,45 @@ function mountUiKit(){
 
 mountUiKit();
 
-// Numeric fields clear for editing without selecting text. An untouched edit
-// restores its previous value before field-specific blur validation runs.
+// Numeric fields clear for editing without selecting text, keeping the prior
+// value dimmed in placeholder so the user still sees what they are replacing.
+// An untouched edit restores its previous value before blur validation runs.
 (()=>{
   const previous = new WeakMap();
+  const savedPlaceholder = new WeakMap();
   const numeric = target => target instanceof HTMLInputElement
     && !target.disabled && !target.readOnly
     && target.autocomplete !== 'one-time-code'
     && (target.type === 'number' || ['numeric','decimal'].includes(target.inputMode));
+  const restorePlaceholder = field => {
+    if(!savedPlaceholder.has(field))return;
+    const orig = savedPlaceholder.get(field);
+    savedPlaceholder.delete(field);
+    if(orig === null)field.removeAttribute('placeholder');
+    else field.setAttribute('placeholder',orig);
+  };
   const clear = field => {
     if(!numeric(field) || field.value === '')return;
-    previous.set(field,field.value);
+    const current = field.value;
+    previous.set(field,current);
+    if(!savedPlaceholder.has(field)){
+      savedPlaceholder.set(field,field.hasAttribute('placeholder') ? field.getAttribute('placeholder') : null);
+    }
+    field.setAttribute('placeholder',current);
     field.value = '';
   };
   document.addEventListener('focusin',event=>clear(event.target));
   document.addEventListener('click',event=>clear(event.target));
-  document.addEventListener('input',event=>previous.delete(event.target),true);
+  document.addEventListener('input',event=>{
+    previous.delete(event.target);
+    restorePlaceholder(event.target);
+  },true);
   document.addEventListener('blur',event=>{
     const field = event.target;
     if(previous.has(field)){
       if(field.value === '')field.value = previous.get(field);
       previous.delete(field);
     }
+    restorePlaceholder(field);
   },true);
 })();

@@ -395,9 +395,11 @@ async function runSummaryEditFlow(browser){
     const before = await page.evaluate(() => load());
     await page.locator('#detail-summary [data-summary-field="durationMinutes"]').click();
     await page.waitForFunction(() => $('detail-duration').classList.contains('detail-search-hit'));
-    assert.equal(await page.evaluate(() => document.activeElement.id === 'detail-duration'), false);
-    assert.equal(await page.evaluate(() => getSheetInner('detail-sheet').classList.contains('detail-editing')), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'detail-duration', 'keyboard summary pill focuses its input directly');
+    assert.equal(await page.evaluate(() => getSheetInner('detail-sheet').classList.contains('detail-editing')), true, 'focusing keyboard summary pill activates editing actions');
     assert.equal(await page.evaluate(()=>detailSummaryOnScreen()),false,'ask from the setting tab');
+    await page.locator('#detail-duration').blur();
+    await page.waitForFunction(() => !getSheetInner('detail-sheet').classList.contains('detail-field-editing'));
 
     const ask = async text => {
       await page.locator('#detail-ask-input').fill(text);

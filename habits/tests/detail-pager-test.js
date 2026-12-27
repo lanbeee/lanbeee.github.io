@@ -114,6 +114,10 @@ async function runTabState(browser, name){
       await page.evaluate(()=>{visualViewport.dispatchEvent(new Event('resize'));});
       await rAF2(page);
       assert.deepEqual(await visiblePanels(),[pill.nav],`${pill.field} survives viewport changes`);
+      if(await page.evaluate(()=>getSheetInner('detail-sheet').classList.contains('detail-field-editing'))){
+        await page.evaluate(()=>document.activeElement?.blur?.());
+        await page.waitForFunction(()=>!getSheetInner('detail-sheet').classList.contains('detail-field-editing'));
+      }
       await page.locator('.detail-page-tab[aria-label="summary"]').tap();
       await waitPanel('summary');
     }

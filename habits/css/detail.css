@@ -322,11 +322,6 @@ body[data-pane-count="1"] #detail-sheet > .detail-sheet{
 body.native-ios[data-pane-count="1"] #detail-sheet.sheet-entering > .detail-sheet:not(:focus-within){
   height:100%;transition:none;
 }
-@media (prefers-reduced-motion:no-preference){
-  body.native-ios[data-pane-count="1"] #detail-sheet > .detail-sheet{
-    transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
-  }
-}
 /* overflow:hidden alone does not stop iOS's focus-driven document scroll.
    Offset the covered Home page by its saved scroll position while locked. */
 body.detail-ios-scroll-lock:not(.detail-entering){position:fixed;top:var(--detail-page-top);left:0;width:100%;}
@@ -921,7 +916,19 @@ body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing:not(.tun
 body .detail-sheet.detail-field-editing > .detail-page-nav,
 body .detail-sheet.detail-keyboard-open > .detail-page-nav,
 body .detail-sheet.detail-field-editing > .detail-bottom-bar{display:none;}
+body[data-pane-count="1"] .detail-sheet.detail-field-editing > .detail-pager > .detail-page{padding-bottom:48px;}
 .detail-search-hit{outline:2px solid var(--purple-icon);outline-offset:2px;border-radius:6px;}
+.detail-sheet .range-value{transition:box-shadow var(--dur-fast) ease;}
+.detail-sheet .range-value:focus-within,
+.detail-sheet :is(input[type="date"],input[type="time"]):focus{
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--teal-icon) 58%,transparent);
+  outline:none;
+}
+.detail-sheet .range-value input::placeholder{color:var(--text3);opacity:0.85;}
+.detail-sheet .range-value input.detail-search-hit{outline:none;}
+.detail-sheet .range-value:has(input.detail-search-hit):not(:focus-within){
+  box-shadow:inset 0 0 0 1.5px var(--purple-icon);
+}
 /* The home card's emoji geometry must not override detail's header columns. */
 body .detail-sheet > .detail-head{
   display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:8px;

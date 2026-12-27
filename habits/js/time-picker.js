@@ -42,6 +42,8 @@ function timePickerUsesCustomUi(){
   if(typeof window !== 'undefined'){
     if(window.__tingsDisableTimePicker)return false;
     if(window.__tingsForceTimePicker)return true;
+    // The native iOS app uses UIKit's real <input type="time"> picker directly.
+    if(window.TingsNative?.isNative && window.TingsNative.platform === 'ios')return false;
   }
   if(typeof isIosDevice === 'function')return isIosDevice();
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';

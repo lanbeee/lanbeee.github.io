@@ -777,37 +777,174 @@ function setIosKeyboardTransition(durationMs){
     },dur + 80);
   }
 }
-let pendingIosAddEntryStart = null;
-function clearPendingIosAddEntryStart(wrap){
-  if(!pendingIosAddEntryStart)return;
-  if(wrap && pendingIosAddEntryStart.wrap !== wrap)return;
-  clearTimeout(pendingIosAddEntryStart.timer);
-  pendingIosAddEntryStart = null;
+let nativeIosKeyboardHiding = false;
+let nativeIosKeyboardHideClearTimer = 0;
+let iosKeyboardGlideState = null;
+function iosKeyboardGlideDuration(durationMs){
+  return durationMs > 0 ? Math.max(240,Math.min(380,Math.round(durationMs))) : 0;
+}
+function isIosKeyboardHiding(){
+  return Boolean(nativeIosKeyboardHiding);
+}
+function clearIosKeyboardHiding(syncChrome = false){
+  clearTimeout(nativeIosKeyboardHideClearTimer);
+  nativeIosKeyboardHideClearTimer = 0;
+  if(!nativeIosKeyboardHiding)return;
+  nativeIosKeyboardHiding = false;
+  if(syncChrome && typeof syncDetailEditingChrome === 'function')syncDetailEditingChrome();
+}
+function cancelIosKeyboardGlide(wrapFilter = null){
+  const state = iosKeyboardGlideState;
+  if(!state)return;
+  if(wrapFilter && state.wrap !== wrapFilter)return;
+  iosKeyboardGlideState = null;
+  state.panel?.classList.remove('ios-kb-gliding','ios-kb-gliding-hide');
+  if(state.target)state.target.style.willChange = '';
+  try{ state.anim?.cancel(); }catch(_){}
+}
+function topOpenIosKeyboardSheet(){
+  if(paneTierActive())return null;
+  let best = null,bestZ = -Infinity;
+  document.querySelectorAll('.sheet-wrap.open').forEach(wrap=>{
+    if(wrap.classList.contains('sheet-entering') || wrap.classList.contains('sheet-exiting'))return;
+    const z = parseInt(getComputedStyle(wrap).zIndex,10) || 0;
+    if(z >= bestZ){ bestZ = z; best = wrap; }
+  });
+  return best;
+}
+function iosKeyboardGlideDescriptor(wrap){
+  if(!wrap)return null;
+  const id = wrap.id;
+  const inner = getSheetInner(id);
+  if(!inner)return null;
+  if(id === 'detail-sheet'){
+    if(!inner.classList.contains('detail-ask-on') || inner.classList.contains('detail-search-open') || inner.classList.contains('detail-field-editing'))return null;
+    const dock = inner.querySelector(':scope > .sheet-search-dock');
+    return dock && dock.getClientRects().length ? {kind:'dock',wrap,panel:inner,target:dock} : null;
+  }
+  if(id === 'assistant-sheet'){
+    const dock = inner.querySelector('.assistant-compose');
+    return dock && !dock.hidden ? {kind:'dock',wrap,panel:inner,target:dock} : null;
+  }
+  if(id === 'add-sheet'){
+    const dock = inner.querySelector('.add-actions');
+    return dock ? {kind:'dock',wrap,panel:inner,target:dock} : null;
+  }
+  if(id === 'feedback-sheet'){
+    const dock = inner.querySelector('.feedback-actions');
+    return dock ? {kind:'dock',wrap,panel:inner,target:dock} : null;
+  }
+  if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet'){
+    const dock = [...inner.querySelectorAll(':scope > .manager-footer, :scope > .manager-bulk-bar')]
+      .find(el=>!el.hidden && el.getClientRects().length);
+    return dock ? {kind:'dock',wrap,panel:inner,target:dock} : null;
+  }
+  if(['bulk-edit-sheet','value-log-sheet','bulk-batch-sheet','presence-picker-sheet','home-filter-sheet','calendar-filter-sheet','location-picker-sheet','block-edit-sheet','travel-edit-sheet','snooze-sheet'].includes(id)){
+    return {kind:'sheet',wrap,panel:inner,target:inner};
+  }
+  return null;
+}
+let pendingIosEntryStart = null;
+function clearPendingIosEntryStart(wrap){
+  if(!pendingIosEntryStart)return;
+  if(wrap && pendingIosEntryStart.wrap !== wrap)return;
+  clearTimeout(pendingIosEntryStart.timer);
+  pendingIosEntryStart = null;
 }
 window.__tingsIosKeyboard = function(height,durationMs = 0,willShow = false){
   const next = Math.max(0,Math.round(Number(height) || 0));
+  const prev = nativeIosKeyboardHeight;
   nativeIosKeyboardDuration = Math.max(0,Math.round(Number(durationMs) || 0));
-  const addEntering = Boolean($('add-sheet')?.classList.contains('sheet-entering'));
-  if(next !== nativeIosKeyboardHeight){
-    // Don't animate .add-sheet height while the Add sheet is rising via GPU
-    // transform; its padding-bottom locks directly to the docked keyboard
-    // height so the swap on finishEntry is atomic with zero jump.
-    setIosKeyboardTransition(addEntering ? 0 : nativeIosKeyboardDuration);
+  const modalEntering = Boolean(document.querySelector('.sheet-wrap.sheet-entering'));
+  const modalExiting = Boolean(document.querySelector('.sheet-wrap.sheet-exiting'));
+  const glideDur = !modalEntering && !modalExiting && prev !== next
+    && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? iosKeyboardGlideDuration(nativeIosKeyboardDuration) : 0;
+  const desc = glideDur > 0 ? iosKeyboardGlideDescriptor(topOpenIosKeyboardSheet()) : null;
+  const beforeBottom = desc ? desc.target.getBoundingClientRect().bottom : null;
+  if(desc)cancelIosKeyboardGlide();
+  if(next === 0 && prev > 0 && glideDur > 0){
+    clearTimeout(nativeIosKeyboardHideClearTimer);
+    nativeIosKeyboardHiding = true;
+    nativeIosKeyboardHideClearTimer = setTimeout(()=>clearIosKeyboardHiding(true),glideDur + 120);
+  }else if(next > 0 || glideDur === 0){
+    clearIosKeyboardHiding(false);
+  }
+  if(next !== prev){
     nativeIosKeyboardHeight = next;
     updateKeyboardLift();
-    if(next > 0 && !addEntering)requestAnimationFrame(keepFocusedInputVisible);
+    if(next > 0 && !modalEntering && !desc)requestAnimationFrame(keepFocusedInputVisible);
+  }else if(willShow && typeof flushPendingIosDetailAskTyping === 'function'){
+    flushPendingIosDetailAskTyping();
   }
-  if((willShow || next > 0) && pendingIosAddEntryStart){
-    pendingIosAddEntryStart.start();
+  if(desc && beforeBottom !== null){
+    const targetBottom = desc.target.getBoundingClientRect().bottom;
+    if(desc.kind === 'dock'){
+      const rising = next > prev;
+      const glideClass = rising ? 'ios-kb-gliding' : 'ios-kb-gliding-hide';
+      desc.panel.classList.add(glideClass);
+      const layoutBottom = rising ? desc.target.getBoundingClientRect().bottom : targetBottom;
+      const fromY = Math.round(beforeBottom - layoutBottom);
+      const toY = Math.round(targetBottom - layoutBottom);
+      if(Math.abs(fromY - toY) >= 2){
+        desc.target.style.willChange = 'transform';
+        const anim = desc.target.animate([
+          {transform:`translate3d(0,${fromY}px,0)`},
+          {transform:`translate3d(0,${toY}px,0)`}
+        ],{duration:glideDur,easing:SHEET_IOS_EASE,fill:rising ? 'forwards' : 'none'});
+        const state = {wrap:desc.wrap,panel:desc.panel,target:desc.target,anim};
+        iosKeyboardGlideState = state;
+        const finish = ()=>{
+          if(iosKeyboardGlideState !== state)return;
+          iosKeyboardGlideState = null;
+          desc.panel.classList.remove('ios-kb-gliding','ios-kb-gliding-hide');
+          desc.target.style.willChange = '';
+          try{ anim.cancel(); }catch(_){}
+          if(!rising)clearIosKeyboardHiding(true);
+          else if(next > 0)requestAnimationFrame(keepFocusedInputVisible);
+        };
+        anim.addEventListener('finish',finish,{once:true});
+        anim.addEventListener('cancel',finish,{once:true});
+      }else{
+        desc.panel.classList.remove('ios-kb-gliding','ios-kb-gliding-hide');
+        if(!rising)clearIosKeyboardHiding(true);
+      }
+    }else{
+      const dy = Math.round(beforeBottom - targetBottom);
+      if(Math.abs(dy) >= 2){
+        desc.target.style.willChange = 'transform';
+        const anim = desc.target.animate([
+          {transform:`translate3d(0,${dy}px,0)`},
+          {transform:'translate3d(0,0,0)'}
+        ],{duration:glideDur,easing:SHEET_IOS_EASE});
+        const state = {wrap:desc.wrap,panel:desc.panel,target:desc.target,anim};
+        iosKeyboardGlideState = state;
+        const finish = ()=>{
+          if(iosKeyboardGlideState !== state)return;
+          iosKeyboardGlideState = null;
+          desc.target.style.willChange = '';
+          if(next > 0)requestAnimationFrame(keepFocusedInputVisible);
+        };
+        anim.addEventListener('finish',finish,{once:true});
+        anim.addEventListener('cancel',finish,{once:true});
+      }else if(next > 0){
+        requestAnimationFrame(keepFocusedInputVisible);
+      }
+    }
+  }
+  if((willShow || next > 0) && pendingIosEntryStart){
+    pendingIosEntryStart.start();
   }
 };
 window.__tingsIosKeyboardDidHide = function(){
   clearTimeout(nativeIosKeyboardHideTimer);
   nativeIosKeyboardHideTimer = 0;
+  cancelIosKeyboardGlide();
   if(nativeIosKeyboardHeight !== 0){
     nativeIosKeyboardHeight = 0;
     updateKeyboardLift();
   }
+  clearIosKeyboardHiding(true);
   if(returningSearchDock){
     revealSearchDock(returningSearchDock);
     returningSearchDock = null;
@@ -1664,7 +1801,9 @@ const SHEET_POP_DURATION = 270;
 const SHEET_MODAL_RISE_DURATION = 360;
 const SHEET_MODAL_DROP_DURATION = 280;
 const SHEET_IOS_EASE = 'cubic-bezier(0.32,0.72,0,1)';
-function isModalRiseSheet(id){ return id === 'add-sheet'; }
+function isModalRiseSheet(id){
+  return id === 'add-sheet' || id === 'assistant-sheet' || id === 'feedback-sheet' || id === 'bulk-edit-sheet';
+}
 const sheetEnterMotions = new WeakMap();
 const sheetEnterCallbacks = new WeakMap();
 const sheetExitMotions = new WeakMap();
@@ -1700,10 +1839,11 @@ function afterSheetExit(id,fn){
 }
 function cancelSheetEntry(wrap){
   if(!wrap)return;
-  clearPendingIosAddEntryStart(wrap);
+  clearPendingIosEntryStart(wrap);
   const anim = sheetEnterMotions.get(wrap);
   wrap.classList.remove('sheet-entering');
   if(wrap.id === 'detail-sheet')document.body.classList.remove('detail-entering');
+  if(wrap.id === 'assistant-sheet')document.body.classList.remove('assistant-entering');
   const inner = getSheetInner(wrap.id);
   if(inner)inner.style.willChange = '';
   if(anim)anim.cancel();
@@ -1712,11 +1852,9 @@ function cancelSheetExit(wrap){
   if(!wrap)return;
   const anim = sheetExitMotions.get(wrap);
   wrap.classList.remove('sheet-exiting');
+  wrap.style.removeProperty('--sheet-exit-pad');
   const inner = getSheetInner(wrap.id);
-  if(inner){
-    inner.style.willChange = '';
-    if(wrap.id === 'add-sheet')inner.style.removeProperty('--add-exit-pad');
-  }
+  if(inner)inner.style.willChange = '';
   if(anim)anim.cancel();
 }
 function sheetUnderlyingSurface(excludeId){
@@ -1898,7 +2036,7 @@ function openSheet(id,opts = {}){
   });
   document.querySelectorAll('.sheet-wrap.sheet-exiting').forEach(cancelSheetExit);
   const enter = !wasOpen && !opts.skipEntryMotion && !paneTierActive() && !browserNavigationApplying && !window.TingsCoach?.state().active
-    && (id === 'add-sheet' || isFullPageSheet(id))
+    && (isModalRiseSheet(id) || isFullPageSheet(id))
     && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const inner = enter && getSheetInner(id);
   const underlying = inner ? sheetUnderlyingSurface(id) : null;
@@ -1907,6 +2045,7 @@ function openSheet(id,opts = {}){
     // Hide inactive detail panels before keyboard/viewport sync can force layout.
     wrap.classList.add('sheet-entering');
     if(id === 'detail-sheet')document.body.classList.add('detail-entering');
+    if(id === 'assistant-sheet')document.body.classList.add('assistant-entering');
   }
   wrap.classList.add('open');
   // The desktop bar stays usable while a modal is open. A sheet opened from
@@ -1954,17 +2093,17 @@ function openSheet(id,opts = {}){
     };
     const awaitIosKeyboard = Boolean(modalRise && opts.focusEl && keyboardUsesIosNativeInset() && nativeIosKeyboardHeight === 0);
     if(awaitIosKeyboard){
-      clearPendingIosAddEntryStart();
+      clearPendingIosEntryStart();
       let started = false;
       const start = ()=>{
         if(started)return;
         started = true;
-        clearPendingIosAddEntryStart(wrap);
+        clearPendingIosEntryStart(wrap);
         // Commit the updated keyboard padding-bottom on the very next vsync
         // and launch the rise in lockstep with UIKit's keyboard spring.
         requestAnimationFrame(unpauseEntry);
       };
-      pendingIosAddEntryStart = {
+      pendingIosEntryStart = {
         wrap,
         start,
         timer:setTimeout(start,180)
@@ -1973,14 +2112,15 @@ function openSheet(id,opts = {}){
       requestAnimationFrame(()=>requestAnimationFrame(unpauseEntry));
     }
     const finishEntry = ()=>{
-      clearPendingIosAddEntryStart(wrap);
+      clearPendingIosEntryStart(wrap);
       if(scrimAnim.playState === 'running')scrimAnim.cancel();
       if(bgAnim && bgAnim.playState === 'running')bgAnim.cancel();
       if(sheetEnterMotions.get(wrap) === anim){
-        if(id === 'add-sheet')setIosKeyboardTransition(0);
+        if(modalRise)setIosKeyboardTransition(0);
         inner.style.willChange = '';
         wrap.classList.remove('sheet-entering');
         if(id === 'detail-sheet')document.body.classList.remove('detail-entering');
+        if(id === 'assistant-sheet')document.body.classList.remove('assistant-entering');
       }
       const cbs = sheetEnterCallbacks.get(anim);
       if(cbs){
@@ -2039,20 +2179,19 @@ function closeSheet(id){
   const shouldExit = wasOpen && !wasEntering && !paneTierActive() && !browserNavigationApplying
     && !edgeBackSettling && !wrap.classList.contains('edge-back-hold')
     && !window.TingsCoach?.state().active
-    && (id === 'add-sheet' || isFullPageSheet(id))
+    && (isModalRiseSheet(id) || isFullPageSheet(id))
     && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let addExitPad = null;
-  if(id === 'add-sheet'){
-    if(addActionsFallback)revealAddActions();
-    if(shouldExit){
-      const currentInner = getSheetInner('add-sheet');
-      if(currentInner){
-        addExitPad = Math.max(0,Math.round(document.documentElement.clientHeight - currentInner.getBoundingClientRect().height));
-      }
+  cancelIosKeyboardGlide(wrap);
+  let sheetExitPad = null;
+  if(id === 'add-sheet' && addActionsFallback)revealAddActions();
+  if(shouldExit){
+    const currentInner = getSheetInner(id);
+    if(currentInner){
+      sheetExitPad = Math.max(0,Math.round(document.documentElement.clientHeight - currentInner.getBoundingClientRect().bottom));
     }
-    if(wrap?.contains(document.activeElement) && typeof document.activeElement.blur === 'function'){
-      document.activeElement.blur();
-    }
+  }
+  if(wrap?.contains(document.activeElement) && typeof document.activeElement.blur === 'function'){
+    document.activeElement.blur();
   }
   if(id === 'day-logs-sheet')delete wrap.dataset.hideAgenda;
   cancelSheetEntry(wrap);
@@ -2105,8 +2244,8 @@ function closeSheet(id){
   });
   const exitInner = shouldExit && getSheetInner(id);
   if(exitInner){
-    if(id === 'add-sheet' && addExitPad !== null){
-      exitInner.style.setProperty('--add-exit-pad',`${addExitPad}px`);
+    if(sheetExitPad !== null){
+      wrap.style.setProperty('--sheet-exit-pad',`${sheetExitPad}px`);
     }
     wrap.classList.add('sheet-exiting');
   }
@@ -2139,7 +2278,7 @@ function closeSheet(id){
       if(sheetExitMotions.get(wrap) === anim){
         sheetExitMotions.delete(wrap);
         exitInner.style.willChange = '';
-        if(id === 'add-sheet')exitInner.style.removeProperty('--add-exit-pad');
+        wrap.style.removeProperty('--sheet-exit-pad');
         wrap.classList.remove('sheet-exiting');
         if(!wrap.classList.contains('open'))resetExitScroll();
       }
@@ -2537,13 +2676,11 @@ function forgivingButtonTarget(target, clientX, clientY){
     if(btn.closest('#overview-pane-filter'))return null;
     if(btn.closest('#overview-insight'))return null;
     if(btn.closest('#overview-list'))return null;
-    // Search toggles open+focus the field in their click handler, and the soft
-    // keyboard only follows focus() made inside the trusted gesture task. A
-    // forgiving click is synthesized a few frames later from an untrusted
-    // event, so on phones it opens search with the keyboard withheld (or, if
-    // the field ended up in the other tier's wrapper, with no field at all).
-    // Let the native click through — browser tap slop already covers drift.
-    if(btn.matches('#open-search,#bar-open-search,#detail-search-toggle'))return null;
+    // Controls that open+focus a keyboard input in their click handler need
+    // the trusted gesture task for iOS to raise the soft keyboard. A forgiving
+    // click is synthesized frames later from an untrusted event, so let the
+    // native click through — browser tap slop already covers drift.
+    if(btn.matches('#open-search,#bar-open-search,#detail-search-toggle,#detail-name,#detail-summary [data-summary-field],.detail-search-result'))return null;
     return btn;
   }
   if(clientX == null || clientY == null)return null;

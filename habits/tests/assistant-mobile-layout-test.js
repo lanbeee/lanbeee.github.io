@@ -30,6 +30,7 @@ const {BASE, baseHabit, waitForAssistant} = require('./helpers/planner-test-help
       window.homeScroll = scrollY;
       openDetail(0);
       assistantOpenForItem('mobile-0','detail');
+      await new Promise(resolve=>afterSheetEntry('assistant-sheet',resolve));
       document.documentElement.style.setProperty('--safe-area-inset-top','47px');
       document.documentElement.style.setProperty('--safe-area-inset-bottom','34px');
       // Exercise the ready chat layout without downloading or running a model.

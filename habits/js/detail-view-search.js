@@ -386,15 +386,18 @@ async function openDetailAssistant(instruction = '',opts = {}){
   }
   const item = load()[detailIdx];
   if(typeof tingsLoadAssistant !== 'function')return false;
+  const loaded = Boolean(tingsLoadAssistant.loaded);
   detailAssistantOpening = true;
   $('detail-search-ask').disabled = true;
   try{
-    const loaded = await tingsLoadAssistant();
-    // Loading the optional bundle must not move an instruction to another item
-    // if the user has navigated away, changed settings, or begun a manual edit.
     if(!loaded){
-      showToast('Assistant could not open. Try again.');
-      return false;
+      const ok = await tingsLoadAssistant();
+      // Loading the optional bundle must not move an instruction to another item
+      // if the user has navigated away, changed settings, or begun a manual edit.
+      if(!ok){
+        showToast('Assistant could not open. Try again.');
+        return false;
+      }
     }
     const visible = $('detail-sheet').classList.contains('open') || getPane()?.dataset.activeSheet === 'detail-sheet';
     if(!detailAssistantAvailable() || load()[detailIdx]?.hid !== item.hid
@@ -521,13 +524,66 @@ function setDetailSearchOpen(open,focus = true){
 
 let detailSearchHitTarget = null;
 let detailSearchHitTimer = null;
+const DETAIL_KEYBOARD_INPUT_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="date"]):not([type="time"]):not([type="color"]):not([type="file"]):not([type="hidden"]),textarea';
+const DETAIL_PICKER_INPUT_SELECTOR = 'input[type="date"],input[type="time"]';
+
+function detailInputReady(el,selector){
+  return Boolean(el && el.isConnected && el.matches(selector)
+    && !el.disabled && !el.readOnly && !el.hidden && !el.closest('[hidden]'));
+}
+
+function detailIsKeyboardInput(el){
+  return detailInputReady(el,DETAIL_KEYBOARD_INPUT_SELECTOR);
+}
+
+function detailIsPickerInput(el){
+  return detailInputReady(el,DETAIL_PICKER_INPUT_SELECTOR);
+}
+
+function detailIsDirectInput(el){
+  return detailIsKeyboardInput(el) || detailIsPickerInput(el);
+}
+
+function detailRhythmKeyboardInput(){
+  const row = $('detail-slider-row');
+  if(!row || row.hidden || row.closest('[hidden]'))return null;
+  const times = $('detail-times');
+  if(detailIsKeyboardInput(times))return times;
+  const days = $('detail-days');
+  if(detailIsKeyboardInput(days))return days;
+  return null;
+}
+
+function detailDirectInputFor(target,field){
+  if(detailIsDirectInput(target))return target;
+  if(field === 'rhythm' || field === 'frequency' || target?.id === 'detail-frequency-presets'){
+    return detailRhythmKeyboardInput();
+  }
+  if(field === 'allowedWindow' || target?.id === 'detail-allowed-time-row'){
+    const start = $('detail-time-start');
+    if(detailIsPickerInput(start))return start;
+  }
+  if(field === 'preferredWindow' || target?.id === 'detail-preferred-time-row'){
+    const start = $('detail-preferred-time-start');
+    if(detailIsPickerInput(start))return start;
+  }
+  return null;
+}
+
 function revealDetailSearchEntry(entry){
+  const wrap = $('detail-sheet');
+  const inner = getSheetInner('detail-sheet');
+  if(wrap && typeof isSheetEntering === 'function' && isSheetEntering('detail-sheet')){
+    if(typeof cancelSheetEntry === 'function')cancelSheetEntry(wrap);
+  }
   if(typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
-  if(!entry.target.isConnected)return;
+  if(!entry.target?.isConnected)return;
   let target = entry.target;
   const original = target;
-  setDetailSearchOpen(false,false);
-  $('detail-search-input').blur();
+  if(inner?.classList.contains('detail-search-open')){
+    setDetailSearchOpen(false,false);
+    $('detail-search-input').blur();
+  }
   if(entry.revealHidden && detailIsSingleView()){
     // A chat summary may refer to an advanced setting hidden in minimal mode.
     // Reveal only its section for this visit, without changing the preference.
@@ -562,29 +618,49 @@ function revealDetailSearchEntry(entry){
     target = $('detail-show-weather');message = 'Turn on “show weather” to choose its forecast place.';
   }
   for(let p=target.closest('details');p;p=p.parentElement.closest('details'))p.open = true;
-  scrollDetailToNav(target.closest('.detail-page').dataset.detailNav,'auto');
-  const navigationRevision = detailNavigationRevision;
-  requestAnimationFrame(()=>{
-    if(!target.isConnected || detailIdx === null || navigationRevision !== detailNavigationRevision)return;
-    // Conditional fields can change after rendering; land on their nearest
-    // visible section without turning on or altering any saved settings.
-    if(!target.getClientRects().length)target = original.closest('details')?.querySelector('summary') || target;
-    // Reveal only inside the selected panel. Scrolling every ancestor can
-    // move the sheet/document while iOS is settling its viewport.
-    const page = target.closest('.detail-page');
-    const scroller = detailIsSingleView() ? page.closest('.detail-minimal-settings') || page : page;
-    const rect = target.getBoundingClientRect(),bounds = scroller.getBoundingClientRect();
-    scroller.scrollTo({top:scroller.scrollTop + rect.top - bounds.top
-      - Math.max(0,(scroller.clientHeight - rect.height) / 2),behavior:'instant'});
-    clearTimeout(detailSearchHitTimer);
-    detailSearchHitTarget?.classList.remove('detail-search-hit');
-    detailSearchHitTarget = target;
-    target.classList.add('detail-search-hit');
-    detailSearchHitTimer = setTimeout(()=>target.classList.remove('detail-search-hit'),2400);
-    const focus = target.matches('input,select,button,summary') ? target : target.querySelector('input,select,button,summary');
-    if(focus && entry.focus !== false)focus.focus({preventScroll:true});
-    if(message)showToast(message,4500);
-  });
+  const page = target.closest('.detail-page');
+  if(!page)return;
+  scrollDetailToNav(page.dataset.detailNav,'auto');
+  // Conditional fields can change after rendering; land on their nearest
+  // visible section without turning on or altering any saved settings.
+  if(!target.getClientRects().length)target = original.closest('details')?.querySelector('summary') || target;
+  const directInput = detailDirectInputFor(target,entry.field);
+  const focusEl = entry.focus === false ? null
+    : entry.focus === 'keyboard' ? directInput
+    : (directInput || (target.matches('input,select,button,summary') ? target : target.querySelector('input,select,button,summary')));
+  const willOpenInput = Boolean(focusEl && detailIsDirectInput(focusEl));
+  const willOpenPicker = Boolean(focusEl && detailIsPickerInput(focusEl));
+  // Focus keyboard and date/time fields synchronously inside the tap gesture so
+  // iOS WKWebView opens the keyboard/picker on the first tap and collapses
+  // editing chrome BEFORE we compute vertical scroll (avoiding a 62px jump).
+  if(willOpenInput)focusEl.focus({preventScroll:true});
+  // Reveal only inside the selected panel. Scrolling every ancestor can
+  // move the sheet/document while iOS is settling its viewport.
+  const scroller = detailIsSingleView() ? page.closest('.detail-minimal-settings') || page : page;
+  const rect = target.getBoundingClientRect(),bounds = scroller.getBoundingClientRect();
+  let nextTop;
+  if(willOpenInput && !paneTierActive()){
+    const focusRect = focusEl.getBoundingClientRect();
+    const bandTop = Math.min(rect.top,focusRect.top);
+    nextTop = Math.max(0,scroller.scrollTop + bandTop - bounds.top - 16);
+  }else{
+    nextTop = scroller.scrollTop + rect.top - bounds.top
+      - Math.max(0,(scroller.clientHeight - rect.height) / 2);
+  }
+  scroller.scrollTo({top:nextTop,behavior:'instant'});
+  clearTimeout(detailSearchHitTimer);
+  detailSearchHitTarget?.classList.remove('detail-search-hit');
+  detailSearchHitTarget = target;
+  target.classList.add('detail-search-hit');
+  detailSearchHitTimer = setTimeout(()=>target.classList.remove('detail-search-hit'),2400);
+  // Open native date/time pickers AFTER scrolling so popovers anchor to the
+  // settled screen position inside the same trusted user gesture.
+  if(willOpenPicker && typeof focusEl.showPicker === 'function'){
+    try{ focusEl.showPicker(); }catch(_){}
+  }else if(!willOpenInput && focusEl){
+    focusEl.focus({preventScroll:true});
+  }
+  if(message)showToast(message,4500);
 }
 
 $('detail-search-toggle').addEventListener('click',()=>setDetailSearchOpen(true));
@@ -623,7 +699,8 @@ function syncDetailEditingChrome(){
   // layout, so its zero keyboard-lift is not evidence that the IME closed.
   const nativeResized = keyboardResizesWebView();
   const keyboardVisible = nativeResized
-    ? nativeKeyboardRestHeight - document.documentElement.clientHeight > 2 : keyboardSpace > 2;
+    ? nativeKeyboardRestHeight - document.documentElement.clientHeight > 2
+    : keyboardSpace > 2 || (typeof isIosKeyboardHiding === 'function' && isIosKeyboardHiding());
   const closing = !inner.classList.contains('detail-search-open')
     && inner.classList.contains('detail-field-editing') && keyboardVisible;
   // Keep clean actions available when a hardware-keyboard user tabs from
@@ -647,6 +724,16 @@ document.addEventListener('pointerdown',event=>{
 },true));
 document.addEventListener('focusin',syncDetailEditingChrome);
 document.addEventListener('focusout',()=>requestAnimationFrame(syncDetailEditingChrome));
+// Single-line detail inputs marked enterkeyhint="done" dismiss the keyboard on
+// Enter/Done (leaving Cancel/Save ready in the header) unless a control owns Enter.
+document.addEventListener('keydown',event=>{
+  if(event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.keyCode === 229)return;
+  const el = event.target;
+  if(!(el instanceof HTMLInputElement) || el.getAttribute('enterkeyhint') !== 'done')return;
+  if(!el.closest('.detail-sheet .detail-page'))return;
+  event.preventDefault();
+  el.blur();
+});
 $('detail-search-input').addEventListener('input',event=>{
   if(event.isComposing)return;
   renderDetailSearch();

@@ -83,14 +83,9 @@ function openBulkEditWithSelection(hids, opts = {}){
   bulkChangeMode = wantAi ? 'ai' : 'manual';
   setBulkStep('change');
   renderBulkEditStep();
-  openSheet('bulk-edit-sheet');
-  if(wantAi){
-    if(typeof bulkAssistantEnsureLoaded === 'function')void bulkAssistantEnsureLoaded();
-    requestAnimationFrame(()=>{
-      const input = $('bulk-ai-input');
-      if(input && !input.disabled)input.focus({preventScroll:true});
-    });
-  }
+  const bulkFocusEl = wantAi ? $('bulk-ai-input') : null;
+  openSheet('bulk-edit-sheet',{focusEl:bulkFocusEl && !bulkFocusEl.disabled ? bulkFocusEl : null});
+  if(wantAi && typeof bulkAssistantEnsureLoaded === 'function')void bulkAssistantEnsureLoaded();
   return true;
 }
 

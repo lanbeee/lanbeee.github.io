@@ -36,6 +36,7 @@
     if(loadPromise)return loadPromise;
     loadPromise = (async()=>{
       for(const src of sources)await loadScript(src);
+      loadAssistantBundle.loaded = true;
       return true;
     })().catch(error=>{
       // Core Tings is already running. Keep the optional feature off rather

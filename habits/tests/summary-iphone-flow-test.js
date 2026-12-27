@@ -122,11 +122,14 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
     for(const minimal of [false,true]){
       const mode=minimal?'minimal':'full';
       const homeScroll=await page.evaluate(async minimal=>{
-        hideActionToast();closeDetail();setMinimalMode(minimal);
+        hideActionToast();closeDetail();
+        await new Promise(resolve=>afterSheetExit('detail-sheet',resolve));
+        setMinimalMode(minimal);
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         window.scrollTo({top:300,behavior:'instant'});
         const scroll=scrollY;
         openDetail(0);detailSummaryReset(detailSummary.hid);
+        await new Promise(resolve=>afterSheetEntry('detail-sheet',resolve));
         return scroll;
       },minimal);
       assert.ok(homeScroll>200,'open Summary from a scrolled Home feed');
@@ -175,6 +178,13 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
             && rect.bottom>bounds.top && rect.top<bounds.bottom;
         });
         assert.ok(revealed,`${pill.field} is inside the visible scroll viewport`);
+        if(await page.evaluate(()=>typeof timePickerIsOpen === 'function' && timePickerIsOpen())){
+          await page.evaluate(()=>closeTimePicker({commit:false}));
+        }
+        if(await page.evaluate(()=>getSheetInner('detail-sheet').classList.contains('detail-field-editing'))){
+          await page.evaluate(()=>document.activeElement?.blur?.());
+          await page.waitForFunction(()=>!getSheetInner('detail-sheet').classList.contains('detail-field-editing'));
+        }
         await page.locator('.detail-page-tab[aria-label="summary"]').tap();
         await page.waitForFunction(()=>detailSummaryOnScreen());
         await page.evaluate(()=>detailSearchHitTarget?.classList.remove('detail-search-hit'));
@@ -191,7 +201,22 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
       }
       await page.locator('#detail-summary [data-summary-field="durationMinutes"]').tap();
       await page.waitForFunction(()=>$('detail-duration').classList.contains('detail-search-hit'));
-      assert.notEqual(await page.evaluate(()=>document.activeElement.id),'detail-duration','overview pills reveal a field without opening its keyboard');
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'detail-duration','keyboard overview pills focus their input on the first tap');
+      assert.equal(await page.evaluate(()=>$('detail-duration').placeholder),'60','cleared numeric field keeps prior value dimmed as placeholder');
+      await page.locator('#detail-duration').blur();await keyboard(false);
+      await page.waitForFunction(()=>!getSheetInner('detail-sheet').classList.contains('detail-field-editing'));
+      await page.locator('.detail-page-tab[aria-label="summary"]').tap();
+      await page.waitForFunction(()=>detailSummaryOnScreen());
+      await page.locator('#detail-summary [data-summary-field="rhythm"]').tap();
+      await page.waitForFunction(()=>$('detail-frequency-presets').classList.contains('detail-search-hit'));
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'detail-times','rhythm pill focuses its numeric input on the first tap');
+      await page.locator('#detail-times').blur();await keyboard(false);
+      await page.waitForFunction(()=>!getSheetInner('detail-sheet').classList.contains('detail-field-editing'));
+      await page.locator('.detail-page-tab[aria-label="summary"]').tap();
+      await page.waitForFunction(()=>detailSummaryOnScreen());
+      await page.locator('#detail-summary [data-summary-field="priority"]').tap();
+      await page.waitForFunction(()=>$('detail-priority-seg').classList.contains('detail-search-hit'));
+      assert.equal(await page.evaluate(()=>getSheetInner('detail-sheet').classList.contains('detail-editing')),false,'non-keyboard overview pills do not open keyboard editing');
       await page.locator('.detail-page-tab[aria-label="summary"]').tap();
       await page.waitForFunction(()=>detailSummaryOnScreen());
       await page.locator('#detail-search-toggle').tap();
@@ -272,6 +297,13 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         assert.equal(await page.evaluate(()=>detailIsSingleView()?detailMinimalView():detailCurrentNav()),minimal?'settings':pill.nav,
           `${pill.field} stays open after saving an assistant change`);
+        if(await page.evaluate(()=>typeof timePickerIsOpen === 'function' && timePickerIsOpen())){
+          await page.evaluate(()=>closeTimePicker({commit:false}));
+        }
+        if(await page.evaluate(()=>getSheetInner('detail-sheet').classList.contains('detail-field-editing'))){
+          await page.evaluate(()=>document.activeElement?.blur?.());
+          await page.waitForFunction(()=>!getSheetInner('detail-sheet').classList.contains('detail-field-editing'));
+        }
         await page.locator('.detail-page-tab[aria-label="summary"]').tap();
         await page.waitForFunction(()=>detailSummaryOnScreen());
       }
@@ -289,6 +321,7 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
       });
       await page.locator('#detail-summary-feedback').tap();await keyboard(false);
       await page.waitForSelector('#feedback-sheet.open');
+      await page.evaluate(()=>new Promise(resolve=>afterSheetEntry('feedback-sheet',resolve)));
       const feedback=JSON.parse(await page.locator('#feedback-context').textContent());
       assert.ok(feedback.needle.requests.includes('change it'),'feedback includes the misunderstood request and Needle diagnostics');
       assert.ok(feedback.transcript.some(turn=>turn.role==='assistant' && /setting|detail/i.test(turn.text)),'feedback includes the actual clarification shown in Summary');
@@ -298,6 +331,7 @@ const live=Boolean(process.env.NEEDLE_MODEL_PATH && process.env.NEEDLE_WASM_PATH
       assert.equal(feedbackPosts.length,0,'opening feedback sends nothing');
       if(process.env.SAVE_UI_SCREENSHOTS==='1')await page.screenshot({path:`${out}/${mode}-04b-feedback.png`,scale:'css'});
       await page.locator('#feedback-cancel').tap();
+      await page.evaluate(()=>new Promise(resolve=>afterSheetExit('feedback-sheet',resolve)));
       assert.equal(await input.inputValue(),'My next unsent request','cancelling feedback retains the unsent message');
       assert.equal(await page.evaluate(()=>JSON.stringify(load())),feedbackBefore.items,'feedback never changes the saved item');
       assert.equal(await page.locator('.detail-summary-chat-head').evaluate(el=>el.getBoundingClientRect().height),feedbackBefore.head,'feedback adds no new header row');
