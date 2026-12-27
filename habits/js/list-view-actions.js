@@ -663,7 +663,7 @@ function setupCardTap(row,realIdx){
       toggle.textContent = expanded ? 'Less' : '+' + count;
       return;
     }
-    openDetail(realIdx,{fromCard:true});
+    openDetail(realIdx);
   },{ignoreSelector:'button.pulse-btn,.card-action-btn',immediateTouch:true});
 }
 

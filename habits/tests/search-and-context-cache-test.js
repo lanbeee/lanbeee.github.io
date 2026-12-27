@@ -1,6 +1,6 @@
-// Search surfaces (busy, weather, filter sheets, bulk edit, presence, emoji)
-// reuse clean DOM instead of rebuilding per keystroke; Weather, Missed and Open
-// Hours reuse completed renders on warm reopen without skeleton flashes.
+// Search surfaces (busy, weather, filter sheets, bulk edit) reuse clean DOM
+// instead of rebuilding per keystroke; Weather, Missed and Open Hours render
+// fresh real content synchronously with no skeleton flashes.
 const assert = require('node:assert/strict');
 const {chromium,webkit} = require('playwright');
 const {BASE,baseHabit} = require('./helpers/planner-test-helpers');
@@ -55,7 +55,7 @@ async function runEngine(engine){
       localStorage.setItem('tings_v2',JSON.stringify(items));
       localStorage.setItem('tings_app_settings_v2',JSON.stringify({
         preset:'todayFirst',showWeekOnHome:true,agendaOptimizer:false,minimalMode:false,
-        locations,weatherProfiles,blockedTimes,homeCityName:'New York',homeCityLat:40.71,homeCityLng:-74.0
+        locations,weatherProfiles,blockedTimes,homeCityName:'New York',homeCityCountry:'US',homeCityLat:40.71,homeCityLng:-74.0
       }));
       for(const k of ['tings_coach_install_v2','tings_coach_essentials_v2'])localStorage.setItem(k,'done');
     },{clockTs:now});
@@ -272,176 +272,85 @@ async function runEngine(engine){
     assert.equal(detailIos.rendersDuringSlide,0,'home does not rebuild while detail slides');
     assert.equal(detailIos.startH,detailIos.endH,'detail height stays steady during iOS keyboard dismissal');
 
-    // 6. Weather context caching: warm reopen, day-switch cache hit, unit invalidation, hour rollover refresh
-    const weatherCacheRes = await page.evaluate(async()=>{
+    // 6. Weather context renders immediately with no skeleton across open, day-switch, and forecast updates
+    const weatherRes = await page.evaluate(async()=>{
       const todayBase = dayStart(Date.now());
       const tomorrowBase = todayBase + 86400000;
-      let modelCalls = 0;
-      const origModel = window.weatherContextSheetModel;
-      window.weatherContextSheetModel = (...args)=>{ modelCalls++; return origModel(...args); };
-      try{
-        showWeatherContextPage(todayBase);
-        await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
-        const bodyToday = $('weather-context-content').querySelector('.weather-day-body');
-        const firstCalls = modelCalls;
-        closeSheet('weather-context-sheet');
-        await new Promise(requestAnimationFrame);
+      showWeatherContextPage(todayBase);
+      const immediateNoBusy = !$('weather-context-content').hasAttribute('aria-busy')
+        && Boolean($('weather-context-content').querySelector('.weather-day-body'))
+        && Boolean($('weather-overlay-host')?.querySelector('svg.weather-overlay-chart'));
+      await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
+      switchWeatherContextDay(dateKey(tomorrowBase));
+      const tomorrowKey = $('weather-context-content').querySelector('.free-day-chip.on')?.dataset.weatherDay;
+      switchWeatherContextDay(dateKey(todayBase));
+      const todayKey = $('weather-context-content').querySelector('.free-day-chip.on')?.dataset.weatherDay;
+      closeSheet('weather-context-sheet');
+      await new Promise(requestAnimationFrame);
 
-        // Warm reopen: zero skeleton, zero model rebuild, same DOM node
-        showWeatherContextPage(todayBase);
-        const warmNoBusy = !$('weather-context-content').hasAttribute('aria-busy');
-        const warmSameNode = $('weather-context-content').querySelector('.weather-day-body') === bodyToday;
-        const warmCalls = modelCalls;
-        await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
-
-        // Switch to tomorrow (cold), then back to today (cache hit!)
-        switchWeatherContextDay(dateKey(tomorrowBase));
-        const bodyTomorrow = $('weather-context-content').querySelector('.weather-day-body');
-        const beforeBackCalls = modelCalls;
-        switchWeatherContextDay(dateKey(todayBase));
-        const backSameNode = $('weather-context-content').querySelector('.weather-day-body') === bodyToday;
-        const backCalls = modelCalls;
-        closeSheet('weather-context-sheet');
-        await new Promise(requestAnimationFrame);
-
-        // Forecast revision bump invalidates cache
-        sortSettings._weatherContext = {...sortSettings._weatherContext,revision:2};
-        showWeatherContextPage(todayBase);
-        const invalidatedBusy = $('weather-context-content').hasAttribute('aria-busy');
-        await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
-        const refreshedBody = $('weather-context-content').querySelector('.weather-day-body');
-        closeSheet('weather-context-sheet');
-        await new Promise(requestAnimationFrame);
-
-        // Hour rollover shows cached content immediately (no skeleton) and refreshes quietly after slide
-        window.__testNow += 3600000;
-        const beforeRollCalls = modelCalls;
-        showWeatherContextPage(todayBase);
-        const rollNoBusy = !$('weather-context-content').hasAttribute('aria-busy');
-        await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
-        const afterRollCalls = modelCalls;
-        closeSheet('weather-context-sheet');
-        window.__testNow -= 3600000;
-
-        return {
-          firstCalls,warmNoBusy,warmSameNode,warmDelta:warmCalls - firstCalls,
-          distinctTomorrow:bodyTomorrow !== bodyToday,backSameNode,backDelta:backCalls - beforeBackCalls,
-          invalidatedBusy,refreshedNewNode:refreshedBody !== bodyToday,
-          rollNoBusy,rollRefreshed:afterRollCalls > beforeRollCalls
-        };
-      }finally{
-        window.weatherContextSheetModel = origModel;
-      }
+      // Forecast update is immediately visible on next open with zero skeleton
+      sortSettings._weatherContext = {...sortSettings._weatherContext,revision:2};
+      showWeatherContextPage(todayBase);
+      const freshAfterUpdate = !$('weather-context-content').hasAttribute('aria-busy')
+        && Boolean($('weather-context-content').querySelector('.weather-day-body'));
+      await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
+      closeSheet('weather-context-sheet');
+      return {
+        immediateNoBusy,
+        switchedTomorrow:tomorrowKey === dateKey(tomorrowBase),
+        switchedBack:todayKey === dateKey(todayBase),
+        freshAfterUpdate
+      };
     });
-    assert.ok(weatherCacheRes.firstCalls >= 1,'weather cold open computes model');
-    assert.equal(weatherCacheRes.warmNoBusy,true,'weather warm reopen shows no skeleton');
-    assert.equal(weatherCacheRes.warmSameNode,true,'weather warm reopen reuses DOM node');
-    assert.equal(weatherCacheRes.warmDelta,0,'weather warm reopen skips model recomputation');
-    assert.ok(weatherCacheRes.distinctTomorrow && weatherCacheRes.backSameNode && weatherCacheRes.backDelta === 0,'weather day switch reuses cached day');
-    assert.ok(weatherCacheRes.invalidatedBusy && weatherCacheRes.refreshedNewNode,'forecast update invalidates weather cache');
-    assert.ok(weatherCacheRes.rollNoBusy && weatherCacheRes.rollRefreshed,'hour rollover shows cached then quietly refreshes');
+    assert.deepEqual(weatherRes,{immediateNoBusy:true,switchedTomorrow:true,switchedBack:true,freshAfterUpdate:true},
+      'weather context renders immediately with no skeleton');
 
-    // 7. Missed sheet caching: warm reopen, hide invalidation, minute rollover refresh
-    const missedCacheRes = await page.evaluate(async()=>{
-      let fillCalls = 0;
-      const origFill = window.fillSlippedSheet;
-      window.fillSlippedSheet = (...args)=>{ fillCalls++; return origFill(...args); };
-      try{
-        openSlippedSheet(null,'today');
-        await new Promise(resolve=>afterSheetEntry('slipped-sheet',resolve));
-        const panel1 = $('slipped-content').querySelector('.dropped-panel');
-        const firstCalls = fillCalls;
-        closeSheet('slipped-sheet');
-        await new Promise(requestAnimationFrame);
+    // 7. Missed sheet renders immediately with no skeleton and updates cleanly after hide
+    const missedRes = await page.evaluate(async()=>{
+      openSlippedSheet(null,'today');
+      const immediateNoBusy = !$('slipped-content').hasAttribute('aria-busy')
+        && Boolean($('slipped-content').querySelector('.dropped-panel'));
+      await new Promise(resolve=>afterSheetEntry('slipped-sheet',resolve));
+      $('slipped-content').querySelector('.dropped-hide').click();
+      closeSheet('slipped-sheet');
+      await new Promise(requestAnimationFrame);
 
-        // Warm reopen: zero skeleton, zero fillSlippedSheet call, same DOM
-        openSlippedSheet(null,'today');
-        const warmNoBusy = !$('slipped-content').hasAttribute('aria-busy');
-        const warmSameNode = $('slipped-content').querySelector('.dropped-panel') === panel1;
-        const warmDelta = fillCalls - firstCalls;
-        await new Promise(resolve=>afterSheetEntry('slipped-sheet',resolve));
-
-        // Hide an item inside the sheet -> updates DOM & cache cleanly
-        $('slipped-content').querySelector('.dropped-hide').click();
-        const afterHidePanel = $('slipped-content').querySelector('.dropped-panel');
-        closeSheet('slipped-sheet');
-        await new Promise(requestAnimationFrame);
-
-        // Reopen reflects hidden state immediately without skeleton
-        openSlippedSheet(null,'today');
-        const hiddenReused = !$('slipped-content').hasAttribute('aria-busy')
-          && $('slipped-content').querySelector('.dropped-panel') === afterHidePanel
-          && $('slipped-content').querySelectorAll('.dropped-item.is-hidden').length === 1;
-        await new Promise(resolve=>afterSheetEntry('slipped-sheet',resolve));
-        closeSheet('slipped-sheet');
-        await new Promise(requestAnimationFrame);
-
-        // Minute rollover keeps rows visible during slide and refreshes after
-        window.__testNow += 120000;
-        const beforeTickCalls = fillCalls;
-        openSlippedSheet(null,'today');
-        const tickNoBusy = !$('slipped-content').hasAttribute('aria-busy');
-        await new Promise(resolve=>afterSheetEntry('slipped-sheet',resolve));
-        const tickRefreshed = fillCalls > beforeTickCalls;
-        closeSheet('slipped-sheet');
-        window.__testNow -= 120000;
-
-        return {firstCalls,warmNoBusy,warmSameNode,warmDelta,hiddenReused,tickNoBusy,tickRefreshed};
-      }finally{
-        window.fillSlippedSheet = origFill;
-      }
+      openSlippedSheet(null,'today');
+      const hiddenFresh = !$('slipped-content').hasAttribute('aria-busy')
+        && $('slipped-content').querySelectorAll('.dropped-item.is-hidden').length === 1;
+      await new Promise(resolve=>afterSheetEntry('slipped-sheet',resolve));
+      closeSheet('slipped-sheet');
+      return {immediateNoBusy,hiddenFresh};
     });
-    assert.equal(missedCacheRes.firstCalls,1,'missed cold open renders once');
-    assert.equal(missedCacheRes.warmNoBusy,true,'missed warm reopen shows no skeleton');
-    assert.equal(missedCacheRes.warmSameNode,true,'missed warm reopen reuses DOM');
-    assert.equal(missedCacheRes.warmDelta,0,'missed warm reopen skips recomputation');
-    assert.equal(missedCacheRes.hiddenReused,true,'missed cache updates after hide');
-    assert.ok(missedCacheRes.tickNoBusy && missedCacheRes.tickRefreshed,'missed minute tick shows cached then quietly refreshes');
+    assert.deepEqual(missedRes,{immediateNoBusy:true,hiddenFresh:true},
+      'missed sheet renders immediately and reflects hide state');
 
-    // 8. Open Hours caching: warm reopen + checker interaction invalidates
+    // 8. Open Hours renders immediately with no skeleton and starts clean after checker interaction
     const freeRes = await page.evaluate(async()=>{
       const key = todayIso();
-      let fillCalls = 0;
-      const origFill = window.fillFreeTimeForDay;
-      window.fillFreeTimeForDay = (...args)=>{ fillCalls++; return origFill(...args); };
-      try{
-        openFreeTimeForDay(key);
-        await new Promise(resolve=>afterSheetEntry('free-time-sheet',resolve));
-        const panel1 = $('free-time-content').querySelector('.free-panel');
-        const firstCalls = fillCalls;
-        closeSheet('free-time-sheet');
-        await new Promise(requestAnimationFrame);
+      openFreeTimeForDay(key);
+      const immediateNoBusy = !$('free-time-content').hasAttribute('aria-busy')
+        && Boolean($('free-time-content').querySelector('.free-panel'));
+      await new Promise(resolve=>afterSheetEntry('free-time-sheet',resolve));
 
-        openFreeTimeForDay(key);
-        const warmNoBusy = !$('free-time-content').hasAttribute('aria-busy');
-        const warmSameNode = $('free-time-content').querySelector('.free-panel') === panel1;
-        const warmDelta = fillCalls - firstCalls;
-        await new Promise(resolve=>afterSheetEntry('free-time-sheet',resolve));
+      const toggle = $('free-time-content').querySelector('.free-fit-toggle');
+      if(toggle)toggle.click();
+      const expandedBeforeClose = Boolean($('free-time-content').querySelector('.free-fit-checker.is-expanded'));
+      closeSheet('free-time-sheet');
+      await new Promise(requestAnimationFrame);
 
-        // Interacting with checker invalidates cache so next reopen starts clean
-        const toggle = $('free-time-content').querySelector('.free-fit-toggle') || $('free-time-content').querySelector('.free-gap-row');
-        if(toggle)toggle.click();
-        closeSheet('free-time-sheet');
-        await new Promise(requestAnimationFrame);
-
-        openFreeTimeForDay(key);
-        const invalidatedBusy = $('free-time-content').hasAttribute('aria-busy');
-        await new Promise(resolve=>afterSheetEntry('free-time-sheet',resolve));
-        closeSheet('free-time-sheet');
-
-        return {firstCalls,warmNoBusy,warmSameNode,warmDelta,invalidatedBusy};
-      }finally{
-        window.fillFreeTimeForDay = origFill;
-      }
+      openFreeTimeForDay(key);
+      const cleanReopen = !$('free-time-content').hasAttribute('aria-busy')
+        && !$('free-time-content').querySelector('.free-fit-checker.is-expanded');
+      await new Promise(resolve=>afterSheetEntry('free-time-sheet',resolve));
+      closeSheet('free-time-sheet');
+      return {immediateNoBusy,expandedBeforeClose,cleanReopen};
     });
-    assert.equal(freeRes.firstCalls,1,'open hours cold open renders once');
-    assert.equal(freeRes.warmNoBusy,true,'open hours warm reopen shows no skeleton');
-    assert.equal(freeRes.warmSameNode,true,'open hours warm reopen reuses DOM');
-    assert.equal(freeRes.warmDelta,0,'open hours warm reopen skips recomputation');
-    assert.equal(freeRes.invalidatedBusy,true,'checker interaction invalidates open hours cache');
+    assert.deepEqual(freeRes,{immediateNoBusy:true,expandedBeforeClose:true,cleanReopen:true},
+      'open hours renders immediately and resets checker on reopen');
 
     assert.deepEqual(errors,[]);
-    console.log(engine.name(),'all search surface optimizations and Weather/Missed/Open Hours caches passed');
+    console.log(engine.name(),'all search surface optimizations and Weather/Missed/Open Hours entry checks passed');
   }finally{
     await browser.close();
   }

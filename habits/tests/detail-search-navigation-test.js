@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const playwright = require('playwright');
 const { baseHabit } = require('./helpers/planner-test-helpers');
 (async()=>{
-  const browser = await playwright[process.env.BROWSER || 'chromium'].launch();
+  const browserName = ['chromium','firefox','webkit'].includes(process.env.BROWSER) ? process.env.BROWSER : 'chromium';
+  const browser = await playwright[browserName].launch();
   try{
     const page = await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));

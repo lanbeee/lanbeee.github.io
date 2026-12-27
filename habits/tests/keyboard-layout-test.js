@@ -10,7 +10,8 @@ async function rAF2(page){
 }
 
 (async()=>{
-  const engine = playwright[process.env.BROWSER || 'chromium'];
+  const browserName = ['chromium','firefox','webkit'].includes(process.env.BROWSER) ? process.env.BROWSER : 'chromium';
+  const engine = playwright[browserName];
   const browser = await engine.launch();
   try{
     // ════════════════════════════════════════════════════════════════════════

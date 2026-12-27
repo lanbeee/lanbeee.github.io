@@ -60,7 +60,7 @@ body.native-ios[data-pane-count="1"] :is(.detail-sheet,.assistant-sheet,.add-she
 body[data-pane-count="1"] .sheet-wrap.sheet-entering::before{display:none !important;}
 /* During phone entry keep the header and close control usable. Hide the
    previous visit's rows before opening can trigger a layout. */
-.sheet-wrap.sheet-body-pending > .sheet > :not(.manager-head,.overview-page-head,.wv-head,.presence-heading){
+.sheet-wrap.sheet-body-pending > .sheet > :not(.manager-head,.wv-head){
   display:none!important;
 }
 .sheet-wrap.sheet-body-pending :is(.manager-head-sub,.manager-select-btn,.manager-add-btn){

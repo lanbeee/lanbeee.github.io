@@ -227,54 +227,6 @@ function collectAppointmentMarkersInRange(h,startTs,endTs){
   return markers;
 }
 
-// Calendar, week picker and detail strip share the same history colors.
-// Store only long histories. One character per day keeps dense months small.
-// Plans are overlaid from current data, never restored from disk.
-const CALENDAR_TONES_LIMIT = 64 * 1024;
-const calendarTonePreviews = new Map();
-const calendarToneLabels = ['','hit','warn','miss'];
-let calendarTonesPending = false;
-
-function calendarToneSignature(h,actual){
-  return previewFingerprint(JSON.stringify([h.type,h.target,h.repeatMode,actual]));
-}
-
-function restoreCalendarTones(){
-  try{
-    const raw = localStorage.getItem(CALENDAR_TONES_KEY);
-    if(!raw)return;
-    const saved = raw.length <= CALENDAR_TONES_LIMIT && JSON.parse(raw);
-    if(!saved || saved.zone !== Intl.DateTimeFormat().resolvedOptions().timeZone
-      || !Array.isArray(saved.entries)){
-      localStorage.removeItem(CALENDAR_TONES_KEY);
-      return;
-    }
-    for(const entry of saved.entries.slice(-128)){
-      if(typeof entry?.id !== 'string' || typeof entry.signature !== 'string' ||
-        !Array.isArray(entry.months) || !entry.months.every(s=>typeof s === 'string' && /^\d{4}-\d\d[0-3.]{31}$/.test(s)))continue;
-      // A calendar opened during boot already has a newer result.
-      if(calendarTonePreviews.size >= 128)break;
-      if(!calendarTonePreviews.has(entry.id))calendarTonePreviews.set(entry.id,{...entry,zone:saved.zone});
-    }
-  }catch(_){ /* Unavailable or malformed previews are ordinary misses. */ }
-}
-
-function readCalendarTones(h,actual,zone){
-  const entry = calendarTonePreviews.get(h.hid);
-  if(!entry?.months || entry.zone !== zone ||
-    entry.signature !== calendarToneSignature(h,actual))return null;
-  const map = new Map();
-  for(const month of entry.months){
-    const prefix = month.slice(0,7)+'-';
-    for(let i=1;i<=31;i++){
-      const code = month[i+6];
-      if(code !== '.')map.set(prefix+String(i).padStart(2,'0'),calendarToneLabels[code]);
-    }
-  }
-  refreshFirstCalendarTone(h,actual,map);
-  return map;
-}
-
 // Only the first interval depends on today. Multiple logs on the first
 // date share one color, with the last log on that date taking precedence.
 function refreshFirstCalendarTone(h,actual,map){
@@ -283,71 +235,6 @@ function refreshFirstCalendarTone(h,actual,map){
   if(actual.length > 1 && dateKey(actual[1]) === key)return;
   map.set(key,intervalTone(h,Math.max(1,daysSince(actual[0]) || 1)));
 }
-
-function queueCalendarTones(h,actual,map,zone){
-  // Default monthly cleanup retains 30 logs. Skip short or sparse
-  // histories where unpacking a month per few dates costs more than scoring.
-  if(!h.hid || actual.length < 24 || actual.at(-1)-actual[0] > actual.length*7*86400000)return;
-  calendarTonePreviews.delete(h.hid);
-  calendarTonePreviews.set(h.hid,{id:h.hid,type:h.type,target:h.target,repeatMode:h.repeatMode,actual,map,zone});
-  if(calendarTonePreviews.size > 128)calendarTonePreviews.delete(calendarTonePreviews.keys().next().value);
-  if(calendarTonesPending)return;
-  calendarTonesPending=true;
-  previewWhenIdle(()=>persistCalendarTones());
-}
-
-function packCalendarTones(entry){
-  const months = new Map();
-  for(const [key,tone] of entry.map){
-    if(tone === 'plan')continue;
-    const prefix = key.slice(0,7);
-    if(!months.has(prefix))months.set(prefix,Array(31).fill('.'));
-    months.get(prefix)[Number(key.slice(8))-1] = calendarToneLabels.indexOf(tone);
-  }
-  entry.months = Array.from(months,([prefix,codes])=>prefix+codes.join(''));
-  entry.signature = calendarToneSignature(entry,entry.actual);
-  delete entry.map;
-  delete entry.actual;
-}
-
-function persistCalendarTones(flush = false){
-  if(!calendarTonesPending)return;
-  const background = flush || document.hidden;
-  if(!background && document.querySelector('.sheet-entering')){
-    previewWhenIdle(()=>persistCalendarTones());
-    return;
-  }
-  try{
-    // Packed entries stay ready between slices. On exit finish pending work
-    // immediately because another idle callback may never run.
-    const deadline = performance.now()+2;
-    for(const entry of calendarTonePreviews.values()){
-      if(!entry.map)continue;
-      packCalendarTones(entry);
-      if(!background && performance.now() >= deadline){
-        previewWhenIdle(()=>persistCalendarTones());
-        return;
-      }
-    }
-    calendarTonesPending = false;
-    if(!localStorage.getItem(KEY))return;
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const entries = [];
-    let budget = CALENDAR_TONES_LIMIT-256;
-    for(const {id,signature,months,zone:tz} of [...calendarTonePreviews.values()].reverse()){
-      if(tz !== zone)continue;
-      const row = {id,signature,months};
-      const size = JSON.stringify(row).length+1;
-      if(size > budget)continue;
-      budget -= size;
-      entries.unshift(row);
-    }
-    Storage.write(CALENDAR_TONES_KEY,{zone,entries});
-  }catch(_){ calendarTonesPending = false; }
-}
-window.addEventListener('load',()=>previewWhenIdle(restoreCalendarTones),{once:true});
-window.addEventListener('pagehide',()=>persistCalendarTones(true));
-document.addEventListener('visibilitychange',()=>{if(document.hidden)persistCalendarTones(true);});
 
 // Reuse the day colors across the month, week picker and item strip. A new
 // log projection, time zone or rhythm invalidates just this item.
@@ -365,13 +252,11 @@ function logToneMap(h,zone = Intl.DateTimeFormat().resolvedOptions().timeZone){
     }
     return cached.map;
   }
-  const restored = readCalendarTones(h,actual,zone);
-  const map = restored || new Map();
-  if(!restored)actual.forEach((ts,i)=>{
+  const map = new Map();
+  actual.forEach((ts,i)=>{
     const days = i === 0 ? Math.max(1,daysSince(ts) || 1) : Math.max(1,Math.round((ts - actual[i - 1]) / 86400000));
     map.set(dateKey(ts),intervalTone(h,days));
   });
-  if(!restored)queueCalendarTones(h,actual,map,zone);
   plans.forEach(({ts})=>{
     const key = dateKey(ts);
     if(!map.has(key))map.set(key,'plan');
@@ -1111,8 +996,7 @@ let _overviewLastRenderRaw;
 let _overviewLastSortRaw;
 let _overviewLastRenderWeek;
 // RENDER: orchestrates full overview sheet render
-function renderOverview({cachedOnly = false} = {}){
-  if($('overview-sheet')?.classList.contains('sheet-body-pending'))return false;
+function renderOverview(){
   const grid = $('overview-calendar');
   const filterHost = $('overview-filter');
   let raw,sortRaw;
@@ -1134,7 +1018,6 @@ function renderOverview({cachedOnly = false} = {}){
     syncOverviewSelectedDay(dayLogsKey);
     return true;
   }
-  if(cachedOnly)return false;
   const library = typeof loadReadonly === 'function' ? loadReadonly() : load();
   settleCalendarFilterChoices(library);
   const allData = library.filter(h=>!isCalendarIgnored(h));

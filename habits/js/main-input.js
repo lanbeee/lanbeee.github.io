@@ -1178,8 +1178,8 @@ function openCalendarOverview(options = {}){
   overviewRangeFilter = month ? 'month' : 'recent';
   overviewListPane = 'plan';
   if(typeof resetOverviewListExpanded === 'function')resetOverviewListExpanded();
-  if(renderOverview({cachedOnly:true}))openSheet('overview-sheet');
-  else openSheetWithBody('overview-sheet',()=>renderOverview());
+  renderOverview();
+  openSheet('overview-sheet',{reopen:()=>openCalendarOverview(options)});
 }
 function openRememberedCalendar(){
   let view = 'overview';

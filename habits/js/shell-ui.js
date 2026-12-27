@@ -1959,32 +1959,6 @@ function invalidateManagerEdit(event){
 document.addEventListener('input',invalidateManagerEdit,true);
 document.addEventListener('change',invalidateManagerEdit,true);
 
-// Day tools build multi-day strips, charts or review rows. Keep that work
-// outside the slide, including on repeat visits with a large previous DOM.
-function openDayContextPage(name,prepare,fill){
-  const id = name + '-sheet';
-  const wrap = $(id);
-  const content = $(name + '-content');
-  if(wrap.classList.contains('open')){
-    content.removeAttribute('aria-busy');
-    fill();
-    return;
-  }
-  prepare();
-  content.replaceChildren();
-  content.setAttribute('aria-busy','true');
-  // Back can interrupt entry. Forward must still populate that page.
-  let resume = ()=>openDayContextPage(name,prepare,fill);
-  openSheet(id,{reopen:()=>resume ? resume() : openSheet(id)});
-  const sequence = wrap.dataset.backSequence;
-  afterSheetEntry(id,()=>{
-    if(sequence !== wrap.dataset.backSequence || !content.hasAttribute('aria-busy'))return;
-    content.removeAttribute('aria-busy');
-    if(!wrap.classList.contains('open'))return;
-    fill();
-    resume = null;
-  });
-}
 let suppressFocusCancelEntry = false;
 function focusDuringSheetEntry(el){
   if(!el)return;
@@ -3026,6 +3000,7 @@ function scrollerDelta(scrollers){
 
 function deferForgivingClick(scrollers,btn,opts){
   const t0 = performance.now();
+  const startOpenSeq = sheetOpenSequence;
   const startX = opts && Number.isFinite(opts.x) ? opts.x : null;
   const startY = opts && Number.isFinite(opts.y) ? opts.y : null;
   let touchEnded = !!(opts && opts.ended);
@@ -3098,7 +3073,7 @@ function deferForgivingClick(scrollers,btn,opts){
 
   function tick(){
     if(done)return;
-    if(btn.disabled){finish(false);return;}
+    if(btn.disabled || sheetOpenSequence !== startOpenSeq){finish(false);return;}
     if(maxFinger > 32 || maxVertical > FORGIVING_VERTICAL_MOVE_PX){finish(false);return;}
     const moved = scrollerDelta(scrollers);
     if(moved > FORGIVING_SCROLL_FLOOR){finish(false);return;}

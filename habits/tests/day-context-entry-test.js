@@ -1,4 +1,5 @@
-// Expensive page renders must stay off the tap and the full phone slide.
+// Heavy page renders stay off the tap and slide; lightweight sheets render
+// real content synchronously before the held slide starts, with zero skeleton.
 const assert = require('node:assert/strict');
 const {chromium,webkit} = require('playwright');
 const {BASE} = require('./helpers/planner-test-helpers');
@@ -15,9 +16,11 @@ const {BASE} = require('./helpers/planner-test-helpers');
       });
       await page.goto(BASE);
       await page.locator('#launch-screen').waitFor({state:'hidden'});
+      const deferredSheets = new Set(['week','busy-manager','locations-manager','weather-manager']);
       for(const name of ['free-time','weather-context','slipped','overview','week','presence-picker',
                          'busy-manager','locations-manager','weather-manager']){
-        const result = await page.evaluate(async name=>{
+        const isDeferred = deferredSheets.has(name);
+        const result = await page.evaluate(async ({name,isDeferred})=>{
           const [open,work] = {
             'free-time':[()=>openFreeTimeForDay(todayIso()),'freeTimeDayForKey'],
             'weather-context':[()=>showWeatherContextPage(dayStart(Date.now())),'weatherContextSheetModel'],
@@ -40,6 +43,7 @@ const {BASE} = require('./helpers/planner-test-helpers');
           try{
             open();
             closeSheet(id);
+            calls.length = 0;
             open();
             const left = ()=>getSheetInner(id).getBoundingClientRect().left;
             const start = left();
@@ -48,7 +52,9 @@ const {BASE} = require('./helpers/planner-test-helpers');
             while(performance.now()<until){}
             await new Promise(requestAnimationFrame);
             const held = left();
-            const pending = content.hasAttribute('aria-busy') && !calls.length;
+            const pending = isDeferred
+              ? content.hasAttribute('aria-busy') && !calls.length
+              : !content.hasAttribute('aria-busy') && !$(id).classList.contains('sheet-body-pending');
             const positions = [];
             const done = new Promise(resolve=>afterSheetEntry(id,resolve));
             while(isSheetEntering(id) && positions.length<90){
@@ -61,10 +67,14 @@ const {BASE} = require('./helpers/planner-test-helpers');
             closeSheet(id);
             return {calls,start,held,positions,end,pending,ready};
           }finally{window[work] = original;}
-        },name);
-        assert.ok(result.start>0 && result.held>=result.start-1 && result.pending,JSON.stringify(result));
-        assert.ok(result.positions.some(x=>x>1 && x<result.start-1) && result.end===0,JSON.stringify(result));
-        assert.deepEqual(result.calls,[false],name+' renders once after the surviving slide');
+        },{name,isDeferred});
+        assert.ok(result.start>0 && result.held>=result.start-1 && result.pending,name+': '+JSON.stringify(result));
+        assert.ok(result.positions.some(x=>x>1 && x<result.start-1) && result.end===0,name+': '+JSON.stringify(result));
+        if(isDeferred){
+          assert.deepEqual(result.calls,[false],name+' renders once after the surviving slide');
+        }else{
+          assert.ok(result.calls.every(c=>c===false),name+' never rebuilds mid-slide');
+        }
         assert.ok(result.ready,name+' settles at 320px');
         console.log(engine.name(),name,'passed');
       }

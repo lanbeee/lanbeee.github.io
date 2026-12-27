@@ -53,6 +53,23 @@ const {BASE,baseHabit} = require('./helpers/planner-test-helpers');
         check(logToneMap(structuredClone(h))===tones,'calendar uses the same colors across clones');
         h.target=5;
         check(logToneMap(h)!==tones,'different rhythm invalidates colors');
+        // Day rollover refreshes the first interval color in-place while
+        // preserving same-day duplicate logs and future plan markers.
+        const day=dayStart(now);
+        const rollHabit={hid:'roll',type:'keepup',target:2,logs:[day-86400000,day+3600000,makePlanLog(offsetCalendarDay(day,1))]};
+        const dupHabit={...rollHabit,hid:'dup',logs:[rollHabit.logs[0],rollHabit.logs[0],rollHabit.logs[1]]};
+        const firstKey=dateKey(rollHabit.logs[0]);
+        const beforeRoll=logToneMap(rollHabit);
+        check(beforeRoll.get(dateKey(offsetCalendarDay(day,1)))==='plan','plan marker preserved');
+        const initialTone=beforeRoll.get(firstKey);
+        logToneMap(dupHabit);
+        const origNow=Date.now;
+        try{
+          Date.now=()=>offsetCalendarDay(day,20);
+          const afterRoll=logToneMap(rollHabit);
+          check(initialTone==='hit' && beforeRoll===afterRoll && afterRoll.get(firstKey)==='miss','day rollover updates cached first tone in place');
+          check(logToneMap(dupHabit).get(firstKey)==='hit','duplicate logs on first day keep same-day tone');
+        }finally{Date.now=origNow;}
 
         const sample={ts:Date.UTC(2026,2,8,2),temperature_2m:1};
         const forecast={samples:[sample],timezone:'UTC'};

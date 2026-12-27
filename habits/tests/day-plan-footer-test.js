@@ -6,7 +6,8 @@ const { baseHabit } = require('./helpers/planner-test-helpers');
 const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
 
 (async()=>{
-  const browser = await playwright[process.env.BROWSER || 'chromium'].launch();
+  const browserName = ['chromium','firefox','webkit'].includes(process.env.BROWSER) ? process.env.BROWSER : 'chromium';
+  const browser = await playwright[browserName].launch();
   try{
     for(const viewport of [{width:390,height:568},{width:1440,height:900}]){
       const context = await browser.newContext({viewport});
@@ -42,6 +43,12 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         if(!await page.locator('#overview-calendar').isVisible())await calendar.click();
         await page.locator('#overview-calendar .cal-day.today').click();
         await page.locator('#day-logs-sheet.open').waitFor();
+        await page.waitForFunction(()=>{
+          const sheet = document.querySelector('#day-logs-sheet > .sheet');
+          if(!sheet)return false;
+          const t = getComputedStyle(sheet).transform;
+          return t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)';
+        });
       };
       const backTo = async(step)=>{
         await page.waitForFunction(()=>!isScrollGuarded($('day-logs-back-list')));

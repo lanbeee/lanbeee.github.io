@@ -17,27 +17,19 @@
 // IMPORTANT: loaded before data.js. See index.html script order.
 // ─────────────────────────────────────────────────────────────────────────
 
-// Disposable previews must never crowd out a saved edit or cause log pruning.
-const DETAIL_SUMMARY_STORAGE_KEY = 'tings_detail_summaries_v1';
-const CALENDAR_TONES_KEY = 'tings_calendar_tones_v1';
-function previewFingerprint(value){
-  let hash=2166136261;
-  for(let i=0;i<value.length;i++)hash=Math.imul(hash ^ value.charCodeAt(i),16777619);
-  return value.length + ':' + hash;
-}
-function previewWhenIdle(fn){
-  if(typeof requestIdleCallback === 'function')requestIdleCallback(fn,{timeout:800});
-  else setTimeout(fn,32);
+// Remove retired preview caches left by older builds so they never occupy quota.
+if(typeof window !== 'undefined'){
+  window.addEventListener('load',()=>{
+    try{
+      localStorage.removeItem('tings_detail_summaries_v1');
+      localStorage.removeItem('tings_calendar_tones_v1');
+      localStorage.removeItem('tings_weather_headers_v1');
+    }catch(_){}
+  },{once:true});
 }
 
 function writeLocalValue(key,json){
-  try{ localStorage.setItem(key,json); }
-  catch(error){
-    if(error.name !== 'QuotaExceededError' || key === CALENDAR_TONES_KEY)throw error;
-    localStorage.removeItem(CALENDAR_TONES_KEY);
-    if(key !== DETAIL_SUMMARY_STORAGE_KEY)localStorage.removeItem(DETAIL_SUMMARY_STORAGE_KEY);
-    localStorage.setItem(key,json);
-  }
+  localStorage.setItem(key,json);
 }
 
 const Storage = {

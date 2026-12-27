@@ -120,7 +120,7 @@ async function checkOpening(engine){
       },minimal);
       assert.ok(landed,'a swipe during entry survives the change of tab layout');
     }
-    let cachedHid;
+    let sampledHid;
     for(const minimal of [false,true]){
       const result=await page.evaluate(async minimal=>{
         closeDetail();
@@ -136,48 +136,40 @@ async function checkOpening(engine){
         try{
           cards[0].click();
           const first=detailSummary.hid;
+          const firstImmediate=isSheetEntering('detail-sheet') && !host.hasAttribute('aria-busy')
+            && !!host.querySelector('.detail-group') && $('detail-name').textContent===loadReadonly()[detailIdx].name;
+          await new Promise(resolve=>afterSheetEntry('detail-sheet',resolve));
           closeDetail();
           cards[1].click();
           const second=detailSummary.hid;
-          const loading=isSheetEntering('detail-sheet') && host.ariaBusy==='true'
-            && !!host.querySelector('.detail-summary-placeholder') && !host.querySelector('button')
-            && $('detail-name').textContent===loadReadonly()[detailIdx].name;
+          const secondImmediate=isSheetEntering('detail-sheet') && !host.hasAttribute('aria-busy')
+            && !!host.querySelector('.detail-group') && $('detail-name').textContent===loadReadonly()[detailIdx].name;
           await new Promise(resolve=>afterSheetEntry('detail-sheet',resolve));
           const group=host.querySelector('.detail-group');
-          const ready=!!group && !host.hasAttribute('aria-busy');
+          const openPaints=paints.slice();
+          // Re-rendering identical Summary HTML keeps existing DOM nodes in place.
+          renderDetailSummaryOverview(loadReadonly()[detailIdx],loadReadonly());
+          const stableNoOp=group===host.querySelector('.detail-group');
           closeDetail();
-          cards[1].click();
-          const reused=!!group && group===host.querySelector('.detail-group');
-          closeDetail();
-          cards[0].click();
-          await new Promise(resolve=>afterSheetEntry('detail-sheet',resolve));
-          closeDetail();
-          cards[1].click();
-          const restored=group===host.querySelector('.detail-group') && !host.querySelector('.detail-summary-placeholder');
-          closeDetail();
-          return {first,second,loading,ready,reused,restored,paints};
+          return {first,second,firstImmediate,secondImmediate,stableNoOp,paints:openPaints};
         }finally{window.detailSummaryFacts=original;}
       },minimal);
-      cachedHid=result.second;
+      sampledHid=result.second;
       assert.notEqual(result.first,result.second);
-      assert.ok(result.loading,'card slides with its header and a non-interactive placeholder');
-      assert.ok(result.ready,'real settings replace the placeholder');
-      assert.ok(result.reused,'a valid Summary reopens immediately');
-      assert.ok(result.restored,'returning after another card restores the original groups without a skeleton');
-      assert.deepEqual(result.paints,[[result.second,false],[result.first,false]],'each settled card builds settings once after entry');
+      assert.ok(result.firstImmediate && result.secondImmediate,'card opens with real Summary content immediately and no skeleton');
+      assert.ok(result.stableNoOp,'identical Summary repaint preserves mounted nodes');
+      assert.deepEqual(result.paints,[[result.first,false],[result.second,false]],'Summary renders synchronously before slide starts');
     }
     // Simulate a long first render when a hidden phone sheet becomes visible.
     // Sample the actual sheet position, since a running animation can still
     // expire before the browser gets to show any of its movement.
     for(const id of ['detail-sheet','settings-sheet','overview-sheet','about-sheet']){
-      const slide=await page.evaluate(async ({id,cachedHid})=>{
+      const slide=await page.evaluate(async ({id,sampledHid})=>{
         if(id==='detail-sheet'){
-          // A planner refresh can reorder Home between evaluations.
-          const card=document.querySelector(`#list .swipe-row[data-hid="${CSS.escape(cachedHid)}"] .ting-name`);
-          const group=$('detail-summary').querySelector('.detail-group');
+          const card=document.querySelector(`#list .swipe-row[data-hid="${CSS.escape(sampledHid)}"] .ting-name`);
           card.click();
-          if(!group || group!==$('detail-summary').querySelector('.detail-group')){
-            throw new Error('expected cached Detail');
+          if(!$('detail-summary').querySelector('.detail-group')){
+            throw new Error('expected immediate Detail Summary');
           }
         }else{
           openSheet(id);
@@ -199,90 +191,39 @@ async function checkOpening(engine){
         if(id==='detail-sheet')closeDetail();
         else closeSheet(id);
         return {id,start,afterDelay,positions,end};
-      },{id,cachedHid});
+      },{id,sampledHid});
       assert.ok(slide.start>0 && slide.afterDelay>=slide.start-1,
         id+' entry retains its starting offset across a slow first frame '+JSON.stringify(slide));
       assert.ok(slide.positions.some(x=>x>1 && x<slide.start-1) && slide.end===0,
         id+' entry travels through intermediate positions and settles');
     }
-    const refresh=await page.evaluate(async()=>{
+    const refresh=await page.evaluate(()=>{
       const host=$('detail-summary');
-      const originalNow=Date.now;
-      const noon=new Date().setHours(12,0,0,0);
-      try{
-        Date.now=()=>noon;
-        openDetail(0);
-        const group=host.querySelector('.detail-group');
-        closeDetail();
-        Date.now=()=>noon+60000;
-        openDetail(0,{fromCard:true});
-        const kept=group===host.querySelector('.detail-group') && host.ariaBusy==='true';
-        await new Promise(resolve=>afterSheetEntry('detail-sheet',resolve));
-        const updated=!host.hasAttribute('aria-busy') && !!host.querySelector('.detail-group');
-        closeDetail();
-        const items=load();
-        items[1].name='New partner name';
-        save(items);
-        openDetail(0,{fromCard:true});
-        const invalidated=!!host.querySelector('.detail-summary-placeholder');
-        await new Promise(resolve=>afterSheetEntry('detail-sheet',resolve));
-        const renamed=host.textContent.includes('New partner name');
-        closeDetail();
-        return {kept,updated,invalidated,renamed};
-      }finally{Date.now=originalNow;}
-    });
-    assert.deepEqual(refresh,{kept:true,updated:true,invalidated:true,renamed:true},
-      'clock changes refresh in place, while linked item edits invalidate old labels');
-    const log=await page.evaluate(()=>{
       const items=load();
+      items[1].name='New partner name';
+      save(items);
+      openDetail(0);
+      const renamed=!host.hasAttribute('aria-busy') && host.textContent.includes('New partner name');
+      closeDetail();
       items[2].allowedTimeStartAnchor='habit';
       items[2].allowedTimeStartAnchorHabitId=items[1].hid;
       items[2].allowedTimeStartOffsetMin=30;
       save(items);
-      const visit=i=>{
-        openDetail(i);
-        const group=$('detail-summary').firstElementChild;
-        closeDetail();
-        return group;
-      };
-      const unrelated=visit(3),ordered=visit(0),timed=visit(2),logged=visit(1);
       const saved=logTing(1,{feedback:false});
-      const reused=(i,group)=>{
-        openDetail(i,{fromCard:true});
-        const same=$('detail-summary').firstElementChild===group;
-        closeDetail();
-        return same;
-      };
-      return {saved,unrelated:reused(3,unrelated),ordered:reused(0,ordered),
-        timed:reused(2,timed),logged:reused(1,logged)};
+      openDetail(1);
+      const loggedHasActivity=Boolean(host.querySelector('[data-summary-history]'));
+      closeDetail();
+      return {renamed,saved,loggedHasActivity};
     });
-    assert.deepEqual(log,{saved:true,unrelated:true,ordered:true,timed:false,logged:false},
-      'logging refreshes only the logged item and clocks based on its completion');
+    assert.deepEqual(refresh,{renamed:true,saved:true,loggedHasActivity:true},
+      'linked item edits and logs appear immediately on open with no stale cache');
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.ok(await page.evaluate(()=>{
       document.querySelector('#list .ting-name').click();
       return !isSheetEntering('detail-sheet') && !!$('detail-summary').querySelector('.detail-group');
     }),'reduced motion makes settings available synchronously');
-    const eviction=await page.evaluate(()=>{
-      closeDetail();
-      const items=loadReadonly();
-      const visit=i=>{
-        detailIdx=i;
-        renderDetailSummaryOverview(items[i],items);
-        return $('detail-summary').firstElementChild;
-      };
-      const oldest=visit(0),second=visit(1);
-      for(let i=2;i<DETAIL_SUMMARY_CACHE_LIMIT;i++)visit(i);
-      visit(0);
-      visit(DETAIL_SUMMARY_CACHE_LIMIT);
-      const result={bounded:detailSummaryCache.size===DETAIL_SUMMARY_CACHE_LIMIT,
-        retained:visit(0)===oldest,evicted:visit(1)!==second};
-      detailIdx=null;
-      return result;
-    });
-    assert.deepEqual(eviction,{bounded:true,retained:true,evicted:true},'cache evicts the least recently visited Summary');
     assert.deepEqual(errors,[]);
-    console.log(engine.name(), 'detail opening efficiency and cached slide passed');
+    console.log(engine.name(), 'detail opening efficiency and smooth slide passed');
   }finally{await browser.close()}
 }
 checkOpening(chromium).then(()=>checkOpening(webkit)).catch(e=>{console.error(e);process.exit(1)});

@@ -2707,6 +2707,9 @@ function weekViewCleanup(){
 function openWeekView(){
   if(typeof rememberCalendarView === 'function')rememberCalendarView('week');
   if($('overview-sheet')?.classList.contains('open'))closeSheet('overview-sheet');
+  // A quick reopen can arrive before finishWeekClose runs afterSheetExit;
+  // park the live phone board first so weekViewResumeBoard can reuse it.
+  weekViewParkBoard();
   weekViewCleanup();
   _weekViewOpener = document.activeElement;
   weekViewLoadPreferences();

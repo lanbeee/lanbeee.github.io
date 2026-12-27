@@ -1295,20 +1295,14 @@ function assert(value,message){
       saveSortSettings({...loadSortSettings(),weatherTempUnit:'c',use24HourTime:false,
         homeCityName:'Berlin',homeCityLat:52.52,homeCityLng:13.405});
       sortSettings=loadSortSettings();
-      weatherPrepHeaderCache(sortSettings,weekly);
-      const storedHeaders=weatherHeaderCacheRead();
-      const todayKey=dateKey(base);
-      const tomorrowKey=dateKey(base+86400000);
 
-      // Clear in-memory DOM cache so showWeatherContextPage takes the cold path.
-      _weatherContextCache.clear();
-      _weatherContextActiveCache=null;
       showWeatherContextPage(base);
       const coldTitle=document.getElementById('weather-context-title')?.textContent;
       const coldEyebrow=document.getElementById('weather-context-eyebrow')?.textContent;
       const coldSky=document.getElementById('weather-context-icon')?.closest('.context-sheet-head')?.dataset.sky;
       const coldHasScene=Boolean(document.querySelector('#weather-context-icon svg'));
       const coldSub=document.getElementById('weather-context-sub')?.textContent || '';
+      const coldNotBusy=!document.getElementById('weather-context-content')?.hasAttribute('aria-busy');
       await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
       const settledTitle=document.getElementById('weather-context-title')?.textContent;
       const pageLabels=[...document.querySelectorAll('#weather-overlay-host svg.weather-overlay-chart .hour')].map(el=>el.textContent);
@@ -1333,8 +1327,6 @@ function assert(value,message){
       // TTL so settings._weatherContext is null before network refresh).
       Date.now=()=>base+86400000+8*3600000;
       sortSettings=loadSortSettings();
-      _weatherContextCache.clear();
-      _weatherContextActiveCache=null;
       const tomorrowNoLiveCtx=!sortSettings._weatherContext;
       showWeatherContextPage(base+86400000);
       const tmrwTitle=document.getElementById('weather-context-title')?.textContent;
@@ -1342,31 +1334,29 @@ function assert(value,message){
       const tmrwSky=document.getElementById('weather-context-icon')?.closest('.context-sheet-head')?.dataset.sky;
       const tmrwHasScene=Boolean(document.querySelector('#weather-context-icon svg'));
       const tmrwSub=document.getElementById('weather-context-sub')?.textContent || '';
+      const tmrwNotBusy=!document.getElementById('weather-context-content')?.hasAttribute('aria-busy');
       await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
       const tmrwSettledTitle=document.getElementById('weather-context-title')?.textContent;
       document.getElementById('weather-context-done').click();
 
       return {
-        preppedBoth:Boolean(storedHeaders?.days?.[todayKey] && storedHeaders?.days?.[tomorrowKey]),
-        coldTitle,coldEyebrow,coldSky,coldHasScene,coldSub,settledTitle,
+        coldTitle,coldEyebrow,coldSky,coldHasScene,coldSub,coldNotBusy,settledTitle,
         pageLabels,pageGridLines,pageBaseline,metricLabels,metricGridLines,labels24,
-        tomorrowNoLiveCtx,tmrwTitle,tmrwEyebrow,tmrwSky,tmrwHasScene,tmrwSub,tmrwSettledTitle
+        tomorrowNoLiveCtx,tmrwTitle,tmrwEyebrow,tmrwSky,tmrwHasScene,tmrwSub,tmrwNotBusy,tmrwSettledTitle
       };
     }finally{
       Date.now=realNow;
       sortSettings=loadSortSettings();
     }
   },seeded);
-  assert(headerAndAxis.preppedBoth,
-    'weatherPrepHeaderCache persists prepped headers for both today and tomorrow');
-  assert(headerAndAxis.coldTitle===headerAndAxis.settledTitle && headerAndAxis.coldTitle!=='weather'
+  assert(headerAndAxis.coldNotBusy && headerAndAxis.coldTitle===headerAndAxis.settledTitle && headerAndAxis.coldTitle!=='weather'
     && headerAndAxis.coldEyebrow==='Berlin' && headerAndAxis.coldSky==='sun'
     && headerAndAxis.coldHasScene && /updated/.test(headerAndAxis.coldSub),
     'cold-opening the weather page paints the real header immediately with no placeholder flash');
-  assert(headerAndAxis.tomorrowNoLiveCtx && headerAndAxis.tmrwTitle===headerAndAxis.tmrwSettledTitle
+  assert(headerAndAxis.tomorrowNoLiveCtx && headerAndAxis.tmrwNotBusy && headerAndAxis.tmrwTitle===headerAndAxis.tmrwSettledTitle
     && headerAndAxis.tmrwTitle!=='weather' && headerAndAxis.tmrwEyebrow==='Berlin'
     && headerAndAxis.tmrwSky==='rain' && headerAndAxis.tmrwHasScene && /saved forecast/i.test(headerAndAxis.tmrwSub),
-    'opening tomorrow (as today) before a fresh fetch paints tomorrow\'s prepped header immediately');
+    'opening tomorrow (as today) before a fresh fetch paints tomorrow\'s saved header immediately');
   assert(JSON.stringify(headerAndAxis.pageLabels)==='["12AM","6AM","12PM","6PM"]'
     && headerAndAxis.pageGridLines===4 && headerAndAxis.pageBaseline,
     'main hourly weather chart uses sparse 12-hour Apple-style x-axis ticks and vertical gridlines');

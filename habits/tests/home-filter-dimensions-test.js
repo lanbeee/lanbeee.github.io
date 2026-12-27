@@ -334,7 +334,10 @@ const {chromium} = require('playwright');
         await page.locator('#home-filter-groups [data-home-topic="Health"]').tap();
         await page.locator('#home-filter-groups [data-home-location="gym"]').tap();
         await page.locator('#home-filter-close').tap();
-        await page.waitForFunction(()=>!document.getElementById('home-filter-sheet').classList.contains('open'));
+        await page.waitForFunction(()=>{
+          const el = document.getElementById('home-filter-sheet');
+          return !el.classList.contains('open') && !el.classList.contains('sheet-exiting');
+        });
         const layout = await page.evaluate(()=>{
           const header = document.querySelector('.topbar').getBoundingClientRect();
           const primary = document.querySelector('[data-open-home-filters]').getBoundingClientRect();

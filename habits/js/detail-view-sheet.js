@@ -333,7 +333,7 @@ function detailTuneSnapshot(h){
 }
 
 // HYBRID: opens sheet, syncs DOM and detail state
-function openDetail(i,{fromCard = false} = {}){
+function openDetail(i){
   // One saved-list read feeds the whole paint; detail readers below take it
   // instead of each paying another load().
   const items = typeof loadReadonly === 'function' ? loadReadonly() : load();
@@ -388,8 +388,7 @@ function openDetail(i,{fromCard = false} = {}){
       paintDetailChrome(h,items);
     }
     setDetailDirty(false,h);
-    // Direct editor opens and history restoration need synchronous content.
-    renderDetailSummary(h,items,fromCard && deferInactive && !paneTierActive());
+    renderDetailSummary(h,items);
     if(typeof invalidateDetailSearchCache === 'function')invalidateDetailSearchCache();
     if(changedHabit){
       $('detail-search-input').value = '';
@@ -423,11 +422,6 @@ function openDetail(i,{fromCard = false} = {}){
     afterSheetEntry('detail-sheet',()=>{
       if(openToken !== _detailOpenToken)return;
       scheduleDetailWarmHydration(openToken);
-      if($('detail-summary').hasAttribute('aria-busy')){
-        const current = loadReadonly();
-        if(current[i]?.hid === h.hid)renderDetailSummaryOverview(current[i],current);
-        else closeDetail();
-      }
     });
   }
 }

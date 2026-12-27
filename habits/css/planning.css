@@ -53,7 +53,7 @@
 /* Keep all four rhythm choices together on standard phones. Smaller sheets
    can still wrap without clipping labels or reducing the tap target height. */
 #add-frequency .add-presets,.detail-frequency-presets{gap:4px;}
-#add-frequency .add-presets button,.detail-frequency-presets button{min-width:44px;padding-inline:6px;white-space:nowrap;}
+#add-frequency .add-presets button,.detail-frequency-presets button{min-width:44px;padding-inline:5px;white-space:nowrap;}
 .add-sheet .range-row{flex-wrap:wrap;gap:8px;margin:0 0 8px;}
 .add-frequency .range-value{width:auto;min-width:90px;min-height:44px;gap:5px;padding:0 10px;}
 .add-sheet .field-hint{line-height:1.5;margin:6px 0 10px;}

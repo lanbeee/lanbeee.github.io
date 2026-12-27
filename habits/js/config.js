@@ -107,7 +107,6 @@ const HOME_AGENDA_REFINEMENT_LATER_BUDGET_MS = 55 * 1000;
 const WEATHER_FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const WEATHER_AIR_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const WEATHER_CACHE_KEY = 'tings_weather_cache_v1';
-const WEATHER_HEADER_CACHE_KEY = 'tings_weather_headers_v1';
 const WEATHER_WEEKLY_TTL_MS = 6 * 60 * 60 * 1000;
 const WEATHER_NEAR_TTL_MS = 15 * 60 * 1000;
 const WEATHER_NEAR_TRIGGER_MS = 90 * 60 * 1000;

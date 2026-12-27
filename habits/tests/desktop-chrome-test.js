@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const playwright = require('playwright');
 
 (async()=>{
-  const browser = await playwright[process.env.BROWSER || 'chromium'].launch();
+  const browserName = ['chromium','firefox','webkit'].includes(process.env.BROWSER) ? process.env.BROWSER : 'chromium';
+  const browser = await playwright[browserName].launch();
   const context = await browser.newContext({
     viewport:{width:1440,height:900},
     serviceWorkers:'block'
