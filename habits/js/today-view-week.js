@@ -109,6 +109,7 @@ function placeOpportunityItems(data,dayStates,settings,candidates = [],otherDays
     .sort((a,b)=>a.priority-b.priority || a.i-b.i);
   if(!optional.length)return;
   const displacedTasks = new Map();
+  const displacedSessions = new Set();
   for(const c of optional){
     const committedDays = [];
     for(const state of dayStates){
@@ -132,6 +133,12 @@ function placeOpportunityItems(data,dayStates,settings,candidates = [],otherDays
       if(hasPlannedForDay(c.h,state.dayBase))continue;
       const trial = insertOpportunityOnDay(state,c,settings,candidates.concat(optional));
       if(!trial)continue;
+      for(const {fill} of state.fills){
+        if(!otherDays.length && habitHasMultipleDailyOccurrences(fill.h)
+          && trial.fills.filter(e=>e.fill.i===fill.i).length < state.fills.filter(e=>e.fill.i===fill.i).length){
+          displacedSessions.add(fill.i);
+        }
+      }
       for(const item of candidates.filter(item=>item.h.type === 'task' && !item.pinned)){
         const minutes = source=>source.fills.filter(entry=>entry.fill.i === item.i)
           .reduce((sum,entry)=>sum+entry.fit.durMin,0);
@@ -163,6 +170,12 @@ function placeOpportunityItems(data,dayStates,settings,candidates = [],otherDays
       }
       syncDayAgendaItemsFromFills(state);
     }
+  }
+  // Optional work can displace a session after quota packing. Retry only
+  // affected habits using their remaining quota and unused windows.
+  if(displacedSessions.size){
+    const affected = candidates.filter(c=>displacedSessions.has(c.i));
+    if(placeAdditionalSameDayOccurrences(affected,dayStates,settings))annotateAgendaOccurrenceKeys(candidates,dayStates);
   }
 }
 
@@ -577,6 +590,20 @@ function scheduleLinkPartnerScarceOnDay(anchorH,dayBase,weekday){
   const offsetDays = Math.round((dayBase - today) / 86400000);
   const firstDueOffset = rawTarget - days;
   return offsetDays === firstDueOffset;
+}
+
+// Retain both ends even when the initial eligible set is empty: a partner
+// may unlock an early date. Index once instead of scanning all habits per row.
+function sameDayLinkedHabitIds(data){
+  const ids = new Set();
+  for(const h of data){
+    if(!h)continue;
+    for(const link of sameDayScheduleLinks(h)){
+      ids.add(h.hid);
+      ids.add(link.anchorHid);
+    }
+  }
+  return ids;
 }
 
 /** Subjects that list `anchorHid` in a same-day schedule link. */
@@ -2440,7 +2467,7 @@ function pullStrictDueMovablesForward(candidates,dayStates,settings,graphBudget)
       continue;
     }
 
-    const earlier = clonePlacementState(dueState);
+    const earlier = cloneFastGraphState(dueState);
     const fill = {h,i:c.i,priority:c.priority,scarcity:c.scarcity};
     const fit = tryPlaceOnDay(earlier,fill,{
       settings,allowNetwork:true,
@@ -2467,6 +2494,231 @@ function pullStrictDueMovablesForward(candidates,dayStates,settings,graphBudget)
   return moved;
 }
 
+// Restore a missing neighbor by packing it with its anchor (and at most
+// one direct partner). Only probe existing gaps. Never split a direct pair.
+function auditLinkedBlock(state,fill,gaps,budget){
+  const edges = plannerPersistentLinksForDay(state.dayBase);
+  const hid = fill.h.hid;
+  const needed = fillDurationMinutes(fill);
+  if(!budget.left || !hid || !edges.length || needed > state.remaining)return null;
+  const present = id=>state.fills.find(e=>e.fill.h.hid === id);
+  const locked = f=>f.pinned || f.h.breakable || habitHasMultipleDailyOccurrences(f.h)
+    || activeDoingNowHid() === f.h.hid || fillIsPlannedOnDay(f.h,state.dayBase,state.settings)
+    || weatherLockedPlacement(f,state,state.settings);
+  for(const edge of edges){
+    if(edge.beforeHid !== hid && edge.afterHid !== hid)continue;
+    const before = edge.beforeHid === hid;
+    const anchor = present(before ? edge.afterHid : edge.beforeHid);
+    if(!anchor || present(hid) || locked(fill) || locked(anchor.fill))continue;
+    const id = anchor.fill.h.hid;
+    const partner = edges.find(e=>e.adjacency === 'direct' && (before
+      ? e.beforeHid === id && present(e.afterHid) : e.afterHid === id && present(e.beforeHid)));
+    const rows = [anchor];
+    if(partner)rows.push(present(before ? partner.afterHid : partner.beforeHid));
+    const drop = new Set(rows.map(e=>e.fill.i));
+    if(rows.some(e=>locked(e.fill) || e.fit.travelMin || e.fit.placeStart < state.startClock
+      || state.fills.some(other=>other !== e && other.fill.i === e.fill.i)))continue;
+    const block = [{fill},...rows];
+    if(!before)block.reverse();
+    const ids = new Set(block.map(e=>e.fill.h.hid));
+    if(plannerOrderConstraintsForDay(state.dayBase).some(e=>(!e.persistent || e.temporaryUpgrade)
+      && (ids.has(e.beforeHid) || ids.has(e.afterHid))))continue;
+    const duration = needed + rows.reduce((sum,e)=>sum+e.fit.durMin,0);
+    for(const gap of gaps){
+      if(gap.end-gap.start < duration*60000)continue;
+      if(!budget.left)return null;
+      budget.left--;
+      const trial = placementStateKeepingClocks(state,drop);
+      let start = gap.start;
+      const ok = block.every(entry=>{
+        const f = {...entry.fill};
+        const minutes = entry.fit?.durMin ?? needed;
+        const end = start+minutes*60000;
+        const fit = auditFillFitInGap(trial,f,{start,end},minutes);
+        if(!fit || fit.placeStart !== start || fit.placeEnd !== end || fit.travelMin)return false;
+        if(entry.fit && ((fit.locId || null) !== (entry.fit.locId || null)
+          || (fit.scheduleOptionId || null) !== (entry.fit.scheduleOptionId || null)
+          || weekPreferencePenalty(f.h,fit,state,state.registry)
+            > weekPreferencePenalty(f.h,entry.fit,state,state.registry)))return false;
+        fit.placeKey = entry.fit?.placeKey ?? f.i;
+        commitPlacement(trial,f,fit);
+        start = end;
+        return true;
+      });
+      if(!ok || trial.usedMinutes !== state.usedMinutes+needed
+        || keptPlacementClockSignature(trial,new Set([...drop,fill.i])) !== keptPlacementClockSignature(state,drop)
+        || dayRouteCostSeconds(trial) > dayRouteCostSeconds(state)
+        || dayWeatherPenaltySum(trial) > dayWeatherPenaltySum(state)
+        || persistentLinkViolationsForState(trial).size)continue;
+      syncDayAgendaItemsFromFills(trial);
+      return {trial,block:block.map(e=>e.fill.i),start:gap.start};
+    }
+  }
+  return null;
+}
+
+function recoverTodayLinkedBlock(candidates,states,settings){
+  const state = states[0];
+  if(!state)return;
+  const edges = plannerPersistentLinksForDay(state.dayBase);
+  if(!edges.length)return;
+  const budget = {left:3};
+  for(const c of candidates){
+    if(!budget.left)break;
+    if(!c.eligible.has(state.dayBase) || !edges.some(e=>e.beforeHid === c.h.hid || e.afterHid === c.h.hid)
+      || state.fills.some(e=>e.fill.i === c.i)
+      || !mustPlaceOccurrenceByDay(c,state.dayBase) || !candidateOccurrenceFitsOnDay(c,state,states)
+      || states.some(s=>s.rows.some(r=>r.i === c.i && (r.kind === 'scheduled' || r.kind === 'fill')))
+      || weatherShouldDeferCandidate(c,state,settings,states))continue;
+    const fill = {h:c.h,i:c.i,priority:c.priority,scarcity:c.scarcity};
+    const repair = auditLinkedBlock(state,fill,remainingPlacementGaps(state),budget);
+    if(!repair)continue;
+    applyPlacementState(state,repair.trial);
+    state.day.linkOmissions = (state.day.linkOmissions || []).filter(o=>o.subjectHid !== c.h.hid);
+    annotateAgendaOccurrenceKeys(candidates,[state]);
+    break;
+  }
+}
+
+// Moving an overdue occurrence from tomorrow to today also advances its
+// next deadline. Repair up to three occurrences together in existing gaps.
+// No other row may change, and a failed later insertion rolls back the lot.
+function recoverDueGapCycles(candidates,states,settings){
+  if(states.length < 2)return;
+  const today = states[0];
+  const first = new Map();
+  for(const state of states){
+    for(const {fill} of state.fills)if(!first.has(fill.i))first.set(fill.i,state);
+  }
+  let probes = 3;
+  for(const c of candidates){
+    const {h,i} = c;
+    const source = first.get(i);
+    if(!source || source === today || c.pinned || h.breakable || h.type === 'task'
+      || !(h.target > 1) || !c.eligible.has(today.dayBase) || !mustPlaceOccurrenceByDay(c,today.dayBase)
+      || hasHabitScheduleOptions(h) || habitHasMultipleDailyOccurrences(h)
+      || habitResolvedLocationIds(h,today.registry).length || activeDoingNowHid() === h.hid
+      || weatherShouldDeferCandidate(c,today,settings,states))continue;
+    const drafts = states.slice();
+    const skip = new Set([i]);
+    const locked = state=>fillIsPlannedOnDay(h,state.dayBase,settings)
+      || weatherLockedPlacement(c,state,settings)
+      || plannerOrderConstraintsForDay(state.dayBase).some(e=>e.beforeHid===h.hid || e.afterHid===h.hid);
+    let from = source;
+    let to = today;
+    while(from && to && probes > 0){
+      const old = from.fills.filter(e=>e.fill.i===i);
+      const needed = clampDuration(h.durationMinutes);
+      if(old.length!==1 || old[0].fit.durMin!==needed || old[0].fit.locId || old[0].fit.travelMin
+        || to.remaining<needed || locked(from) || locked(to)
+        || !candidateOccurrenceFitsOnDay(c,to,drafts))break;
+      const fill = {h,i,priority:c.priority,scarcity:c.scarcity,
+        occurrenceKey:`${h.hid || i}:${dateKey(to.dayBase)}:general`};
+      let fit;
+      for(const gap of remainingPlacementGaps(to)){
+        if(gap.end-gap.start < needed*60000)continue;
+        fit = auditFillFitInGap(to,fill,gap,needed);
+        if(fit)break;
+      }
+      if(!fit || fit.travelMin || fit.locId)break;
+      probes--;
+      const dest = cloneFastGraphState(to);
+      fit.placeKey = i;
+      commitPlacement(dest,fill,fit);
+      if(dest.usedMinutes !== to.usedMinutes+needed || dayRouteCostSeconds(dest)>dayRouteCostSeconds(to)
+        || keptPlacementClockSignature(dest,skip)!==keptPlacementClockSignature(to,skip)
+        || dayWeatherPenaltySum(dest,settings)>dayWeatherPenaltySum(to,settings)
+        || [...persistentLinkViolationsForState(dest).keys()].some(key=>!persistentLinkViolationsForState(to).has(key)))break;
+      // This row has no location or travel. Removing it leaves the route
+      // unchanged, so do not rebuild the rest of the day.
+      const rest = cloneFastGraphState(from);
+      rest.fills = rest.fills.filter(entry=>entry.fill.i!==i);
+      rest.rows = rest.rows.filter(row=>row.kind!=='fill' || row.i!==i);
+      rest.placed.delete(old[0].fit.placeKey ?? i);
+      rest.placed.delete(i);
+      rest.usedMinutes -= needed;
+      rest.remaining = Math.max(0,rest.totalMinutes-rest.usedMinutes);
+      dest.day.agendaItems.push({...fill,locationId:null,scheduledDay:dateKey(to.dayBase)});
+      rest.day.agendaItems = rest.day.agendaItems.filter(item=>item.i!==i);
+      drafts[states.indexOf(from)] = rest;
+      drafts[states.indexOf(to)] = dest;
+      if(candidateWeekOccurrencesFit(c,drafts)){
+        drafts.forEach((draft,d)=>{if(draft!==states[d])applyPlacementState(states[d],draft);});
+        break;
+      }
+      // Only reopen the next occurrence when it now falls past its deadline.
+      from = states.find(day=>day.dayBase>from.dayBase && day.fills.some(e=>e.fill.i===i)
+        && !candidateOccurrenceFitsOnDay(c,day,drafts));
+      if(!from)break;
+      const prior = candidatePriorOccurrence(c,from.dayBase,drafts);
+      const due = candidateOccurrenceDueDay(c,prior.reference,prior.offset);
+      to = states.find(day=>day.dayBase>=due && day.dayBase<from.dayBase
+        && c.eligible.has(day.dayBase) && drafts[states.indexOf(day)]===day
+        && !day.fills.some(e=>e.fill.i===i));
+    }
+    if(!probes)return;
+  }
+}
+
+// One flexible row can split a usable interval into two undersized gaps.
+// The audit and final rescue use the same witness. Only commit a complete
+// draft, with the original route, other clocks and all accepted work intact.
+function auditSingleShift(state,fill,gaps,budget){
+  const needed = fillDurationMinutes(fill);
+  if(!budget.left || gaps.length < 2 || state.remaining < needed || fill.h.breakable
+    || !isIndependentDailyOccurrence(fill) || fill.pinned
+    || state.fills.some(entry=>entry.fill.i === fill.i))return null;
+  const edges = plannerOrderConstraintsForDay(state.dayBase);
+  const doing = activeDoingNowHid();
+  const locked = item=>habitHasMultipleDailyOccurrences(item.h) || item.pinned || fillIsPlannedOnDay(item.h,state.dayBase,state.settings)
+    || (item.h.hid && item.h.hid === doing)
+    || edges.some(e=>e.beforeHid === item.h.hid || e.afterHid === item.h.hid)
+    || (typeof weatherLockedPlacement === 'function' && weatherLockedPlacement(item,state,state.settings));
+  if(locked(fill))return null;
+  const windows = fillDayWindows(fill.h,state.dayBase,state.seedLocId);
+  for(let j=1;j<gaps.length;j++){
+    const left = gaps[j-1], right = gaps[j];
+    if(left.end-left.start + right.end-right.start < needed*60000)continue;
+    const row = state.fills.find(e=>e.fit.placeStart === left.end && e.fit.placeEnd === right.start);
+    if(!row || row.fill.h.breakable || row.fit.travelMin || locked(row.fill)
+      || state.fills.some(e=>e !== row && e.fill.i === row.fill.i))continue;
+    const duration = row.fit.placeEnd-row.fit.placeStart;
+    for(const start of [left.start,right.end-duration]){
+      const gap = start === left.start ? {start:start+duration,end:right.end}
+        : {start:left.start,end:start};
+      if(windows && !windows.some(w=>Math.min(w.end,gap.end)-Math.max(w.start,gap.start) >= needed*60000))continue;
+      if(!budget.left)return null;
+      budget.left--;
+      const drop = new Set([row.fill.i]);
+      const trial = placementStateKeepingClocks(state,drop);
+      const moved = {...row.fill};
+      const fit = auditFillFitInGap(trial,moved,{start,end:start+duration},duration/60000);
+      if(!fit || fit.placeStart !== start || fit.placeEnd !== start+duration
+        || fit.locId !== row.fit.locId || fit.travelMin
+        || (fit.scheduleOptionId || null) !== (row.fit.scheduleOptionId || null)
+        || weekPreferencePenalty(moved.h,fit,state,state.registry)
+          > weekPreferencePenalty(moved.h,row.fit,state,state.registry))continue;
+      fit.placeKey = row.fit.placeKey;
+      commitPlacement(trial,moved,fit);
+      const extra = auditFillFitInGap(trial,fill,gap,needed);
+      if(!extra || extra.travelMin)continue;
+      extra.placeKey = fill.i;
+      commitPlacement(trial,{...fill},extra);
+      reconcileCommittedTravel(trial);
+      if(trial.usedMinutes !== state.usedMinutes + needed
+        || !trial.fills.some(e=>e.fit.placeStart === start && e.fill.i === moved.i)
+        || !trial.fills.some(e=>e.fill.i === fill.i && e.fit.placeStart >= gap.start && e.fit.placeEnd <= gap.end)
+        || keptPlacementClockSignature(trial,new Set([moved.i,fill.i])) !== keptPlacementClockSignature(state,drop)
+        || dayRouteCostSeconds(trial) > dayRouteCostSeconds(state)
+        || dayWeatherPenaltySum(trial) > dayWeatherPenaltySum(state)
+        || persistentLinkViolationsForState(trial).size)continue;
+      syncDayAgendaItemsFromFills(trial);
+      return {trial,movedIndex:moved.i,start};
+    }
+  }
+  return null;
+}
+
 // MUTATE: final hard-gap rescue for fixed daily/every-eligible-day rhythms.
 // Uses the same exact-gap probe as the audit, with a private probe placeKey, so
 // a stale/custom placement key cannot hide an otherwise feasible occurrence.
@@ -2482,13 +2734,19 @@ function rescueDailyGapFits(candidates,dayStates,settings){
   });
   for(const state of dayStates){
     if(!state)continue;
+    const budget = {left:2};
+    const missed = [];
+    let gaps = null;
     for(const c of daily){
       if(c.eligible && !c.eligible.has(state.dayBase))continue;
       if(!candidateMatchesPinnedDay(c,state))continue;
       if((state.fills || []).some(entry=>entry && entry.fill && entry.fill.i === c.i))continue;
       const fill = {h:c.h,i:c.i,priority:c.priority,scarcity:c.scarcity};
       const needed = todayCandidateLoadMinutes(c.h,state.dayBase);
-      for(const gap of remainingPlacementGaps(state)){
+      if(state.usedMinutes > 0 && state.remaining < needed)continue;
+      if(!gaps)gaps = remainingPlacementGaps(state);
+      for(const gap of gaps){
+        if(gap.end-gap.start < needed*60000)continue;
         const fit = auditFillFitInGap(state,fill,gap,needed,false);
         if(!fit)continue;
         fit.placeKey = c.i;
@@ -2496,8 +2754,21 @@ function rescueDailyGapFits(candidates,dayStates,settings){
         state.day.agendaItems.push({
           h:c.h,i:c.i,priority:c.priority,scarcity:c.scarcity,locationId:fit.locId
         });
+        gaps = null;
         gained += 1;
         break;
+      }
+      if(gaps)missed.push(fill);
+    }
+    // Give every no-move insertion first claim on the free minutes.
+    for(const fill of missed){
+      if(!budget.left)break;
+      if(!gaps)gaps = remainingPlacementGaps(state);
+      const repair = auditSingleShift(state,fill,gaps,budget);
+      if(repair){
+        applyPlacementState(state,repair.trial);
+        gaps = null;
+        gained++;
       }
     }
   }
@@ -2992,8 +3263,7 @@ function scheduleLinkDayBonus(h,dayBase,candidates){
 function persistentLinkViolationsForState(state){
   const violations = new Map();
   if(!state)return violations;
-  const edges = typeof persistentOrderConstraintsForDay === 'function'
-    ? persistentOrderConstraintsForDay(state.dayBase) : [];
+  const edges = plannerPersistentLinksForDay(state.dayBase);
   const fixedStarts = (state.rows || []).filter(row=>row.breakableStart).map(row=>({
     fill:{h:row.h,i:row.i},fit:{placeStart:row.start,placeEnd:row.end}
   }));
@@ -3248,6 +3518,41 @@ function candidateWeekOccurrencesFit(c,dayStates){
     || candidateOccurrenceFitsOnDay(c,state,dayStates));
 }
 
+// A later OR partner may have claimed the same cadence cycle. Prefer the
+// first eligible partner only if completing it closes the later early window.
+// Keep distinct cycles, direct pairs, clock locks and all other rows intact.
+function recoverEarlierLinkedCycle(c,state,trial,dayStates,settings){
+  const h = c.h;
+  if(h.type !== 'keepup' || h.breakable || c.pinned || isIndependentDailyOccurrence(c)
+    || habitHasMultipleDailyOccurrences(h) || sameDayScheduleLinks(h).length < 2
+    || activeDoingNowHid() === h.hid || persistentLinkViolationsForState(trial).has(h.hid))return false;
+  const later = dayStates.find(day=>day.dayBase > state.dayBase
+    && day.fills.some(entry=>entry.fill.i === c.i));
+  if(!later || later.fills.filter(entry=>entry.fill.i === c.i).length !== 1)return false;
+  const drop = new Set([c.i]);
+  for(const day of [state,later]){
+    if(fillIsPlannedOnDay(h,day.dayBase,settings) || weatherLockedPlacement(c,day,settings)
+      || plannerOrderConstraintsForDay(day.dayBase).some(edge=>
+        (edge.beforeHid === h.hid || edge.afterHid === h.hid)
+        && (edge.adjacency === 'direct' || edge.subjectHid !== h.hid)))return false;
+  }
+  const prior = candidatePriorOccurrence(c,state.dayBase,dayStates);
+  if(!rhythmFlexAllowsDay(h,prior.reference,state.dayBase,prior.offset)
+    || rhythmFlexAllowsDay(h,state.dayBase,later.dayBase,prior.offset+1))return false;
+  const rest = placementStateKeepingClocks(later,drop);
+  const proposed = dayStates.map(day=>day === state ? trial : day === later ? rest : day);
+  if(!candidateWeekOccurrencesFit(c,proposed)
+    || trial.usedMinutes > trial.totalMinutes || rest.usedMinutes > rest.totalMinutes
+    || !trial.fills.some(entry=>entry.fill.i === c.i)
+    || keptPlacementClockSignature(trial,drop) !== keptPlacementClockSignature(state,drop)
+    || keptPlacementClockSignature(rest,drop) !== keptPlacementClockSignature(later,drop)
+    || dayRouteCostSeconds(trial)+dayRouteCostSeconds(rest) > dayRouteCostSeconds(state)+dayRouteCostSeconds(later)
+    || dayWeatherPenaltySum(trial)+dayWeatherPenaltySum(rest) > dayWeatherPenaltySum(state)+dayWeatherPenaltySum(later))return false;
+  syncDayAgendaItemsFromFills(rest);
+  applyPlacementState(later,rest);
+  return true;
+}
+
 // Final invariant pass shared by Fast and GLPK. Repair/rescue stages are free
 // to move unrelated work, but may never leave a visibly linked subject in a
 // violating position.
@@ -3261,8 +3566,7 @@ function enforcePersistentLinkInvariants(dayStates,candidates,settings){
       if(!violations.size)break;
       // Prefer relocating flexible direct predecessors over dropping Juma.
       let relocated = false;
-      const edges = typeof persistentOrderConstraintsForDay === 'function'
-        ? persistentOrderConstraintsForDay(state.dayBase) : [];
+      const edges = plannerPersistentLinksForDay(state.dayBase);
       for(const edge of edges){
         if(!edge || edge.adjacency !== 'direct')continue;
         const subjectHit = edge.subjectHid && violations.has(edge.subjectHid);
@@ -3297,11 +3601,13 @@ function enforcePersistentLinkInvariants(dayStates,candidates,settings){
           ? tryPlaceOnDay(state,fill,scoreOpts)
           : null;
         if(fit){
-          const trial = clonePlacementState(state);
+          const trial = cloneFastGraphState(state);
           commitPlacement(trial,fill,fit);
-          if(!candidateWeekOccurrencesFit(cand,dayStates.map(day=>day === state ? trial : day)))continue;
+          if(!candidateWeekOccurrencesFit(cand,dayStates.map(day=>day === state ? trial : day))
+            && !recoverEarlierLinkedCycle(cand,state,trial,dayStates,settings))continue;
           applyPlacementState(state,trial);
           syncDayAgendaItemsFromFills(state);
+          state.day.linkOmissions = (state.day.linkOmissions || []).filter(item=>item.subjectHid !== hid);
           placedMissing = true;
         }
       }

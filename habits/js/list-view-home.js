@@ -3514,15 +3514,21 @@ function capacityAuditSummary(report){
     ? `${report.criticalMissCount} critical placement miss${report.criticalMissCount === 1 ? '' : 'es'}`
     : report.missedOpportunityCount > 0
     ? `${report.missedOpportunityCount} usable gap${report.missedOpportunityCount === 1 ? '' : 's'} missed`
+    : report.singleShiftCount
+    ? `${report.singleShiftCount} item${report.singleShiftCount === 1 ? '' : 's'} could fit by rearranging work`
     : report.unplacedItems.length > report.intentionalDeferralCount
     ? report.unplacedItems.length+' item'+(report.unplacedItems.length===1 ? '' : 's')+' not fully placed'
     : report.intentionalDeferralCount > 0
     ? `no misses · ${report.intentionalDeferralCount} intentional weather deferral${report.intentionalDeferralCount === 1 ? '' : 's'}`
     : 'no unexplained placement gaps';
-  const auditDetail = report.criticalMissCount > 0
+  const auditDetail = report.partnerGapCount
+    ? 'Some gaps need a linked partner. See the remaining gap audit for details'
+    : report.criticalMissCount > 0
     ? 'due or linked work can be inserted today without moving any committed row'
     : report.missedOpportunityCount > 0
     ? 'eligible work still fits under the scheduler\'s current constraints'
+    : report.singleShiftCount
+    ? 'See unplaced items for the suggested time changes'
     : (report.budgetCappedGapCount > 0
       ? `${report.budgetCappedGapCount} open gap${report.budgetCappedGapCount === 1 ? '' : 's'} left by the agenda budget cap`
       : (report.intentionalDeferralCount > 0

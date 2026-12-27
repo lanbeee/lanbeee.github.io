@@ -3077,9 +3077,8 @@ async function buildWeekAgendaAsync(data,settings,numDays = 7,opts = {}){
   }));
 
   const candidates = [];
-  const seen = new Set();
+  const linkedIds = sameDayLinkedHabitIds(data);
   for(let i = 0;i < data.length;i += 1){
-    if(seen.has(i))continue;
     const h = data[i];
     if(typeof isFixedAppointment === 'function' ? isFixedAppointment(h)
       : (h.type === 'task' && h.eventTime !== null && !h.breakable))continue;
@@ -3099,21 +3098,7 @@ async function buildWeekAgendaAsync(data,settings,numDays = 7,opts = {}){
         eligible.add(day.dayBase);
       }
     }
-    const hasSameDayLinks = typeof sameDayScheduleLinks === 'function'
-      ? sameDayScheduleLinks(h).length > 0
-      : (typeof normalizeScheduleLinks === 'function'
-        && normalizeScheduleLinks(h.scheduleLinks,h.hid).some(l=>l && l.requireSameDay));
-    const isSameDayAnchor = data.some(other=>{
-      if(!other || other === h)return false;
-      const links = typeof sameDayScheduleLinks === 'function'
-        ? sameDayScheduleLinks(other)
-        : (typeof normalizeScheduleLinks === 'function'
-          ? normalizeScheduleLinks(other.scheduleLinks,other.hid).filter(l=>l && l.requireSameDay)
-          : []);
-      return links.some(l=>l && l.anchorHid === h.hid);
-    });
-    if(!eligible.size && !hasSameDayLinks && !isSameDayAnchor)continue;
-    seen.add(i);
+    if(!eligible.size && !linkedIds.has(h.hid))continue;
     candidates.push({
       h,i,pinned,pinnedDay,
       priority:effectivePriority(h),
@@ -3241,6 +3226,8 @@ async function buildWeekAgendaAsync(data,settings,numDays = 7,opts = {}){
   annotateAgendaOccurrenceKeys(candidates,solveStates);
   if(!repaired)placeOpportunityItems(data,solveStates,settings,candidates,
     reuseFarDays ? _plannerWeekDayMemo.days.slice(1) : []);
+  recoverTodayLinkedBlock(candidates,solveStates,settings);
+  if(!repaired && !reuseFarDays)recoverDueGapCycles(candidates,solveStates,settings);
 
   let totalTravelSeconds = 0;
   for(let d = 0;d < days.length;d += 1){

@@ -29,9 +29,8 @@ function buildWeekAgenda(data,settings,numDays = 7,opts = {}){
   }));
 
   const candidates = [];
-  const seen = new Set();
+  const linkedIds = sameDayLinkedHabitIds(data);
   for(let i = 0;i < data.length;i += 1){
-    if(seen.has(i))continue;
     const h = data[i];
     if(typeof isFixedAppointment === 'function' ? isFixedAppointment(h)
       : (h.type === 'task' && h.eventTime !== null && !h.breakable))continue;
@@ -46,20 +45,7 @@ function buildWeekAgenda(data,settings,numDays = 7,opts = {}){
         eligible.add(day.dayBase);
       }
     }
-    const hasSameDayLinks = typeof sameDayScheduleLinks === 'function'
-      ? sameDayScheduleLinks(h).length > 0
-      : normalizeScheduleLinks(h.scheduleLinks,h.hid).some(l=>l && l.requireSameDay);
-    const isSameDayAnchor = data.some(other=>{
-      if(!other || other === h)return false;
-      const links = typeof sameDayScheduleLinks === 'function'
-        ? sameDayScheduleLinks(other)
-        : normalizeScheduleLinks(other.scheduleLinks,other.hid).filter(l=>l && l.requireSameDay);
-      return links.some(l=>l && l.anchorHid === h.hid);
-    });
-    // Keep same-day-linked habits and their anchors even with an empty set so
-    // bidirectional pull can add flex-allowed partner days.
-    if(!eligible.size && !hasSameDayLinks && !isSameDayAnchor)continue;
-    seen.add(i);
+    if(!eligible.size && !linkedIds.has(h.hid))continue;
     candidates.push({
       h, i,
       pinned,
@@ -153,6 +139,8 @@ function buildWeekAgenda(data,settings,numDays = 7,opts = {}){
     : {probes:0,accepted:0};
   annotateAgendaOccurrenceKeys(candidates,dayStates);
   placeOpportunityItems(data,dayStates,settings,candidates);
+  recoverTodayLinkedBlock(candidates,dayStates,settings);
+  recoverDueGapCycles(candidates,dayStates,settings);
 
   let totalTravelSeconds = 0;
   for(let d = 0;d < days.length;d += 1){

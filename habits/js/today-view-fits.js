@@ -915,6 +915,18 @@ function locationChoiceBreakdown(h,anchorId,registry,mode,nextLocId,actualChosen
   };
 }
 
+// Invariant checks need the original links, before one-day drag upgrades.
+// Resolve once per date against the same snapshot used by placement.
+function plannerPersistentLinksForDay(dayBase){
+  if(typeof persistentOrderConstraintsForDay !== 'function')return [];
+  if(!_plannerSolveData)return persistentOrderConstraintsForDay(dayBase);
+  const key = 'persistent:'+dayStart(dayBase);
+  if(!_plannerOrderCache.has(key)){
+    _plannerOrderCache.set(key,persistentOrderConstraintsForDay(dayBase,_plannerSolveData));
+  }
+  return _plannerOrderCache.get(key);
+}
+
 // PURE: within each priority band, greedy nearest-neighbour reorder. Revisiting
 // a location later in the day is allowed — this is NOT a hard cluster-by-place
 // pass. Items with no location stay zero-cost floaters.
@@ -1385,6 +1397,17 @@ function auditFillFitInGap(state,fill,gap,remainingMinutes,ignoreBudget = false)
 function buildPlacementGapAudit(ordered,state,items){
   const byIndex = new Map((ordered || []).map(fill=>[fill.i,fill]));
   const remaining = (items || []).filter(item=>item.remainingMinutes > 0);
+  const linked = remaining.length && plannerPersistentLinksForDay(state.dayBase).length;
+  const existing = linked && persistentLinkViolationsForState(state);
+  const valid = (fill,fit)=>{
+    if(!fit || !linked)return !!fit;
+    // Insertion can also split a different direct pair.
+    const trial = {...state,fills:[...state.fills,{fill,fit}]};
+    for(const hid of persistentLinkViolationsForState(trial).keys()){
+      if(hid === fill.h.hid || !existing.has(hid))return false;
+    }
+    return true;
+  };
   const gaps = remainingPlacementGaps(state).map(gap=>{
     const minutes = Math.max(0,Math.floor((gap.end - gap.start) / 60000));
     const feasibleCandidateIndices = [];
@@ -1393,8 +1416,9 @@ function buildPlacementGapAudit(ordered,state,items){
     for(const item of remaining){
       const fill = byIndex.get(item.i);
       if(!fill)continue;
+      if(!fill.h.breakable && gap.end-gap.start < fillDurationMinutes(fill)*60000)continue;
       const fit = auditFillFitInGap(state,fill,gap,item.remainingMinutes,false);
-      if(fit){
+      if(valid(fill,fit)){
         feasibleCandidateIndices.push(item.i);
         feasibleCandidates.push({
           i:item.i,
@@ -1405,7 +1429,8 @@ function buildPlacementGapAudit(ordered,state,items){
         });
         continue;
       }
-      if(auditFillFitInGap(state,fill,gap,item.remainingMinutes,true)){
+      if(state.usedMinutes > 0 && state.remaining < Math.ceil((gap.end-gap.start)/60000)
+        && valid(fill,auditFillFitInGap(state,fill,gap,item.remainingMinutes,true))){
         budgetLimitedCandidateIndices.push(item.i);
       }
     }
@@ -1492,7 +1517,7 @@ function buildPlacementDiagnostics(ordered,state){
     placedByIndex.set(i,(placedByIndex.get(i) || 0) + Math.max(0,Math.round(Number(entry.fit && entry.fit.durMin) || 0)));
   }
   const items = (ordered || []).map(fill=>{
-    const loadMinutes = auditLoadMinutes(fill.h,state.dayBase);
+    const loadMinutes = fill.auditMinutes ?? auditLoadMinutes(fill.h,state.dayBase);
     const placedMinutes = Math.min(loadMinutes,placedByIndex.get(fill.i) || 0);
     const remainingMinutes = Math.max(0,loadMinutes - placedMinutes);
     return {
@@ -1503,6 +1528,17 @@ function buildPlacementDiagnostics(ordered,state){
       reason:remainingMinutes > 0 ? explainUnplacedAgendaFill(state,fill,remainingMinutes) : ''
     };
   });
+  const gapAudit = buildPlacementGapAudit(ordered,state,items);
+  const staticFits = new Set(gapAudit.gaps.flatMap(gap=>gap.feasibleCandidateIndices));
+  for(const [index,item] of items.entries()){
+    if(!item.remainingMinutes || item.placedMinutes || staticFits.has(item.i))continue;
+    const repair = auditSingleShift(state,ordered[index],gapAudit.gaps,{left:Infinity});
+    if(repair)item.shift = {i:repair.movedIndex,start:repair.start};
+    else{
+      const linked = auditLinkedBlock(state,ordered[index],gapAudit.gaps,{left:3});
+      if(linked)item.shift = {block:linked.block,start:linked.start};
+    }
+  }
   const placements = (state.fills || []).map(entry=>({
     i:entry.fill.i,
     occurrenceKey:entry.fill.occurrenceKey || entry.fit.occurrenceKey || null,
@@ -1521,14 +1557,14 @@ function buildPlacementDiagnostics(ordered,state){
     remainingMinutes:Math.max(0,Math.round(state.remaining)),
     items,
     placements,
-    gapAudit:buildPlacementGapAudit(ordered,state,items)
+    gapAudit
   };
 }
 
 // PURE: recover a final placement state from the exact day model rendered on
 // Home. This is essential when the async optimizer replaced the fast planner:
 // rebuilding would audit a different agenda than the cards the user sees.
-function diagnosticsFromRenderedDay(data,settings,day){
+function diagnosticsFromRenderedDay(data,settings,day,now,eligible,loads){
   if(!day)return null;
   const slots = Array.isArray(day.slots) ? day.slots : [];
   const startClock = slots.length
@@ -1537,21 +1573,12 @@ function diagnosticsFromRenderedDay(data,settings,day){
   const state = createDayPlacementState(day,settings,{
     dayBase:day.dayBase,
     weekday:day.weekday,
-    startClock
+    startClock:day.dayBase === dayStart(now) ? Math.max(startClock,ceilToMinutes(now,5)) : startClock
   });
   const timeline = Array.isArray(day.timeline) ? day.timeline : [];
-  const placedIndices = new Set(timeline.filter(row=>row.kind === 'fill').map(row=>row.i));
-  const candidates = [];
-  for(let i = 0;i < data.length;i += 1){
-    const h = data[i];
-    if(!h || (typeof isFixedAppointment === 'function' ? isFixedAppointment(h)
-      : (h.type === 'task' && h.eventTime !== null && !h.breakable)))continue;
-    if(!h.breakable && hasTimedPlanForDay(h,day.dayBase))continue;
-    const pin = plannerPinnedDayBase(h,settings,dayStart(Date.now()));
-    if(placedIndices.has(i) || weekFillEligibleOnDay(h,settings,day.dayBase,day.weekday,pin)){
-      candidates.push({h,i,priority:effectivePriority(h)});
-    }
-  }
+  // The scorecard already resolved today's obligations and earlier
+  // completions. Only probe those candidates, retaining every occupied row.
+  const candidates = eligible.map(i=>({h:data[i],i,priority:effectivePriority(data[i]),auditMinutes:loads.get(i)}));
 
   state.rows = timeline.filter(row=>row.kind === 'scheduled').map(row=>({...row,h:data[row.i] || row.h}));
   const travels = timeline.filter(row=>row.kind === 'travel');
@@ -1758,7 +1785,7 @@ function buildPlannerDecisionTrace(data,settings,context){
     const rows = (placedByIndex.get(i) || []).slice().sort((a,b)=>a.start - b.start);
     const meta = candidateMeta.get(i) || {};
     const unplaced = unplacedByIndex.get(i);
-    const duration = auditLoadMinutes(h,dayBase);
+    const duration = context.loads?.get(i) ?? auditLoadMinutes(h,dayBase);
     const minChunk = h.breakable
       ? (typeof clampMinChunk === 'function' ? clampMinChunk(h.minChunkMinutes) : Math.max(1,h.minChunkMinutes || 30))
       : duration;
@@ -1988,6 +2015,7 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
 
   let agenda;
   let diagnostics;
+  let renderedDay;
   let timeline = [];
   let week = null;
   if(opts.weekMode){
@@ -1996,12 +2024,10 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     const dayOffset = Math.max(0,Math.round((dayBase - dayStart(now)) / 86400000));
     week = snapshot || buildWeekAgenda(data,settings,Math.max(7,dayOffset + 1),{diagnostics:true});
     agenda = week.days.find(day=>day.dayBase === dayBase) || buildDayAgenda(data,settings,dayBase,{weekMode:true});
-    if(snapshot && typeof beginPlannerSolveCaches === 'function')beginPlannerSolveCaches(data);
     const displayed = isToday && snapshot && Array.isArray(agenda.homeDisplayedTimeline)
       ? {...agenda,timeline:agenda.homeDisplayedTimeline} : agenda;
-    diagnostics = snapshot
-      ? diagnosticsFromRenderedDay(data,settings,displayed)
-      : agenda.placementDiagnostics;
+    if(snapshot)renderedDay = displayed;
+    diagnostics = agenda.placementDiagnostics;
     diagnostics = diagnostics || {items:[],placedMinutes:0,travelMinutes:0};
     timeline = displayed.timeline || [];
   }else{
@@ -2021,7 +2047,6 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     const end = Math.min(dayEnd,startTs + scheduledEventDuration(event) * 60000);
     return sum + Math.max(0,Math.round((end - start) / 60000));
   },0);
-  const diagByIndex = new Map(diagnostics.items.map(item=>[item.i,item]));
   const linkReasonByHid = new Map((agenda.linkOmissions || [])
     .filter(item=>item && item.subjectHid)
     .map(item=>[item.subjectHid,item.reason || 'linked placement could not be honored']));
@@ -2074,11 +2099,38 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
       // the solver. Only a new eligible occurrence belongs in this day's load.
       const auditState = {dayBase,weekday,settings,registry:settings.locations,
         fills:timeline.filter(row=>row.kind === 'fill').map(row=>({fill:{i:row.i,h:data[row.i]}}))};
-      return candidateOccurrenceFitsOnDay({h,i},auditState,priorStates);
+      // A plan-by date belongs to the occurrence already projected.
+      const next = habitPlanByDate(h) == null ? h : {...h,planByDate:null};
+      return candidateOccurrenceFitsOnDay({h:next,i},auditState,priorStates);
     }
     return includeInTodayAgenda(h,settings) && windowStillDoableToday(h,now);
   });
-  const outstandingLoad = eligible.reduce((sum,i)=>sum + auditLoadMinutes(data[i],dayBase),0);
+  // Separate windows offer extra sessions up to the same horizon quota
+  // used by placeAdditionalSameDayOccurrences. A six-per-week habit with
+  // three possible windows does not owe three sessions every day.
+  const loads = new Map();
+  for(const i of eligible){
+    const h = data[i];
+    let minutes = auditLoadMinutes(h,dayBase);
+    if(week?.days.length && habitHasMultipleDailyOccurrences(h)){
+      const parts = rhythmParts(h.target);
+      const wanted = Math.ceil(parts.times*week.days.length/parts.days);
+      let here = 0, elsewhere = 0, logged = 0;
+      for(const day of week.days){
+        logged += habitOccurrenceLogsForDay(h,day.dayBase).length;
+        const rows = day.dayBase === dayBase ? timeline : day.timeline || [];
+        const count = rows.filter(row=>row.kind==='fill' && row.i===i).length;
+        if(day.dayBase === dayBase)here = count;
+        else elsewhere += count;
+      }
+      const sessions = Math.max(here,1,wanted-logged-elsewhere);
+      minutes = Math.min(minutes,sessions*clampDuration(h.durationMinutes));
+    }
+    loads.set(i,minutes);
+  }
+  if(renderedDay)diagnostics = diagnosticsFromRenderedDay(data,settings,renderedDay,now,eligible,loads);
+  const diagByIndex = new Map(diagnostics.items.map(item=>[item.i,item]));
+  const outstandingLoad = eligible.reduce((sum,i)=>sum + loads.get(i),0);
   const assignedDayByIndex = new Map();
   if(week){
     for(const day of week.days){
@@ -2097,7 +2149,7 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     // proof that today's due occurrence was legitimately postponed. Daily
     // rhythms are separate obligations on each day and remain excluded.
     if(h && h.type !== 'task' && (Number(h.target) <= 1 || rhythmFillsEveryEligibleDay(h)))return '';
-    const elsewhere = [...(assignedDayByIndex.get(i) || [])].find(base=>base !== dayBase);
+    const elsewhere = [...(assignedDayByIndex.get(i) || [])].find(base=>base > dayBase);
     if(elsewhere == null)return '';
     return homeWeekDayLabel({
       dayBase:elsewhere,
@@ -2152,13 +2204,14 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
   }
   const unplacedItems = eligible.map(i=>{
     const h = data[i];
-    const loadMinutes = auditLoadMinutes(h,dayBase);
+    const loadMinutes = loads.get(i);
     const diag = diagByIndex.get(i) || {};
     const placedMinutes = Math.min(loadMinutes,Math.max(0,diag.placedMinutes || 0));
     const remainingMinutes = Math.max(0,loadMinutes - placedMinutes);
     if(!remainingMinutes)return null;
     const elsewhereLabel = assignmentLabel(i);
     const weatherAssignment = weatherAssignmentByIndex.get(i);
+    const shift = elsewhereLabel ? null : diag.shift;
     return {
       i,
       name:h.name,
@@ -2167,7 +2220,10 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
       loadMinutes,
       placedMinutes,
       remainingMinutes,
-      reason:(isToday && agendaUnplacedWindowReason(h,dayBase,now,settings)) || (weatherAssignment
+      shift,
+      reason:shift?.block ? `fits at ${capacityTimeLabel(shift.start)} in order: ${shift.block.map(j=>data[j].name).join(" → ")}`
+        : shift ? `fits if ${data[shift.i].name} moves to ${capacityTimeLabel(shift.start)}`
+        : (isToday && agendaUnplacedWindowReason(h,dayBase,now,settings)) || (weatherAssignment
         ? weatherAssignment.reason
         : elsewhereLabel
         ? `assigned ${elsewhereLabel}`
@@ -2176,12 +2232,12 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     };
   }).filter(Boolean);
   const placedLoadMinutes = eligible.reduce((sum,i)=>{
-    const loadMinutes = auditLoadMinutes(data[i],dayBase);
+    const loadMinutes = loads.get(i);
     const diag = diagByIndex.get(i) || {};
     return sum + Math.min(loadMinutes,Math.max(0,Number(diag.placedMinutes) || 0));
   },0);
 
-  const eligibleSet = new Set(eligible);
+  const eligibleSet = new Set(unplacedItems.map(item=>item.i));
   const placedTodayHids = new Set(timeline
     .filter(row=>row && row.kind === 'fill' && row.i != null && data[row.i] && data[row.i].hid)
     .map(row=>data[row.i].hid));
@@ -2201,8 +2257,9 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     // That is an explained cross-day choice, not a due-placement failure.
     if(weatherAssignmentByIndex.has(i))return '';
     const candidate = {h,i,priority:effectivePriority(h)};
+    const prior = candidatePriorOccurrence(candidate,dayBase,priorStates);
     const mustPlace = typeof mustPlaceOccurrenceByDay === 'function'
-      ? mustPlaceOccurrenceByDay(candidate,dayBase)
+      ? mustPlaceOccurrenceByDay(candidate,dayBase,prior.offset ? prior.reference : undefined,prior.offset)
       : ((h.type === 'task' && h.dueDate != null) ? dayBase >= dayStart(h.dueDate) : false);
     const pinnedToday = fillIsPlannedOnDay(h,dayBase,settings);
     if(mustPlace || pinnedToday)return pinnedToday ? 'work planned for this day' : 'due work';
@@ -2213,23 +2270,32 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     }
     return '';
   };
+  // A clock fit can still be rejected by the final same-day partner check.
+  // Keep the opportunity visible and explain why inserting it alone fails.
+  const needsPartner = new Set(eligible.filter(i=>{
+    const h = data[i];
+    if(!linkReasonByHid.has(h.hid))return false;
+    const links = sameDayScheduleLinks(h);
+    return links.length && !links.some(link=>placedTodayHids.has(link.anchorHid)
+      || scheduleAnchorCommitForDay(link.anchorHid,dayBase));
+  }));
   const placementGaps = (gapAudit.gaps || []).map(gap=>{
     const feasible = (gap.feasibleCandidateIndices || []).filter(i=>eligibleSet.has(i));
     const budgetLimited = (gap.budgetLimitedCandidateIndices || []).filter(i=>eligibleSet.has(i));
     const unassignedFeasible = feasible.filter(i=>!assignmentLabel(i));
     const criticalAssigned = feasible.filter(i=>assignmentLabel(i) && criticalElsewhereReason(i));
     const weatherAssigned = feasible.filter(i=>assignmentLabel(i) && weatherAssignmentByIndex.has(i));
-    const status = unassignedFeasible.length
-      ? 'missed'
-      : (criticalAssigned.length
-        ? 'critical-miss'
+    const status = criticalAssigned.length
+      ? 'critical-miss'
+      : (unassignedFeasible.length
+        ? 'missed'
         : (weatherAssigned.length
           ? 'weather-deferred'
           : (feasible.length ? 'assigned-elsewhere' : (budgetLimited.length ? 'budget-capped' : 'no-fit'))));
     const namedIndices = status === 'budget-capped'
       ? budgetLimited
       : (status === 'critical-miss' ? criticalAssigned
-        : (status === 'weather-deferred' ? weatherAssigned : feasible));
+        : (status === 'weather-deferred' ? weatherAssigned : unassignedFeasible.length ? unassignedFeasible : feasible));
     const candidateNames = namedIndices
       .slice(0,3)
       .map(i=>data[i] && data[i].name)
@@ -2251,7 +2317,18 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     }
     if(status === 'assigned-elsewhere')explanation = `${candidateNames.join(', ')} fits here but was assigned to another day`;
     if(status === 'budget-capped')explanation = `${candidateNames.join(', ')} fits the clock gap, but not the remaining agenda budget`;
-    return {...gap,status,candidateNames,criticalCandidateIndices:criticalAssigned,explanation};
+    if(status === 'critical-miss' && unassignedFeasible.length){
+      explanation += '. Also fits: '+unassignedFeasible.map(i=>data[i].name).join(', ');
+    }
+    const pending = [...criticalAssigned,...unassignedFeasible];
+    const linked = pending.filter(i=>needsPartner.has(i));
+    if(linked.length){
+      const others = pending.filter(i=>!needsPartner.has(i));
+      explanation = linked.map(i=>data[i].name).join(', ')+' fits the clock gap but needs a linked partner';
+      if(others.length)explanation += '. Also fits: '+others.map(i=>data[i].name).join(', ');
+    }
+    return {...gap,status,candidateNames,criticalCandidateIndices:criticalAssigned,
+      partnerNeededIndices:linked,explanation};
   });
   const missedOpportunityCount = placementGaps.filter(
     gap=>gap.status === 'missed' || gap.status === 'critical-miss').length;
@@ -2259,7 +2336,6 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     .filter(gap=>gap.status === 'critical-miss')
     .flatMap(gap=>gap.criticalCandidateIndices || [])).size;
   const intentionalDeferralCount = new Set(placementGaps
-    .filter(gap=>gap.status === 'weather-deferred')
     .flatMap(gap=>gap.feasibleCandidateIndices || [])
     .filter(i=>weatherAssignmentByIndex.has(i))).size;
   const budgetCappedGapCount = placementGaps.filter(gap=>gap.status === 'budget-capped').length;
@@ -2358,7 +2434,7 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     }
   }
   const plannerTrace = buildPlannerDecisionTrace(data,settings,{
-    agenda,agendaRows:traceAgendaRows,dayBase,dayEnd,rangeStart,rawBlocks,eligible,
+    agenda,loads,agendaRows:traceAgendaRows,dayBase,dayEnd,rangeStart,rawBlocks,eligible,
     unplacedItems,plannerEngine,candidateMeta:traceCandidateMeta
   });
   const report = {
@@ -2388,6 +2464,8 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
     openGapMinutes:Math.max(0,Math.round(gapAudit.openGapMinutes || 0)),
     largestGapMinutes:Math.max(0,Math.round(gapAudit.largestGapMinutes || 0)),
     missedOpportunityCount,
+    singleShiftCount:unplacedItems.filter(item=>item.shift).length,
+    partnerGapCount:placementGaps.filter(gap=>gap.partnerNeededIndices.length).length,
     criticalMissCount,
     intentionalDeferralCount,
     budgetCappedGapCount,

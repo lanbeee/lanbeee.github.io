@@ -133,6 +133,9 @@ const EXPECTED_MODE = process.env.HABITS_PLANNER_MODE || (BASE.includes('planner
     localStorage.setItem('tings_home_agenda_cache_v5',JSON.stringify({version:5,week:{days:[]}}));
     localStorage.setItem('tings_home_agenda_cache_v6',JSON.stringify({version:6,week:{days:[]}}));
     localStorage.setItem('tings_home_agenda_cache_v7',JSON.stringify({version:7,week:{days:[]}}));
+    localStorage.setItem('tings_home_agenda_cache_v8',JSON.stringify({version:8,week:{days:[]}}));
+
+    localStorage.setItem('tings_home_agenda_cache_v9',JSON.stringify({version:9,week:{days:[]}}));
 
     // Capture startup long tasks before deferred app scripts execute.
     window.__plannerPerfLongTasks = [];
@@ -206,7 +209,9 @@ const EXPECTED_MODE = process.env.HABITS_PLANNER_MODE || (BASE.includes('planner
         && localStorage.getItem('tings_home_agenda_cache_v4') === null
         && localStorage.getItem('tings_home_agenda_cache_v5') === null
         && localStorage.getItem('tings_home_agenda_cache_v6') === null
-        && localStorage.getItem('tings_home_agenda_cache_v7') === null,
+        && localStorage.getItem('tings_home_agenda_cache_v7') === null
+        && localStorage.getItem('tings_home_agenda_cache_v8') === null
+        && localStorage.getItem('tings_home_agenda_cache_v9') === null,
       cacheVersion:typeof HOME_AGENDA_CACHE_VERSION === 'number' ? HOME_AGENDA_CACHE_VERSION : null,
       cacheKey:typeof HOME_AGENDA_CACHE_KEY === 'string' ? HOME_AGENDA_CACHE_KEY : ''
     };
@@ -218,7 +223,7 @@ const EXPECTED_MODE = process.env.HABITS_PLANNER_MODE || (BASE.includes('planner
     cold.loading && cold.cards === 0 && !cold.plannerMounted,
     JSON.stringify(cold));
   check('cold load invalidates the previous deployment agenda cache',
-    cold.oldAgendaCachesRemoved && cold.cacheVersion === 8 && cold.cacheKey === 'tings_home_agenda_cache_v8',
+    cold.oldAgendaCachesRemoved && cold.cacheVersion === 10 && cold.cacheKey === 'tings_home_agenda_cache_v10',
     JSON.stringify(cold));
   check('cold first paint leaves the event loop responsive',
     cold.frameDelay < 250 && cold.longestTask < 750,
