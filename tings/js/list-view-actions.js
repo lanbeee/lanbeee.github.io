@@ -566,7 +566,16 @@ function setupSwipe(row){
     if(!t)return;
     const ddx = t.clientX - startX;
     const ddy = t.clientY - startY;
-    if(!moved && Math.abs(ddy) > Math.abs(ddx))return;
+    // Decide once. A vertical scroll must never turn into a card swipe
+    // because the finger drifts sideways later in the same gesture.
+    if(!moved){
+      const x=Math.abs(ddx),y=Math.abs(ddy);
+      if(!e.cancelable || e.touches.length!==1 || (y>=8 && x<1.6*y)){
+        touchId=null;
+        return;
+      }
+      if(x<16 || x<1.6*y)return;
+    }
     e.preventDefault();
     if(startedOpen){
       if(Math.abs(ddx) > 12){

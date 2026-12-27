@@ -397,9 +397,8 @@ body[data-pane-count="3"] .section-header{
 }
 .free-panel-value{font-weight:600;color:var(--text);}
 .free-panel-note{font-size:11px;color:var(--text3);padding:1px 8px;}
-/* The root owns phone scrolling. Suppress the browser's competing reload and
-   overscroll glow while Home supplies its own edge rebound. */
-html{overscroll-behavior-y:none;}
+/* Avoid a second bounce or browser reload during the Home rebound. */
+html,.pane-list{overscroll-behavior-y:none;}
 .pull-refresh-status{
   position:fixed;z-index:50;top:calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px)) + 8px);
   left:50%;width:42px;height:42px;display:grid;place-items:center;
