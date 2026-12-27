@@ -718,181 +718,30 @@ function detailSummaryGroups(item,summary,facts,items){
   return groups;
 }
 
-// Only keep visited overviews. Their buttons use delegation on the host,
-// so detached groups can be reattached without parsing HTML on a card tap.
-// A library write prompts a lazy check of each visited item, never a full flush.
-const DETAIL_SUMMARY_CACHE_LIMIT = 24;
-const detailSummaryCache = new Map();
-let _detailSummaryCacheRaw;
-let detailSummaryGeneration = 0;
-let _detailSummaryCacheSettings;
-// Persist only the saved overview, never a draft or conversation. Keep the
-// serialized copy small and limit idle preparation to recently visited cards.
-const DETAIL_SUMMARY_STORAGE_LIMIT = 96 * 1024;
+let _detailSummaryRenderedHtml = '';
 
-function detailSummarySnapshot(){
-  return previewFingerprint(localStorage.getItem(SORT_SETTINGS_KEY) || '');
-}
-
-// Order links display names. Habit-relative clocks also depend on the
-// anchor's latest completion. An unrelated log changes neither input.
-function summaryItemSignature(item,items){
-  const refs=collectReferencedHabitIds([item]);
-  const anchors=[];
-  if(refs.size){
-    const data=items || loadReadonly();
-    for(const id of refs){
-      const anchor=findHabitByHid(id,data);
-      const timed=RETENTION_TIME_FIELDS.some(field=>
-        item[field+'AnchorHabitId']===id || item[field+'AnchorHabitId2']===id);
-      anchors.push([id,anchor?.name,timed ? anchor?.lastLog : null]);
-    }
-  }
-  return previewFingerprint(JSON.stringify([item,anchors]));
-}
-
-// Read once after boot, outside the card handler. A tap that beats startup
-// takes the normal cold path and owns the cache from then on.
-window.addEventListener('load',()=>previewWhenIdle(restoreDetailSummaries),{once:true});
-function restoreDetailSummaries(){
-  if(_detailSummaryCacheSettings !== undefined)return;
-  try{
-    const raw=localStorage.getItem(DETAIL_SUMMARY_STORAGE_KEY);
-    if(!raw || raw.length>DETAIL_SUMMARY_STORAGE_LIMIT)return;
-    _detailSummaryCacheRaw=localStorage.getItem(KEY);
-    _detailSummaryCacheSettings=detailSummarySettingsRef();
-    const saved=JSON.parse(raw);
-    if(saved.day!==dayStart(Date.now()) || saved.snapshot!==detailSummarySnapshot() || !Array.isArray(saved.entries))return;
-    for(const entry of saved.entries.slice(-DETAIL_SUMMARY_CACHE_LIMIT)){
-      if(typeof entry?.key==='string' && typeof entry.html==='string' && typeof entry.signature==='string'){
-        // Refresh time-sensitive values after the first slide of a new session.
-        detailSummaryCache.set(entry.key,{html:entry.html,signature:entry.signature});
-      }
-    }
-    // Prepare just the most recent few, one per idle task.
-    const recent=[...detailSummaryCache.values()].slice(-3);
-    function warm(){
-      if(document.hidden || $('detail-sheet').classList.contains('open'))return;
-      const entry=recent.pop();
-      if(entry && !entry.groups)entry.groups=restoredSummaryGroups(entry.html);
-      if(recent.length)previewWhenIdle(warm);
-    }
-    if(recent.length)previewWhenIdle(warm);
-  }catch(_){ /* Missing or corrupt previews are ordinary cache misses. */ }
-}
-
-let summaryWritePending=false;
-function scheduleSummaryWrite(){
-  if(summaryWritePending)return;
-  summaryWritePending=true;
-  previewWhenIdle(()=>{
-    if(isSheetEntering('detail-sheet'))afterSheetEntry('detail-sheet',persistDetailSummaries);
-    else persistDetailSummaries();
-  });
-}
-window.addEventListener('pagehide',persistDetailSummaries);
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden)persistDetailSummaries();
-});
-function persistDetailSummaries(){
-  if(!summaryWritePending)return;
-  summaryWritePending=false;
-  try{
-    if(_detailSummaryCacheSettings!==detailSummarySettingsRef() || !localStorage.getItem(KEY))return;
-    const entries=[];
-    let budget=DETAIL_SUMMARY_STORAGE_LIMIT-256;
-    for(const [key,{html,signature}] of [...detailSummaryCache].reverse()){
-      const entry={key,html,signature};
-      const size=JSON.stringify(entry).length+1;
-      if(size>budget)continue;
-      entries.unshift(entry);
-      budget-=size;
-    }
-    Storage.write(DETAIL_SUMMARY_STORAGE_KEY,{day:dayStart(Date.now()),snapshot:detailSummarySnapshot(),entries});
-  }catch(_){ /* The in-memory cache still works when storage is full. */ }
-}
-
-function restoredSummaryGroups(html){
-  // Parse in an inert template. Only the fixed Summary vocabulary may move
-  // into the document, even if the stored preview was modified externally.
-  const template=document.createElement('template');
-  template.innerHTML=html;
-  for(const el of template.content.querySelectorAll('*')){
-    if(!['DIV','H4','BUTTON','SPAN','I'].includes(el.tagName))return null;
-    for(const {name,value} of el.attributes){
-      if(name==='style' && /^left:[0-9.]+%(;width:[0-9.]+%)?$/.test(value))continue;
-      if(!['class','role','title','type','aria-hidden','aria-label','data-summary-field','data-summary-history'].includes(name))return null;
-    }
-  }
-  const groups=[...template.content.children];
-  return groups.length && groups.every(el=>el.matches('div.detail-group')) ? groups : null;
-}
-
-function renderDetailSummaryOverview(held = null,items = null,deferOverview = false){
+function renderDetailSummaryOverview(held = null,items = null){
   const host = $('detail-summary');
   if(!host)return;
   host.removeAttribute('aria-busy');
   const item = held || detailSummaryRecord();
-  if(!item){host.replaceChildren();return;}
-  const isSavedRecord = Boolean(item.hid && !detailUnsavedCreate && (!held || (items && detailIdx != null && held === items[detailIdx])));
-  let cacheKey = '';
-  let freshness,signature;
-  if(isSavedRecord){
-    let raw;
-    try{ raw = localStorage.getItem(KEY); }catch(_){}
-    const settings = detailSummarySettingsRef();
-    if(settings !== _detailSummaryCacheSettings){
-      detailSummaryCache.clear();
-      _detailSummaryCacheSettings = settings;
-    }
-    if(raw !== _detailSummaryCacheRaw){
-      detailSummaryGeneration++;
-      _detailSummaryCacheRaw = raw;
-    }
-    const now = Date.now();
-    const weekSig = (typeof _homeRenderedWeek !== 'undefined' && _homeRenderedWeek)
-      ? (_homeRenderedWeek.generatedAt || _homeRenderedWeek.days?.length || 1) : 0;
-    freshness = JSON.stringify([Math.floor(now / 60000),weekSig]);
-    if(raw !== undefined)cacheKey = JSON.stringify([
-      item.hid,dayStart(now),
-      typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(settings.minimalMode),
-      Boolean(settings.use24HourTime),
-      Boolean(typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === detailIdx)
-    ]);
-    let cached = detailSummaryCache.get(cacheKey);
-    if(cached && cached.generation !== detailSummaryGeneration){
-      signature = summaryItemSignature(item,items);
-      if(cached.signature === signature)cached.generation = detailSummaryGeneration;
-      else{
-        detailSummaryCache.delete(cacheKey);
-        cached = null;
-      }
-    }
-    if(cached && !cached.groups && deferOverview)cached.groups = restoredSummaryGroups(cached.html);
-    if(cached?.groups && (cached.freshness === freshness || deferOverview)){
-      detailSummaryCache.delete(cacheKey);
-      detailSummaryCache.set(cacheKey,cached);
-      if(host.firstElementChild !== cached.groups[0])host.replaceChildren(...cached.groups);
-      // A clock tick or agenda refresh can change the next planned time.
-      // Leave the saved settings visible until the post-slide refresh.
-      if(cached.freshness !== freshness)host.setAttribute('aria-busy','true');
-      return;
-    }
-  }
-  // Only a cold card needs a placeholder during entry.
-  if(deferOverview){
-    host.setAttribute('aria-busy','true');
-    host.innerHTML = '<div class="detail-summary-placeholder" aria-hidden="true"><span></span><span></span><span></span></div>';
+  if(!item){
+    host.replaceChildren();
+    _detailSummaryRenderedHtml = '';
     return;
   }
   if(typeof assistantFocusItemSummary !== 'function'){
     host.innerHTML = '<p class="focus-note">Loading summary…</p>';
+    _detailSummaryRenderedHtml = '';
     if(!detailSummaryLoadPending && typeof tingsLoadAssistant === 'function'){
       detailSummaryLoadPending = true;
       void tingsLoadAssistant().then(ok=>{
         detailSummaryLoadPending = false;
         if(ok)renderDetailSummary();
-        else host.innerHTML = '<p class="focus-note">The summary is unavailable right now. The other tabs have every setting.</p>';
+        else{
+          host.innerHTML = '<p class="focus-note">The summary is unavailable right now. The other tabs have every setting.</p>';
+          _detailSummaryRenderedHtml = '';
+        }
       });
     }
     return;
@@ -907,25 +756,10 @@ function renderDetailSummaryOverview(held = null,items = null,deferOverview = fa
   }
   if(activity)parts.push(activity);
   const html = parts.join('');
-  // Keep focused controls and avoid a second layout if the refreshed
-  // settings are identical to the preview already on screen.
-  const previous = detailSummaryCache.get(cacheKey);
-  if(previous?.html === html && previous.groups && previous.groups[0] === host.firstElementChild){
-    previous.freshness = freshness;
-    return;
-  }
+  // Keep focused controls and avoid a second layout when nothing changed.
+  if(html === _detailSummaryRenderedHtml && host.childElementCount)return;
   host.innerHTML = html;
-  if(cacheKey && host.childElementCount){
-    detailSummaryCache.delete(cacheKey);
-    detailSummaryCache.set(cacheKey,{
-      html,freshness,groups:[...host.children],generation:detailSummaryGeneration,
-      signature:signature || summaryItemSignature(item,items)
-    });
-    if(detailSummaryCache.size > DETAIL_SUMMARY_CACHE_LIMIT){
-      detailSummaryCache.delete(detailSummaryCache.keys().next().value);
-    }
-    scheduleSummaryWrite();
-  }
+  _detailSummaryRenderedHtml = html;
 }
 
 const DETAIL_SUMMARY_ICONS = {
@@ -1104,7 +938,7 @@ function detailSummaryReset(hid = null,preserve = false){
 
 // Called on every detail paint. A new item starts over; the same item keeps
 // its conversation, and an idle session rebuilds from the saved record.
-function renderDetailSummary(held = null,items = null,deferOverview = false){
+function renderDetailSummary(held = null,items = null){
   const item = held || detailSummaryRecord();
   const hid = item?.hid || null;
   if(detailIdx === null || hid !== detailSummary.hid){
@@ -1126,7 +960,7 @@ function renderDetailSummary(held = null,items = null,deferOverview = false){
     }
   }
   else if(detailSummary.session && !detailSummary.busy && !detailSummaryHasWork())detailSummary.session = null;
-  renderDetailSummaryOverview(item,items,deferOverview);
+  renderDetailSummaryOverview(item,items);
   syncDetailSummaryDock();
 }
 
@@ -1632,7 +1466,7 @@ function detailSummaryReveal(field,session,focus = true){
   }
   const selector = detailSummaryFieldSelector(field,session);
   const control = selector && getSheetInner('detail-sheet')?.querySelector(selector);
-  if(control)revealDetailSearchEntry({target:control,label:assistantFocusField(field)?.label || '',revealHidden:true,focus});
+  if(control)revealDetailSearchEntry({target:control,field,label:assistantFocusField(field)?.label || '',revealHidden:true,focus});
 }
 
 async function detailSummaryHandleProposal(target){
@@ -1736,8 +1570,8 @@ async function detailSummaryHandleProposal(target){
     detailSummaryRetireProposal('In editor');
     detailSummary.session = null;
     detailSummaryBubble('say','Opened in the editor with these changes. Save or cancel at the top.');
-    if(fieldId)requestAnimationFrame(()=>detailSummaryReveal(fieldId,session));
-    else if(session.changes.some(change=>change.field === 'name'))requestAnimationFrame(()=>openDetailNameEditor());
+    if(fieldId)detailSummaryReveal(fieldId,session);
+    else if(session.changes.some(change=>change.field === 'name'))openDetailNameEditor();
     return;
   }
   if(target.closest('[data-focus-save]')){
@@ -1804,10 +1638,10 @@ function detailSummaryStart(instruction = '',opts = {}){
     return true;
   }
   if(text)detailSummaryComposer(text);
-  requestAnimationFrame(()=>{
-    const input = $('detail-ask-input');
-    if(!input.disabled && !$('detail-ask').hidden)input.focus({preventScroll:true});
-  });
+  const input = $('detail-ask-input');
+  if(input && !input.disabled && !$('detail-ask').hidden){
+    input.focus({preventScroll:true});
+  }
   return true;
 }
 
@@ -1824,7 +1658,7 @@ $('detail-summary').addEventListener('click',event=>{
     return;
   }
   if(typeof assistantFocusSummarySession !== 'function')return;
-  detailSummaryReveal(pill.dataset.summaryField,assistantFocusSummarySession(item),event.detail === 0);
+  detailSummaryReveal(pill.dataset.summaryField,assistantFocusSummarySession(item),event.detail === 0 ? true : 'keyboard');
 });
 detailSummaryThread().addEventListener('input',event=>assistantFocusPickerFilter(event.target));
 detailSummaryThread().addEventListener('click',event=>{
@@ -1884,15 +1718,56 @@ $('detail-ask-guides').addEventListener('click',event=>{
 });
 // Keep compact chrome through the keyboard's closing animation. Restoring it
 // on blur would move the composer while the keyboard is still on screen.
+// On native iOS, wait for UIKit's keyboardWillShow (with a short hardware-
+// keyboard fallback) before collapsing the header/tabs so nothing snaps
+// ~100ms before the keyboard actually starts rising.
+let pendingIosDetailAskTypingTimer = 0;
+function clearPendingIosDetailAskTyping(){
+  if(!pendingIosDetailAskTypingTimer)return;
+  clearTimeout(pendingIosDetailAskTypingTimer);
+  pendingIosDetailAskTypingTimer = 0;
+}
+function flushPendingIosDetailAskTyping(){
+  clearPendingIosDetailAskTyping();
+  const inner = getSheetInner('detail-sheet');
+  if(!inner || inner.classList.contains('detail-ask-typing'))return;
+  if(!inner.classList.contains('detail-ask-on') || document.activeElement !== $('detail-ask-input'))return;
+  inner.classList.add('detail-ask-typing');
+  detailSummaryResizeComposer();
+}
 function syncDetailSummaryTyping(keyboardVisible){
   const inner = getSheetInner('detail-sheet');
   if(!inner)return;
   const wasTyping = inner.classList.contains('detail-ask-typing');
   const active = document.activeElement;
+  const focusedAsk = active === $('detail-ask-input');
   const typing = inner.classList.contains('detail-ask-on')
-    && (active === $('detail-ask-input') || (wasTyping && (keyboardVisible || $('detail-ask').contains(active))));
-  if(wasTyping === typing)return;
-  inner.classList.toggle('detail-ask-typing',typing);
+    && (focusedAsk || (wasTyping && (keyboardVisible || $('detail-ask').contains(active))));
+  if(!typing){
+    clearPendingIosDetailAskTyping();
+    if(!wasTyping)return;
+    inner.classList.remove('detail-ask-typing');
+    detailSummaryResizeComposer();
+    return;
+  }
+  if(wasTyping){
+    clearPendingIosDetailAskTyping();
+    return;
+  }
+  const waitForIosKeyboard = focusedAsk && !keyboardVisible
+    && typeof keyboardUsesIosNativeInset === 'function' && keyboardUsesIosNativeInset()
+    && !paneTierActive() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(waitForIosKeyboard){
+    if(!pendingIosDetailAskTypingTimer){
+      pendingIosDetailAskTypingTimer = setTimeout(()=>{
+        pendingIosDetailAskTypingTimer = 0;
+        flushPendingIosDetailAskTyping();
+      },180);
+    }
+    return;
+  }
+  clearPendingIosDetailAskTyping();
+  inner.classList.add('detail-ask-typing');
   detailSummaryResizeComposer();
 }
 // The dock follows viewport events. Focusing it must not start a delayed

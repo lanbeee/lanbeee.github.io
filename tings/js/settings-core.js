@@ -11,12 +11,20 @@ let addSessionTempLocationIds = [];
 // first — Back, Escape, backdrop and cancel all share this guard.
 function cancelAdd(){
   if(typeof bulkHandleCancelAdd === 'function' && bulkHandleCancelAdd())return;
+  const addWrap = $('add-sheet');
+  const seq = addWrap?.dataset.backSequence;
   closeSheet('add-sheet');
   if(addSessionTempLocationIds.length && typeof cleanupUnusedTemporaryLocations === 'function'){
     cleanupUnusedTemporaryLocations(load(), {onlyIds:addSessionTempLocationIds, quiet:true});
   }
   addSessionTempLocationIds = [];
-  applyAddDefaults();
+  if(typeof afterSheetExit === 'function' && typeof isSheetExiting === 'function' && isSheetExiting('add-sheet')){
+    afterSheetExit('add-sheet',()=>{
+      if(addWrap?.dataset.backSequence === seq && !addWrap.classList.contains('open'))applyAddDefaults();
+    });
+  }else{
+    applyAddDefaults();
+  }
 }
 
 function syncCardDetailControls(){
@@ -391,7 +399,11 @@ let _settingsSyncedKey = '';
   if(!sheet || sheet.dataset.cleanTracked === '1')return;
   sheet.dataset.cleanTracked = '1';
   const markDirty = ()=>{ _settingsSheetClean = false; };
-  sheet.addEventListener('click',markDirty,{capture:true,passive:true});
+  // A plain dismissal leaves the controls pristine. Retain the dirty flag
+  // from any earlier edits, disclosures or search until the next open.
+  sheet.addEventListener('click',event=>{
+    if(event.target !== sheet && !event.target.closest('#settings-close'))markDirty();
+  },{capture:true,passive:true});
   sheet.addEventListener('input',markDirty,{capture:true,passive:true});
   sheet.addEventListener('change',markDirty,{capture:true,passive:true});
   sheet.addEventListener('toggle',markDirty,{capture:true,passive:true});

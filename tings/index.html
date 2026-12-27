@@ -531,12 +531,12 @@
           <div class="range-row" id="detail-slider-row">
             <span id="detail-opportunity-frequency" hidden>at most once every</span>
             <label class="range-value" aria-label="times">
-              <input type="text" id="detail-times" inputmode="numeric" maxlength="2" value="1" />
+              <input type="text" id="detail-times" inputmode="numeric" maxlength="2" value="1" enterkeyhint="done" />
               <span>×</span>
             </label>
             <span class="rhythm-in">in</span>
             <label class="range-value" aria-label="day period">
-              <input type="text" id="detail-days" inputmode="numeric" maxlength="3" value="7" />
+              <input type="text" id="detail-days" inputmode="numeric" maxlength="3" value="7" enterkeyhint="done" />
               <span>d</span>
             </label>
           </div>
@@ -564,7 +564,7 @@
               <span class="flexibility-label">early window <button type="button" class="info-btn" data-tip="detail-early-window-help" aria-label="about the early window"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
                 <div class="info-tooltip" id="detail-early-window-help" role="tooltip" hidden>How many days early the planner may bring this forward. This never permits postponing it.</div></span>
               <label class="range-value" aria-label="early window in days">
-                <input type="text" id="detail-early-window" inputmode="numeric" maxlength="2" value="0" />
+                <input type="text" id="detail-early-window" inputmode="numeric" maxlength="2" value="0" enterkeyhint="done" />
                 <span>d</span>
               </label>
             </div>
@@ -572,7 +572,7 @@
               <span class="flexibility-label">delay allowance <button type="button" class="info-btn" data-tip="detail-delay-allowance-help" aria-label="about the delay allowance"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
                 <div class="info-tooltip" id="detail-delay-allowance-help" role="tooltip" hidden>How many days after the due or rhythm day this may remain on time. Zero means it must use its due day when it fits.</div></span>
               <label class="range-value" aria-label="delay allowance in days">
-                <input type="text" id="detail-delay-allowance" inputmode="numeric" maxlength="2" value="0" />
+                <input type="text" id="detail-delay-allowance" inputmode="numeric" maxlength="2" value="0" enterkeyhint="done" />
                 <span>d</span>
               </label>
             </div>
@@ -585,7 +585,7 @@
         <select class="mini-select" id="detail-condition-trigger"><option value="weather">the weather matches</option><option value="location">I’m near a place</option></select>
         <div id="detail-condition-radius-row" hidden>
           <label for="detail-condition-radius">How close</label>
-          <label class="range-value"><input type="number" id="detail-condition-radius" min="1" max="100000" step="1" value="200" inputmode="numeric" /><span>m</span></label>
+          <label class="range-value"><input type="number" id="detail-condition-radius" min="1" max="100000" step="1" value="200" inputmode="numeric" enterkeyhint="done" /><span>m</span></label>
         </div>
             <p class="field-hint" id="detail-condition-hint" hidden></p>
           </section>
@@ -701,7 +701,7 @@
             <div class="planning-field" id="detail-duration-field">
               <span>duration</span>
               <label class="range-value" aria-label="duration in minutes">
-                <input type="text" id="detail-duration" inputmode="numeric" maxlength="3" value="30" />
+                <input type="text" id="detail-duration" inputmode="numeric" maxlength="3" value="30" enterkeyhint="done" />
                 <span>min</span>
               </label>
             </div>
@@ -717,7 +717,7 @@
               <span>min chunk <button type="button" class="info-btn" data-tip="detail-min-chunk-help" aria-label="about min chunk"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
                 <div class="info-tooltip" id="detail-min-chunk-help" role="tooltip" hidden>Smallest piece when work must be split. Prefer one continuous session when time allows — this is a floor, not a suggested chunk size.</div></span>
               <label class="range-value" aria-label="minimum chunk minutes">
-                <input type="text" id="detail-min-chunk" inputmode="numeric" maxlength="3" value="30" />
+                <input type="text" id="detail-min-chunk" inputmode="numeric" maxlength="3" value="30" enterkeyhint="done" />
                 <span>min</span>
               </label>
             </div>
@@ -727,7 +727,7 @@
               <span>min gap <button type="button" class="info-btn" data-tip="detail-min-gap-help" aria-label="about min gap"><i class="ti ti-info-circle" aria-hidden="true"></i></button>
                 <div class="info-tooltip" id="detail-min-gap-help" role="tooltip" hidden>Shortest wait between this item’s own sessions on the same day. Use it for naps or medicine. 0 means no extra spacing.</div></span>
               <label class="range-value" aria-label="minimum gap between sessions in minutes">
-                <input type="text" id="detail-min-gap" inputmode="numeric" maxlength="3" value="0" />
+                <input type="text" id="detail-min-gap" inputmode="numeric" maxlength="3" value="0" enterkeyhint="done" />
                 <span>min</span>
               </label>
             </div>
@@ -767,7 +767,7 @@
                 <div class="info-tooltip" id="detail-auto-mark-help" role="tooltip" hidden>Blank keeps scheduled completion manual. For breakable items, each planned agenda chunk is credited after it ends. This setting never completes a manual session.</div></span>
               <small id="detail-auto-mark-summary" hidden></small>
               <label class="range-value" aria-label="auto mark done minutes, blank = manual">
-                <input type="text" id="detail-auto-mark" inputmode="numeric" maxlength="4" placeholder="—" />
+                <input type="text" id="detail-auto-mark" inputmode="numeric" maxlength="4" placeholder="—" enterkeyhint="done" />
                 <span id="detail-auto-mark-unit">min</span>
               </label>
             </div>
@@ -777,7 +777,7 @@
             <span class="timer-display" id="detail-timer-display" hidden>0:00</span>
             <label class="range-value timer-auto-stop-field" aria-label="session target minutes, blank uses duration">
               <span class="timer-auto-stop-label">session target</span>
-              <input type="text" id="detail-timer-auto-stop" inputmode="numeric" maxlength="3" placeholder="—" />
+              <input type="text" id="detail-timer-auto-stop" inputmode="numeric" maxlength="3" placeholder="—" enterkeyhint="done" />
               <span>min</span>
             </label>
           </div>

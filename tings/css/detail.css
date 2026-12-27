@@ -322,14 +322,9 @@ body[data-pane-count="1"] #detail-sheet > .detail-sheet{
 body.native-ios[data-pane-count="1"] #detail-sheet.sheet-entering > .detail-sheet:not(:focus-within){
   height:100%;transition:none;
 }
-@media (prefers-reduced-motion:no-preference){
-  body.native-ios[data-pane-count="1"] #detail-sheet > .detail-sheet{
-    transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
-  }
-}
 /* overflow:hidden alone does not stop iOS's focus-driven document scroll.
    Offset the covered Home page by its saved scroll position while locked. */
-body.detail-ios-scroll-lock{position:fixed;top:var(--detail-page-top);left:0;width:100%;}
+body.detail-ios-scroll-lock:not(.detail-entering){position:fixed;top:var(--detail-page-top);left:0;width:100%;}
 body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet) > .sheet-search-dock{
   position:absolute;left:50%;top:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--nav-bottom) - var(--keyboard-dock-safe-bottom,var(--content-safe-bottom)));bottom:auto;
   transform:translate(-50%,-100%);margin:0;width:max-content;max-width:calc(100vw - 24px);
@@ -450,20 +445,6 @@ body .detail-sheet:not(.detail-search-open) #detail-search-toggle span{display:i
 /* Let settings wrap across the full pane, including long place names and
    translated values. Keep the touch target inside each visible control. */
 .detail-summary{display:flex;flex-wrap:wrap;gap:14px 12px;}
-/* Static placeholders keep the slide as the only animation. */
-.detail-summary-placeholder{display:grid;gap:16px;width:100%;}
-.detail-summary-placeholder span{
-  display:flex;gap:6px;padding-top:24px;
-  background:linear-gradient(var(--border),var(--border)) 0 3px / 24% 11px no-repeat;
-}
-.detail-summary-placeholder span::before,.detail-summary-placeholder span::after{
-  content:"";height:36px;border-radius:10px;background:var(--bg3);
-}
-.detail-summary-placeholder span::before{width:38%;}
-.detail-summary-placeholder span::after{width:46%;}
-.detail-summary-placeholder span:nth-child(2)::before{width:54%;}
-.detail-summary-placeholder span:nth-child(2)::after{width:27%;}
-.detail-summary-placeholder span:last-child::after{display:none;}
 .detail-group{min-width:0;flex:1 1 100%;}
 /* Two short sections can share a line, with DOM and reading order intact. */
 .detail-group:has(> .detail-group-body > .assistant-chip-row:only-child > .assistant-chip:only-child){
@@ -921,7 +902,19 @@ body[data-pane-count="1"] .detail-sheet.detail-ask-on.detail-ask-typing:not(.tun
 body .detail-sheet.detail-field-editing > .detail-page-nav,
 body .detail-sheet.detail-keyboard-open > .detail-page-nav,
 body .detail-sheet.detail-field-editing > .detail-bottom-bar{display:none;}
+body[data-pane-count="1"] .detail-sheet.detail-field-editing > .detail-pager > .detail-page{padding-bottom:48px;}
 .detail-search-hit{outline:2px solid var(--purple-icon);outline-offset:2px;border-radius:6px;}
+.detail-sheet .range-value{transition:box-shadow var(--dur-fast) ease;}
+.detail-sheet .range-value:focus-within,
+.detail-sheet :is(input[type="date"],input[type="time"]):focus{
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--teal-icon) 58%,transparent);
+  outline:none;
+}
+.detail-sheet .range-value input::placeholder{color:var(--text3);opacity:0.85;}
+.detail-sheet .range-value input.detail-search-hit{outline:none;}
+.detail-sheet .range-value:has(input.detail-search-hit):not(:focus-within){
+  box-shadow:inset 0 0 0 1.5px var(--purple-icon);
+}
 /* The home card's emoji geometry must not override detail's header columns. */
 body .detail-sheet > .detail-head{
   display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:8px;

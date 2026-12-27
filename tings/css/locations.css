@@ -142,6 +142,9 @@
   top:var(--picker-top);bottom:auto;height:var(--picker-height);
   padding-top:max(0px,calc(var(--content-safe-top) - var(--picker-top)));
 }
+body.native-ios[data-pane-count="1"] #location-picker-sheet{
+  inset:0;height:100%;padding-top:var(--content-safe-top);padding-bottom:var(--keyboard-lift,0px);
+}
 body:is([data-pane-count="2"],[data-pane-count="3"]) #location-picker-sheet{
   --picker-desktop-top:var(--desktop-chrome-top,calc(var(--content-safe-top) + var(--bar-height)));
 }
@@ -407,11 +410,6 @@ body.native-ios[data-pane-count="1"] :is(#locations-manager-sheet,#weather-manag
    incoming manager during its slide. Focused editors still follow the IME. */
 body.native-ios[data-pane-count="1"] .sheet-entering .manager-sheet:not(:focus-within){
   height:100%;transition:none;
-}
-@media (prefers-reduced-motion:no-preference){
-  body.native-ios[data-pane-count="1"] .manager-sheet{
-    transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
-  }
 }
 body:is([data-pane-count="2"],[data-pane-count="3"]) .manager-sheet{
   width:min(720px,calc(100vw - 48px));max-width:720px;

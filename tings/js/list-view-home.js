@@ -309,7 +309,18 @@ function renderTagChips(containerId,selectedTopics = [],selectedLocIds = [],pref
   // check this flag and bail if set.
   function addScrollGuard(row){
     var timer, sx = null, sy = null, moved = false;
-    function arm(){ row._sg = 1; clearTimeout(timer); timer = setTimeout(function(){ row._sg = 0; },500); }
+    // Once this drag settles, later focus or programmatic scrolls must
+    // not re-arm the guard and eat the next deliberate click.
+    function arm(){
+      row._sg = 1;
+      clearTimeout(timer);
+      timer = setTimeout(()=>{ row._sg = 0; moved = false; },500);
+    }
+    row.addEventListener('pointerdown',()=>{
+      clearTimeout(timer);
+      row._sg = 0;
+      moved = false;
+    },{passive:true});
     row.addEventListener('touchstart',function(e){
       var t = e.changedTouches[0];
       sx = t.clientX; sy = t.clientY; moved = false;
@@ -2579,17 +2590,21 @@ function capitalizeFirst(s){
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-// PURE: compact clock copy for dense home rows. Detail and audit views keep
-// their existing precise formatter; this only removes redundant ":00"/spaces.
+// Reuse the two locale formatters across rows. Recreate them on return
+// from the background in case the user changed time zones or languages.
+const homeClocks = new Map();
+document.addEventListener('visibilitychange',()=>homeClocks.clear());
+window.addEventListener('languagechange',()=>homeClocks.clear());
 function compactHomeTime(ts){
   if(!Number.isFinite(Number(ts)))return '';
   const d = new Date(Number(ts));
-  const minutes = d.getMinutes();
-  return d.toLocaleTimeString(undefined,{
-    hour:'numeric',
-    ...(minutes ? {minute:'2-digit'} : {}),
-    hour12:true
-  }).replace(/\s+/g,'').toUpperCase();
+  const withMinutes = Boolean(d.getMinutes());
+  if(!homeClocks.has(withMinutes)){
+    homeClocks.set(withMinutes,new Intl.DateTimeFormat(undefined,{
+      hour:'numeric',...(withMinutes ? {minute:'2-digit'} : {}),hour12:true
+    }));
+  }
+  return homeClocks.get(withMinutes).format(d).replace(/\s+/g,'').toUpperCase();
 }
 
 // PURE: compact an effort estimate without implying false precision.
@@ -2739,27 +2754,34 @@ function cardMeta(h,options = {}){
 
 // PURE: home history shows entries, not an assessment of their rhythm.
 // Keep interval tones in the detailed History view; a red log is still a log.
-function cardTrail(h){
-  const today = new Date();
-  const logKeys = new Map(plannedLogs(h.logs).map(ts=>[dateKey(ts),'plan']));
-  actualLogs(h.logs).forEach(ts=>logKeys.set(dateKey(ts),'logged'));
-  const lastWeekTones = Array.from({length:7},(_,i)=>{
-    const d = new Date(today.getFullYear(),today.getMonth(),today.getDate() - (13 - i));
-    const key = dateKey(d.getTime());
-    return logKeys.get(key) || '';
-  }).filter(Boolean);
+function homeTrailDays(today = new Date()){
+  const shortDate = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric'});
+  return Array.from({length:14},(_,i)=>{
+    const ts = new Date(today.getFullYear(),today.getMonth(),today.getDate() - 13 + i).getTime();
+    return {ts,key:dateKey(ts),label:i < 7 ? '' : i === 13 ? 'today' : shortDate.format(ts)};
+  });
+}
+
+function cardTrail(h,days = homeTrailDays()){
+  const logKeys = new Map();
+  const {actual,plans} = logTimesReadonly(h.logs);
+  // Both arrays are chronological. Older history cannot affect this strip.
+  for(let i=plans.length-1;i>=0 && plans[i].ts>=days[0].ts;i--){
+    logKeys.set(dateKey(plans[i].ts),'plan');
+  }
+  for(let i=actual.length-1;i>=0 && actual[i]>=days[0].ts;i--){
+    logKeys.set(dateKey(actual[i]),'logged');
+  }
+  const lastWeekTones = days.slice(0,7).map(day=>logKeys.get(day.key));
   const loggedDays = lastWeekTones.filter(tone=>tone === 'logged').length;
   const plannedDays = lastWeekTones.filter(tone=>tone === 'plan').length;
   const lastWeekTone = loggedDays ? 'logged' : plannedDays ? 'plan' : 'empty';
   const weekLabel = `previous 7 days: ${loggedDays} logged ${loggedDays === 1 ? 'day' : 'days'}, ${plannedDays} planned ${plannedDays === 1 ? 'day' : 'days'}`;
   const lastWeek = `<span class="trail-week ${lastWeekTone}" title="${escapeHtml(weekLabel)}" aria-hidden="true"></span>`;
   const dayLabels = [];
-  const thisWeek = Array.from({length:7},(_,i)=>{
-    const d = new Date(today.getFullYear(),today.getMonth(),today.getDate() - (6 - i));
-    const key = dateKey(d.getTime());
+  const thisWeek = days.slice(7).map(({key,label:dateLabel},i)=>{
     const tone = logKeys.get(key) || 'empty';
     const todayClass = i === 6 ? ' today' : '';
-    const dateLabel = i === 6 ? 'today' : d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
     const label = `${dateLabel}: ${tone === 'logged' ? 'logged' : tone === 'plan' ? 'planned' : 'no entry'}`;
     dayLabels.push(label);
     return `<span class="trail-dot ${tone}${todayClass}" title="${escapeHtml(label)}" aria-hidden="true"></span>`;

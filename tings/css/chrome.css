@@ -229,6 +229,9 @@ body.nav-suppressed .bottom-nav{
   /* Guard against the closing tap without flashing the feed through the bar. */
   pointer-events:none;
 }
+body.modal-open .bottom-nav:not(.search-open){
+  top:calc(100% - var(--nav-bottom) - var(--content-safe-bottom));
+}
 body.fullpage-open .bottom-nav{
   pointer-events:none;opacity:0;visibility:hidden;
   transform:translate(-50%,-100%) translateY(12px) scale(0.96);

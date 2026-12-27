@@ -2,18 +2,20 @@ let _stuckHeadersRaf = false;
 let _overviewSyncedWeekRef = null;
 function updateStuckSectionHeaders(){
   _stuckHeadersRaf = false;
-  const headers=[...document.querySelectorAll('.section-header')];
+  const headers=$('list').getElementsByClassName('section-header');
   if(!headers.length)return;
   // Native sticky headers can occupy the same top coordinate while the next
   // day replaces the previous one. Only the later, visibly painted header is
   // the active stuck header; marking both makes hit targeting ambiguous.
-  const pane=document.querySelector('.pane-list');
-  const paneTop=document.body.dataset.paneCount==='1' ? 0 : (pane?.getBoundingClientRect().top || 0);
-  const active=headers.filter(el=>{
-    const stickyTop=parseFloat(getComputedStyle(el).top) || 0;
-    return el.getBoundingClientRect().top<=paneTop+stickyTop+1;
-  }).pop() || null;
-  headers.forEach(el=>el.classList.toggle('stuck',el===active));
+  const paneTop=document.body.dataset.paneCount==='1' ? 0 : $('list').closest('.pane-list').getBoundingClientRect().top;
+  // All day headings share the same safe-area inset. Read it once, then
+  // stop at the last heading pinned to that edge.
+  const edge=paneTop+(parseFloat(getComputedStyle(headers[0]).top) || 0)+1;
+  let active=null;
+  for(let i=headers.length-1;i>=0;i--){
+    if(headers[i].getBoundingClientRect().top<=edge){active=headers[i];break;}
+  }
+  for(const header of headers)header.classList.toggle('stuck',header===active);
 }
 document.addEventListener('scroll',e=>{
   if(e.target !== document && e.target !== document.scrollingElement && !e.target?.classList?.contains?.('pane-list'))return;
@@ -22,7 +24,7 @@ document.addEventListener('scroll',e=>{
   requestAnimationFrame(updateStuckSectionHeaders);
 },{passive:true,capture:true});
 
-function appendSectionHeader(list,label,dayContext = null,todayHids = null){
+function appendSectionHeader(list,label,dayContext = null,todayHids = null,data = null){
   if(!list || !label)return;
   const header = document.createElement('div');
   header.className = 'section-header';
@@ -45,12 +47,14 @@ function appendSectionHeader(list,label,dayContext = null,todayHids = null){
   // capacity/free chrome and per-card pills. Tomorrow shows unplaced work so
   // users checking ahead can see if anything due tomorrow failed to fit.
   if(label === 'today' && todayHids){
-    attachDroppedIndicator(header,list,todayHids);
+    attachDroppedIndicator(header,list,todayHids,data);
   }else if(dayContext && !dayContext.isToday && dayContext.dayBase != null && !minimal){
-    attachFutureUnplacedIndicator(header,dayContext);
+    attachFutureUnplacedIndicator(header,dayContext,data);
   }
   list.appendChild(header);
-  fitDayHeaderChips(header);
+  // Fit the live list only after all cards have been inserted. Measuring
+  // between sections would force a separate layout for each day.
+  if(list !== $('list'))fitDayHeaderChips(header);
 }
 
 // RENDER: a five-pixel status dot is the only persistent optimizer chrome.
@@ -461,9 +465,15 @@ function ensurePlannerProjectionAsync(data,settings,fingerprint,todayHids){
 let _droppedPillHost = null;
 function repaintDroppedPillAfterProjection(){
   const host = _droppedPillHost;
-  if(!host || !host.header.isConnected)return;
-  host.header.querySelectorAll('.dropped-pill').forEach(el=>el.remove());
-  attachDroppedIndicator(host.header,host.list,host.todayHids);
+  if(host && host.header.isConnected){
+    host.header.querySelectorAll('.dropped-pill').forEach(el=>el.remove());
+    attachDroppedIndicator(host.header,host.list,host.todayHids);
+  }
+  if(document.getElementById('slipped-sheet')?.classList.contains('open')){
+    if(typeof isSheetEntering === 'function' && isSheetEntering('slipped-sheet') && typeof afterSheetEntry === 'function'){
+      afterSheetEntry('slipped-sheet',refreshSlippedSheet);
+    }else refreshSlippedSheet();
+  }
 }
 
 // True while an off-main projection is still converging (kicked or waiting
@@ -761,9 +771,9 @@ function collectUnplacedAgendaItemsForDay(data, settings, dayBase, now = Date.no
   return items;
 }
 
-function attachFutureUnplacedIndicator(header,dayContext){
+function attachFutureUnplacedIndicator(header,dayContext,data){
   if(!header || !dayContext || dayContext.dayBase == null)return;
-  const data = load();
+  data ??= load();
   const unplaced = collectUnplacedAgendaItemsForDay(data,sortSettings,dayContext.dayBase);
   if(!unplaced.length)return;
   header.classList.add('has-dropped');
@@ -778,10 +788,10 @@ function attachFutureUnplacedIndicator(header,dayContext){
   dayHeaderContextHost(header)?.appendChild(pill);
 }
 
-function attachDroppedIndicator(header,list,todayHids){
+function attachDroppedIndicator(header,list,todayHids,data){
   _slippedTodayHids = Array.isArray(todayHids) ? todayHids.slice() : [];
   _droppedPillHost = {header,list,todayHids:_slippedTodayHids};
-  const data = load();
+  data ??= load();
   const dropped = typeof collectDroppedItems === 'function'
     ? collectDroppedItems(data, sortSettings, _slippedTodayHids, Date.now(), {defer:true})
     : [];
@@ -923,104 +933,15 @@ function slippedItemsWithTags(items,dayLabelMap){
   }));
 }
 
-// Bounded in-memory cache of completed Missed / Not Placed renders so repeat
-// opens skip the skeleton flash and item-collection work when inputs match.
-const SLIPPED_CACHE_LIMIT = 6;
-const _slippedSheetCache = new Map();
-let _slippedCacheActive = null;
-
-function slippedSheetCacheKey(dayLabel,dayBase){
-  const todayBase = dayStart(Date.now());
-  const base = dayBase != null ? dayStart(dayBase) : null;
-  const isFuture = base != null && base > todayBase;
-  const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
-  let raw = '', suggestedRaw = '';
-  try{
-    if(typeof KEY === 'string')raw = localStorage.getItem(KEY) || '';
-    if(typeof TODAY_SUGGESTED_KEY === 'string')suggestedRaw = localStorage.getItem(TODAY_SUGGESTED_KEY) || '';
-  }catch(_){}
-  const hideSig = typeof missedHideSignature === 'function' ? missedHideSignature() : '';
-  const todayHids = [...(_slippedTodayHids || [])].sort().join(',');
-  const weekRef = typeof _homeRenderedWeek !== 'undefined' ? _homeRenderedWeek : null;
-  const weekSig = weekRef ? (weekRef.generatedAt || weekRef.days?.length || 1) : 0;
-  const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0;
-  return {
-    key:JSON.stringify([
-      todayBase,base,dayLabel || 'today',isFuture,rev,hideSig,todayHids,weekSig,
-      Boolean(settings?.use24HourTime),Boolean(settings?.minimalMode),settings?.preset || ''
-    ]),
-    raw,suggestedRaw,isFuture,
-    dataRef:typeof loadReadonly === 'function' ? loadReadonly() : null,
-    settingsRef:settings,
-    weekRef
-  };
-}
-
-function slippedSheetParkActive(){
-  if(!_slippedCacheActive)return;
-  const content = document.getElementById('slipped-content');
-  if(content && _slippedCacheActive.nodes.length && _slippedCacheActive.nodes[0].parentElement === content){
-    for(const node of _slippedCacheActive.nodes)node.remove();
-  }
-  _slippedCacheActive = null;
-}
-
-function slippedSheetSaveCache(dayLabel,dayBase,hasRows){
-  const content = document.getElementById('slipped-content');
-  if(!content)return;
-  const meta = slippedSheetCacheKey(dayLabel,dayBase);
-  if(!hasRows){
-    _slippedSheetCache.delete(meta.key);
-    _slippedCacheActive = null;
-    return;
-  }
-  const head = document.querySelector('#slipped-sheet .context-sheet-head');
-  const entry = {
-    ...meta,
-    dayLabel,dayBase,
-    minute:Math.floor(Date.now() / 60000),
-    head:{
-      eyebrow:head?.querySelector('.sheet-eyebrow')?.textContent || '',
-      title:document.getElementById('slipped-title')?.textContent || '',
-      subText:head?.querySelector('.sheet-sub')?.textContent || '',
-      subHidden:Boolean(head?.querySelector('.sheet-sub')?.hidden),
-      iconClass:head?.querySelector('.context-sheet-icon i')?.className || 'ti ti-arrow-back-up'
-    },
-    nodes:Array.from(content.children)
-  };
-  _slippedSheetCache.delete(meta.key);
-  _slippedSheetCache.set(meta.key,entry);
-  while(_slippedSheetCache.size > SLIPPED_CACHE_LIMIT){
-    _slippedSheetCache.delete(_slippedSheetCache.keys().next().value);
-  }
-  _slippedCacheActive = entry;
-}
-
-function slippedSheetReadCache(dayLabel,dayBase){
-  const meta = slippedSheetCacheKey(dayLabel,dayBase);
-  const entry = _slippedSheetCache.get(meta.key);
-  if(!entry)return null;
-  if(entry.raw !== meta.raw || entry.suggestedRaw !== meta.suggestedRaw
-    || entry.dataRef !== meta.dataRef || entry.settingsRef !== meta.settingsRef
-    || entry.weekRef !== meta.weekRef){
-    _slippedSheetCache.delete(meta.key);
-    return null;
-  }
-  _slippedSheetCache.delete(meta.key);
-  _slippedSheetCache.set(meta.key,entry);
-  return entry;
-}
-
 function fillSlippedSheet(){
   const content = document.getElementById('slipped-content');
   if(!content)return {visible:[], hidden:[], unplaced:[]};
-  slippedSheetParkActive();
   const dayLabel = _slippedSheetDayLabel || 'today';
   const todayBase = dayStart(Date.now());
   const isFuture = _slippedSheetDayBase != null && dayStart(_slippedSheetDayBase) > todayBase;
   const data = typeof loadReadonly === 'function' ? loadReadonly() : load();
   const dropped = !isFuture && typeof collectDroppedItems === 'function'
-    ? collectDroppedItems(data, sortSettings, _slippedTodayHids)
+    ? collectDroppedItems(data, sortSettings, _slippedTodayHids, Date.now(), {defer:true})
     : [];
   const {visible, hidden} = isFuture ? {visible:[], hidden:[]} : partitionDroppedItems(dropped);
   const unplaced = isFuture
@@ -1070,16 +991,14 @@ function fillSlippedSheet(){
     content.appendChild(head3);
     content.appendChild(renderDroppedPanel(unplaced,{unplaced:true,future:isFuture},data));
   }
-  slippedSheetSaveCache(dayLabel,_slippedSheetDayBase,Boolean(visible.length || hidden.length || unplaced.length));
   return {visible, hidden, unplaced};
 }
 
 function refreshSlippedSheet(){
   const sheet = document.getElementById('slipped-sheet');
   if(!sheet || !sheet.classList.contains('open'))return;
-  if($('slipped-content').hasAttribute('aria-busy'))return;
   const {visible, hidden, unplaced} = fillSlippedSheet();
-  if(!visible.length && !hidden.length && !unplaced.length)closeSheet('slipped-sheet');
+  if(!visible.length && !hidden.length && !unplaced.length && !plannerProjectionPending())closeSheet('slipped-sheet');
 }
 
 function toggleMissedHide(item, hide){
@@ -1106,48 +1025,13 @@ function openSlippedSheet(items,dayLabel,dayBase = null){
   _slippedSheetDayLabel = dayLabel || (typeof items === 'string' ? items : 'today');
   _slippedSheetDayBase = dayBase != null ? dayStart(dayBase) : null;
   const wrap = document.getElementById('slipped-sheet');
-  const content = document.getElementById('slipped-content');
-  if(!wrap?.classList.contains('open') && content){
-    const cached = slippedSheetReadCache(_slippedSheetDayLabel,_slippedSheetDayBase);
-    if(cached && cached.nodes.length){
-      const head = document.querySelector('#slipped-sheet .context-sheet-head');
-      if(head){
-        const eyebrow = head.querySelector('.sheet-eyebrow');
-        if(eyebrow)eyebrow.textContent = cached.head.eyebrow;
-        const title = document.getElementById('slipped-title');
-        if(title)title.textContent = cached.head.title;
-        const sub = head.querySelector('.sheet-sub');
-        if(sub){ sub.textContent = cached.head.subText; sub.hidden = cached.head.subHidden; }
-        const icon = head.querySelector('.context-sheet-icon i');
-        if(icon)icon.className = cached.head.iconClass;
-      }
-      content.removeAttribute('aria-busy');
-      if(content.firstElementChild !== cached.nodes[0]){
-        slippedSheetParkActive();
-        content.replaceChildren(...cached.nodes);
-      }
-      _slippedCacheActive = cached;
-      openSheet('slipped-sheet',{reopen:()=>openSlippedSheet(items,dayLabel,dayBase)});
-      const staleMinute = !cached.isFuture && cached.minute !== Math.floor(Date.now() / 60000);
-      const sequence = wrap.dataset.backSequence;
-      if(staleMinute && typeof afterSheetEntry === 'function'){
-        afterSheetEntry('slipped-sheet',()=>{
-          if(!wrap.classList.contains('open') || sequence !== wrap.dataset.backSequence)return;
-          refreshSlippedSheet();
-        });
-      }
-      return;
-    }
-    slippedSheetParkActive();
+  const alreadyOpen = Boolean(wrap?.classList.contains('open'));
+  fillSlippedSheet();
+  openSheet('slipped-sheet',{reopen:()=>openSlippedSheet(items,dayLabel,dayBase)});
+  if(!alreadyOpen){
+    const panel = wrap?.querySelector('.context-sheet');
+    if(panel)panel.scrollTop = 0;
   }
-  openDayContextPage('slipped',()=>{
-    const future = _slippedSheetDayBase > dayStart(Date.now());
-    const head = document.querySelector('#slipped-sheet .context-sheet-head');
-    head.querySelector('.sheet-eyebrow').textContent = future ? 'Agenda' : 'Today’s review';
-    head.querySelector('.sheet-name').textContent = (future ? 'not placed' : 'missed') + ' · ' + _slippedSheetDayLabel;
-    head.querySelector('.sheet-sub').hidden = true;
-    head.querySelector('.context-sheet-icon i').className = future ? 'ti ti-calendar-off' : 'ti ti-arrow-back-up';
-  },fillSlippedSheet);
 }
 
 function formatFreeDuration(minutes){
@@ -1991,149 +1875,26 @@ function renderFreeTimeContent(info,dayLabel,view){
   if(sheet && prevScroll > 0)sheet.scrollTop = prevScroll;
 }
 
-// Bounded in-memory cache of clean default Open Hours panels. Any fit-checker
-// interaction invalidates the active entry so fresh reopens stay clean.
-const FREE_TIME_CACHE_LIMIT = 6;
-const _freeTimeSheetCache = new Map();
-let _freeTimeCacheActive = null;
-
-function freeTimeIsDefaultView(view){
-  return !view || (!view.startClock && !view.endClock && !view.expanded && !view.rerun
-    && !(view.weatherKeys && view.weatherKeys.length) && !view.weatherOpen && !view.pendingWeek);
-}
-
-function freeTimeSheetCacheKey(key){
-  const todayBase = dayStart(Date.now());
-  const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
-  let raw = '';
-  try{ if(typeof KEY === 'string')raw = localStorage.getItem(KEY) || ''; }catch(_){}
-  const weekRef = typeof _homeRenderedWeek !== 'undefined' ? _homeRenderedWeek : null;
-  const ovWeekRef = typeof _overviewWeekSnapshot !== 'undefined' ? _overviewWeekSnapshot : null;
-  const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0;
-  return {
-    cacheKey:JSON.stringify([
-      key,todayBase,rev,Boolean(settings?.use24HourTime),
-      settings?._weatherContext?.revision || 0,
-      weekRef ? (weekRef.generatedAt || weekRef.days?.length || 1) : 0,
-      ovWeekRef ? (ovWeekRef.generatedAt || ovWeekRef.days?.length || 1) : 0
-    ]),
-    raw,
-    dataRef:typeof loadReadonly === 'function' ? loadReadonly() : null,
-    settingsRef:settings,
-    weekRef,
-    ovWeekRef
-  };
-}
-
-function freeTimeParkActive(){
-  if(!_freeTimeCacheActive)return;
-  const content = document.getElementById('free-time-content');
-  if(content && _freeTimeCacheActive.panel && _freeTimeCacheActive.panel.parentElement === content){
-    _freeTimeCacheActive.panel.remove();
-  }
-  _freeTimeCacheActive = null;
-}
-
-function invalidateFreeTimeActiveCache(){
-  if(!_freeTimeCacheActive)return;
-  _freeTimeSheetCache.delete(_freeTimeCacheActive.cacheKey);
-  _freeTimeCacheActive = null;
-}
-
-if(typeof document !== 'undefined'){
-  for(const type of ['input','change']){
-    document.addEventListener(type,event=>{
-      if(event.target?.closest?.('#free-time-content'))invalidateFreeTimeActiveCache();
-    },true);
-  }
-  document.addEventListener('click',event=>{
-    if(event.target?.closest?.('#free-time-weather,#free-time-content .free-gap-row,#free-time-content .free-fit-toggle,#free-time-content .free-fit-check,#free-time-content .free-fit-clear')){
-      invalidateFreeTimeActiveCache();
-    }
-  },true);
-}
-
-function openFreeTimeSheet(info,dayLabel,view){
+function openFreeTimeSheet(info,dayLabel,view,openOpts = {}){
   const key = view?.dayKey || (info?.windowStart != null ? dateKey(dayStart(info.windowStart)) : null);
   _freeTimeView = {...(view || {}),dayKey:key};
-  freeTimeParkActive();
-  renderFreeTimeContent(info,dayLabel,_freeTimeView);
-  const content = document.getElementById('free-time-content');
-  const panel = content?.querySelector(':scope > .free-panel');
-  if(key && panel && freeTimeIsDefaultView(_freeTimeView)){
-    const meta = freeTimeSheetCacheKey(key);
-    const weatherBtn = document.getElementById('free-time-weather');
-    const entry = {
-      ...meta,
-      dayKey:key,
-      isToday:key === dateKey(Date.now()),
-      minute:Math.floor(Date.now() / 60000),
-      title:document.getElementById('free-time-title')?.textContent || '',
-      weatherHidden:Boolean(weatherBtn?.hidden),
-      weatherExpanded:weatherBtn?.getAttribute('aria-expanded') || 'false',
-      view:{..._freeTimeView},
-      panel
-    };
-    _freeTimeSheetCache.delete(meta.cacheKey);
-    _freeTimeSheetCache.set(meta.cacheKey,entry);
-    while(_freeTimeSheetCache.size > FREE_TIME_CACHE_LIMIT){
-      _freeTimeSheetCache.delete(_freeTimeSheetCache.keys().next().value);
-    }
-    _freeTimeCacheActive = entry;
-  }
   const sheet = document.getElementById('free-time-sheet');
-  if(!sheet?.classList.contains('open'))openSheet('free-time-sheet');
+  const alreadyOpen = Boolean(sheet?.classList.contains('open'));
+  const panel = sheet?.querySelector('.context-sheet');
+  if(!alreadyOpen && panel)panel.scrollTop = 0;
+  renderFreeTimeContent(info,dayLabel,_freeTimeView);
+  if(!alreadyOpen){
+    openSheet('free-time-sheet',openOpts);
+    if(panel)panel.scrollTop = 0;
+  }
 }
 
 function openFreeTimeForDay(key,view){
   if(!key)return;
-  const preview = freeTimeDaySkeleton(key);
-  if(!Number.isFinite(preview.dayBase))return;
-  const wrap = document.getElementById('free-time-sheet');
-  const content = document.getElementById('free-time-content');
-  if(!wrap?.classList.contains('open') && content && freeTimeIsDefaultView(view)){
-    const meta = freeTimeSheetCacheKey(key);
-    const cached = _freeTimeSheetCache.get(meta.cacheKey);
-    if(cached && cached.raw === meta.raw && cached.dataRef === meta.dataRef
-      && cached.settingsRef === meta.settingsRef && cached.weekRef === meta.weekRef
-      && cached.ovWeekRef === meta.ovWeekRef && cached.panel){
-      _freeTimeSheetCache.delete(meta.cacheKey);
-      _freeTimeSheetCache.set(meta.cacheKey,cached);
-      const title = document.getElementById('free-time-title');
-      if(title)title.textContent = cached.title;
-      const weatherBtn = document.getElementById('free-time-weather');
-      if(weatherBtn){
-        weatherBtn.hidden = cached.weatherHidden;
-        weatherBtn.setAttribute('aria-expanded',cached.weatherExpanded);
-      }
-      content.removeAttribute('aria-busy');
-      if(content.firstElementChild !== cached.panel){
-        freeTimeParkActive();
-        content.replaceChildren(cached.panel);
-      }
-      _freeTimeCacheActive = cached;
-      _freeTimeView = {...cached.view};
-      openSheet('free-time-sheet',{reopen:()=>openFreeTimeForDay(key,view)});
-      const staleMinute = cached.isToday && cached.minute !== Math.floor(Date.now() / 60000);
-      const sequence = wrap.dataset.backSequence;
-      if(staleMinute && typeof afterSheetEntry === 'function'){
-        afterSheetEntry('free-time-sheet',()=>{
-          if(!wrap.classList.contains('open') || sequence !== wrap.dataset.backSequence)return;
-          fillFreeTimeForDay(key,view);
-        });
-      }
-      return;
-    }
-    freeTimeParkActive();
-  }
-  openDayContextPage('free-time',()=>{
-    _freeTimeView = null;
-    $('free-time-weather').hidden = true;
-    $('free-time-title').textContent = 'open time ' + freeTimeDayLabel(preview);
-  },()=>fillFreeTimeForDay(key,view));
+  fillFreeTimeForDay(key,view,{reopen:()=>openFreeTimeForDay(key,view)});
 }
 
-function fillFreeTimeForDay(key,view){
+function fillFreeTimeForDay(key,view,openOpts = {}){
   const day = freeTimeDayForKey(key);
   if(!day)return;
   const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
@@ -2142,14 +1903,23 @@ function fillFreeTimeForDay(key,view){
     : {gaps:[],busy:[],totalFreeMinutes:0,largestGapMinutes:0,windowStart:day.dayBase,windowEnd:day.dayBase + 86400000};
   const pendingWeek = !(day.timeline && day.timeline.length)
     && (typeof dayLogsCanPlan !== 'function' || dayLogsCanPlan(key));
-  openFreeTimeSheet(info,freeTimeDayLabel(day),{...(view || {}),dayKey:key,pendingWeek});
-  if(pendingWeek && typeof ensureOverviewWeekForDay === 'function')ensureOverviewWeekForDay(key);
+  openFreeTimeSheet(info,freeTimeDayLabel(day),{...(view || {}),dayKey:key,pendingWeek},openOpts);
+  if(pendingWeek && typeof ensureOverviewWeekForDay === 'function'){
+    const kick = ()=>ensureOverviewWeekForDay(key);
+    if(typeof isSheetEntering === 'function' && isSheetEntering('free-time-sheet') && typeof afterSheetEntry === 'function'){
+      afterSheetEntry('free-time-sheet',kick);
+    }else kick();
+  }
 }
 
 function refreshOpenFreeTimeSheet(filledKey){
   const sheet = document.getElementById('free-time-sheet');
   if(!sheet?.classList.contains('open') || !_freeTimeView || _freeTimeView.dayKey !== filledKey)return;
   if(!_freeTimeView.pendingWeek)return;
+  if(typeof isSheetEntering === 'function' && isSheetEntering('free-time-sheet') && typeof afterSheetEntry === 'function'){
+    afterSheetEntry('free-time-sheet',()=>refreshOpenFreeTimeSheet(filledKey));
+    return;
+  }
   const day = freeTimeDayForKey(filledKey);
   if(!(day && day.timeline && day.timeline.length))return;
   const live = captureFreeTimeView();
@@ -2355,6 +2125,75 @@ function compactHomeCardMeta(row){
   meta.appendChild(toggle);
 }
 
+// Keep immediate completion on the button itself. Other click observers
+// must see the in-place checkmark by the end of the tap.
+function onHomePulse(e){
+  const btn = e.currentTarget;
+  const row = btn.closest('.swipe-row');
+  e.stopPropagation();
+  if(Number(btn.dataset.ignorePulseClickUntil || 0) > Date.now()){
+    e.preventDefault();
+    return;
+  }
+  if(typeof homeSelectActive === 'function' && homeSelectActive()){
+    e.preventDefault();
+    if(row.dataset.hid)homeSelectToggle(row.dataset.hid);
+    return;
+  }
+  if(swipeOpenCard){
+    e.preventDefault();
+    closeAllSwipes();
+    return;
+  }
+  const idx = +btn.dataset.pulse;
+  const card = btn.closest('.ting-card');
+  quickLog(idx,card);
+}
+
+// The list survives agenda swaps. Card taps still belong to bindTap.
+$('list').addEventListener('click',e=>{
+  const btn = e.target.closest('.swipe-action,.card-action-btn');
+  const row = btn?.closest('.swipe-row');
+  if(!row)return;
+  e.stopPropagation();
+  const idx = +row.dataset.realIdx;
+  if(isScrollGuarded(btn))return;
+  if(btn.dataset.action === 'swipe-more'){
+    if(typeof toggleSwipeMore === 'function')toggleSwipeMore(btn);
+    return;
+  }
+  if(btn.classList.contains('swipe-action'))closeAllSwipes();
+  if(btn.dataset.action === 'plan')openSwipePlan(idx,Number(row.dataset.dayBase));
+  if(btn.dataset.action === 'open-link'){
+    const link = habitPrimaryLink(load()[idx]);
+    if(link)openHabitLink(link);
+  }
+  if(btn.dataset.action === 'pin')togglePin(idx);
+  if(btn.dataset.action === 'keep'){
+    if(typeof keepSampleHabit === 'function' && keepSampleHabit(idx)){
+      renderHomePresentationOnly();
+    }
+  }
+  if(btn.dataset.action === 'activity')openActivity(idx);
+  if(btn.dataset.action === 'snooze')openSnooze(idx);
+  if(btn.dataset.action === 'unsnooze')doUnsnooze(idx);
+  if(btn.dataset.action === 'nuke')doNuke(idx);
+  if(btn.dataset.action === 'timer'){
+    if(typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === idx){
+      if(typeof stopHabitTimer === 'function')stopHabitTimer(true,true);
+    }else if(typeof startHabitTimer === 'function'){
+      startHabitTimer(idx);
+    }
+  }
+  if(btn.dataset.action === 'reminders-off'){
+    const hid = load()[idx]?.hid;
+    if(hid && typeof nativeClearItemReminders === 'function')nativeClearItemReminders(`item:${hid}`);
+  }
+  if(btn.dataset.action === 'reminders-on'){
+    if(typeof openQuickReminders === 'function')openQuickReminders(idx);
+  }
+});
+
 function render(opts){
   const o = opts || {};
   if(!o.__quickLogPresolve && typeof cancelHomeQuickLogBatch === 'function'){
@@ -2395,7 +2234,6 @@ function render(opts){
   _homeRenderedWeek = null;
   _homeClassicAgendaDay = null;
   list.innerHTML = '';
-  list.classList.toggle('preserve-row-heights',Boolean(readingPosition));
   empty.onclick = null;
   setHomeEmptySamplesActive(false);
   // Search is habit lookup — the quota bar can't move while typing (only a
@@ -2526,6 +2364,10 @@ function render(opts){
   const appendTarget = searching ? document.createDocumentFragment() : list;
 
   let hintAvailable = !searching && !document.body.classList.contains('replica-display-mode');
+  // Today and tomorrow often show the same habit. Its activity strip is
+  // identical within one render, and all strips share the same date labels.
+  let trailDays;
+  const trails = new Map();
   const appendHabitCard = (realIdx,agendaRow,earlyReasonText,dayBase = null,scheduleLinkReason = '')=>{
     let h = data[realIdx];
     const appointment=isLocalAppointment(h) && agendaRow ? appointmentOccurrence(h,agendaRow.scheduledDay || dateKey(agendaRow.start)) : null;
@@ -2568,7 +2410,10 @@ function render(opts){
     const showTrail = minimal
       ? sortSettings.minimalShowTrailOnCards === true
       : sortSettings.showTrailOnCards !== false;
-    const trail = !event && h.type !== 'task' && showTrail ? cardTrail(h) : '';
+    if(!event && h.type !== 'task' && showTrail && !trails.has(realIdx)){
+      trails.set(realIdx,cardTrail(h,trailDays ??= homeTrailDays()));
+    }
+    const trail = trails.get(realIdx) || '';
     const showBreakableSlider = !minimal && isBreakableSliderRow(realIdx,agendaRow);
     const timerRunning = typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === realIdx;
     // Timer bar always shows while running — even on breakable crown cards —
@@ -2668,12 +2513,12 @@ function render(opts){
     // Breakable stacks the timer bar under the crown inside the same visual.
     const hasSession = Boolean(sessionHtml) && !isBreakable;
     row.innerHTML = `
-      <div class="swipe-actions swipe-actions-left">
+      <div inert class="swipe-actions swipe-actions-left">
         <div class="swipe-action-strip" role="group" aria-label="${event?'event links':'session, planning and history'}">
           ${leftSwipeHtml}
         </div>
       </div>
-      <div class="swipe-actions swipe-actions-right">
+      <div inert class="swipe-actions swipe-actions-right">
         <div class="swipe-action-strip" role="group" aria-label="visibility and reminders">
           ${rightSwipeHtml}
         </div>
@@ -2722,7 +2567,7 @@ function render(opts){
     }
     if(!minimal && !isBreakable)compactHomeCardMeta(row);
     appendTarget.appendChild(row);
-    setupSwipe(row);
+    row.querySelector('[data-pulse]')?.addEventListener('click',onHomePulse);
     setupCardTap(row,realIdx);
     if(typeof setupEmojiLongPress === 'function')setupEmojiLongPress(row,realIdx,h);
     if(showBreakableSlider)setupBreakableCrown(row,realIdx);
@@ -2854,7 +2699,7 @@ function render(opts){
       if(day.dayBase > tomorrowBase)return;
       if(!seq.length && !day.isToday
         && !collectUnplacedAgendaItemsForDay(data,sortSettings,day.dayBase).length)return;
-      appendSectionHeader(list,homeWeekDayLabel(day,nowDate.getTime()),day,day.isToday ? weekTodayHids : null);
+      appendSectionHeader(list,homeWeekDayLabel(day,nowDate.getTime()),day,day.isToday ? weekTodayHids : null,data);
       for(let i = 0;i < seq.length;){
         const row = seq[i];
         if(row.kind === 'travel'){
@@ -3029,7 +2874,7 @@ function render(opts){
           const dayCtx = label === 'today'
             ? {dayBase:dayStart(Date.now()),isToday:true,dayKey:todayIso(),timeline:agendaRows}
             : null;
-          if(label)appendSectionHeader(list,label,dayCtx,label === 'today' ? todayHids : null);
+          if(label)appendSectionHeader(list,label,dayCtx,label === 'today' ? todayHids : null,data);
           sectionCat = sectionKey;
           if(label === 'today')todaySectionRendered = true;
           if(sectionKey !== 0)prevTodayLocId = null;
@@ -3112,11 +2957,10 @@ function render(opts){
           if(!minimal)setupDayCapacityHeader(header,dayStart(Date.now()),false);
           attachWeatherIndicator(header,dayContext);
           if(!minimal)attachFreeTimeIndicator(header,dayContext);
-          attachDroppedIndicator(header,list,todayHids);
+          attachDroppedIndicator(header,list,todayHids,data);
           if(header.classList.contains('has-dropped') || header.classList.contains('has-pill')
             || (plannerProjectionPending() && collectUnplacedAgendaItems(data,sortSettings,[]).length)){
             list.prepend(header);
-            fitDayHeaderChips(header);
           }
         }
       }
@@ -3129,90 +2973,17 @@ function render(opts){
     appendHomeSearchActions(list,searchQuery.trim());
   }else appendHomeSamplesLink(list);
 
+  // At roughly fifty cards, fully laying out a new feed starts to cost
+  // more than one frame. Restoring a reading anchor always needs real heights.
+  list.classList.toggle('estimate-row-heights',!readingPosition && list.childElementCount > 50);
+
   // Fresh headers may already sit stuck at the viewport top (background
   // refresh mid-scroll) — set their tone before the next scroll tick.
-  if(!searching)updateStuckSectionHeaders();
+  if(!searching){
+    list.querySelectorAll('.section-header.has-context').forEach(fitDayHeaderChips);
+    updateStuckSectionHeaders();
+  }
 
-  list.querySelectorAll('[data-pulse]').forEach(btn=>{
-    btn.addEventListener('click',e=>{
-      e.stopPropagation();
-      if(Number(btn.dataset.ignorePulseClickUntil || 0) > Date.now()){
-        e.preventDefault();
-        return;
-      }
-      if(typeof homeSelectActive === 'function' && homeSelectActive()){
-        e.preventDefault();
-        const row = btn.closest('.swipe-row');
-        if(row && row.dataset.hid)homeSelectToggle(row.dataset.hid);
-        return;
-      }
-      if(swipeOpenCard){
-        e.preventDefault();
-        closeAllSwipes();
-        return;
-      }
-      const idx = +btn.dataset.pulse;
-      const card = btn.closest('.ting-card');
-      quickLog(idx,card);
-    });
-  });
-
-  list.querySelectorAll('.swipe-action').forEach(btn=>{
-    btn.addEventListener('click',e=>{
-      e.stopPropagation();
-      if(isScrollGuarded(btn))return;
-      if(btn.dataset.action === 'swipe-more'){
-        if(typeof toggleSwipeMore === 'function')toggleSwipeMore(btn);
-        return;
-      }
-      const row = btn.closest('.swipe-row');
-      const idx = +row.dataset.realIdx;
-      closeAllSwipes();
-      if(btn.dataset.action === 'plan')openSwipePlan(idx,Number(row.dataset.dayBase));
-      if(btn.dataset.action === 'open-link'){
-        const link = habitPrimaryLink(load()[idx]);
-        if(link)openHabitLink(link);
-      }
-      if(btn.dataset.action === 'pin')togglePin(idx);
-      if(btn.dataset.action === 'keep'){
-        if(typeof keepSampleHabit === 'function' && keepSampleHabit(idx)){
-          renderHomePresentationOnly();
-        }
-      }
-      if(btn.dataset.action === 'activity')openActivity(idx);
-      if(btn.dataset.action === 'snooze')openSnooze(idx);
-      if(btn.dataset.action === 'unsnooze')doUnsnooze(idx);
-      if(btn.dataset.action === 'nuke')doNuke(idx);
-      if(btn.dataset.action === 'timer'){
-        if(typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === idx){
-          if(typeof stopHabitTimer === 'function')stopHabitTimer(true,true);
-        }else if(typeof startHabitTimer === 'function'){
-          startHabitTimer(idx);
-        }
-      }
-      if(btn.dataset.action === 'reminders-off'){
-        const hid = load()[idx]?.hid;
-        if(hid && typeof nativeClearItemReminders === 'function')nativeClearItemReminders(`item:${hid}`);
-      }
-      if(btn.dataset.action === 'reminders-on'){
-        if(typeof openQuickReminders === 'function')openQuickReminders(idx);
-      }
-    });
-  });
-  list.querySelectorAll('.card-action-btn').forEach(btn=>{
-    btn.addEventListener('click',e=>{
-      e.stopPropagation();
-      const idx = +btn.closest('.swipe-row').dataset.realIdx;
-      if(btn.dataset.action === 'activity')openActivity(idx);
-      if(btn.dataset.action === 'snooze')openSnooze(idx);
-      if(btn.dataset.action === 'unsnooze')doUnsnooze(idx);
-      if(btn.dataset.action === 'nuke')doNuke(idx);
-      if(btn.dataset.action === 'reminders-off'){
-        const hid = load()[idx]?.hid;
-        if(hid && typeof nativeClearItemReminders === 'function')nativeClearItemReminders(`item:${hid}`);
-      }
-    });
-  });
   if(!searching && typeof renderWeekOnHome === 'function')renderWeekOnHome();
   if(typeof renderOverview === 'function' && _homeRenderedWeek && Array.isArray(_homeRenderedWeek.days)
     && _homeRenderedWeek !== _overviewSyncedWeekRef){

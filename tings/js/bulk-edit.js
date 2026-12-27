@@ -83,14 +83,9 @@ function openBulkEditWithSelection(hids, opts = {}){
   bulkChangeMode = wantAi ? 'ai' : 'manual';
   setBulkStep('change');
   renderBulkEditStep();
-  openSheet('bulk-edit-sheet');
-  if(wantAi){
-    if(typeof bulkAssistantEnsureLoaded === 'function')void bulkAssistantEnsureLoaded();
-    requestAnimationFrame(()=>{
-      const input = $('bulk-ai-input');
-      if(input && !input.disabled)input.focus({preventScroll:true});
-    });
-  }
+  const bulkFocusEl = wantAi ? $('bulk-ai-input') : null;
+  openSheet('bulk-edit-sheet',{focusEl:bulkFocusEl && !bulkFocusEl.disabled ? bulkFocusEl : null});
+  if(wantAi && typeof bulkAssistantEnsureLoaded === 'function')void bulkAssistantEnsureLoaded();
   return true;
 }
 
@@ -163,12 +158,14 @@ function setBulkChangeMode(mode){
   const aiDock = $('bulk-ai-dock');
   const searchDock = $('bulk-search-dock');
   const actionsBar = $('bulk-edit-actions');
-  if(rows)rows.hidden = onChange && next === 'ai';
-  if(aiPanel)aiPanel.hidden = !(onChange && next === 'ai');
-  if(aiDock)aiDock.hidden = !(onChange && next === 'ai');
-  if(searchDock)searchDock.hidden = onChange && next === 'ai';
-  if(actionsBar)actionsBar.hidden = onChange && next === 'ai';
-  if(onChange && next === 'ai'){
+  const composer = onChange && next === 'ai';
+  $('bulk-edit-sheet').classList.toggle('has-composer',composer);
+  if(rows)rows.hidden = composer;
+  if(aiPanel)aiPanel.hidden = !composer;
+  if(aiDock)aiDock.hidden = !composer;
+  if(searchDock)searchDock.hidden = composer;
+  if(actionsBar)actionsBar.hidden = composer;
+  if(composer){
     if(typeof bulkAssistantSyncSelection === 'function')bulkAssistantSyncSelection();
     if(typeof bulkAssistantEnsureLoaded === 'function')void bulkAssistantEnsureLoaded();
   }

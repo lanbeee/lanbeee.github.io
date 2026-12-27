@@ -51,12 +51,11 @@ function openValueLogSheet(idx,after,sessionMinutes,context = null){
   const noteEl = $('value-log-note');
   if(noteEl)noteEl.value = '';
   const hid = h?.hid;
+  const focusTarget = (valueLogMinutes != null && (!h || !h.trackValue)) ? noteEl : input;
   openSheet('value-log-sheet',{reopen:()=>{
     const index = load().findIndex(item=>item.hid === hid);
     if(index >= 0)openValueLogSheet(index,after,sessionMinutes,context);
-  }});
-  const focusTarget = (valueLogMinutes != null && (!h || !h.trackValue)) ? noteEl : input;
-  requestAnimationFrame(()=>focusTarget?.focus());
+  },focusEl:focusTarget});
 }
 function finishValueLog(opts){
   const idx = valueLogIdx;
@@ -118,7 +117,7 @@ $('value-log-sheet')?.addEventListener('click',e=>{
 
 /** Prompt for a value when trackValue is on, otherwise log immediately. */
 function requestLogTing(idx,after,opts){
-  const h = load()[idx];
+  const h = loadReadonly()[idx];
   if(!h || isEventItem(h))return;
   if(h.trackValue){
     openValueLogSheet(idx,after,opts && opts.minutes,opts || null);

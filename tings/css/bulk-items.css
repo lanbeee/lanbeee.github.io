@@ -61,13 +61,14 @@ body.minimal-mode [data-open-bulk-edit]{display:none !important;}
   bottom:auto;top:var(--compact-sheet-top,0px);
   height:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--compact-sheet-top,0px));
 }
-body.native-ios[data-pane-count="1"] #bulk-edit-sheet.sheet-entering:not(:focus-within){
-  height:100%;transition:none;
+body.native-ios[data-pane-count="1"] #bulk-edit-sheet{
+  inset:0;height:100%;padding-bottom:var(--keyboard-lift,0px);
 }
-@media (prefers-reduced-motion:no-preference){
-  body.native-ios[data-pane-count="1"] #bulk-edit-sheet{
-    transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
-  }
+body[data-pane-count="1"] #bulk-edit-sheet.sheet-exiting{
+  inset:0;height:100%;padding-bottom:var(--sheet-exit-pad,var(--keyboard-lift,0px));
+}
+body.native-ios[data-pane-count="1"] #bulk-edit-sheet.sheet-entering:not(:focus-within){
+  padding-bottom:0;transition:none;
 }
 body:is([data-pane-count="2"],[data-pane-count="3"]) #bulk-edit-sheet{
   top:max(var(--compact-sheet-top,0px),var(--desktop-chrome-top,0px));
@@ -409,13 +410,14 @@ body.fullpage-open .home-select-bar{
   border-color:color-mix(in srgb,var(--teal-icon,var(--accent,#4a9d8e)) 60%,var(--border));
 }
 .bulk-ai-inline-undo:disabled{opacity:0.45;cursor:default;}
-/* Keep the undo action toast clear of the Ask AI composer dock while the sheet is open. */
-body:has(#bulk-edit-sheet.open #bulk-ai-dock:not([hidden])) #action-toast{
+/* Keep Undo above the composer. A body-wide :has() made WebKit scan
+   the app whenever an unrelated field was hidden or revealed. */
+#bulk-edit-sheet.open.has-composer ~ #action-toast{
   bottom:auto;
   top:calc(var(--content-safe-top,0px) + 12px);
   transform:translate(-50%,-14px);
 }
-body:has(#bulk-edit-sheet.open #bulk-ai-dock:not([hidden])) #action-toast.show{
+#bulk-edit-sheet.open.has-composer ~ #action-toast.show{
   transform:translate(-50%,0);
 }
 .bulk-ai-stat{margin:4px 0 0;font-size:0.8rem;}

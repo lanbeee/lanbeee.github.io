@@ -266,7 +266,7 @@ function scrollDetailToNav(navKey,behavior = 'auto'){
 // Both modes use the browser's horizontal scrolling, on touchscreens and
 // trackpads alike. Only a width/page-set change realigns the selected tab;
 // height changes from the keyboard do not reset a native drag or its momentum.
-function bindDetailPagerScroll(pager){
+function bindDetailPagerScroll(pager,dotsWrap){
   if(pager.dataset.scrollBound === '1')return;
   pager.dataset.scrollBound = '1';
   let width = 0,pageSignature = '',alignDeferred = false;
@@ -300,45 +300,55 @@ function bindDetailPagerScroll(pager){
   };
   // Tab changes only move the highlight. The composer is shared, so
   // scrolling never needs to rebuild its suggestions or remeasure it.
-  const syncFromScroll = ()=>{
-    if(!$('detail-sheet')?.classList.contains('open') && getPane()?.dataset.activeSheet !== 'detail-sheet')return;
-    if(align() || !width)return;
-    const previousNav = detailCurrentNav();
+  pager.addEventListener('scroll',()=>{
+    const left = pager.scrollLeft;
+    _detailPagerScrolled = left > 1;
+    const sheet = $('detail-sheet');
+    if(!sheet?.classList.contains('open') && getPane()?.dataset.activeSheet !== 'detail-sheet')return;
+    // Native re-snapping can fire scroll before ResizeObserver. Read the
+    // width alongside the offset before revealing or populating any pages.
+    if(pager.clientWidth !== width && align())return;
+    if(!width)return;
+    const minimal = detailIsSingleView();
+    if(_detailPagerScrolled){
+      sheet.classList.remove('sheet-entering');
+      // The first swipe from Summary exposes only History. Leave the
+      // unrelated form and order list to their normal deferred paint.
+      if(_detailHydration)ensureDetailHydrated(!minimal && left <= width ? 'calendar' : 'all');
+    }
     let changed = false;
-    if(detailIsSingleView()){
-      const view = pager.scrollLeft >= width / 2 ? 'settings' : 'summary';
+    if(minimal){
+      const view = left >= width / 2 ? 'settings' : 'summary';
       if(view !== detailMinimalView()){
         detailNavigationRevision += 1;
         setDetailMinimalView(view);
         changed = true;
       }
     }else{
+      const index = Math.max(0,Math.round(left / width));
+      if(dotsWrap.children[index]?.classList.contains('on'))return;
+      const inner = getSheetInner('detail-sheet');
       const pages = visibleDetailPages(pager);
-      const nav = pages[Math.max(0,Math.min(pages.length - 1,Math.round(pager.scrollLeft / width)))]?.dataset.detailNav;
-      if(nav && nav !== previousNav){
+      const nav = pages[Math.min(pages.length - 1,index)]?.dataset.detailNav;
+      if(nav && nav !== inner.dataset.fullNav){
         detailNavigationRevision += 1;
-        getSheetInner('detail-sheet').dataset.fullNav = nav;
+        inner.dataset.fullNav = nav;
         changed = true;
       }
     }
     if(changed)updateDetailPagerDots({syncDock:false});
-  };
-  pager.addEventListener('scroll',()=>{
-    _detailPagerScrolled = pager.scrollLeft > 1;
-    if(_detailPagerScrolled){
-      // A swipe can expose the next panel before the selected tab changes.
-      $('detail-sheet').classList.remove('sheet-entering');
-      if(typeof ensureDetailHydrated === 'function')ensureDetailHydrated('all');
-    }
-    syncFromScroll();
   },{passive:true});
   new ResizeObserver(align).observe(pager);
   _detailPagerMutationObserver = new MutationObserver(align);
-  _detailPagerMutationObserver.observe(pager,{subtree:true,attributes:true,attributeFilter:['hidden']});
+  // Only hiding a page changes the snap targets. Toggling editor fields
+  // inside it must not force a new width measurement.
+  for(const page of pager.querySelectorAll('.detail-page')){
+    _detailPagerMutationObserver.observe(page,{attributes:true,attributeFilter:['hidden']});
+  }
 }
 
 function bindDetailPagerTabs(dotsWrap,pager){
-  bindDetailPagerScroll(pager);
+  bindDetailPagerScroll(pager,dotsWrap);
   if(dotsWrap.dataset.bound === '1')return;
   dotsWrap.dataset.bound = '1';
   dotsWrap.addEventListener('click',event=>{

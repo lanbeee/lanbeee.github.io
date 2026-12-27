@@ -45,6 +45,7 @@ if(typeof maybeClaimItemShareFromHash === 'function'){
   void maybeClaimItemShareFromHash().catch(()=>{});
 }
 if(window.TingsNative?.isNative && window.TingsNative.platform === 'ios'){
+  document.documentElement.classList.add('native-ios');
   document.body.classList.add('native-ios');
 }
 
@@ -379,8 +380,8 @@ function openAddSheetFromChrome(name){
     field.value = name.slice(0,field.maxLength).replace(/[\uD800-\uDBFF]$/,'');
     field.dispatchEvent(new Event('input',{bubbles:true}));
   }
-  openSheet('add-sheet',{skipEntryMotion:true});
-  $('ting-message').focus({preventScroll:true});
+  if(typeof revealAddActions === 'function')revealAddActions();
+  openSheet('add-sheet',{focusEl:$('ting-message')});
 }
 // Keep Add on click so Android WebView reliably opens the soft keyboard and
 // never blurs the focused name input on a trailing GestureTap.
@@ -636,6 +637,8 @@ function parseDateInput(value){
   const ts = new Date(`${value}T12:00:00`).getTime();
   return Number.isFinite(ts) ? ts : null;
 }
+// Leaving the name field should never leave the user waiting for actions.
+$('ting-message').addEventListener('blur',revealAddActions);
 // Keyboard Done finishes the name field; the explicit Add action saves the item.
 $('ting-message').addEventListener('keydown',e=>{
   if(e.key !== 'Enter' || e.isComposing)return;
@@ -1701,7 +1704,7 @@ const PULL_REFRESH_SLOP = 36;
     offset=0;
   }
   function onScroll(){
-    if(!host)return;
+    if(!host || document.documentElement.classList.contains('native-ios') || document.body.classList.contains('native-ios'))return;
     const now=performance.now(),dt=now-time,delta=host.scrollTop-top;
     if(!delta)return;
     if(!drag && dt>200){host=null;return;}
@@ -1733,7 +1736,8 @@ const PULL_REFRESH_SLOP = 36;
   pane.addEventListener('scroll',onScroll,{passive:true});
   document.addEventListener('touchstart',e=>{
     end();host=null;
-    if(reduced.matches || e.touches.length!==1 || !pane.contains(e.target)
+    if(reduced.matches || document.documentElement.classList.contains('native-ios') || document.body.classList.contains('native-ios')
+      || e.touches.length!==1 || !pane.contains(e.target)
       || document.querySelector('.sheet-wrap.open'))return;
     host=document.body.dataset.paneCount==='1' ? document.scrollingElement : pane;
     top=host.scrollTop;time=performance.now();speed=impact=0;
@@ -1788,7 +1792,9 @@ function stopPullRefreshMotion(){
 }
 function stepPullRefresh(time){
   const motion = pullRefreshMotion;
-  const dt = Math.min(.05,(motion.time ? time-motion.time : 8)/1000);
+  // Consecutive frame callbacks can share a timestamp during a viewport
+  // change. Keep the spring moving and never integrate backwards.
+  const dt = Math.min(.05,Math.max(1,motion.time ? time-motion.time : 8)/1000);
   motion.time = time;
   // Exact critically damped integration keeps velocity continuous even when
   // Android delivers touch samples in bursts. No per-frame easing jumps.

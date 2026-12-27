@@ -42,6 +42,8 @@ function timePickerUsesCustomUi(){
   if(typeof window !== 'undefined'){
     if(window.__tingsDisableTimePicker)return false;
     if(window.__tingsForceTimePicker)return true;
+    // The native iOS app uses UIKit's real <input type="time"> picker directly.
+    if(window.TingsNative?.isNative && window.TingsNative.platform === 'ios')return false;
   }
   if(typeof isIosDevice === 'function')return isIosDevice();
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
@@ -665,8 +667,10 @@ function bindTimePicker(){
   $('time-step-picker-done')?.addEventListener('click', ()=>closeTimePicker({commit:true, force:true}));
   $('time-step-picker-clear')?.addEventListener('click', ()=>closeTimePicker({clear:true, commit:true}));
   document.addEventListener('keydown', onTimePickerKey, true);
-  document.addEventListener('touchstart', onTimePickerActivate, {capture:true, passive:false});
-  document.addEventListener('pointerdown', onTimePickerActivate, {capture:true});
+  // Pointer events already cover touch. A second, cancelable touchstart
+  // would make unrelated scrolls wait on the main thread.
+  if(window.PointerEvent)document.addEventListener('pointerdown', onTimePickerActivate, {capture:true});
+  else if(timePickerUsesCustomUi())document.addEventListener('touchstart', onTimePickerActivate, {capture:true, passive:false});
   document.addEventListener('click', onTimePickerActivate, {capture:true});
   const proto = typeof HTMLInputElement !== 'undefined' ? HTMLInputElement.prototype : null;
   if(proto && typeof proto.showPicker === 'function' && !proto.__tingsTimePicker){
