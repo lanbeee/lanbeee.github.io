@@ -729,6 +729,25 @@ function revealSearchDock(dock){
   }
 }
 
+// Safari can report the smaller viewport well after the keyboard starts
+// covering the page. Keep the footer's flex space, but reveal its buttons
+// only once, at their final position. A hardware keyboard sends no resize.
+let addActionsFallback = 0;
+let addActionsSettle = 0;
+function revealAddActions(){
+  clearTimeout(addActionsFallback);
+  clearTimeout(addActionsSettle);
+  addActionsFallback = addActionsSettle = 0;
+  $('add-sheet').classList.remove('awaiting-add-keyboard');
+}
+function prepareAddActions(){
+  revealAddActions();
+  if(paneTierActive() || !matchMedia('(pointer:coarse)').matches
+    || document.body.classList.contains('keyboard-visible') || window.TingsCoach?.state().active)return;
+  $('add-sheet').classList.add('awaiting-add-keyboard');
+  addActionsFallback = setTimeout(revealAddActions,1000);
+}
+
 // Android SystemBars resizes the WebView itself; iOS keeps the WKWebView
 // full-screen and reports the exact docked keyboard overlap via
 // __tingsIosKeyboard so the window backdrop is never exposed.
@@ -841,6 +860,10 @@ function updateKeyboardLift(){
     returningSearchDock = null;
   }
   document.body.classList.toggle('keyboard-visible',Boolean(needsLift && imeHeight > 80 && Math.abs((viewport?.scale || 1) - 1) < 0.01));
+  if(addOpen && addActionsFallback && document.body.classList.contains('keyboard-visible')){
+    clearTimeout(addActionsSettle);
+    addActionsSettle = setTimeout(revealAddActions,iosInset ? Math.min(220,nativeIosKeyboardDuration) : 70);
+  }
   if(pickerOpen){
     picker.classList.toggle('kb-visible',picker.classList.contains('kb-open') && imeHeight > 80);
   }
@@ -1829,6 +1852,7 @@ document.addEventListener('click',e=>{
 
 // RENDER: closes a sheet or unmounts its pane
 function closeSheet(id){
+  if(id === 'add-sheet' && addActionsFallback)revealAddActions();
   if(id === 'day-logs-sheet')delete $(id).dataset.hideAgenda;
   sheetEnterMotions.get($(id))?.cancel();
   if(id === 'detail-sheet' && typeof invalidateDetailHydration === 'function')invalidateDetailHydration();

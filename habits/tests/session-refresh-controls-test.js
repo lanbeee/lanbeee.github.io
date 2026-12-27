@@ -63,7 +63,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
     const gesture=await page.evaluate(()=>{
       window.TingsNative={isNative:false};for(const sheet of document.querySelectorAll('.sheet-wrap.open'))closeSheet(sheet.id);window.scrollTo({top:0,behavior:'instant'});
       const send=(target,type,touches)=>target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:touches.map((p,i)=>new Touch({identifier:i,target,clientX:p[0],clientY:p[1]}))}));
-      const target=$('list');send(target,'touchstart',[[10,10]]);send(target,'touchmove',[[10,180]]);const ready=pullRefreshReady;send(target,'touchcancel',[]);const cancelled=!pullRefreshStart && !pullRefreshReady;
+      const target=$('list');send(target,'touchstart',[[10,10]]);send(target,'touchmove',[[10,250]]);const ready=pullRefreshReady;send(target,'touchcancel',[]);const cancelled=!pullRefreshStart && !pullRefreshReady;
       send(target,'touchstart',[[10,10]]);send(target,'touchmove',[[10,140],[20,150]]);const multi=!pullRefreshStart;
       const button=$('refresh-agenda');send(button,'touchstart',[[10,10]]);const control=!pullRefreshStart;
       send(target,'touchstart',[[10,10]]);send(target,'touchmove',[[100,30]]);const horizontal=!pullRefreshStart;
@@ -81,14 +81,32 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
     const card=page.locator('.ting-card').first();await card.waitFor({state:'visible'});
     const box=await card.boundingBox(),x=Math.round(box.x+box.width*.4),y=Math.round(box.y+Math.min(30,box.height/2));
     const touch=async(type,px=x,py=y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'||type==='touchCancel'?[]:[{x:px,y:py}]});
+    await page.waitForFunction(()=>pullRefreshStatus.hidden);
+    // A slight sideways start followed by vertical travel cannot claim a
+    // swipe, even if the finger drifts across the card later.
+    const vertical=await card.evaluate(target=>{
+      const send=(type,x,y)=>{
+        const point=new Touch({identifier:42,target,clientX:x,clientY:y});
+        return target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,
+          touches:type==='touchend'?[]:[point],changedTouches:[point]}));
+      };
+      send('touchstart',100,250);
+      const moves=[send('touchmove',111,246),send('touchmove',119,229),send('touchmove',198,208)];
+      send('touchend',198,208);
+      return moves.every(Boolean) && !target.closest('.swipe-row').dataset.swipeOpen && !target.style.transform;
+    });
+    assert.equal(vertical,true,'diagonal scroll remains native and leaves card closed');
     await touch('touchStart');await touch('touchMove',x,y+20);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    const early=await page.evaluate(()=>({visible:!pullRefreshStatus.hidden,angle:pullRefreshIcon.style.transform,transform:pullRefreshStatus.style.transform}));
-    assert.equal(early.visible,true,'feedback starts with the first small pull');
+    assert.equal(await page.evaluate(()=>pullRefreshStatus.hidden),true,'small overscroll leaves the indicator hidden');
     await touch('touchMove',x,y+80);
+    await page.waitForFunction(()=>!pullRefreshStatus.hidden,null,{timeout:2000});
+    const early=await page.evaluate(()=>({visible:!pullRefreshStatus.hidden,angle:pullRefreshIcon.style.transform,transform:pullRefreshStatus.style.transform}));
+    assert.equal(early.visible,true,'feedback starts on a deliberate pull');
+    await touch('touchMove',x,y+175);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await page.evaluate(()=>pullRefreshReady),false,'ordinary pull stays below the refresh threshold');
-    await touch('touchMove',x,y+175);
+    await touch('touchMove',x,y+240);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const armed=await page.evaluate(()=>({ready:pullRefreshReady,angle:pullRefreshIcon.style.transform,transform:pullRefreshStatus.style.transform}));
     assert.equal(armed.ready,true,'deliberate card drag arms refresh');
@@ -102,7 +120,10 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
     await page.waitForFunction(()=>!pullRefreshPromise && pullRefreshStatus.hidden);
     // A short pull springs home without refreshing, including when reduced
     // motion is requested. Retreating below the threshold also disarms it.
-    await touch('touchStart');await touch('touchMove',x,y+175);await touch('touchMove',x,y+25);
+    await touch('touchStart');await touch('touchMove',x,y+240);
+    await page.waitForFunction(()=>pullRefreshReady,null,{timeout:2000});
+    await touch('touchMove',x,y+25);
+    await page.waitForFunction(()=>!pullRefreshReady,null,{timeout:2000});
     assert.equal(await page.evaluate(()=>pullRefreshReady),false,'retreat disarms refresh');
     await touch('touchEnd');await page.waitForFunction(()=>pullRefreshStatus.hidden);
     assert.equal(await page.evaluate(()=>window.refreshGestureCalls),1,'short pull does not refresh');
@@ -113,19 +134,26 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
     // Exercise the root scroller at the narrowest phone width. A gesture
     // starting away from the top must never become a refresh on arrival.
     await page.setViewportSize({width:320,height:640});
-    await page.evaluate(()=>{$('list').style.minHeight='2400px';window.scrollTo({top:60,behavior:'instant'});});
+    await page.evaluate(()=>{$('list').style.minHeight='2400px';});
+    // Let responsive Home finish restoring its reading position.
+    await page.waitForTimeout(500);
+    await page.evaluate(()=>window.scrollTo({top:60,behavior:'instant'}));
     await touch('touchStart',150,250);
     assert.equal(await page.evaluate(()=>pullRefreshStart===null),true);
     await touch('touchMove',150,360);await touch('touchMove',150,460);await touch('touchEnd');
     await page.waitForFunction(()=>window.scrollY===0);
     assert.equal(await page.evaluate(()=>window.refreshGestureCalls),1);
-    for(const direction of [1,-1]){
-      await page.evaluate(dir=>window.scrollTo({top:dir===1?0:document.documentElement.scrollHeight,behavior:'instant'}),direction);
-      await touch('touchStart',150,300);await touch('touchMove',150,300+direction*95);
-      await page.waitForFunction(dir=>parseFloat($('list').style.translate.split(' ')[1])*dir>10,direction);
+    for(const dir of [1,-1]){
+      await page.evaluate(d=>window.scrollTo({top:d===1?0:document.documentElement.scrollHeight,behavior:'instant'}),dir);
+      await page.waitForFunction(d=>window.scrollY===(d===1?0:document.documentElement.scrollHeight-innerHeight),dir);
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await touch('touchStart',150,300);
+      for(const distance of [30,65,100])await touch('touchMove',150,300+dir*distance);
+      await page.waitForFunction(d=>parseFloat($('list').style.translate.split(' ')[1])*d>10,dir,{timeout:2000});
       await touch('touchEnd');
-      assert.ok(await page.evaluate(()=>$('list').getAnimations().some(a=>a.effect.getKeyframes()[0].translate)),'edge springs back on release');
-      await page.waitForFunction(()=>!$('list').style.translate && !$('list').getAnimations().some(a=>a.effect.getKeyframes()[0].translate));
+      await page.waitForFunction(()=>!$('list').style.translate && $('list').getAnimations().some(a=>a.effect.getKeyframes()[0].translate),null,{timeout:2000});
+      await page.waitForFunction(()=>getComputedStyle($('list')).translate==='none');
+      assert.equal(await page.evaluate(()=>window.refreshGestureCalls),1,'edge bounce alone never refreshes');
     }
     await page.evaluate(()=>{$('list').style.removeProperty('min-height');window.scrollTo({top:0,behavior:'instant'});});
     await page.emulateMedia({reducedMotion:'reduce'});

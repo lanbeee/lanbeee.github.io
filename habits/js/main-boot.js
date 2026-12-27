@@ -379,6 +379,7 @@ function openAddSheetFromChrome(name){
     field.value = name.slice(0,field.maxLength).replace(/[\uD800-\uDBFF]$/,'');
     field.dispatchEvent(new Event('input',{bubbles:true}));
   }
+  prepareAddActions();
   openSheet('add-sheet',{skipEntryMotion:true});
   $('ting-message').focus({preventScroll:true});
 }
@@ -636,6 +637,8 @@ function parseDateInput(value){
   const ts = new Date(`${value}T12:00:00`).getTime();
   return Number.isFinite(ts) ? ts : null;
 }
+// Leaving the name field should never leave the user waiting for actions.
+$('ting-message').addEventListener('blur',revealAddActions);
 // Keyboard Done finishes the name field; the explicit Add action saves the item.
 $('ting-message').addEventListener('keydown',e=>{
   if(e.key !== 'Enter' || e.isComposing)return;
@@ -1679,86 +1682,85 @@ window.addEventListener('scroll',updateHeaderOnScroll,{passive:true});
 let pullRefreshStart = null, pullRefreshReady = false, pullRefreshPromise = null;
 let pullRefreshAnimation = null, pullRefreshSpin = null, pullRefreshSpinLead = null;
 const pullRefreshMotion = {offset:0,angle:0,targetOffset:0,targetAngle:0,velocity:0,angleVelocity:0,frame:0,time:0};
-const PULL_REFRESH_THRESHOLD = 156;
-// Keep native momentum scrolling. Only move Home's content beyond a boundary,
-// leaving the toolbar, navigation and actual scroll position untouched.
-(function bindHomeEdges(){
+const PULL_REFRESH_THRESHOLD = 220;
+const PULL_REFRESH_SLOP = 36;
+// Keep scrolling native. Move only the list beyond an edge, then ease it
+// back once. WebViews can omit edge feedback even with overscroll enabled.
+(function bindHomeRebound(){
   const list=$('list'),pane=list.closest('.pane-list');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let drag=null,host=null,lastTop=0,lastTime=0,speed=0,until=0;
-  let frame=0,offset=0,spring=null;
-  function release(velocity=0){
-    cancelAnimationFrame(frame);frame=0;
-    if(!offset && !velocity)return;
-    const initial=offset;
-    offset=0;list.style.removeProperty('translate');
-    spring?.cancel();
-    if(reduced.matches)return;
-    // Damped oscillator with the incoming scroll velocity as its impulse.
-    const frames=[];
-    for(let i=0;i<=36;i++){
-      const t=i/60;
-      const y=i===36 ? 0 : Math.exp(-11*t)*(initial*Math.cos(16*t)
-        +(velocity+11*initial)/16*Math.sin(16*t));
-      frames.push({translate:`0 ${y}px`});
+  let host,drag,animation,top,time,speed,impact,offset=0;
+  function rebound(kick){
+    const frames=[{translate:`0 ${offset}px`}];
+    if(!offset && kick){
+      frames[0].easing='cubic-bezier(.15,.6,.35,1)';
+      frames.push({translate:`0 ${kick}px`,offset:.24});
     }
-    spring=list.animate(frames,{duration:600,easing:'linear'});
+    frames.at(-1).easing='cubic-bezier(.2,.75,.25,1)';
+    frames.push({translate:'0 0'});
+    animation?.cancel();
+    animation=list.animate(frames,{duration:offset ? 310 : 400});
+    list.style.removeProperty('translate');
+    offset=0;
   }
   function onScroll(){
-    const now=performance.now();
-    if(!host || now>until || reduced.matches)return;
-    const top=host.scrollTop,delta=top-lastTop,dt=now-lastTime;
+    if(!host)return;
+    const now=performance.now(),dt=now-time,delta=host.scrollTop-top;
     if(!delta)return;
+    if(!drag && dt>200){host=null;return;}
+    top=host.scrollTop;time=now;
     const edge=delta<0 ? top<=1 : top>=host.scrollHeight-host.clientHeight-1;
-    const current=delta*1000/Math.max(12,dt);
-    // The last frame is clipped by the boundary, so retain incoming speed.
-    const incoming=dt<80 && speed*delta>0 && Math.abs(speed)>Math.abs(current) ? speed : current;
-    lastTop=top;lastTime=now;speed=current;
-    until=now+160;
-    if(edge && !offset && !pullRefreshStart?.pulling && Math.abs(incoming)>100){
-      release(-Math.sign(delta)*Math.min(1400,Math.abs(incoming)*.85));
-    }else if(!edge){
-      spring?.cancel();
-      if(offset)release();
+    const incoming=dt<80 && delta*speed>0 ? Math.abs(speed) : 0;
+    speed=delta/Math.max(12,dt);
+    impact=0;
+    if(!edge){
+      animation?.cancel();
+      if(offset){list.style.removeProperty('translate');offset=0;}
+      return;
     }
+    // The last scroll sample is clipped at the boundary. Use the previous
+    // sample too, so a fast flick still has a visible, bounded rebound.
+    const velocity=Math.max(incoming,Math.abs(speed));
+    if(velocity<.12 || reduced.matches)return;
+    impact=-Math.sign(delta)*Math.min(delta<0 ? 23 : 30,7+velocity*12);
+    if(!drag){rebound(impact);host=null;}
+  }
+  function end(){
+    if(!drag)return;
+    drag=null;
+    if(offset || impact && performance.now()-time<120)rebound(impact);
+    if(impact)host=null;
+    impact=0;
   }
   window.addEventListener('scroll',onScroll,{passive:true});
   pane.addEventListener('scroll',onScroll,{passive:true});
-  function end(){
-    if(drag)release();
-    drag=null;
-  }
   document.addEventListener('touchstart',e=>{
     end();host=null;
     if(reduced.matches || e.touches.length!==1 || !pane.contains(e.target)
       || document.querySelector('.sheet-wrap.open'))return;
     host=document.body.dataset.paneCount==='1' ? document.scrollingElement : pane;
-    lastTop=host.scrollTop;lastTime=performance.now();until=lastTime+200;speed=0;
-    const touch=e.touches[0];
-    drag={x:touch.clientX,startY:touch.clientY,y:touch.clientY,origin:null,row:e.target.closest('.swipe-row')};
+    top=host.scrollTop;time=performance.now();speed=impact=0;
+    const {clientX:x,clientY:y}=e.touches[0];
+    drag={x,y,last:y,distance:0,row:e.target.closest('.swipe-row')};
   },{passive:true});
   document.addEventListener('touchmove',e=>{
     if(!drag)return;
-    until=performance.now()+200;
-    const touch=e.touches[0];
-    if(e.touches.length!==1 || Math.abs(touch.clientX-drag.x)>Math.max(16,Math.abs(touch.clientY-drag.startY))
+    const {clientX:x,clientY:y}=e.touches[0];
+    if(e.touches.length!==1 || Math.abs(x-drag.x)>Math.max(16,Math.abs(y-drag.y))
       || ['swipe','scrub','reorder'].includes(cardGestureOwner(drag.row))
-      || document.querySelector('.sheet-wrap.open')){end();host=null;return;}
-    const top=host.scrollTop,bottom=host.scrollHeight-host.clientHeight-top;
-    const y=touch.clientY,dy=y-drag.y;
-    if(drag.origin===null && Math.abs(y-drag.startY)<5)return;
-    if(drag.origin===null && ((top<=1 && dy>0) || (bottom<=1 && dy<0)))drag.origin=drag.y;
-    drag.y=y;
-    if(drag.origin===null)return;
-    const distance=y-drag.origin;
-    if(distance>0 ? top>1 : bottom>1){drag.origin=null;release();return;}
-    if(!frame)frame=requestAnimationFrame(()=>{
-      frame=0;
-      spring?.cancel();
-      const d=drag.y-drag.origin;
-      offset=Math.sign(d)*76*(1-Math.exp(-Math.abs(d)/185));
-      list.style.translate=`0 ${offset}px`;
-    });
+      || document.querySelector('.sheet-wrap.open')){
+      end();host=null;return;
+    }
+    const dy=y-drag.last;
+    drag.last=y;
+    const distance=drag.distance+dy;
+    const atEdge=distance>0 ? host.scrollTop<=1 : host.scrollTop>=host.scrollHeight-host.clientHeight-1;
+    drag.distance=atEdge ? distance : 0;
+    if(!drag.distance && !offset)return;
+    animation?.cancel();
+    const limit=distance>0 ? 42 : 58;
+    offset=Math.sign(distance)*limit*(1-Math.exp(-Math.abs(drag.distance)/150));
+    list.style.translate=`0 ${offset}px`;
   },{passive:true});
   document.addEventListener('touchend',end,{passive:true});
   document.addEventListener('touchcancel',()=>{end();host=null;},{passive:true});
@@ -1923,9 +1925,9 @@ document.addEventListener('touchmove',e=>{
   if(dy < -10 || dx > Math.max(16,Math.abs(dy)*.65)){cancelPullRefresh();return;}
   // Reaching the top during a scroll never converts it into a refresh.
   if(window.scrollY>1 || start.pane.scrollTop>1){cancelPullRefresh();return;}
-  if(dy<=8 && !start.pulling)return;
-  if(!e.cancelable){cancelPullRefresh();return;}
-  e.preventDefault();
+  // Observe the native overscroll, including non-cancelable moves after
+  // the browser takes over scrolling. Small pulls need no extra indicator.
+  if(dy<=PULL_REFRESH_SLOP && !start.pulling)return;
   start.pulling = true;
   if(owner === 'hold' && typeof cancelAgendaLongPress === 'function')cancelAgendaLongPress({silent:true});
   const distance = Math.max(0,dy);
@@ -1939,11 +1941,11 @@ document.addEventListener('touchmove',e=>{
     }
   }
   // One continuous resistance curve: no speed change at the trigger point.
-  const offset=116*(1-Math.exp(-distance/132));
+  const offset=116*(1-Math.exp(-Math.max(0,distance-PULL_REFRESH_SLOP)/145));
   setPullRefreshVisual(offset,offset*3.6);
   const label=pullRefreshReady ? 'Release to refresh' : 'Pull to refresh';
   if(pullRefreshLabel.textContent!==label)pullRefreshLabel.textContent=label;
-},{passive:false});
+},{passive:true});
 document.addEventListener('touchend',()=>{
   if(pullRefreshStart?.pulling && pullRefreshReady){
     pullRefreshStart=null;pullRefreshReady=false;void refreshHomeAgenda();

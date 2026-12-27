@@ -148,6 +148,11 @@ body[data-pane-count="1"] #add-sheet{background:var(--bg);}
 body.native-ios[data-pane-count="1"] .sheet-entering > :is(.add-sheet,.feedback-sheet):not(:focus-within){
   height:100%;max-height:100%;transition:none;
 }
+/* The global reduced-motion duration can animate inherited visibility
+   from the launch cover for one frame, blocking focus on the first tap. */
+@media (prefers-reduced-motion:reduce){
+  #add-sheet .add-content,#add-sheet .name-icon-row{transition-property:none;}
+}
 .add-content{
   flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
   overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
@@ -251,6 +256,14 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .add-content{
   border-radius:0;
   box-shadow:none;
   z-index:1;
+}
+@media (prefers-reduced-motion:no-preference){
+  body[data-pane-count="1"] #add-sheet.open .add-actions{
+    transition:opacity 150ms ease-out;
+  }
+}
+body[data-pane-count="1"] #add-sheet.open.awaiting-add-keyboard .add-actions{
+  visibility:hidden;opacity:0;transition:none;
 }
 body[data-pane-count="2"] .add-sheet .add-actions,
 body[data-pane-count="3"] .add-sheet .add-actions{
