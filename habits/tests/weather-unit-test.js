@@ -262,7 +262,7 @@ function assert(value,message){
   assert(agendaCompare.offered && agendaCompare.cleanBefore,'a timed day offers a dedicated comparison without cluttering the default chart');
   assert(agendaCompare.compared && agendaCompare.items===1 && agendaCompare.height>=110 && agendaCompare.trace,
     'day × weather opens a tall time-aligned agenda and weather trace');
-  assert(agendaCompare.label==='Park walk' && /09:30–10:30/.test(agendaCompare.detail) && /feels\s+10–11°C/.test(agendaCompare.detail),
+  assert(agendaCompare.label==='Park walk' && /9:30 AM–10:30 AM/.test(agendaCompare.detail) && /feels\s+10–11°C/.test(agendaCompare.detail),
     'the agenda block directly prints its name, exact interval, and weather across that interval');
   assert(agendaCompare.metricButtons===4,'the dedicated comparison can switch among all four weather measures');
   assert(agendaCompare.hiddenAgain && agendaCompare.chartStillOpen,'back to chart closes only the comparison and preserves the hourly chart');
@@ -295,7 +295,7 @@ function assert(value,message){
       const blocks=[...track.querySelectorAll('.weather-agenda-item')];
       const height=Math.round(track.getBoundingClientRect().height);
       const names=blocks.map(block=>block.querySelector('b')?.textContent || '');
-      const directDetails=blocks.every(block=>/\d{2}:\d{2}–\d{2}:\d{2} · feels/.test(block.querySelector('small')?.textContent || ''));
+      const directDetails=blocks.every(block=>/\d{1,2}(?::\d{2})? [AP]M–\d{1,2}(?::\d{2})? [AP]M · feels/.test(block.querySelector('small')?.textContent || ''));
       const tenthTop=parseFloat(blocks[9].style.top);
       document.querySelector('[data-weather-agenda-metric="precip"]').click();
       const rainHours=document.querySelectorAll('.weather-agenda-rain-hour').length;
@@ -362,8 +362,8 @@ function assert(value,message){
     && /^busy time sleep/.test(busyAndTiny.found.sleep.aria),
     'blocked times render as distinct busy blocks whose accessibility name says busy time');
   assert(/3 items · 1 busy time/.test(busyAndTiny.overview),'the overview separates items from busy times');
-  assert(busyAndTiny.firstHour==='00:00' && busyAndTiny.chartHeight>=1000,
-    'a midnight sleep block pulls the chart domain up to 00:00 so earlier hours are scrollable');
+  assert(busyAndTiny.firstHour==='12AM' && busyAndTiny.chartHeight>=1000,
+    'a midnight sleep block pulls the chart domain up to 12AM so earlier hours are scrollable');
   assert(busyAndTiny.found.tinyA.height>=19 && busyAndTiny.found.tinyA.height<40,
     'a tiny item wedged against the next block takes its own lane and still grows tall enough for its name');
   assert(busyAndTiny.found.tinyA.widthRatio<0.6 && busyAndTiny.found.tinyB.widthRatio<0.6,
@@ -446,7 +446,7 @@ function assert(value,message){
   },seeded);
   assert(!agendaNow.plainMarker && agendaNow.nowMarker,
     'the now marker renders only when the comparison carries a current timestamp');
-  assert(agendaNow.hasLine && /^now · \d{2}:\d{2}$/.test(agendaNow.lineText),
+  assert(agendaNow.hasLine && /^now · \d{1,2}:\d{2} [AP]M$/.test(agendaNow.lineText),
     'today’s comparison draws a labelled now line at the current time');
   const anchored=Math.abs(agendaNow.offset-31)<=12;
   const clamped=Math.abs(agendaNow.scrolled-agendaNow.maxScroll)<=1
@@ -797,7 +797,7 @@ function assert(value,message){
       precipMax:precipMeta.geom.yMax,precipBars};
   },seeded);
   assert(nearTail.count===5,'near-enriched hours stay on the chart (5 hourly points, not 2)');
-  assert(nearTail.hours.includes('13'),'the axis labels the final hour even when it is not a 3-hour tick');
+  assert(nearTail.hours.includes('1PM'),'the axis labels the final hour in 12-hour format on a short window');
   assert(nearTail.yMax>=25 && nearTail.secInBounds,'the chart frame spans the secondary series so gusts/actual stay inside');
   assert(nearTail.tempStacked==='140','the metric sheet pins its stacking tier inline when it opens');
   assert(nearTail.precipMax===100,'precipitation bars use the natural 0–100% scale');
@@ -1007,14 +1007,14 @@ function assert(value,message){
       event(svg,'pointermove',x+130);
       event(svg,'pointerup',x+130);
       const stayed=dateKey(_weatherContextDay)===beforeDay && !svg.classList.contains('is-scrubbing');
-      return scrubbing && touchBlocked && scrollLocked && stayed && Math.abs(first-x)<1.5 && second>first && second-first<6 && /09:30/.test(text) && /est\./.test(text);
+      return scrubbing && touchBlocked && scrollLocked && stayed && Math.abs(first-x)<1.5 && second>first && second-first<6 && /9:30 AM/.test(text) && /est\./.test(text);
     };
     const tapInspect=(id,meta)=>{
       const svg=chart(),x=meta.xs[0]+(meta.xs[1]-meta.xs[0])/2;
       event(svg,'pointerdown',x);
       event(svg,'pointerup',x);
       const lineX=Number(svg.querySelector('.scrubline').getAttribute('x1'));
-      return Math.abs(lineX-x)<1.5 && /09:30/.test(document.getElementById(id).innerText);
+      return Math.abs(lineX-x)<1.5 && /9:30 AM/.test(document.getElementById(id).innerText);
     };
     const first=dateKey(base);
     const next=plannerShiftDateKey(first,1);
@@ -1062,6 +1062,319 @@ function assert(value,message){
       glyphs:Object.values(glyphs).every(Boolean)};
   },seeded);
   for(const [key,ok] of Object.entries(gestures))assert(ok,'chart gestures · '+key);
+
+  // Week-scaled y-axis and cached-day swipe stability:
+  // 1) All days in the forecast week share the exact same y-axis domain on
+  //    both the main hourly chart and the metric drill-down (temp, wind, UV,
+  //    and overlays), so a cold/calm day sits visibly lower than a hot/windy
+  //    day when swiping between days, and gradients map in userSpaceOnUse.
+  // 2) Swiping forward and back across cached days (or tapping a chip back to
+  //    a swiped-away day) never leaves the chart stage stuck translated or
+  //    partially clipped/invisible once the entrance animation settles.
+  const weekScaleAndSwipe=await page.evaluate(async({base})=>{
+    const wait=ms=>new Promise(r=>setTimeout(r,ms));
+    const now=Date.now();
+    const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const samples=[],days=[];
+    const profiles=[
+      {t:3,f:2,w:6,g:10,uv:1,p:10,code:3},
+      {t:12,f:11,w:18,g:26,uv:4,p:30,code:2},
+      {t:20,f:19,w:28,g:40,uv:7,p:50,code:1},
+      {t:30,f:28,w:44,g:58,uv:9,p:20,code:0}
+    ];
+    for(let d=0;d<profiles.length;d++){
+      const dayBase=base+d*86400000;
+      const p=profiles[d];
+      for(const hour of [9,10,11]){
+        const step=hour-9;
+        samples.push({
+          ts:dayBase+hour*3600000,
+          temperature_2m:p.t+step,
+          apparent_temperature:p.f+step,
+          precipitation_probability:p.p,
+          precipitation:0,
+          snowfall:0,
+          wind_speed_10m:p.w+step,
+          wind_gusts_10m:p.g+step,
+          uv_index:p.uv+(step===1?1:0),
+          weather_code:p.code,
+          source:'weekly'
+        });
+      }
+      days.push({
+        ts:dayBase,key:dateKey(dayBase),weather_code:p.code,
+        temperature_2m_min:p.t,temperature_2m_max:p.t+2,
+        apparent_temperature_min:p.f,apparent_temperature_max:p.f+2,
+        precipitation_probability_max:p.p,precipitation_sum:0,snowfall_sum:0,
+        wind_speed_10m_max:p.w+2,wind_gusts_10m_max:p.g+2,uv_index_max:p.uv+1
+      });
+    }
+    localStorage.setItem(WEATHER_CACHE_KEY,JSON.stringify({
+      weekly:{lat:52.52,lng:13.405,fetchedAt:now-600000,timezone:tz,samples,days}
+    }));
+    saveSortSettings({...loadSortSettings(),weatherTempUnit:'c',weatherWindUnit:'kmh'});
+    sortSettings=loadSortSettings();
+    const day0Key=dateKey(base);
+    const day1Key=dateKey(base+86400000);
+    const day2Key=dateKey(base+2*86400000);
+    const day3Key=dateKey(base+3*86400000);
+    openWeatherContextSheet(base,null,'');
+    const pageSvg=()=>document.querySelector('#weather-overlay-host svg.weather-overlay-chart');
+    const readPageDomain=()=>({
+      yMin:_weatherPageChartMeta.geom.yMin,
+      yMax:_weatherPageChartMeta.geom.yMax,
+      yVal:_weatherPageChartMeta.yAt(_weatherPageChartMeta.primary[0]),
+      gradUnits:pageSvg()?.querySelector('linearGradient')?.getAttribute('gradientUnits') || ''
+    });
+    const pageTempDay0=readPageDomain();
+    switchWeatherContextDay(day3Key);
+    const pageTempDay3=readPageDomain();
+    // Switch to wind only on the page overlay chart and compare day 0 vs day 3.
+    document.querySelector('[data-weather-overlay="wind"]').click();
+    document.querySelector('[data-weather-overlay="temp"]').click();
+    const pageWindDay3=readPageDomain();
+    switchWeatherContextDay(day0Key);
+    const pageWindDay0=readPageDomain();
+    // Restore temp-only on page overlay chart.
+    document.querySelector('[data-weather-overlay="temp"]').click();
+    document.querySelector('[data-weather-overlay="wind"]').click();
+
+    // Check metric drill-down domains across day 0 vs day 3 for temp, wind, uv + overlay.
+    const readMetric=(metric,overlay=null)=>{
+      switchWeatherContextDay(day0Key);
+      document.querySelector(`#weather-context-content [data-weather-metric="${metric}"]`).click();
+      if(overlay && !_weatherMetricOverlays.includes(overlay)){
+        document.querySelector(`[data-weather-metric-overlay="${overlay}"]`).click();
+      }
+      const d0={yMin:_weatherChartMeta.geom.yMin,yMax:_weatherChartMeta.geom.yMax,
+        ov:_weatherChartMeta.overlays.find(o=>o.key===overlay)?.domain || null};
+      switchWeatherContextDay(day3Key);
+      const d3={yMin:_weatherChartMeta.geom.yMin,yMax:_weatherChartMeta.geom.yMax,
+        ov:_weatherChartMeta.overlays.find(o=>o.key===overlay)?.domain || null};
+      document.getElementById('weather-metric-close').click();
+      return {d0,d3};
+    };
+    const metricTemp=readMetric('temp','wind');
+    const metricWind=readMetric('wind');
+    const metricUv=readMetric('uv');
+
+    // Check cached-day swiping: swipe 0 -> 1 -> 2 -> 1 (cache hit) -> 0 (cache hit) -> chip to 1 (cache hit).
+    switchWeatherContextDay(day0Key);
+    const ptr=(svg,type,x,y=75)=>{
+      const pt=new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());
+      svg.dispatchEvent(new PointerEvent(type,{pointerId:99,pointerType:'touch',bubbles:true,clientX:pt.x,clientY:pt.y}));
+    };
+    const swipeAndCheck=async(from,to,dy=0)=>{
+      const svg=pageSvg();
+      ptr(svg,'pointerdown',from);
+      ptr(svg,'pointermove',Math.round((from+to)/2),75+Math.round(dy/2));
+      ptr(svg,'pointermove',to,75+dy);
+      ptr(svg,'pointerup',to,75+dy);
+      await wait(240);
+      const cur=pageSvg();
+      const stage=cur?.querySelector('.weather-chart-stage');
+      const cs=stage ? getComputedStyle(stage) : null;
+      return {
+        day:dateKey(_weatherContextDay),
+        inlineTransform:stage?.style.transform || '',
+        inlineOpacity:stage?.style.opacity || '',
+        inlineTransition:stage?.style.transition || '',
+        computedTransform:cs?.transform || '',
+        computedOpacity:cs?.opacity || '',
+        swipingClass:Boolean(cur?.classList.contains('is-swiping'))
+      };
+    };
+    const s1=await swipeAndCheck(280,40); // day 0 -> day 1
+    const s2=await swipeAndCheck(280,40); // day 1 -> day 2
+    const s3=await swipeAndCheck(40,280); // day 2 -> day 1 (cached!)
+    const s4=await swipeAndCheck(40,280); // day 1 -> day 0 (cached!)
+    // Also check tapping a day chip back to day 2 (previously swiped away from!).
+    document.querySelector(`#weather-context-content [data-weather-day="${day2Key}"]`).click();
+    await wait(50);
+    const chipStage=pageSvg()?.querySelector('.weather-chart-stage');
+    const chipCheck={
+      day:dateKey(_weatherContextDay),
+      inlineTransform:chipStage?.style.transform || '',
+      inlineOpacity:chipStage?.style.opacity || '',
+      computedTransform:chipStage ? getComputedStyle(chipStage).transform : ''
+    };
+    // Also check a slight thumb arc after entering horizontal swipe still commits cleanly.
+    const arcSvg=pageSvg();
+    ptr(arcSvg,'pointerdown',260,75);
+    ptr(arcSvg,'pointermove',230,77); // enters swipe mode (dx=-30, dy=2)
+    ptr(arcSvg,'pointermove',160,145); // slight vertical drift during swipe (dx=-100, dy=70)
+    ptr(arcSvg,'pointerup',160,145);
+    await wait(240);
+    const arcDay=dateKey(_weatherContextDay);
+    const arcStage=pageSvg()?.querySelector('.weather-chart-stage');
+    const arcClean=arcDay===day3Key && !arcStage?.style.transform && getComputedStyle(arcStage).transform==='none';
+
+    document.getElementById('weather-context-done').click();
+    const isClean=s=>!s.inlineTransform && !s.inlineOpacity && !s.inlineTransition
+      && !s.swipingClass && s.computedTransform==='none' && s.computedOpacity==='1';
+    return {
+      samePageTemp:pageTempDay0.yMin===pageTempDay3.yMin && pageTempDay0.yMax===pageTempDay3.yMax,
+      coldLowerThanHot:pageTempDay0.yVal>pageTempDay3.yVal+25,
+      userSpaceGrad:pageTempDay0.gradUnits==='userSpaceOnUse',
+      samePageWind:pageWindDay0.yMin===pageWindDay3.yMin && pageWindDay0.yMax===pageWindDay3.yMax && pageWindDay0.yMax>44,
+      sameMetricTemp:metricTemp.d0.yMin===metricTemp.d3.yMin && metricTemp.d0.yMax===metricTemp.d3.yMax,
+      sameMetricOverlay:metricTemp.d0.ov && metricTemp.d3.ov
+        && metricTemp.d0.ov.min===metricTemp.d3.ov.min && metricTemp.d0.ov.max===metricTemp.d3.ov.max,
+      sameMetricWind:metricWind.d0.yMin===metricWind.d3.yMin && metricWind.d0.yMax===metricWind.d3.yMax,
+      sameMetricUv:metricUv.d0.yMin===metricUv.d3.yMin && metricUv.d0.yMax===metricUv.d3.yMax,
+      swipeSequence:s1.day===day1Key && s2.day===day2Key && s3.day===day1Key && s4.day===day0Key,
+      allSwipesClean:[s1,s2,s3,s4].every(isClean),
+      chipBackClean:chipCheck.day===day2Key && !chipCheck.inlineTransform && !chipCheck.inlineOpacity && chipCheck.computedTransform==='none',
+      arcClean
+    };
+  },seeded);
+  assert(weekScaleAndSwipe.samePageTemp && weekScaleAndSwipe.coldLowerThanHot,
+    'main hourly temperature graph scales to the week so cool days sit visibly below warm days');
+  assert(weekScaleAndSwipe.userSpaceGrad,
+    'hourly overlay gradient uses userSpaceOnUse so colours stay accurate on the week scale');
+  assert(weekScaleAndSwipe.samePageWind,
+    'main hourly wind graph shares the week scale across calm and windy days');
+  assert(weekScaleAndSwipe.sameMetricTemp && weekScaleAndSwipe.sameMetricOverlay
+    && weekScaleAndSwipe.sameMetricWind && weekScaleAndSwipe.sameMetricUv,
+    'metric drill-down charts and their overlays keep a consistent week y-axis across days');
+  assert(weekScaleAndSwipe.swipeSequence && weekScaleAndSwipe.allSwipesClean,
+    'swiping forward and back across cached days resets the chart stage cleanly without clipping');
+  assert(weekScaleAndSwipe.chipBackClean,
+    'tapping a day chip back to a previously swiped-away cached day renders the full unshifted graph');
+  assert(weekScaleAndSwipe.arcClean,
+    'a locked horizontal swipe with slight vertical thumb drift still commits and lands cleanly');
+
+  // Pre-cached weather header (today + tomorrow) & Apple-style sparse 12h x-axis:
+  // 1) Cold-opening the weather page paints the real city, condition summary,
+  //    sky tone, and scene SVG immediately (no 'weather' / cloud flash while
+  //    the body is still aria-busy), including on tomorrow morning before a
+  //    fresh network refresh arrives.
+  // 2) Full-day hourly graphs show sparse 12-hour ticks (12AM, 6AM, 12PM, 6PM)
+  //    with vertical gridlines instead of crowded military hours, and respect
+  //    use24HourTime when explicitly enabled.
+  const headerAndAxis=await page.evaluate(async({base,tz})=>{
+    const realNow=Date.now;
+    const now=base+10*3600000;
+    Date.now=()=>now;
+    try{
+      const samples=[],days=[];
+      const specs=[
+        {code:0,t:14,f:13,w:10,uv:4,p:5},   // today: clear / sun
+        {code:63,t:9,f:7,w:24,uv:1,p:80}    // tomorrow: rain
+      ];
+      for(let d=0;d<specs.length;d++){
+        const dayBase=base+d*86400000;
+        const spec=specs[d];
+        for(let hour=0;hour<24;hour++){
+          samples.push({
+            ts:dayBase+hour*3600000,
+            temperature_2m:spec.t+Math.sin(hour/4)*3,
+            apparent_temperature:spec.f+Math.sin(hour/4)*3,
+            precipitation_probability:spec.p,
+            precipitation:spec.p>50 ? 1.2 : 0,
+            snowfall:0,
+            wind_speed_10m:spec.w,
+            wind_gusts_10m:spec.w+6,
+            uv_index:hour>=7 && hour<=18 ? spec.uv : 0,
+            weather_code:spec.code,
+            is_day:hour>=7 && hour<=18 ? 1 : 0
+          });
+        }
+        days.push({
+          ts:dayBase,key:dateKey(dayBase),weather_code:spec.code,
+          temperature_2m_min:spec.t-3,temperature_2m_max:spec.t+3,
+          apparent_temperature_min:spec.f-3,apparent_temperature_max:spec.f+3,
+          precipitation_probability_max:spec.p,precipitation_sum:spec.p>50 ? 10 : 0,
+          snowfall_sum:0,wind_speed_10m_max:spec.w,wind_gusts_10m_max:spec.w+6,
+          uv_index_max:spec.uv
+        });
+      }
+      const fetchedAt=now-15*60000;
+      const weekly={lat:52.52,lng:13.405,fetchedAt,timezone:tz,samples,days};
+      weatherCacheWrite({weekly});
+      saveSortSettings({...loadSortSettings(),weatherTempUnit:'c',use24HourTime:false,
+        homeCityName:'Berlin',homeCityLat:52.52,homeCityLng:13.405});
+      sortSettings=loadSortSettings();
+      weatherPrepHeaderCache(sortSettings,weekly);
+      const storedHeaders=weatherHeaderCacheRead();
+      const todayKey=dateKey(base);
+      const tomorrowKey=dateKey(base+86400000);
+
+      // Clear in-memory DOM cache so showWeatherContextPage takes the cold path.
+      _weatherContextCache.clear();
+      _weatherContextActiveCache=null;
+      showWeatherContextPage(base);
+      const coldTitle=document.getElementById('weather-context-title')?.textContent;
+      const coldEyebrow=document.getElementById('weather-context-eyebrow')?.textContent;
+      const coldSky=document.getElementById('weather-context-icon')?.closest('.context-sheet-head')?.dataset.sky;
+      const coldHasScene=Boolean(document.querySelector('#weather-context-icon svg'));
+      const coldSub=document.getElementById('weather-context-sub')?.textContent || '';
+      await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
+      const settledTitle=document.getElementById('weather-context-title')?.textContent;
+      const pageLabels=[...document.querySelectorAll('#weather-overlay-host svg.weather-overlay-chart .hour')].map(el=>el.textContent);
+      const pageGridLines=document.querySelectorAll('#weather-overlay-host svg.weather-overlay-chart .axis-grid').length;
+      const pageBaseline=Boolean(document.querySelector('#weather-overlay-host svg.weather-overlay-chart .axis-baseline'));
+      document.querySelector('#weather-context-content [data-weather-metric="temp"]').click();
+      const metricLabels=[...document.querySelectorAll('#weather-metric-content svg.weather-metric-chart .hour')].map(el=>el.textContent);
+      const metricGridLines=document.querySelectorAll('#weather-metric-content svg.weather-metric-chart .axis-grid').length;
+      document.getElementById('weather-metric-close').click();
+      document.getElementById('weather-context-done').click();
+
+      // Check 24-hour preference still works cleanly when enabled.
+      saveSortSettings({...loadSortSettings(),use24HourTime:true});
+      sortSettings=loadSortSettings();
+      openWeatherContextSheet(base,null,'');
+      const labels24=[...document.querySelectorAll('#weather-overlay-host svg.weather-overlay-chart .hour')].map(el=>el.textContent);
+      document.getElementById('weather-context-done').click();
+      saveSortSettings({...loadSortSettings(),use24HourTime:false});
+      sortSettings=loadSortSettings();
+
+      // Simulate opening the app TOMORROW morning (~22h later, past the 8h live
+      // TTL so settings._weatherContext is null before network refresh).
+      Date.now=()=>base+86400000+8*3600000;
+      sortSettings=loadSortSettings();
+      _weatherContextCache.clear();
+      _weatherContextActiveCache=null;
+      const tomorrowNoLiveCtx=!sortSettings._weatherContext;
+      showWeatherContextPage(base+86400000);
+      const tmrwTitle=document.getElementById('weather-context-title')?.textContent;
+      const tmrwEyebrow=document.getElementById('weather-context-eyebrow')?.textContent;
+      const tmrwSky=document.getElementById('weather-context-icon')?.closest('.context-sheet-head')?.dataset.sky;
+      const tmrwHasScene=Boolean(document.querySelector('#weather-context-icon svg'));
+      const tmrwSub=document.getElementById('weather-context-sub')?.textContent || '';
+      await new Promise(resolve=>afterSheetEntry('weather-context-sheet',resolve));
+      const tmrwSettledTitle=document.getElementById('weather-context-title')?.textContent;
+      document.getElementById('weather-context-done').click();
+
+      return {
+        preppedBoth:Boolean(storedHeaders?.days?.[todayKey] && storedHeaders?.days?.[tomorrowKey]),
+        coldTitle,coldEyebrow,coldSky,coldHasScene,coldSub,settledTitle,
+        pageLabels,pageGridLines,pageBaseline,metricLabels,metricGridLines,labels24,
+        tomorrowNoLiveCtx,tmrwTitle,tmrwEyebrow,tmrwSky,tmrwHasScene,tmrwSub,tmrwSettledTitle
+      };
+    }finally{
+      Date.now=realNow;
+      sortSettings=loadSortSettings();
+    }
+  },seeded);
+  assert(headerAndAxis.preppedBoth,
+    'weatherPrepHeaderCache persists prepped headers for both today and tomorrow');
+  assert(headerAndAxis.coldTitle===headerAndAxis.settledTitle && headerAndAxis.coldTitle!=='weather'
+    && headerAndAxis.coldEyebrow==='Berlin' && headerAndAxis.coldSky==='sun'
+    && headerAndAxis.coldHasScene && /updated/.test(headerAndAxis.coldSub),
+    'cold-opening the weather page paints the real header immediately with no placeholder flash');
+  assert(headerAndAxis.tomorrowNoLiveCtx && headerAndAxis.tmrwTitle===headerAndAxis.tmrwSettledTitle
+    && headerAndAxis.tmrwTitle!=='weather' && headerAndAxis.tmrwEyebrow==='Berlin'
+    && headerAndAxis.tmrwSky==='rain' && headerAndAxis.tmrwHasScene && /saved forecast/i.test(headerAndAxis.tmrwSub),
+    'opening tomorrow (as today) before a fresh fetch paints tomorrow\'s prepped header immediately');
+  assert(JSON.stringify(headerAndAxis.pageLabels)==='["12AM","6AM","12PM","6PM"]'
+    && headerAndAxis.pageGridLines===4 && headerAndAxis.pageBaseline,
+    'main hourly weather chart uses sparse 12-hour Apple-style x-axis ticks and vertical gridlines');
+  assert(JSON.stringify(headerAndAxis.metricLabels)==='["12AM","6AM","12PM","6PM"]'
+    && headerAndAxis.metricGridLines===4,
+    'metric drill-down chart uses matching sparse 12-hour x-axis ticks and vertical gridlines');
+  assert(JSON.stringify(headerAndAxis.labels24)==='["00","06","12","18"]',
+    'charts switch cleanly to sparse 24-hour labels when use24HourTime is enabled');
   assert(errors.length===0,'no page errors during unit switching');
 
   await browser.close();
