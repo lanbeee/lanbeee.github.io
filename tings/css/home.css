@@ -398,7 +398,7 @@ body[data-pane-count="3"] .section-header{
 .free-panel-value{font-weight:600;color:var(--text);}
 .free-panel-note{font-size:11px;color:var(--text3);padding:1px 8px;}
 /* The root owns phone scrolling. Suppress the browser's competing reload and
-   overscroll glow; Tings supplies the pull feedback on Home. */
+   overscroll glow while Home supplies its own edge rebound. */
 html{overscroll-behavior-y:none;}
 .pull-refresh-status{
   position:fixed;z-index:50;top:calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px)) + 8px);
@@ -407,6 +407,13 @@ html{overscroll-behavior-y:none;}
   background:var(--bg2);color:var(--teal-icon);border:1px solid var(--border);
   border-radius:50%;box-shadow:0 3px 12px #0002;pointer-events:none;
   will-change:transform,opacity;
+}
+.pull-refresh-status.is-armed,.pull-refresh-status.is-refreshing{
+  background:var(--teal-icon);color:var(--bg2);
+}
+@media (prefers-reduced-motion:no-preference){
+  .pull-refresh-status{transition:scale 220ms cubic-bezier(.2,1.8,.4,1),background-color 120ms,color 120ms;}
+  .pull-refresh-status.is-armed{scale:1.12;transform-origin:left center;}
 }
 .pull-refresh-icon{
   display:block;width:23px;height:23px;will-change:transform;

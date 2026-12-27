@@ -266,8 +266,14 @@ function setSettingsSearchOpen(open,focus = true){
 function revealSettingsSearchEntry(entry){
   if(!entry?.target?.isConnected)return;
   const target = entry.target;
+  // These three buttons only navigate. Keep the results in place for Back
+  // instead of expanding, scrolling and focusing the underlying settings.
+  if(target.matches('#open-locations-manager,#open-weather-manager,#open-busy-manager')){
+    $('settings-search-input')?.blur();
+    target.click();
+    return;
+  }
   setSettingsSearchOpen(false,false);
-  $('settings-search-input')?.blur();
   const section = target.closest('.settings-block');
   const body = section?.querySelector('.settings-collapse-body');
   const head = section?.querySelector('.settings-collapse-head');

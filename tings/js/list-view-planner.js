@@ -915,9 +915,9 @@ function optimizerHomeStateKey(data){
   return homePlannerStateKey(data);
 }
 
-// v8 replans cached weeks with incumbent-aware refinement.
-const HOME_AGENDA_CACHE_VERSION = 8;
-const HOME_AGENDA_CACHE_KEY = 'tings_home_agenda_cache_v8';
+// Rebuild weeks that predate the final due-gap and session repairs.
+const HOME_AGENDA_CACHE_VERSION = 10;
+const HOME_AGENDA_CACHE_KEY = 'tings_home_agenda_cache_v10';
 const HOME_AGENDA_CACHE_FRESH_MS = 10 * 60 * 1000;
 // A usable unplanned list is better than making a slow phone look frozen.
 // The worker keeps running and replaces this fallback with the planned week.
@@ -1551,6 +1551,8 @@ try{
   localStorage.removeItem('tings_home_agenda_cache_v5');
   localStorage.removeItem('tings_home_agenda_cache_v6');
   localStorage.removeItem('tings_home_agenda_cache_v7');
+  localStorage.removeItem('tings_home_agenda_cache_v8');
+  localStorage.removeItem('tings_home_agenda_cache_v9');
 }catch(_){}
 
 function showHomeAgendaLoading(){

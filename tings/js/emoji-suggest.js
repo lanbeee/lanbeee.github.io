@@ -1406,12 +1406,15 @@ function refreshEmojiPicker(state){
   const focusedEmoji = state.wrap.contains(document.activeElement) ? document.activeElement.textContent : null;
   const terms = emojiSearchText(state.search.value.trim());
   const entries = _emojiCatalog || state.fallback;
+  const selected = !terms.length ? state.input.value.trim() : '';
+  const suggested = !terms.length ? (_needleEmojiSuggestions.get(state.input.id) || []).filter(e=>e && e !== selected) : [];
+  const sig = `${terms.join(' ')}|${_emojiCatalog ? 1 : 0}|${_emojiCatalogFailed ? 1 : 0}|${_emojiCatalogPromise ? 1 : 0}|${selected}|${suggested.join(',')}`;
+  if(state.lastSig === sig && state.wrap.childElementCount > 0)return;
+  state.lastSig = sig;
   state.matches = entries.filter(entry=>terms.every(term=>entry.search.some(word=>word.startsWith(term))));
   // Keep a saved/custom icon and any Needle 3 semantic suggestions easy to find
   // at the top when opening the unfiltered picker.
   if(!terms.length){
-    const selected = state.input.value.trim();
-    const suggested = (_needleEmojiSuggestions.get(state.input.id) || []).filter(e=>e && e !== selected);
     const pinOrder = [selected, ...suggested].filter(Boolean);
     if(pinOrder.length){
       const byEmoji = new Map(state.matches.map(row=>[row.emoji,row]));
@@ -1479,8 +1482,9 @@ function renderGenericEmojiRow(containerId, inputId){
     status:document.getElementById(`${prefix}-emoji-status`),
     fallback:emojiPickerEntries([]),matches:[]};
   _emojiPickers.set(inputId,state);
-  const filter = ()=>{refreshEmojiPicker(state);void ensureEmojiCatalog();};
-  state.search.addEventListener('input',filter);
+  const filter = ()=>{refreshEmojiPicker(state);if(!_emojiCatalog)void ensureEmojiCatalog();};
+  state.search.addEventListener('input',event=>{if(!event.isComposing)filter();});
+  state.search.addEventListener('compositionend',filter);
   state.search.addEventListener('keydown',event=>{
     if(event.key === 'ArrowDown' || event.key === 'Enter'){
       event.preventDefault();

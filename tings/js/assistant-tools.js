@@ -3704,6 +3704,7 @@ function assistantClearEndpointFields(record, prefix){
 }
 
 function assistantWriteEndpointToRecord(record, prefix, end, data){
+  if(end && end.kind === 'keep')return;
   assistantClearEndpointFields(record, prefix);
   if(!end || end.kind === 'unset')return;
   let resolved = end;

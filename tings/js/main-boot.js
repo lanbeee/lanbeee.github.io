@@ -454,6 +454,11 @@ const scheduleSearchRender = () => {
   },SEARCH_RENDER_DEBOUNCE_MS);
 };
 $('habit-search').addEventListener('input',e=>{
+  if(e.isComposing)return;
+  searchQuery = e.target.value;
+  scheduleSearchRender();
+});
+$('habit-search').addEventListener('compositionend',e=>{
   searchQuery = e.target.value;
   scheduleSearchRender();
 });
@@ -1674,7 +1679,91 @@ window.addEventListener('scroll',updateHeaderOnScroll,{passive:true});
 let pullRefreshStart = null, pullRefreshReady = false, pullRefreshPromise = null;
 let pullRefreshAnimation = null, pullRefreshSpin = null, pullRefreshSpinLead = null;
 const pullRefreshMotion = {offset:0,angle:0,targetOffset:0,targetAngle:0,velocity:0,angleVelocity:0,frame:0,time:0};
-const PULL_REFRESH_THRESHOLD = 72;
+const PULL_REFRESH_THRESHOLD = 156;
+// Keep native momentum scrolling. Only move Home's content beyond a boundary,
+// leaving the toolbar, navigation and actual scroll position untouched.
+(function bindHomeEdges(){
+  const list=$('list'),pane=list.closest('.pane-list');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let drag=null,host=null,lastTop=0,lastTime=0,speed=0,until=0;
+  let frame=0,offset=0,spring=null;
+  function release(velocity=0){
+    cancelAnimationFrame(frame);frame=0;
+    if(!offset && !velocity)return;
+    const initial=offset;
+    offset=0;list.style.removeProperty('translate');
+    spring?.cancel();
+    if(reduced.matches)return;
+    // Damped oscillator with the incoming scroll velocity as its impulse.
+    const frames=[];
+    for(let i=0;i<=36;i++){
+      const t=i/60;
+      const y=i===36 ? 0 : Math.exp(-11*t)*(initial*Math.cos(16*t)
+        +(velocity+11*initial)/16*Math.sin(16*t));
+      frames.push({translate:`0 ${y}px`});
+    }
+    spring=list.animate(frames,{duration:600,easing:'linear'});
+  }
+  function onScroll(){
+    const now=performance.now();
+    if(!host || now>until || reduced.matches)return;
+    const top=host.scrollTop,delta=top-lastTop,dt=now-lastTime;
+    if(!delta)return;
+    const edge=delta<0 ? top<=1 : top>=host.scrollHeight-host.clientHeight-1;
+    const current=delta*1000/Math.max(12,dt);
+    // The last frame is clipped by the boundary, so retain incoming speed.
+    const incoming=dt<80 && speed*delta>0 && Math.abs(speed)>Math.abs(current) ? speed : current;
+    lastTop=top;lastTime=now;speed=current;
+    until=now+160;
+    if(edge && !offset && !pullRefreshStart?.pulling && Math.abs(incoming)>100){
+      release(-Math.sign(delta)*Math.min(1400,Math.abs(incoming)*.85));
+    }else if(!edge){
+      spring?.cancel();
+      if(offset)release();
+    }
+  }
+  window.addEventListener('scroll',onScroll,{passive:true});
+  pane.addEventListener('scroll',onScroll,{passive:true});
+  function end(){
+    if(drag)release();
+    drag=null;
+  }
+  document.addEventListener('touchstart',e=>{
+    end();host=null;
+    if(reduced.matches || e.touches.length!==1 || !pane.contains(e.target)
+      || document.querySelector('.sheet-wrap.open'))return;
+    host=document.body.dataset.paneCount==='1' ? document.scrollingElement : pane;
+    lastTop=host.scrollTop;lastTime=performance.now();until=lastTime+200;speed=0;
+    const touch=e.touches[0];
+    drag={x:touch.clientX,startY:touch.clientY,y:touch.clientY,origin:null,row:e.target.closest('.swipe-row')};
+  },{passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(!drag)return;
+    until=performance.now()+200;
+    const touch=e.touches[0];
+    if(e.touches.length!==1 || Math.abs(touch.clientX-drag.x)>Math.max(16,Math.abs(touch.clientY-drag.startY))
+      || ['swipe','scrub','reorder'].includes(cardGestureOwner(drag.row))
+      || document.querySelector('.sheet-wrap.open')){end();host=null;return;}
+    const top=host.scrollTop,bottom=host.scrollHeight-host.clientHeight-top;
+    const y=touch.clientY,dy=y-drag.y;
+    if(drag.origin===null && Math.abs(y-drag.startY)<5)return;
+    if(drag.origin===null && ((top<=1 && dy>0) || (bottom<=1 && dy<0)))drag.origin=drag.y;
+    drag.y=y;
+    if(drag.origin===null)return;
+    const distance=y-drag.origin;
+    if(distance>0 ? top>1 : bottom>1){drag.origin=null;release();return;}
+    if(!frame)frame=requestAnimationFrame(()=>{
+      frame=0;
+      spring?.cancel();
+      const d=drag.y-drag.origin;
+      offset=Math.sign(d)*76*(1-Math.exp(-Math.abs(d)/185));
+      list.style.translate=`0 ${offset}px`;
+    });
+  },{passive:true});
+  document.addEventListener('touchend',end,{passive:true});
+  document.addEventListener('touchcancel',()=>{end();host=null;},{passive:true});
+})();
+
 const pullRefreshStatus = document.createElement('div');
 pullRefreshStatus.className = 'pull-refresh-status';pullRefreshStatus.hidden = true;
 pullRefreshStatus.setAttribute('role','status');
@@ -1728,7 +1817,7 @@ async function settlePullRefresh(hide = false){
   const duration = reduced ? 0 : 500,frames = [];
   // A damped spring starts at the rendered position and finger velocity.
   // Keyframes run on the compositor, including while refresh rebuilds Home.
-  const displacement=motion.offset-target,decay=19,frequency=15;
+  const displacement=motion.offset-target,decay=12,frequency=18;
   const velocity=Math.max(-500,Math.min(500,motion.velocity));
   for(let i=0;i<=40;i++){
     const t=i/40*.5;
@@ -1765,6 +1854,7 @@ function startPullRefreshSpin(){
 function cancelPullRefresh(){
   const wasPulling = pullRefreshStart?.pulling;
   pullRefreshStart = null;pullRefreshReady = false;
+  pullRefreshStatus.classList.remove('is-armed');
   if(wasPulling && !pullRefreshPromise)void settlePullRefresh(true);
 }
 async function refreshHomeAgenda(){
@@ -1777,6 +1867,7 @@ async function refreshHomeAgenda(){
     paintPullRefresh(0,0);pullRefreshStatus.hidden=false;
   }
   pullRefreshLabel.textContent = 'Refreshing…';
+  pullRefreshStatus.classList.remove('is-armed');
   pullRefreshStatus.classList.add('is-refreshing');
   startPullRefreshSpin();
   const entrance = settlePullRefresh();
@@ -1817,7 +1908,7 @@ document.addEventListener('touchstart',e=>{
   const pane = target?.closest('.pane-list');
   // Track vertical card drags too; their horizontal swipes, dials and reorder
   // keep ownership. Form controls and open sheets never start a refresh.
-  pullRefreshStart = !pullRefreshPromise && e.touches.length === 1 && pane && !document.querySelector('.sheet-wrap.open')
+  pullRefreshStart = !pullRefreshPromise && e.touches.length === 1 && pane && window.scrollY<=1 && pane.scrollTop<=1 && !document.querySelector('.sheet-wrap.open')
     && !target.closest('button,input,select,textarea,a,[contenteditable],.swipe-actions,.breakable-progress,.agenda-drag-handle,.free-day-track')
     ? {x:e.touches[0].clientX,y:e.touches[0].clientY,id:e.touches[0].identifier,pane,row:target.closest('.swipe-row'),pulling:false} : null;
   pullRefreshReady = false;
@@ -1830,21 +1921,26 @@ document.addEventListener('touchmove',e=>{
     || ['swipe','scrub','reorder'].includes(owner)){cancelPullRefresh();return;}
   const touch=e.touches[0],dy=touch.clientY-start.y,dx=Math.abs(touch.clientX-start.x);
   if(dy < -10 || dx > Math.max(16,Math.abs(dy)*.65)){cancelPullRefresh();return;}
-  // A drag that scrolls to the top can continue pulling in the same gesture.
-  if(window.scrollY > 1 || start.pane.scrollTop > 1){
-    if(start.pulling){cancelPullRefresh();return;}
-    start.y=touch.clientY;start.x=touch.clientX;return;
-  }
-  if(dy <= 4 && !start.pulling)return;
+  // Reaching the top during a scroll never converts it into a refresh.
+  if(window.scrollY>1 || start.pane.scrollTop>1){cancelPullRefresh();return;}
+  if(dy<=8 && !start.pulling)return;
   if(!e.cancelable){cancelPullRefresh();return;}
   e.preventDefault();
   start.pulling = true;
   if(owner === 'hold' && typeof cancelAgendaLongPress === 'function')cancelAgendaLongPress({silent:true});
   const distance = Math.max(0,dy);
-  pullRefreshReady=distance >= PULL_REFRESH_THRESHOLD;
+  const ready=distance >= PULL_REFRESH_THRESHOLD-(pullRefreshReady ? 20 : 0);
+  if(ready!==pullRefreshReady){
+    pullRefreshReady=ready;
+    pullRefreshStatus.classList.toggle('is-armed',ready);
+    if(ready && !start.ticked){
+      start.ticked=true;
+      navigator.vibrate?.(10);
+    }
+  }
   // One continuous resistance curve: no speed change at the trigger point.
-  const offset=104*(1-Math.exp(-distance/88));
-  setPullRefreshVisual(offset,distance/PULL_REFRESH_THRESHOLD*240);
+  const offset=116*(1-Math.exp(-distance/132));
+  setPullRefreshVisual(offset,offset*3.6);
   const label=pullRefreshReady ? 'Release to refresh' : 'Pull to refresh';
   if(pullRefreshLabel.textContent!==label)pullRefreshLabel.textContent=label;
 },{passive:false});

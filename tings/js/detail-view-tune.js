@@ -628,6 +628,11 @@ function closeDetail(){
   detailUnsavedReminders = null;
   detailTuneOriginal = null;
   detailScheduleView = 'allowed';
+  if(inner && typeof _detailVerticalScrolled !== 'undefined' && _detailVerticalScrolled){
+    inner.scrollTop = 0;
+    inner.querySelectorAll('.detail-page,.detail-minimal-settings').forEach(page=>{ page.scrollTop = 0; });
+    _detailVerticalScrolled = false;
+  }
   closeSheet('detail-sheet');
 }
 

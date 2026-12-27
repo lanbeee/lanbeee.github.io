@@ -8,11 +8,11 @@ const ASSISTANT_SETTING_KINDS = ['weather','location','busy','topic'];
 const ASSISTANT_STEPS = ['classify','extract','complete','plan','delete','lookup','query','answer'];
 const ASSISTANT_ANCHORS = ['fajr','sunrise','dhuhr','asr','maghrib','isha'];
 const ASSISTANT_ANCHOR_ALIASES = {
-  sunset:'maghrib', dusk:'maghrib', maghreb:'maghrib',
-  dawn:'fajr', sunrise:'sunrise',
-  noon:'dhuhr', zuhr:'dhuhr', dhuhr:'dhuhr',
-  afternoon:'asr', asr:'asr',
-  night:'isha', isha:'isha'
+  sunset:'maghrib', dusk:'maghrib', maghreb:'maghrib', magrib:'maghrib', magreb:'maghrib', mughrib:'maghrib',
+  dawn:'fajr', fajar:'fajr', fajer:'fajr', fajir:'fajr', fadjr:'fajr', sunrise:'sunrise',
+  noon:'dhuhr', zuhr:'dhuhr', dhuhr:'dhuhr', duhr:'dhuhr', zohr:'dhuhr', dohr:'dhuhr', dhohr:'dhuhr', zohar:'dhuhr', duhur:'dhuhr', zuhur:'dhuhr',
+  afternoon:'asr', asr:'asr', asar:'asr', asur:'asr', asser:'asr',
+  night:'isha', isha:'isha', ishaa:'isha', esha:'isha', ishah:'isha'
 };
 // Modest in-app assistant. Two follow-ups after the first answer, and at most
 // four model calls, so a glitch cannot spin. A multi-item turn gets six.

@@ -52,23 +52,33 @@ function needleComplete(text, maxNewTokens = 768){
 // The index contains only static setting descriptions. Query embeddings
 // always come from this worker. Use the exact pinned model and label text,
 // falling back to local computation offline or after a catalog change.
-let fieldIndex;
+// Verify SHA-256 directly instead of fetch({integrity}) so Capacitor WebViews
+// (capacitor://localhost/) reuse the static index reliably instead of
+// recomputing ~50+ field embeddings from scratch in WASM.
+const FIELD_INDEX_SHA256 = 'UWIYSXoOKkhvAtMPOqRu6iKx5Ele6mz2fXIw4hzMpCg=';
+let fieldIndex = null;
+let fieldIndexHashFailed = false;
 async function needleLoadFieldIndex(revision){
-  if(!revision||fieldIndex)return;
-  fieldIndex=new Map();
+  if(!revision||fieldIndex||fieldIndexHashFailed)return;
+  if(!(globalThis.crypto && crypto.subtle))return;
   try{
     const response=await fetch('../lib/needle/field-index.json',{
-      integrity:'sha256-UWIYSXoOKkhvAtMPOqRu6iKx5Ele6mz2fXIw4hzMpCg=',
-      signal:AbortSignal.timeout(1500)
+      signal:typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined
     });
     if(!response.ok)return;
-    const index=await response.json();
-    if(index.revision!==revision)return;
+    const rawBytes=await response.arrayBuffer();
+    const digest=await crypto.subtle.digest('SHA-256',rawBytes);
+    const b64=btoa(String.fromCharCode(...new Uint8Array(digest)));
+    if(b64!==FIELD_INDEX_SHA256){fieldIndexHashFailed=true;return;}
+    const index=JSON.parse(new TextDecoder().decode(rawBytes));
+    if(index.revision!==revision){fieldIndexHashFailed=true;return;}
+    const loaded=new Map();
     for(const [text,encoded] of Object.entries(index.fields)){
       const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
-      fieldIndex.set(text,new Float32Array(bytes.buffer));
+      loaded.set(text,new Float32Array(bytes.buffer));
     }
-  }catch(_){fieldIndex.clear();}
+    fieldIndex=loaded;
+  }catch(_){}
 }
 function needleFieldEmbedding(text){
   return fieldIndex?.get(text) || needleEmbedding(text);

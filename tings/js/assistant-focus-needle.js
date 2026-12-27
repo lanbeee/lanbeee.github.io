@@ -116,7 +116,8 @@ async function assistantFocusLiveExtract(spec){
   const result = await assistantNeedleFocusRequest({
     system:spec.system,
     request,
-    tools
+    tools,
+    ...(spec.maxNewTokens ? {maxNewTokens:spec.maxNewTokens} : {})
   });
   if(choices)for(const call of [...(result.function_calls||[]),...(result.suppressed_calls||[])]){
     if(call.name!==tools[0].name)continue;

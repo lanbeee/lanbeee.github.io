@@ -717,8 +717,8 @@ function setupCardTap(row,realIdx){
     const weatherInfo = target && target.closest && target.closest('[data-weather-info]');
     if(weatherInfo){
       const weatherDay = Number(weatherInfo.dataset.weatherDay);
-      if(Number.isFinite(weatherDay) && typeof openWeatherContextSheet === 'function'){
-        openWeatherContextSheet(weatherDay,null,weatherInfo.dataset.weatherHid || '');
+      if(Number.isFinite(weatherDay) && typeof showWeatherContextPage === 'function'){
+        showWeatherContextPage(weatherDay,null,weatherInfo.dataset.weatherHid || '');
       }else{
         showToast(weatherInfo.dataset.weatherInfo || 'weather guidance');
       }

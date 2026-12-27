@@ -432,6 +432,29 @@ function repairFastLinkedGroups(states,candidates,settings,budget){
       if(budget.linkRemaining<=0)return;
       const root=byHid.get(hid);
       if(!root || !root.eligible.has(state.dayBase))continue;
+      // A missing partner can be in the original eligibility set even
+      // after a previous placement has restarted its cadence. Reject an
+      // impossible insertion before spending any group probes.
+      // A scarce partner's own due date or restricted weekday can still
+      // require a keepup extra. A daily partner cannot do that every day.
+      const missing = !present.has(hid);
+      const scarceExtra = missing && root.h.type==='keepup' && sameDayScheduleLinks(root.h).some(link=>
+        present.has(link.anchorHid) && scheduleLinkPartnerScarceOnDay(
+          byHid.get(link.anchorHid)?.h,state.dayBase,state.weekday));
+      if(missing && !scarceExtra){
+        if(root.h.type==='task' && states.some(day=>day.fills.some(e=>e.fill.i===root.i)))continue;
+        if(!candidateOccurrenceFitsOnDay(root,state,states))continue;
+        // Only the next repetition can become too close. A later linked
+        // extra may already be valid under its own partner's rules.
+        const next = states.find(day=>day.dayBase>state.dayBase
+          && (day.fills.some(e=>e.fill.i===root.i)
+            || day.rows.some(row=>row.kind==='scheduled' && row.i===root.i)));
+        if(next){
+          const prior = candidatePriorOccurrence(root,state.dayBase,states);
+          const minDays = rhythmCadenceGapDays(root.h,prior.offset+1)-habitEarlyWindowDays(root.h);
+          if(next.dayBase < offsetCalendarDay(state.dayBase,minDays))continue;
+        }
+      }
       const group=new Map([[hid,root]]);
       for(const member of group.values()){
         for(const edge of edges){

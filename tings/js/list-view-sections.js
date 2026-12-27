@@ -224,7 +224,7 @@ function attachWeatherIndicator(header,day){
   if(!button){
     button=document.createElement('button');
     button.type='button';
-    bindDayHeaderPill(button,()=>openWeatherContextSheet(day.dayBase,day));
+    bindDayHeaderPill(button,()=>showWeatherContextPage(day.dayBase,day));
     const host=dayHeaderContextHost(header);
     host.insertBefore(button,host.querySelector('.dropped-pill,.unplaced-pill,.planner-state-indicator'));
   }
@@ -824,13 +824,12 @@ function attachDroppedIndicator(header,list,todayHids){
   dayHeaderContextHost(header)?.appendChild(pill);
 }
 
-function renderDroppedPanel(items,opts = {}){
+function renderDroppedPanel(items,opts = {},data = load()){
   const showDayTag = Boolean(opts.showDayTag);
   const hidden = Boolean(opts.hidden);
   const unplaced = Boolean(opts.unplaced);
   const panel = document.createElement('div');
   panel.className = 'dropped-panel';
-  const data = load();
   items.forEach(item=>{
     const h = data[item.idx];
     // The row is a div (not a button) so the log affordance below can be its
@@ -917,24 +916,109 @@ function renderDroppedPanel(items,opts = {}){
   return panel;
 }
 
-function slippedItemsWithTags(items){
-  const data = load();
-  const dayLabelMap = typeof buildHidDayLabelMap === 'function'
-    ? buildHidDayLabelMap(data,sortSettings)
-    : new Map();
+function slippedItemsWithTags(items,dayLabelMap){
   return (items || []).map(item=>({
     ...item,
     dayLabel:item.dayLabel || dayLabelMap.get(item.hid) || 'behind'
   }));
 }
 
+// Bounded in-memory cache of completed Missed / Not Placed renders so repeat
+// opens skip the skeleton flash and item-collection work when inputs match.
+const SLIPPED_CACHE_LIMIT = 6;
+const _slippedSheetCache = new Map();
+let _slippedCacheActive = null;
+
+function slippedSheetCacheKey(dayLabel,dayBase){
+  const todayBase = dayStart(Date.now());
+  const base = dayBase != null ? dayStart(dayBase) : null;
+  const isFuture = base != null && base > todayBase;
+  const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
+  let raw = '', suggestedRaw = '';
+  try{
+    if(typeof KEY === 'string')raw = localStorage.getItem(KEY) || '';
+    if(typeof TODAY_SUGGESTED_KEY === 'string')suggestedRaw = localStorage.getItem(TODAY_SUGGESTED_KEY) || '';
+  }catch(_){}
+  const hideSig = typeof missedHideSignature === 'function' ? missedHideSignature() : '';
+  const todayHids = [...(_slippedTodayHids || [])].sort().join(',');
+  const weekRef = typeof _homeRenderedWeek !== 'undefined' ? _homeRenderedWeek : null;
+  const weekSig = weekRef ? (weekRef.generatedAt || weekRef.days?.length || 1) : 0;
+  const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0;
+  return {
+    key:JSON.stringify([
+      todayBase,base,dayLabel || 'today',isFuture,rev,hideSig,todayHids,weekSig,
+      Boolean(settings?.use24HourTime),Boolean(settings?.minimalMode),settings?.preset || ''
+    ]),
+    raw,suggestedRaw,isFuture,
+    dataRef:typeof loadReadonly === 'function' ? loadReadonly() : null,
+    settingsRef:settings,
+    weekRef
+  };
+}
+
+function slippedSheetParkActive(){
+  if(!_slippedCacheActive)return;
+  const content = document.getElementById('slipped-content');
+  if(content && _slippedCacheActive.nodes.length && _slippedCacheActive.nodes[0].parentElement === content){
+    for(const node of _slippedCacheActive.nodes)node.remove();
+  }
+  _slippedCacheActive = null;
+}
+
+function slippedSheetSaveCache(dayLabel,dayBase,hasRows){
+  const content = document.getElementById('slipped-content');
+  if(!content)return;
+  const meta = slippedSheetCacheKey(dayLabel,dayBase);
+  if(!hasRows){
+    _slippedSheetCache.delete(meta.key);
+    _slippedCacheActive = null;
+    return;
+  }
+  const head = document.querySelector('#slipped-sheet .context-sheet-head');
+  const entry = {
+    ...meta,
+    dayLabel,dayBase,
+    minute:Math.floor(Date.now() / 60000),
+    head:{
+      eyebrow:head?.querySelector('.sheet-eyebrow')?.textContent || '',
+      title:document.getElementById('slipped-title')?.textContent || '',
+      subText:head?.querySelector('.sheet-sub')?.textContent || '',
+      subHidden:Boolean(head?.querySelector('.sheet-sub')?.hidden),
+      iconClass:head?.querySelector('.context-sheet-icon i')?.className || 'ti ti-arrow-back-up'
+    },
+    nodes:Array.from(content.children)
+  };
+  _slippedSheetCache.delete(meta.key);
+  _slippedSheetCache.set(meta.key,entry);
+  while(_slippedSheetCache.size > SLIPPED_CACHE_LIMIT){
+    _slippedSheetCache.delete(_slippedSheetCache.keys().next().value);
+  }
+  _slippedCacheActive = entry;
+}
+
+function slippedSheetReadCache(dayLabel,dayBase){
+  const meta = slippedSheetCacheKey(dayLabel,dayBase);
+  const entry = _slippedSheetCache.get(meta.key);
+  if(!entry)return null;
+  if(entry.raw !== meta.raw || entry.suggestedRaw !== meta.suggestedRaw
+    || entry.dataRef !== meta.dataRef || entry.settingsRef !== meta.settingsRef
+    || entry.weekRef !== meta.weekRef){
+    _slippedSheetCache.delete(meta.key);
+    return null;
+  }
+  _slippedSheetCache.delete(meta.key);
+  _slippedSheetCache.set(meta.key,entry);
+  return entry;
+}
+
 function fillSlippedSheet(){
   const content = document.getElementById('slipped-content');
   if(!content)return {visible:[], hidden:[], unplaced:[]};
+  slippedSheetParkActive();
   const dayLabel = _slippedSheetDayLabel || 'today';
   const todayBase = dayStart(Date.now());
   const isFuture = _slippedSheetDayBase != null && dayStart(_slippedSheetDayBase) > todayBase;
-  const data = load();
+  const data = typeof loadReadonly === 'function' ? loadReadonly() : load();
   const dropped = !isFuture && typeof collectDroppedItems === 'function'
     ? collectDroppedItems(data, sortSettings, _slippedTodayHids)
     : [];
@@ -959,6 +1043,7 @@ function fillSlippedSheet(){
     sub.textContent = hasMissed ? '' : (isFuture ? `Expected ${dayLabel} — didn’t fit on the agenda.` : 'Due today — didn’t fit.');
   }
   content.innerHTML = '';
+  const labels = hasMissed && buildHidDayLabelMap(data,sortSettings);
   if(visible.length){
     const head1 = document.createElement('div');
     head1.className = 'slipped-section-head';
@@ -966,7 +1051,7 @@ function fillSlippedSheet(){
     head1.textContent = `missed · ${dayLabel}`;
     head1.hidden = true;
     content.appendChild(head1);
-    content.appendChild(renderDroppedPanel(slippedItemsWithTags(visible),{showDayTag:true}));
+    content.appendChild(renderDroppedPanel(slippedItemsWithTags(visible,labels),{showDayTag:true},data));
   }
   if(hidden.length){
     const head2 = document.createElement('div');
@@ -974,7 +1059,7 @@ function fillSlippedSheet(){
     head2.dataset.section = 'hidden';
     head2.textContent = 'hidden until tonight';
     content.appendChild(head2);
-    content.appendChild(renderDroppedPanel(slippedItemsWithTags(hidden),{showDayTag:true,hidden:true}));
+    content.appendChild(renderDroppedPanel(slippedItemsWithTags(hidden,labels),{showDayTag:true,hidden:true},data));
   }
   if(unplaced.length){
     const head3 = document.createElement('div');
@@ -983,14 +1068,16 @@ function fillSlippedSheet(){
     head3.textContent = 'not placed';
     head3.hidden = !hasMissed;
     content.appendChild(head3);
-    content.appendChild(renderDroppedPanel(unplaced,{unplaced:true,future:isFuture}));
+    content.appendChild(renderDroppedPanel(unplaced,{unplaced:true,future:isFuture},data));
   }
+  slippedSheetSaveCache(dayLabel,_slippedSheetDayBase,Boolean(visible.length || hidden.length || unplaced.length));
   return {visible, hidden, unplaced};
 }
 
 function refreshSlippedSheet(){
   const sheet = document.getElementById('slipped-sheet');
   if(!sheet || !sheet.classList.contains('open'))return;
+  if($('slipped-content').hasAttribute('aria-busy'))return;
   const {visible, hidden, unplaced} = fillSlippedSheet();
   if(!visible.length && !hidden.length && !unplaced.length)closeSheet('slipped-sheet');
 }
@@ -1018,8 +1105,49 @@ function toggleMissedHide(item, hide){
 function openSlippedSheet(items,dayLabel,dayBase = null){
   _slippedSheetDayLabel = dayLabel || (typeof items === 'string' ? items : 'today');
   _slippedSheetDayBase = dayBase != null ? dayStart(dayBase) : null;
-  fillSlippedSheet();
-  openSheet('slipped-sheet');
+  const wrap = document.getElementById('slipped-sheet');
+  const content = document.getElementById('slipped-content');
+  if(!wrap?.classList.contains('open') && content){
+    const cached = slippedSheetReadCache(_slippedSheetDayLabel,_slippedSheetDayBase);
+    if(cached && cached.nodes.length){
+      const head = document.querySelector('#slipped-sheet .context-sheet-head');
+      if(head){
+        const eyebrow = head.querySelector('.sheet-eyebrow');
+        if(eyebrow)eyebrow.textContent = cached.head.eyebrow;
+        const title = document.getElementById('slipped-title');
+        if(title)title.textContent = cached.head.title;
+        const sub = head.querySelector('.sheet-sub');
+        if(sub){ sub.textContent = cached.head.subText; sub.hidden = cached.head.subHidden; }
+        const icon = head.querySelector('.context-sheet-icon i');
+        if(icon)icon.className = cached.head.iconClass;
+      }
+      content.removeAttribute('aria-busy');
+      if(content.firstElementChild !== cached.nodes[0]){
+        slippedSheetParkActive();
+        content.replaceChildren(...cached.nodes);
+      }
+      _slippedCacheActive = cached;
+      openSheet('slipped-sheet',{reopen:()=>openSlippedSheet(items,dayLabel,dayBase)});
+      const staleMinute = !cached.isFuture && cached.minute !== Math.floor(Date.now() / 60000);
+      const sequence = wrap.dataset.backSequence;
+      if(staleMinute && typeof afterSheetEntry === 'function'){
+        afterSheetEntry('slipped-sheet',()=>{
+          if(!wrap.classList.contains('open') || sequence !== wrap.dataset.backSequence)return;
+          refreshSlippedSheet();
+        });
+      }
+      return;
+    }
+    slippedSheetParkActive();
+  }
+  openDayContextPage('slipped',()=>{
+    const future = _slippedSheetDayBase > dayStart(Date.now());
+    const head = document.querySelector('#slipped-sheet .context-sheet-head');
+    head.querySelector('.sheet-eyebrow').textContent = future ? 'Agenda' : 'Today’s review';
+    head.querySelector('.sheet-name').textContent = (future ? 'not placed' : 'missed') + ' · ' + _slippedSheetDayLabel;
+    head.querySelector('.sheet-sub').hidden = true;
+    head.querySelector('.context-sheet-icon i').className = future ? 'ti ti-calendar-off' : 'ti ti-arrow-back-up';
+  },fillSlippedSheet);
 }
 
 function formatFreeDuration(minutes){
@@ -1801,7 +1929,7 @@ function freeTimeDayForKey(key){
   if(!key)return null;
   const dayBase = dayStart(new Date(`${key}T12:00:00`).getTime());
   if(!Number.isFinite(dayBase))return null;
-  const data = typeof load === 'function' ? load() : [];
+  const data = typeof loadReadonly === 'function' ? loadReadonly() : load();
   const week = agendaWeekCoveringDay(dayBase,data);
   return week?.days?.find(day=>dateKey(day.dayBase) === key) || freeTimeDaySkeleton(key);
 }
@@ -1842,7 +1970,7 @@ function renderFreeTimeContent(info,dayLabel,view){
   const existingSwitch = existingPanel?.querySelector(':scope > .free-day-switch');
   const existingBody = existingPanel?.querySelector(':scope > .free-day-body');
   const prevDayKey = existingPanel?.dataset.dayKey || '';
-  const freshSwitchHtml = dayKey && typeof plannerDaySwitchHtml === 'function'
+  const freshSwitchHtml = existingSwitch && existingBody && dayKey && typeof plannerDaySwitchHtml === 'function'
     ? plannerDaySwitchHtml(dayKey,'data-free-day','check the same time on another day','open')
     : '';
   if(existingPanel && existingSwitch && existingBody && dayKey
@@ -1863,16 +1991,149 @@ function renderFreeTimeContent(info,dayLabel,view){
   if(sheet && prevScroll > 0)sheet.scrollTop = prevScroll;
 }
 
+// Bounded in-memory cache of clean default Open Hours panels. Any fit-checker
+// interaction invalidates the active entry so fresh reopens stay clean.
+const FREE_TIME_CACHE_LIMIT = 6;
+const _freeTimeSheetCache = new Map();
+let _freeTimeCacheActive = null;
+
+function freeTimeIsDefaultView(view){
+  return !view || (!view.startClock && !view.endClock && !view.expanded && !view.rerun
+    && !(view.weatherKeys && view.weatherKeys.length) && !view.weatherOpen && !view.pendingWeek);
+}
+
+function freeTimeSheetCacheKey(key){
+  const todayBase = dayStart(Date.now());
+  const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
+  let raw = '';
+  try{ if(typeof KEY === 'string')raw = localStorage.getItem(KEY) || ''; }catch(_){}
+  const weekRef = typeof _homeRenderedWeek !== 'undefined' ? _homeRenderedWeek : null;
+  const ovWeekRef = typeof _overviewWeekSnapshot !== 'undefined' ? _overviewWeekSnapshot : null;
+  const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0;
+  return {
+    cacheKey:JSON.stringify([
+      key,todayBase,rev,Boolean(settings?.use24HourTime),
+      settings?._weatherContext?.revision || 0,
+      weekRef ? (weekRef.generatedAt || weekRef.days?.length || 1) : 0,
+      ovWeekRef ? (ovWeekRef.generatedAt || ovWeekRef.days?.length || 1) : 0
+    ]),
+    raw,
+    dataRef:typeof loadReadonly === 'function' ? loadReadonly() : null,
+    settingsRef:settings,
+    weekRef,
+    ovWeekRef
+  };
+}
+
+function freeTimeParkActive(){
+  if(!_freeTimeCacheActive)return;
+  const content = document.getElementById('free-time-content');
+  if(content && _freeTimeCacheActive.panel && _freeTimeCacheActive.panel.parentElement === content){
+    _freeTimeCacheActive.panel.remove();
+  }
+  _freeTimeCacheActive = null;
+}
+
+function invalidateFreeTimeActiveCache(){
+  if(!_freeTimeCacheActive)return;
+  _freeTimeSheetCache.delete(_freeTimeCacheActive.cacheKey);
+  _freeTimeCacheActive = null;
+}
+
+if(typeof document !== 'undefined'){
+  for(const type of ['input','change']){
+    document.addEventListener(type,event=>{
+      if(event.target?.closest?.('#free-time-content'))invalidateFreeTimeActiveCache();
+    },true);
+  }
+  document.addEventListener('click',event=>{
+    if(event.target?.closest?.('#free-time-weather,#free-time-content .free-gap-row,#free-time-content .free-fit-toggle,#free-time-content .free-fit-check,#free-time-content .free-fit-clear')){
+      invalidateFreeTimeActiveCache();
+    }
+  },true);
+}
+
 function openFreeTimeSheet(info,dayLabel,view){
   const key = view?.dayKey || (info?.windowStart != null ? dateKey(dayStart(info.windowStart)) : null);
   _freeTimeView = {...(view || {}),dayKey:key};
+  freeTimeParkActive();
   renderFreeTimeContent(info,dayLabel,_freeTimeView);
+  const content = document.getElementById('free-time-content');
+  const panel = content?.querySelector(':scope > .free-panel');
+  if(key && panel && freeTimeIsDefaultView(_freeTimeView)){
+    const meta = freeTimeSheetCacheKey(key);
+    const weatherBtn = document.getElementById('free-time-weather');
+    const entry = {
+      ...meta,
+      dayKey:key,
+      isToday:key === dateKey(Date.now()),
+      minute:Math.floor(Date.now() / 60000),
+      title:document.getElementById('free-time-title')?.textContent || '',
+      weatherHidden:Boolean(weatherBtn?.hidden),
+      weatherExpanded:weatherBtn?.getAttribute('aria-expanded') || 'false',
+      view:{..._freeTimeView},
+      panel
+    };
+    _freeTimeSheetCache.delete(meta.cacheKey);
+    _freeTimeSheetCache.set(meta.cacheKey,entry);
+    while(_freeTimeSheetCache.size > FREE_TIME_CACHE_LIMIT){
+      _freeTimeSheetCache.delete(_freeTimeSheetCache.keys().next().value);
+    }
+    _freeTimeCacheActive = entry;
+  }
   const sheet = document.getElementById('free-time-sheet');
   if(!sheet?.classList.contains('open'))openSheet('free-time-sheet');
 }
 
 function openFreeTimeForDay(key,view){
   if(!key)return;
+  const preview = freeTimeDaySkeleton(key);
+  if(!Number.isFinite(preview.dayBase))return;
+  const wrap = document.getElementById('free-time-sheet');
+  const content = document.getElementById('free-time-content');
+  if(!wrap?.classList.contains('open') && content && freeTimeIsDefaultView(view)){
+    const meta = freeTimeSheetCacheKey(key);
+    const cached = _freeTimeSheetCache.get(meta.cacheKey);
+    if(cached && cached.raw === meta.raw && cached.dataRef === meta.dataRef
+      && cached.settingsRef === meta.settingsRef && cached.weekRef === meta.weekRef
+      && cached.ovWeekRef === meta.ovWeekRef && cached.panel){
+      _freeTimeSheetCache.delete(meta.cacheKey);
+      _freeTimeSheetCache.set(meta.cacheKey,cached);
+      const title = document.getElementById('free-time-title');
+      if(title)title.textContent = cached.title;
+      const weatherBtn = document.getElementById('free-time-weather');
+      if(weatherBtn){
+        weatherBtn.hidden = cached.weatherHidden;
+        weatherBtn.setAttribute('aria-expanded',cached.weatherExpanded);
+      }
+      content.removeAttribute('aria-busy');
+      if(content.firstElementChild !== cached.panel){
+        freeTimeParkActive();
+        content.replaceChildren(cached.panel);
+      }
+      _freeTimeCacheActive = cached;
+      _freeTimeView = {...cached.view};
+      openSheet('free-time-sheet',{reopen:()=>openFreeTimeForDay(key,view)});
+      const staleMinute = cached.isToday && cached.minute !== Math.floor(Date.now() / 60000);
+      const sequence = wrap.dataset.backSequence;
+      if(staleMinute && typeof afterSheetEntry === 'function'){
+        afterSheetEntry('free-time-sheet',()=>{
+          if(!wrap.classList.contains('open') || sequence !== wrap.dataset.backSequence)return;
+          fillFreeTimeForDay(key,view);
+        });
+      }
+      return;
+    }
+    freeTimeParkActive();
+  }
+  openDayContextPage('free-time',()=>{
+    _freeTimeView = null;
+    $('free-time-weather').hidden = true;
+    $('free-time-title').textContent = 'open time ' + freeTimeDayLabel(preview);
+  },()=>fillFreeTimeForDay(key,view));
+}
+
+function fillFreeTimeForDay(key,view){
   const day = freeTimeDayForKey(key);
   if(!day)return;
   const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
