@@ -1,5 +1,5 @@
 
-#list{display:flex;flex-direction:column;gap:10px;padding:16px 0 8px;transition:padding-top var(--dur-slow) var(--ease-snappy);}
+#list{display:flex;flex-direction:column;gap:10px;padding:16px 0 8px;}
 .home-loading{display:flex;flex-direction:column;gap:10px;padding-top:38px;pointer-events:none;}
 .home-loading span{
   display:block;position:relative;height:82px;border-radius:var(--card-radius,var(--radius));
@@ -397,8 +397,11 @@ body[data-pane-count="3"] .section-header{
 }
 .free-panel-value{font-weight:600;color:var(--text);}
 .free-panel-note{font-size:11px;color:var(--text3);padding:1px 8px;}
-/* Avoid a second bounce or browser reload during the Home rebound. */
-html,.pane-list{overscroll-behavior-y:none;}
+/* Avoid a second bounce or browser reload during the Home rebound.
+   Native iOS uses WKWebView's built-in UIScrollView rubber-band bounce. */
+html:not(.native-ios),.pane-list{overscroll-behavior-y:none;}
+html.native-ios,html.native-ios body,html.native-ios .pane-list{overscroll-behavior-y:auto;}
+body.native-ios[data-pane-count="1"]:not(.modal-open){min-height:calc(100dvh + 1px);}
 .pull-refresh-status{
   position:fixed;z-index:50;top:calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px)) + 8px);
   left:50%;width:42px;height:42px;display:grid;place-items:center;
@@ -426,9 +429,9 @@ html,.pane-list{overscroll-behavior-y:none;}
   position:relative;overflow:hidden;border-radius:var(--card-radius);
   touch-action:pan-y;
 }
-/* Estimate offscreen rows unless a refresh must restore an exact reading
-   position. In that case the heights above the anchor must already be final. */
-#list:not(.preserve-row-heights) > .swipe-row:not([data-swipe-open]):not(.agenda-drag-ready):not(.is-agenda-dragging){
+/* Keep ordinary feeds at their real height throughout a fling. Only very
+   long feeds trade exact initial heights for faster first paint. */
+#list.estimate-row-heights > .swipe-row:not([data-swipe-open]):not(.agenda-drag-ready):not(.is-agenda-dragging){
   content-visibility:auto;
   contain-intrinsic-size:auto 96px;
 }
@@ -440,13 +443,19 @@ html,.pane-list{overscroll-behavior-y:none;}
   display:flex;align-items:stretch;
   overflow:hidden;
   pointer-events:none;
-  transition:width var(--dur-med) var(--ease-tight),opacity var(--dur-fast) ease;
 }
 .swipe-row[data-swipe-open]{touch-action:auto;}
+.swipe-row[data-swipe-open] .ting-card{touch-action:pan-y;}
 .swipe-action-strip{
   display:flex;flex:none;width:calc(100% - var(--swipe-corner-pad,20px));
   overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
   touch-action:pan-x;overscroll-behavior-x:contain;
+}
+/* Closed trays account for many more buttons than the visible card.
+   Lay them out when a swipe starts and keep them through the closing slide. */
+.swipe-row:not([data-card-gesture="swipe"]) .swipe-actions[inert] .swipe-action-strip{
+  content-visibility:hidden;
+  transition:content-visibility 190ms allow-discrete;
 }
 .swipe-action-strip::-webkit-scrollbar{display:none;}
 .swipe-actions-right .swipe-action-strip{direction:rtl;}

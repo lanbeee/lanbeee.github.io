@@ -116,8 +116,12 @@ function settingsControlAliases(target){
 
 function settingsSearchLabel(el){
   if(!el)return '';
+  const extras = '.leave-tooltip, .info-tooltip, .settings-help-body, .switch-ui';
+  // Most headings and buttons are already plain labels. Only copy the
+  // subtree when explanatory text actually needs to be stripped.
+  if(!el.querySelector(extras))return settingsSearchText(el.textContent);
   const clone = el.cloneNode(true);
-  clone.querySelectorAll('.leave-tooltip, .info-tooltip, .settings-help-body, .switch-ui').forEach(node=>node.remove());
+  clone.querySelectorAll(extras).forEach(node=>node.remove());
   return settingsSearchText(clone.textContent);
 }
 

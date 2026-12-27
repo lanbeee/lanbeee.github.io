@@ -6,18 +6,39 @@
   padding-top:var(--content-safe-top);
   opacity:0;pointer-events:none;
   contain:layout style;
-  transition:opacity var(--dur-med) ease;
+  transition:opacity 220ms ease-out;
 }
 .sheet-wrap.open{opacity:1;pointer-events:auto;}
 .sheet-wrap:not(.open){contain:layout style paint;}
 body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-sheet,#overview-sheet,#week-sheet,#settings-sheet,#sample-habits-sheet,#assistant-sheet,#feedback-sheet,#home-filter-sheet,#calendar-filter-sheet,#locations-manager-sheet,#weather-manager-sheet,#busy-manager-sheet,#bulk-edit-sheet,#bulk-batch-sheet){
   transition:none;
 }
-/* These phone pages close immediately. Keep their controls in the DOM but
-   skip their layout and paint while another page or the keyboard is moving. */
-body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-sheet,#overview-sheet,#week-sheet,#settings-sheet,#sample-habits-sheet,#assistant-sheet,#feedback-sheet,#home-filter-sheet,#calendar-filter-sheet,#locations-manager-sheet,#weather-manager-sheet,#busy-manager-sheet,#bulk-edit-sheet,#bulk-batch-sheet,#slipped-sheet,#weather-context-sheet,#weather-metric-sheet,#weather-agenda-sheet,#free-time-sheet,#presence-picker-sheet):not(.open){
+/* Keep closed phone sheets out of layout while another sheet is active,
+   except while a closing sheet is sliding off screen. */
+body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-sheet,#overview-sheet,#week-sheet,#settings-sheet,#sample-habits-sheet,#assistant-sheet,#feedback-sheet,#home-filter-sheet,#calendar-filter-sheet,#locations-manager-sheet,#weather-manager-sheet,#busy-manager-sheet,#bulk-edit-sheet,#bulk-batch-sheet,#slipped-sheet,#weather-context-sheet,#weather-metric-sheet,#weather-agenda-sheet,#free-time-sheet,#presence-picker-sheet):not(.open):not(.sheet-exiting){
   content-visibility:hidden;
 }
+body[data-pane-count="1"] .sheet-wrap.sheet-exiting{
+  content-visibility:visible !important;
+  visibility:visible !important;
+  opacity:1 !important;
+  pointer-events:none !important;
+}
+/* Full-page push/pop transitions slide the sheet over Home with a soft
+   leading edge shadow and a GPU-composited scrim instead of a flat cover. */
+body[data-pane-count="1"] .sheet-wrap:is(.sheet-entering,.sheet-exiting){
+  background:transparent !important;
+  overflow:hidden;
+}
+body[data-pane-count="1"] .sheet-wrap:is(.sheet-entering,.sheet-exiting) > .sheet{
+  box-shadow:-12px 0 32px rgba(0,0,0,0.14);
+}
+body[data-pane-count="1"] #add-sheet:is(.sheet-entering,.sheet-exiting) > .add-sheet{
+  border-radius:20px 20px 0 0;
+  box-shadow:0 -8px 28px rgba(0,0,0,0.12);
+}
+body[data-pane-count="1"] #add-sheet.sheet-entering #ting-message{caret-color:transparent;transition:none;}
+body[data-pane-count="1"] .sheet-wrap.sheet-entering::before{display:none !important;}
 /* During phone entry keep the header and close control usable. Hide the
    previous visit's rows before opening can trigger a layout. */
 .sheet-wrap.sheet-body-pending > .sheet > :not(.manager-head,.overview-page-head,.wv-head,.presence-heading){
@@ -37,9 +58,10 @@ body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-she
 .sheet-entering .manager-body :is(.location-list,.blocked-time-list,.weather-profile-list) > :nth-child(n+4){
   display:none;
 }
-/* Month keeps its grid between visits. Keep its layout ready on idle Home,
-   but skip it while an editor or another sheet is using the viewport. */
-body[data-pane-count="1"]:not(.modal-open) #overview-sheet:not(.open){
+/* Keep Home's most-opened sheets warm on idle Home so WebKit doesn't stall
+   the tap frame waking content-visibility:hidden. Skip them whenever another
+   editor or sheet is using the viewport. */
+body[data-pane-count="1"]:not(.modal-open) :is(#overview-sheet,#detail-sheet,#add-sheet,#settings-sheet):not(.open):not(.sheet-exiting){
   visibility:hidden;
   content-visibility:visible;
 }
@@ -85,8 +107,8 @@ body[data-pane-count="1"] #overview-sheet{background:var(--bg);transition:none;}
   overflow-y:auto;overflow-x:hidden;
   overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch;
-  transform:translateY(16px) scale(0.985);
-  transition:transform var(--dur-slow) var(--ease-snappy),opacity var(--dur-med) ease;
+  transform:translateY(42px) scale(0.99);
+  transition:transform 300ms var(--ease-ios),opacity 200ms ease-out;
   opacity:0;
 }
 .sheet-wrap.open .sheet{transform:translateY(0) scale(1);opacity:1;}
@@ -143,15 +165,29 @@ body[data-pane-count="1"] #add-sheet{background:var(--bg);}
     transition:height var(--ios-kb-dur,0ms) cubic-bezier(0.22,1,0.36,1);
   }
 }
+/* Keep the sliding Add panel full viewport height so Home never peeks out
+   below it while the soft keyboard rises or dismisses, while keeping the
+   content/footer flex box sized to the exact visible keyboard viewport. */
+body[data-pane-count="1"] .sheet-wrap.sheet-entering > .add-sheet{
+  height:100dvh;max-height:100dvh;
+  padding-bottom:max(0px,calc(100dvh - var(--add-viewport-height,100dvh)));
+  transition:none;
+}
+body[data-pane-count="1"] .sheet-wrap.sheet-exiting > .add-sheet{
+  height:100dvh;max-height:100dvh;
+  padding-bottom:var(--add-exit-pad,max(0px,calc(100dvh - var(--add-viewport-height,100dvh))));
+  transition:none;
+}
 /* A keyboard dismissing from the previous page must not resize an entering
    page during its slide. Focused fields still follow the IME. */
 body.native-ios[data-pane-count="1"] .sheet-entering > :is(.add-sheet,.feedback-sheet):not(:focus-within){
-  height:100%;max-height:100%;transition:none;
+  height:100%;max-height:100%;padding-bottom:0;transition:none;
 }
 /* The global reduced-motion duration can animate inherited visibility
    from the launch cover for one frame, blocking focus on the first tap. */
 @media (prefers-reduced-motion:reduce){
-  #add-sheet .add-content,#add-sheet .name-icon-row{transition-property:none;}
+  #add-sheet .add-content,#add-sheet .name-icon-row,
+  #detail-sheet .detail-pager,#detail-sheet .detail-bottom-bar{transition-property:none;}
 }
 .add-content{
   flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
@@ -260,6 +296,9 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .add-content{
 @media (prefers-reduced-motion:no-preference){
   body[data-pane-count="1"] #add-sheet.open .add-actions{
     transition:opacity 150ms ease-out;
+  }
+  body.native-ios[data-pane-count="1"] #add-sheet.open.sheet-entering .add-actions{
+    transition:none;
   }
 }
 body[data-pane-count="1"] #add-sheet.open.awaiting-add-keyboard .add-actions{

@@ -665,8 +665,10 @@ function bindTimePicker(){
   $('time-step-picker-done')?.addEventListener('click', ()=>closeTimePicker({commit:true, force:true}));
   $('time-step-picker-clear')?.addEventListener('click', ()=>closeTimePicker({clear:true, commit:true}));
   document.addEventListener('keydown', onTimePickerKey, true);
-  document.addEventListener('touchstart', onTimePickerActivate, {capture:true, passive:false});
-  document.addEventListener('pointerdown', onTimePickerActivate, {capture:true});
+  // Pointer events already cover touch. A second, cancelable touchstart
+  // would make unrelated scrolls wait on the main thread.
+  if(window.PointerEvent)document.addEventListener('pointerdown', onTimePickerActivate, {capture:true});
+  else if(timePickerUsesCustomUi())document.addEventListener('touchstart', onTimePickerActivate, {capture:true, passive:false});
   document.addEventListener('click', onTimePickerActivate, {capture:true});
   const proto = typeof HTMLInputElement !== 'undefined' ? HTMLInputElement.prototype : null;
   if(proto && typeof proto.showPicker === 'function' && !proto.__tingsTimePicker){

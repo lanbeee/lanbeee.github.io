@@ -2,18 +2,20 @@ let _stuckHeadersRaf = false;
 let _overviewSyncedWeekRef = null;
 function updateStuckSectionHeaders(){
   _stuckHeadersRaf = false;
-  const headers=[...document.querySelectorAll('.section-header')];
+  const headers=$('list').getElementsByClassName('section-header');
   if(!headers.length)return;
   // Native sticky headers can occupy the same top coordinate while the next
   // day replaces the previous one. Only the later, visibly painted header is
   // the active stuck header; marking both makes hit targeting ambiguous.
-  const pane=document.querySelector('.pane-list');
-  const paneTop=document.body.dataset.paneCount==='1' ? 0 : (pane?.getBoundingClientRect().top || 0);
-  const active=headers.filter(el=>{
-    const stickyTop=parseFloat(getComputedStyle(el).top) || 0;
-    return el.getBoundingClientRect().top<=paneTop+stickyTop+1;
-  }).pop() || null;
-  headers.forEach(el=>el.classList.toggle('stuck',el===active));
+  const paneTop=document.body.dataset.paneCount==='1' ? 0 : $('list').closest('.pane-list').getBoundingClientRect().top;
+  // All day headings share the same safe-area inset. Read it once, then
+  // stop at the last heading pinned to that edge.
+  const edge=paneTop+(parseFloat(getComputedStyle(headers[0]).top) || 0)+1;
+  let active=null;
+  for(let i=headers.length-1;i>=0;i--){
+    if(headers[i].getBoundingClientRect().top<=edge){active=headers[i];break;}
+  }
+  for(const header of headers)header.classList.toggle('stuck',header===active);
 }
 document.addEventListener('scroll',e=>{
   if(e.target !== document && e.target !== document.scrollingElement && !e.target?.classList?.contains?.('pane-list'))return;
@@ -22,7 +24,7 @@ document.addEventListener('scroll',e=>{
   requestAnimationFrame(updateStuckSectionHeaders);
 },{passive:true,capture:true});
 
-function appendSectionHeader(list,label,dayContext = null,todayHids = null){
+function appendSectionHeader(list,label,dayContext = null,todayHids = null,data = null){
   if(!list || !label)return;
   const header = document.createElement('div');
   header.className = 'section-header';
@@ -45,12 +47,14 @@ function appendSectionHeader(list,label,dayContext = null,todayHids = null){
   // capacity/free chrome and per-card pills. Tomorrow shows unplaced work so
   // users checking ahead can see if anything due tomorrow failed to fit.
   if(label === 'today' && todayHids){
-    attachDroppedIndicator(header,list,todayHids);
+    attachDroppedIndicator(header,list,todayHids,data);
   }else if(dayContext && !dayContext.isToday && dayContext.dayBase != null && !minimal){
-    attachFutureUnplacedIndicator(header,dayContext);
+    attachFutureUnplacedIndicator(header,dayContext,data);
   }
   list.appendChild(header);
-  fitDayHeaderChips(header);
+  // Fit the live list only after all cards have been inserted. Measuring
+  // between sections would force a separate layout for each day.
+  if(list !== $('list'))fitDayHeaderChips(header);
 }
 
 // RENDER: a five-pixel status dot is the only persistent optimizer chrome.
@@ -761,9 +765,9 @@ function collectUnplacedAgendaItemsForDay(data, settings, dayBase, now = Date.no
   return items;
 }
 
-function attachFutureUnplacedIndicator(header,dayContext){
+function attachFutureUnplacedIndicator(header,dayContext,data){
   if(!header || !dayContext || dayContext.dayBase == null)return;
-  const data = load();
+  data ??= load();
   const unplaced = collectUnplacedAgendaItemsForDay(data,sortSettings,dayContext.dayBase);
   if(!unplaced.length)return;
   header.classList.add('has-dropped');
@@ -778,10 +782,10 @@ function attachFutureUnplacedIndicator(header,dayContext){
   dayHeaderContextHost(header)?.appendChild(pill);
 }
 
-function attachDroppedIndicator(header,list,todayHids){
+function attachDroppedIndicator(header,list,todayHids,data){
   _slippedTodayHids = Array.isArray(todayHids) ? todayHids.slice() : [];
   _droppedPillHost = {header,list,todayHids:_slippedTodayHids};
-  const data = load();
+  data ??= load();
   const dropped = typeof collectDroppedItems === 'function'
     ? collectDroppedItems(data, sortSettings, _slippedTodayHids, Date.now(), {defer:true})
     : [];
@@ -2355,6 +2359,75 @@ function compactHomeCardMeta(row){
   meta.appendChild(toggle);
 }
 
+// Keep immediate completion on the button itself. Other click observers
+// must see the in-place checkmark by the end of the tap.
+function onHomePulse(e){
+  const btn = e.currentTarget;
+  const row = btn.closest('.swipe-row');
+  e.stopPropagation();
+  if(Number(btn.dataset.ignorePulseClickUntil || 0) > Date.now()){
+    e.preventDefault();
+    return;
+  }
+  if(typeof homeSelectActive === 'function' && homeSelectActive()){
+    e.preventDefault();
+    if(row.dataset.hid)homeSelectToggle(row.dataset.hid);
+    return;
+  }
+  if(swipeOpenCard){
+    e.preventDefault();
+    closeAllSwipes();
+    return;
+  }
+  const idx = +btn.dataset.pulse;
+  const card = btn.closest('.ting-card');
+  quickLog(idx,card);
+}
+
+// The list survives agenda swaps. Card taps still belong to bindTap.
+$('list').addEventListener('click',e=>{
+  const btn = e.target.closest('.swipe-action,.card-action-btn');
+  const row = btn?.closest('.swipe-row');
+  if(!row)return;
+  e.stopPropagation();
+  const idx = +row.dataset.realIdx;
+  if(isScrollGuarded(btn))return;
+  if(btn.dataset.action === 'swipe-more'){
+    if(typeof toggleSwipeMore === 'function')toggleSwipeMore(btn);
+    return;
+  }
+  if(btn.classList.contains('swipe-action'))closeAllSwipes();
+  if(btn.dataset.action === 'plan')openSwipePlan(idx,Number(row.dataset.dayBase));
+  if(btn.dataset.action === 'open-link'){
+    const link = habitPrimaryLink(load()[idx]);
+    if(link)openHabitLink(link);
+  }
+  if(btn.dataset.action === 'pin')togglePin(idx);
+  if(btn.dataset.action === 'keep'){
+    if(typeof keepSampleHabit === 'function' && keepSampleHabit(idx)){
+      renderHomePresentationOnly();
+    }
+  }
+  if(btn.dataset.action === 'activity')openActivity(idx);
+  if(btn.dataset.action === 'snooze')openSnooze(idx);
+  if(btn.dataset.action === 'unsnooze')doUnsnooze(idx);
+  if(btn.dataset.action === 'nuke')doNuke(idx);
+  if(btn.dataset.action === 'timer'){
+    if(typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === idx){
+      if(typeof stopHabitTimer === 'function')stopHabitTimer(true,true);
+    }else if(typeof startHabitTimer === 'function'){
+      startHabitTimer(idx);
+    }
+  }
+  if(btn.dataset.action === 'reminders-off'){
+    const hid = load()[idx]?.hid;
+    if(hid && typeof nativeClearItemReminders === 'function')nativeClearItemReminders(`item:${hid}`);
+  }
+  if(btn.dataset.action === 'reminders-on'){
+    if(typeof openQuickReminders === 'function')openQuickReminders(idx);
+  }
+});
+
 function render(opts){
   const o = opts || {};
   if(!o.__quickLogPresolve && typeof cancelHomeQuickLogBatch === 'function'){
@@ -2395,7 +2468,6 @@ function render(opts){
   _homeRenderedWeek = null;
   _homeClassicAgendaDay = null;
   list.innerHTML = '';
-  list.classList.toggle('preserve-row-heights',Boolean(readingPosition));
   empty.onclick = null;
   setHomeEmptySamplesActive(false);
   // Search is habit lookup — the quota bar can't move while typing (only a
@@ -2526,6 +2598,10 @@ function render(opts){
   const appendTarget = searching ? document.createDocumentFragment() : list;
 
   let hintAvailable = !searching && !document.body.classList.contains('replica-display-mode');
+  // Today and tomorrow often show the same habit. Its activity strip is
+  // identical within one render, and all strips share the same date labels.
+  let trailDays;
+  const trails = new Map();
   const appendHabitCard = (realIdx,agendaRow,earlyReasonText,dayBase = null,scheduleLinkReason = '')=>{
     let h = data[realIdx];
     const appointment=isLocalAppointment(h) && agendaRow ? appointmentOccurrence(h,agendaRow.scheduledDay || dateKey(agendaRow.start)) : null;
@@ -2568,7 +2644,10 @@ function render(opts){
     const showTrail = minimal
       ? sortSettings.minimalShowTrailOnCards === true
       : sortSettings.showTrailOnCards !== false;
-    const trail = !event && h.type !== 'task' && showTrail ? cardTrail(h) : '';
+    if(!event && h.type !== 'task' && showTrail && !trails.has(realIdx)){
+      trails.set(realIdx,cardTrail(h,trailDays ??= homeTrailDays()));
+    }
+    const trail = trails.get(realIdx) || '';
     const showBreakableSlider = !minimal && isBreakableSliderRow(realIdx,agendaRow);
     const timerRunning = typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === realIdx;
     // Timer bar always shows while running — even on breakable crown cards —
@@ -2668,12 +2747,12 @@ function render(opts){
     // Breakable stacks the timer bar under the crown inside the same visual.
     const hasSession = Boolean(sessionHtml) && !isBreakable;
     row.innerHTML = `
-      <div class="swipe-actions swipe-actions-left">
+      <div inert class="swipe-actions swipe-actions-left">
         <div class="swipe-action-strip" role="group" aria-label="${event?'event links':'session, planning and history'}">
           ${leftSwipeHtml}
         </div>
       </div>
-      <div class="swipe-actions swipe-actions-right">
+      <div inert class="swipe-actions swipe-actions-right">
         <div class="swipe-action-strip" role="group" aria-label="visibility and reminders">
           ${rightSwipeHtml}
         </div>
@@ -2722,7 +2801,7 @@ function render(opts){
     }
     if(!minimal && !isBreakable)compactHomeCardMeta(row);
     appendTarget.appendChild(row);
-    setupSwipe(row);
+    row.querySelector('[data-pulse]')?.addEventListener('click',onHomePulse);
     setupCardTap(row,realIdx);
     if(typeof setupEmojiLongPress === 'function')setupEmojiLongPress(row,realIdx,h);
     if(showBreakableSlider)setupBreakableCrown(row,realIdx);
@@ -2854,7 +2933,7 @@ function render(opts){
       if(day.dayBase > tomorrowBase)return;
       if(!seq.length && !day.isToday
         && !collectUnplacedAgendaItemsForDay(data,sortSettings,day.dayBase).length)return;
-      appendSectionHeader(list,homeWeekDayLabel(day,nowDate.getTime()),day,day.isToday ? weekTodayHids : null);
+      appendSectionHeader(list,homeWeekDayLabel(day,nowDate.getTime()),day,day.isToday ? weekTodayHids : null,data);
       for(let i = 0;i < seq.length;){
         const row = seq[i];
         if(row.kind === 'travel'){
@@ -3029,7 +3108,7 @@ function render(opts){
           const dayCtx = label === 'today'
             ? {dayBase:dayStart(Date.now()),isToday:true,dayKey:todayIso(),timeline:agendaRows}
             : null;
-          if(label)appendSectionHeader(list,label,dayCtx,label === 'today' ? todayHids : null);
+          if(label)appendSectionHeader(list,label,dayCtx,label === 'today' ? todayHids : null,data);
           sectionCat = sectionKey;
           if(label === 'today')todaySectionRendered = true;
           if(sectionKey !== 0)prevTodayLocId = null;
@@ -3112,11 +3191,10 @@ function render(opts){
           if(!minimal)setupDayCapacityHeader(header,dayStart(Date.now()),false);
           attachWeatherIndicator(header,dayContext);
           if(!minimal)attachFreeTimeIndicator(header,dayContext);
-          attachDroppedIndicator(header,list,todayHids);
+          attachDroppedIndicator(header,list,todayHids,data);
           if(header.classList.contains('has-dropped') || header.classList.contains('has-pill')
             || (plannerProjectionPending() && collectUnplacedAgendaItems(data,sortSettings,[]).length)){
             list.prepend(header);
-            fitDayHeaderChips(header);
           }
         }
       }
@@ -3129,90 +3207,17 @@ function render(opts){
     appendHomeSearchActions(list,searchQuery.trim());
   }else appendHomeSamplesLink(list);
 
+  // At roughly fifty cards, fully laying out a new feed starts to cost
+  // more than one frame. Restoring a reading anchor always needs real heights.
+  list.classList.toggle('estimate-row-heights',!readingPosition && list.childElementCount > 50);
+
   // Fresh headers may already sit stuck at the viewport top (background
   // refresh mid-scroll) — set their tone before the next scroll tick.
-  if(!searching)updateStuckSectionHeaders();
+  if(!searching){
+    list.querySelectorAll('.section-header.has-context').forEach(fitDayHeaderChips);
+    updateStuckSectionHeaders();
+  }
 
-  list.querySelectorAll('[data-pulse]').forEach(btn=>{
-    btn.addEventListener('click',e=>{
-      e.stopPropagation();
-      if(Number(btn.dataset.ignorePulseClickUntil || 0) > Date.now()){
-        e.preventDefault();
-        return;
-      }
-      if(typeof homeSelectActive === 'function' && homeSelectActive()){
-        e.preventDefault();
-        const row = btn.closest('.swipe-row');
-        if(row && row.dataset.hid)homeSelectToggle(row.dataset.hid);
-        return;
-      }
-      if(swipeOpenCard){
-        e.preventDefault();
-        closeAllSwipes();
-        return;
-      }
-      const idx = +btn.dataset.pulse;
-      const card = btn.closest('.ting-card');
-      quickLog(idx,card);
-    });
-  });
-
-  list.querySelectorAll('.swipe-action').forEach(btn=>{
-    btn.addEventListener('click',e=>{
-      e.stopPropagation();
-      if(isScrollGuarded(btn))return;
-      if(btn.dataset.action === 'swipe-more'){
-        if(typeof toggleSwipeMore === 'function')toggleSwipeMore(btn);
-        return;
-      }
-      const row = btn.closest('.swipe-row');
-      const idx = +row.dataset.realIdx;
-      closeAllSwipes();
-      if(btn.dataset.action === 'plan')openSwipePlan(idx,Number(row.dataset.dayBase));
-      if(btn.dataset.action === 'open-link'){
-        const link = habitPrimaryLink(load()[idx]);
-        if(link)openHabitLink(link);
-      }
-      if(btn.dataset.action === 'pin')togglePin(idx);
-      if(btn.dataset.action === 'keep'){
-        if(typeof keepSampleHabit === 'function' && keepSampleHabit(idx)){
-          renderHomePresentationOnly();
-        }
-      }
-      if(btn.dataset.action === 'activity')openActivity(idx);
-      if(btn.dataset.action === 'snooze')openSnooze(idx);
-      if(btn.dataset.action === 'unsnooze')doUnsnooze(idx);
-      if(btn.dataset.action === 'nuke')doNuke(idx);
-      if(btn.dataset.action === 'timer'){
-        if(typeof habitTimer !== 'undefined' && habitTimer && habitTimer.idx === idx){
-          if(typeof stopHabitTimer === 'function')stopHabitTimer(true,true);
-        }else if(typeof startHabitTimer === 'function'){
-          startHabitTimer(idx);
-        }
-      }
-      if(btn.dataset.action === 'reminders-off'){
-        const hid = load()[idx]?.hid;
-        if(hid && typeof nativeClearItemReminders === 'function')nativeClearItemReminders(`item:${hid}`);
-      }
-      if(btn.dataset.action === 'reminders-on'){
-        if(typeof openQuickReminders === 'function')openQuickReminders(idx);
-      }
-    });
-  });
-  list.querySelectorAll('.card-action-btn').forEach(btn=>{
-    btn.addEventListener('click',e=>{
-      e.stopPropagation();
-      const idx = +btn.closest('.swipe-row').dataset.realIdx;
-      if(btn.dataset.action === 'activity')openActivity(idx);
-      if(btn.dataset.action === 'snooze')openSnooze(idx);
-      if(btn.dataset.action === 'unsnooze')doUnsnooze(idx);
-      if(btn.dataset.action === 'nuke')doNuke(idx);
-      if(btn.dataset.action === 'reminders-off'){
-        const hid = load()[idx]?.hid;
-        if(hid && typeof nativeClearItemReminders === 'function')nativeClearItemReminders(`item:${hid}`);
-      }
-    });
-  });
   if(!searching && typeof renderWeekOnHome === 'function')renderWeekOnHome();
   if(typeof renderOverview === 'function' && _homeRenderedWeek && Array.isArray(_homeRenderedWeek.days)
     && _homeRenderedWeek !== _overviewSyncedWeekRef){

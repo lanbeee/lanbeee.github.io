@@ -215,10 +215,32 @@ const { chromium, BASE, baseHabit } = require('./helpers/planner-test-helpers');
     });
     assert.ok(weekCheck.boardWidth > 300, `Week View sizes board width on open (${weekCheck.boardWidth}px)`);
     assert.ok(weekCheck.colCount >= 7, `Week View renders day columns (${weekCheck.colCount})`);
-    await page.evaluate(() => closeSheet('week-sheet'));
+    await page.evaluate(() => new Promise(resolve => {
+      closeSheet('week-sheet');
+      afterSheetExit('week-sheet', resolve);
+    }));
     await page.waitForTimeout(50);
     const weekAfterClose = await page.evaluate(() => document.getElementById('week-view-body').childElementCount);
     assert.equal(weekAfterClose, 0, 'closing Week View clears transient board DOM');
+
+    // A normal phone feed should keep its real extent throughout a fling.
+    // Measure before visiting offscreen rows so the test catches estimates.
+    await page.setViewportSize({width:320,height:640});
+    await page.evaluate(()=>waitForHomeAgendaRender());
+    const feed = await page.evaluate(async()=>{
+      const list = $('list');
+      render({deferAgenda:true,preserveReadingPosition:false});
+      const rows = list.querySelectorAll('.swipe-row');
+      const start = list.offsetHeight;
+      const step = Math.floor(innerHeight * .75);
+      for(let y=0;y<start;y+=step){
+        window.scrollTo({top:y,behavior:'instant'});
+        await new Promise(requestAnimationFrame);
+      }
+      return {count:rows.length,start,end:list.offsetHeight,scrolled:scrollY>innerHeight};
+    });
+    assert.ok(feed.count>=30 && feed.scrolled,'exercise multiple screens of real cards');
+    assert.equal(feed.end,feed.start,'scrolling through Home keeps card heights stable');
 
     assert.deepEqual(errors, [], `unexpected page errors: ${errors.join('; ')}`);
     console.log('navigation smoothness: cache safety, containment, batched detail, lazy managers, calendar & week ok');

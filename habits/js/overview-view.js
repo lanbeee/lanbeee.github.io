@@ -2073,8 +2073,8 @@ function openAddForCalendarDay(dayKey = ''){
     if(typeof syncTaskDueUi === 'function')syncTaskDueUi();
     if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
   }
-  if(typeof openSheet === 'function')openSheet('add-sheet',{skipEntryMotion:true});
-  $('ting-message')?.focus({preventScroll:true});
+  if(typeof revealAddActions === 'function')revealAddActions();
+  if(typeof openSheet === 'function')openSheet('add-sheet',{focusEl:$('ting-message')});
 }
 
 // HYBRID: close day sheet and clear scope

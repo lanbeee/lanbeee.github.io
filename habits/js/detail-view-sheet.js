@@ -160,7 +160,7 @@ function paintDetailChrome(h,items = null){
   renderGraph(h);
   renderCalendar(h,items);
   syncDetailVizMode();
-  renderDetailOrderPage(h);
+  renderDetailOrderPage(h,items);
   applyDetailMinimalMode();
   renderLocalAppointmentDetail(h);
   syncDeviceCalendarDetail(h);
@@ -176,7 +176,9 @@ function ensureDetailHydrated(scope = 'all'){
   const needFields = scope === 'all' || scope === 'fields'
     || (scope !== 'calendar' && scope !== 'order' && scope !== 'summary');
   if((!needFields || state.fields) && (!needCalendar || state.calendar) && (!needOrder || state.order))return;
-  const items = load();
+  // These are the same read-only renderers used by openDetail. Cloning
+  // every item's logs here delays the first swipe on a large library.
+  const items = typeof loadReadonly === 'function' ? loadReadonly() : load();
   const h = detailIdx != null ? items[detailIdx] : null;
   if(!h || (state.hid && h.hid !== state.hid)){
     _detailHydration = null;
@@ -206,7 +208,7 @@ function ensureDetailHydrated(scope = 'all'){
     }
     if(needOrder && !state.order){
       state.order = true;
-      renderDetailOrderPage(h);
+      renderDetailOrderPage(h,items);
     }
   }finally{
     if(typeof flushDetailPagerObservers === 'function')flushDetailPagerObservers();

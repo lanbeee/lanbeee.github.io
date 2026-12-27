@@ -27,6 +27,7 @@
   --nav-height:60px;
   --ease-snappy:cubic-bezier(.2,.8,.2,1);
   --ease-tight:cubic-bezier(.3,.7,.2,1);
+  --ease-ios:cubic-bezier(.32,.72,0,1);
   --dur-fast:120ms;
   --dur-med:190ms;
   --dur-slow:260ms;

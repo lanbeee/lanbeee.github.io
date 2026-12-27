@@ -411,7 +411,7 @@ function resetSwipeMore(row){
 // The close animation still shows whichever page was open. Restore the first
 // page only after the tray has finished shutting.
 function scheduleSwipeMoreReset(row){
-  if(!row)return;
+  if(!row?.querySelector('[data-action="swipe-more"][aria-expanded="true"]'))return;
   const token = (row._swipeMoreReset || 0) + 1;
   row._swipeMoreReset = token;
   setTimeout(()=>{
@@ -454,102 +454,50 @@ function toggleSwipeMore(btn){
   }
 }
 
-// WIRE: attach swipe gesture listeners
+// Only the touched row needs swipe state. Capture runs before the row's
+// first bubbling touchstart, including on cards mounted by a later refresh.
+$('list').addEventListener('touchstart',e=>{
+  const row = e.target.closest('.swipe-row');
+  if(row && !row._swipeBound)setupSwipe(row);
+},{capture:true,passive:true});
+
+// A tray is inert until opened. Arm its scroll guard on first contact,
+// before the strip receives the pointer or touch that starts the scroll.
+function guardSwipeStrip(e){
+  const strip = e.target.closest('.swipe-action-strip');
+  if(strip)addScrollGuard(strip,'x');
+}
+$('list').addEventListener('pointerdown',guardSwipeStrip,{capture:true,passive:true});
+$('list').addEventListener('touchstart',guardSwipeStrip,{capture:true,passive:true});
+
 function setupSwipe(row){
+  row._swipeBound = true;
   const card = row.querySelector('.ting-card');
   const leftActions = row.querySelector('.swipe-actions-left');
   const rightActions = row.querySelector('.swipe-actions-right');
-  row.style.setProperty('--swipe-corner-pad',`${SWIPE_CORNER_PAD}px`);
-  row.querySelectorAll('.swipe-action-strip').forEach(strip=>addScrollGuard(strip,'x'));
   let startX = 0,startY = 0,dx = 0,moved = false,touchId = null;
-  let startedOpen = false;
-  // Match CSS collapsed default so first paint never shows action chrome.
-  if(leftActions){
-    leftActions.style.width = '0';
-    leftActions.style.pointerEvents = 'none';
-    leftActions.inert = true;
-  }
-  if(rightActions){
-    rightActions.style.width = '0';
-    rightActions.style.pointerEvents = 'none';
-    rightActions.inert = true;
-  }
-
-  // PURE: measure total swipe action width
+  let startedOpen = false, leftWidth, rightWidth;
   function revealWidth(actions){
-    return swipeRevealWidth(row, actions);
-  }
-
-  // HYBRID: reset swipe DOM and clear state
-  function resetSwipe(){
-    card.style.transition = SNAP_TRANSITION;
-    card.style.transform = '';
-    if(leftActions){
-      leftActions.style.transition = WIDTH_TRANSITION;
-      leftActions.style.width = '0';
-      leftActions.style.pointerEvents = 'none';
-      leftActions.inert = true;
-    }
-    if(rightActions){
-      rightActions.style.transition = WIDTH_TRANSITION;
-      rightActions.style.width = '0';
-      rightActions.style.pointerEvents = 'none';
-      rightActions.inert = true;
-    }
-    swipeOpenCard = null;
-    delete row.dataset.swipeOpen;
-    if(typeof releaseCardGesture === 'function')releaseCardGesture(row,'swipe');
-    scheduleSwipeMoreReset(row);
-    startedOpen = false;
-    moved = false;
-    dx = 0;
+    if(actions === leftActions)return leftWidth ??= swipeRevealWidth(row,actions);
+    return rightWidth ??= swipeRevealWidth(row,actions);
   }
 
   row.addEventListener('touchstart',e=>{
+    if(moved && touchId!==null)closeSwipeRow(row);
+    touchId = null;
+    if(e.touches.length!==1)return;
     const t = e.changedTouches[0];
-    // Exposed buttons and their scroller own their touches. Native scrolling
-    // may send touchcancel; it must not reset the open card.
-    if(t.target.closest?.('.swipe-actions')){
-      touchId = null;
-      return;
-    }
-    // Reorder and crown scrub are committed gestures. A long-press `hold` is
-    // deliberately trackable here: pointerdown fires before touchstart on
-    // phones, and horizontal movement upgrades that soft hold to swipe below.
-    if(typeof homeSelectActive === 'function' && homeSelectActive()){
-      touchId = null;
-      moved = false;
-      dx = 0;
-      return;
-    }
-    if(typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'swipe')){
-      touchId = null;
-      moved = false;
-      dx = 0;
-      return;
-    }
-    if(row.classList.contains('is-agenda-dragging')
-      || row.querySelector('.breakable-progress.is-scrubbing')){
-      touchId = null;
-      moved = false;
-      dx = 0;
-      return;
-    }
-    // The breakable-progress block is dial territory — the crown, its status
-    // bar, and the progress header all sit in the card's center. Swipes on a
-    // breakable card start only from an edge area: the left edge (pulse button
-    // / name, handled here as normal) or the right edge (the dedicated
-    // .breakable-scrub-hint zone). Touches that begin anywhere inside the
-    // progress block — except that right-edge hint — never arm a card swipe.
-    const onDial = t.target.closest && t.target.closest('.breakable-progress')
-      && !(t.target.closest && t.target.closest('.breakable-scrub-hint'));
-    if(onDial){
-      touchId = null;
-      moved = false;
-      dx = 0;
-      return;
-    }
+    // Exposed strips scroll independently. The dial owns its center, while
+    // its right-edge hint still lets the user reveal the action tray.
+    const target = t.target;
+    if(target.closest('.swipe-actions')
+      || (target.closest('.breakable-progress') && !target.closest('.breakable-scrub-hint'))
+      || (typeof homeSelectActive === 'function' && homeSelectActive())
+      || (typeof cardGestureBlocks === 'function' && cardGestureBlocks(row,'swipe'))
+      || row.classList.contains('is-agenda-dragging')
+      || row.querySelector('.breakable-progress.is-scrubbing'))return;
     touchId = t.identifier;startX = t.clientX;startY = t.clientY;dx = 0;moved = false;
+    leftWidth = rightWidth = undefined;
     startedOpen = swipeOpenCard === card;
     if(swipeOpenCard && swipeOpenCard !== card){
       closeAllSwipes();
@@ -570,24 +518,23 @@ function setupSwipe(row){
     // because the finger drifts sideways later in the same gesture.
     if(!moved){
       const x=Math.abs(ddx),y=Math.abs(ddy);
-      if(!e.cancelable || e.touches.length!==1 || (y>=8 && x<1.6*y)){
+      if(e.touches.length!==1 || (y>=8 && x<1.6*y)){
         touchId=null;
         return;
       }
       if(x<16 || x<1.6*y)return;
     }
-    e.preventDefault();
-    if(startedOpen){
-      if(Math.abs(ddx) > 12){
-        closeAllSwipes();
-        moved = true;dx = 0;
-      }
+    // If a short sideways nudge turns into a scroll, return the card
+    // immediately. A passive touch stream may continue during native pan.
+    if(moved && !startedOpen && Math.abs(ddy)>Math.max(20,Math.abs(ddx)*1.25)){
+      closeSwipeRow(row);
+      touchId=null;
       return;
     }
-    const openDir = swipeOpenCard === card ? parseInt(row.dataset.swipeOpen || '0',10) : 0;
-    if(openDir){
-      closeAllSwipes();
-      moved = true;dx = 0;
+    // touch-action:pan-y lets the browser scroll without waiting for JS.
+    if(startedOpen || swipeOpenCard === card){
+      closeSwipeRow(row);
+      touchId=null;
       return;
     }
     if(!moved){
@@ -597,118 +544,75 @@ function setupSwipe(row){
         return;
       }
     }
+    const changeSide = !moved || (dx > 0) !== (ddx > 0);
     moved = true;dx = ddx;
     const wantsLeft = dx > 0;
     const activeActions = wantsLeft ? leftActions : rightActions;
     const inactiveActions = wantsLeft ? rightActions : leftActions;
     const reveal = revealWidth(activeActions);
-    if(!reveal){
-      card.style.transition = 'none';
-      card.style.transform = '';
-      return;
-    }
+    // The opaque card reveals a stationary tray. Size it once per side
+    // instead of reflowing the strip and its buttons on every finger sample.
     const clamped = Math.max(-reveal,Math.min(reveal,dx));
     card.style.transition = 'none';
-    if(activeActions)activeActions.style.transition = 'none';
-    if(inactiveActions)inactiveActions.style.transition = 'none';
     card.style.transform = `translateX(${clamped}px)`;
-    const pct = Math.min(1,Math.abs(clamped) / reveal);
+    if(!changeSide)return;
     if(activeActions){
-      activeActions.style.width = `${Math.abs(clamped) + SWIPE_CORNER_PAD}px`;
-      activeActions.style.pointerEvents = pct > 0.2 ? 'auto' : 'none';
+      activeActions.style.transition = 'none';
+      activeActions.style.width = reveal ? `${reveal + SWIPE_CORNER_PAD}px` : '0';
     }
     if(inactiveActions){
+      inactiveActions.style.transition = 'none';
       inactiveActions.style.width = '0';
-      inactiveActions.style.pointerEvents = 'none';
-      inactiveActions.inert = true;
     }
-  },{passive:false});
+  },{passive:true});
 
   row.addEventListener('touchend',()=>{
-    if(touchId === null || !moved){
-      if(touchId !== null && typeof releaseCardGesture === 'function'
-        && typeof cardGestureOwner === 'function' && cardGestureOwner(row) === 'swipe'
-        && !row.dataset.swipeOpen){
-        releaseCardGesture(row,'swipe');
-      }
-      touchId = null;
-      return;
-    }
-    if(startedOpen){
-      startedOpen = false;
-      touchId = null;
-      return;
-    }
+    if(touchId===null)return;
+    touchId=null;
+    if(!moved)return;
     const dir = dx > 0 ? 1 : -1;
-    const activeActions = dir > 0 ? leftActions : rightActions;
-    const inactiveActions = dir > 0 ? rightActions : leftActions;
-    const reveal = revealWidth(activeActions);
-    const snap = reveal > 0 && Math.abs(dx) > Math.min(SWIPE_THRESHOLD,reveal * 0.55);
-    card.style.transition = SNAP_TRANSITION;
-    if(activeActions)activeActions.style.transition = WIDTH_TRANSITION;
-    if(inactiveActions)inactiveActions.style.transition = WIDTH_TRANSITION;
-    if(snap){
-      card.style.transform = `translateX(${dir * reveal}px)`;
-      if(activeActions){
-        activeActions.style.width = `${reveal + SWIPE_CORNER_PAD}px`;
-        activeActions.style.pointerEvents = 'auto';
-        activeActions.inert = false;
-        const strip = activeActions.querySelector('.swipe-action-strip');
-        if(strip)strip.scrollLeft = 0;
-      }
-      if(inactiveActions){
-        inactiveActions.style.width = '0';
-        inactiveActions.style.pointerEvents = 'none';
-        inactiveActions.inert = true;
-      }
-      swipeOpenCard = card;
-      row.dataset.swipeOpen = String(dir);
-      if(typeof claimCardGesture === 'function')claimCardGesture(row,'swipe');
-    }else{
-      card.style.transform = '';
-      if(leftActions){
-        leftActions.style.width = '0';
-        leftActions.style.pointerEvents = 'none';
-        leftActions.inert = true;
-      }
-      if(rightActions){
-        rightActions.style.width = '0';
-        rightActions.style.pointerEvents = 'none';
-        rightActions.inert = true;
-      }
-      swipeOpenCard = null;
-      delete row.dataset.swipeOpen;
-      if(typeof releaseCardGesture === 'function')releaseCardGesture(row,'swipe');
+    const actions = dir > 0 ? leftActions : rightActions;
+    const reveal = revealWidth(actions);
+    if(!reveal || Math.abs(dx) <= Math.min(SWIPE_THRESHOLD,reveal * .55)){
+      closeSwipeRow(row);
+      return;
     }
-    touchId = null;
-  });
+    card.style.transition = SNAP_TRANSITION;
+    card.style.transform = `translateX(${dir * reveal}px)`;
+    actions.style.pointerEvents = 'auto';
+    actions.inert = false;
+    const strip = actions.querySelector('.swipe-action-strip');
+    if(strip)strip.scrollLeft = 0;
+    swipeOpenCard = card;
+    row.dataset.swipeOpen = String(dir);
+  },{passive:true});
 
   row.addEventListener('touchcancel',()=>{
-    if(touchId === null)return;
-    resetSwipe();
+    if(touchId!==null && moved)closeSwipeRow(row);
     touchId = null;
   },{passive:true});
 }
 
-// HYBRID: close all open swipe rows
+function closeSwipeRow(row){
+  const card = row.querySelector('.ting-card');
+  if(card){
+    card.style.transition = SNAP_TRANSITION;
+    card.style.transform = '';
+  }
+  for(const actions of row.querySelectorAll('.swipe-actions')){
+    actions.style.transition = WIDTH_TRANSITION;
+    actions.style.width = '0';
+    actions.style.pointerEvents = 'none';
+    actions.inert = true;
+  }
+  if(swipeOpenCard === card)swipeOpenCard = null;
+  delete row.dataset.swipeOpen;
+  if(typeof releaseCardGesture === 'function')releaseCardGesture(row,'swipe');
+  scheduleSwipeMoreReset(row);
+}
+
 function closeAllSwipes(){
-  document.querySelectorAll('.swipe-row').forEach(row=>{
-    const card = row.querySelector('.ting-card');
-    const actions = row.querySelectorAll('.swipe-actions');
-    if(card){
-      card.style.transition = SNAP_TRANSITION;
-      card.style.transform = '';
-    }
-    actions.forEach(actions=>{
-      actions.style.transition = WIDTH_TRANSITION;
-      actions.style.width = '0';
-      actions.style.pointerEvents = 'none';
-      actions.inert = true;
-    });
-    delete row.dataset.swipeOpen;
-    if(typeof releaseCardGesture === 'function')releaseCardGesture(row,'swipe');
-    scheduleSwipeMoreReset(row);
-  });
+  document.querySelectorAll('.swipe-row[data-swipe-open],.swipe-row[data-card-gesture="swipe"]').forEach(closeSwipeRow);
   swipeOpenCard = null;
 }
 
@@ -760,7 +664,7 @@ function setupCardTap(row,realIdx){
       return;
     }
     openDetail(realIdx,{fromCard:true});
-  },{ignoreSelector:'button.pulse-btn',immediateTouch:true});
+  },{ignoreSelector:'button.pulse-btn,.card-action-btn',immediateTouch:true});
 }
 
 // PURE: short item name for compact toast messages
@@ -776,7 +680,7 @@ function entryToastAction(action){
   if(!action || action.type !== 'entry' || !Number.isInteger(action.idx))return null;
   // The calendar already exposes logging and planning beside the item.
   if(action.toastContext === 'calendar')return null;
-  if(load()[action.idx]?.type === 'zero')return null;
+  if(loadReadonly()[action.idx]?.type === 'zero')return null;
   if(action.consumedPlanTs)return {type:'keep-plan',label:'keep plan'};
   if(action.plan){
     if(dateKey(action.ts) <= todayIso())return {type:'complete-plan',label:'done now'};
@@ -1497,8 +1401,7 @@ function breakableCardIntent(h,card){
 }
 
 /** HYBRID: commit a card's pending target, or advance by its quick-log amount. */
-function commitBreakableFromCard(i,card){
-  const h = load()[i];
+function commitBreakableFromCard(i,card,h = loadReadonly()[i]){
   if(!h || !h.breakable)return false;
   const intent = breakableCardIntent(h,card);
   if(intent.dirty){
@@ -1520,13 +1423,14 @@ function commitBreakableFromCard(i,card){
 
 // WRITE: reflect a quick-log completion directly on its mounted card without
 // altering card height or shifting neighboring cards during a tap-tap-tap burst.
-function applyQuickLogCardVisual(card,i,loggedDelta = null){
-  if(!card)return false;
-  const h = load()[i];
-  if(!h)return false;
+function applyQuickLogCardVisual(card,i,loggedDelta = null,h = loadReadonly()[i]){
+  if(!card || !h)return false;
   const row = card.closest('.swipe-row');
-  card.classList.remove('logged');
-  void card.offsetWidth;
+  // Only a second tap during the flash needs to restart the animation.
+  if(card.classList.contains('logged')){
+    card.classList.remove('logged');
+    void card.offsetWidth;
+  }
   card.classList.add('logged');
   clearTimeout(card._loggedFlashTimer);
   card._loggedFlashTimer = setTimeout(()=>card.classList.remove('logged'),380);
@@ -1565,9 +1469,8 @@ function applyQuickLogCardVisual(card,i,loggedDelta = null){
   }
   if(h.type === 'zero')return false;
   const occKey = row && row.dataset && row.dataset.occurrenceKey || '';
-  const logs = normalizeLogs(h.logs);
   const doneForCard = (h.type === 'task' && isTaskDone(h))
-    || (occKey && logs.some(log=>!isPlanLog(log) && logOccurrenceKey(log) === occKey))
+    || (occKey && normalizeLogs(h.logs).some(log=>!isPlanLog(log) && logOccurrenceKey(log) === occKey))
     || (!occKey && typeof completedToday === 'function' && completedToday(h));
   if(doneForCard){
     card.classList.add('is-done','is-batch-logged');
@@ -1617,8 +1520,8 @@ function recordHomeQuickLog(){
 
 // HYBRID: log entry and flash card
 function quickLog(i,card){
-  if(isEventItem(load()[i]))return;
-  const item = load()[i];
+  const item = loadReadonly()[i];
+  if(!item || isEventItem(item))return;
   if(item?.tapStartsSession && typeof habitTimerEligible === 'function' && habitTimerEligible(item)){
     if(habitTimer && habitTimer.idx === i)stopHabitTimer(true,true);
     else startHabitTimer(i);
@@ -1640,13 +1543,13 @@ function quickLog(i,card){
     ? breakableProgressMinutes(item)
     : null;
   const finish = (deferStationary = true)=>{
-    const afterH = load()[i];
+    const afterH = card ? loadReadonly()[i] : null;
     const loggedDelta = beforeBreakableDone != null && afterH?.breakable && typeof breakableProgressMinutes === 'function'
       ? Math.max(0,breakableProgressMinutes(afterH) - beforeBreakableDone)
       : null;
     if(card){
       recordHomeQuickLog();
-      applyQuickLogCardVisual(card,i,loggedDelta);
+      applyQuickLogCardVisual(card,i,loggedDelta,afterH);
     }
     if(deferStationary && typeof queueHomeQuickLogSettle === 'function' && queueHomeQuickLogSettle(card)){
       if(typeof refreshCompanionOpenViews === 'function')refreshCompanionOpenViews();
@@ -1654,12 +1557,10 @@ function quickLog(i,card){
     }
     refreshOpenViews();
   };
-  const data = load();
-  const h = data[i];
   const occurrenceOpts = occurrenceOptsFromCard(card);
-  if(h && h.breakable){
-    if(h.trackValue && typeof requestLogTing === 'function'){
-      const intent = breakableCardIntent(h,card);
+  if(item.breakable){
+    if(item.trackValue && typeof requestLogTing === 'function'){
+      const intent = breakableCardIntent(item,card);
       if(intent.dirty && intent.target <= intent.done){
         showToast('already done');
         return;
@@ -1672,12 +1573,12 @@ function quickLog(i,card){
       requestLogTing(i,()=>finish(false),{ minutes,...occurrenceOpts });
       return;
     }
-    if(!commitBreakableFromCard(i,card))return;
+    if(!commitBreakableFromCard(i,card,item))return;
     finish(true);
     return;
   }
   if(typeof requestLogTing === 'function'){
-    requestLogTing(i,()=>finish(!h?.trackValue),occurrenceOpts);
+    requestLogTing(i,()=>finish(!item.trackValue),occurrenceOpts);
     return;
   }
   if(!logTing(i,occurrenceOpts))return;

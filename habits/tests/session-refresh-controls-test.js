@@ -96,6 +96,22 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
       return moves.every(Boolean) && !target.closest('.swipe-row').dataset.swipeOpen && !target.style.transform;
     });
     assert.equal(vertical,true,'diagonal scroll remains native and leaves card closed');
+    const recovered=await card.evaluate(target=>{
+      const send=(type,x,y)=>{
+        const point=new Touch({identifier:43,target,clientX:x,clientY:y});
+        target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:false,
+          touches:type==='touchend'?[]:[point],changedTouches:[point]}));
+      };
+      send('touchstart',100,250);
+      send('touchmove',124,247);
+      const row=target.closest('.swipe-row');
+      const started=cardGestureOwner(row)==='swipe';
+      send('touchmove',126,193);
+      send('touchmove',210,104);
+      send('touchend',210,104);
+      return started && !cardGestureOwner(row) && !row.dataset.swipeOpen && !target.style.transform;
+    });
+    assert.equal(recovered,true,'a sideways nudge releases the card when vertical scrolling takes over');
     await touch('touchStart');await touch('touchMove',x,y+20);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await page.evaluate(()=>pullRefreshStatus.hidden),true,'small overscroll leaves the indicator hidden');

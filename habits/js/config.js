@@ -200,7 +200,8 @@ const SWIPE_VISIBLE_MAX = 4;
 // round corner leaves a blank gap with a sharp panel corner showing through.
 const SWIPE_CORNER_PAD = 20;
 const SNAP_TRANSITION = 'transform 190ms cubic-bezier(.3,.7,.2,1)';
-const WIDTH_TRANSITION = 'width 190ms cubic-bezier(.3,.7,.2,1)';
+// Collapse the backing only once the card has covered it.
+const WIDTH_TRANSITION = 'width 0s 190ms';
 const SORT_PRESETS = {
   balanced:{
     focus:'balanced',planWindowDays:3,

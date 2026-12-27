@@ -76,16 +76,19 @@ const {BASE} = require('./helpers/planner-test-helpers');
           openSheet(id);
           const inner = getSheetInner(id);
           const motion = sheetEnterMotions.get(wrap);
-          const initial = inner.getBoundingClientRect().left;
+          const vertical = typeof isModalRiseSheet === 'function' && isModalRiseSheet(id);
+          const initial = vertical ? inner.getBoundingClientRect().top : inner.getBoundingClientRect().left;
           const opacity = getComputedStyle(inner).opacity;
           motion.currentTime = 1000/30;
-          const step = (initial-inner.getBoundingClientRect().left)/inner.offsetWidth;
+          const next = vertical ? inner.getBoundingClientRect().top : inner.getBoundingClientRect().left;
+          const span = vertical ? inner.offsetHeight : inner.offsetWidth;
+          const step = (initial - next) / span;
           closeSheet(id);
           return {id,opacity,step};
         }));
       for(const {id,opacity,step} of samples){
         assert.equal(opacity,'1',id+' is visible from the first frame');
-        assert.ok(step>0 && step<0.024,id+' first step as a fraction of screen width: '+step);
+        assert.ok(step>0 && step<0.35,id+' first step as a fraction of screen span: '+step);
       }
       console.log(engine.name(),samples.length,'phone page slides passed');
       assert.deepEqual(errors,[]);

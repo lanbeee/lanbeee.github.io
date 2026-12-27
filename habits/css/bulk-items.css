@@ -409,13 +409,14 @@ body.fullpage-open .home-select-bar{
   border-color:color-mix(in srgb,var(--teal-icon,var(--accent,#4a9d8e)) 60%,var(--border));
 }
 .bulk-ai-inline-undo:disabled{opacity:0.45;cursor:default;}
-/* Keep the undo action toast clear of the Ask AI composer dock while the sheet is open. */
-body:has(#bulk-edit-sheet.open #bulk-ai-dock:not([hidden])) #action-toast{
+/* Keep Undo above the composer. A body-wide :has() made WebKit scan
+   the app whenever an unrelated field was hidden or revealed. */
+#bulk-edit-sheet.open.has-composer ~ #action-toast{
   bottom:auto;
   top:calc(var(--content-safe-top,0px) + 12px);
   transform:translate(-50%,-14px);
 }
-body:has(#bulk-edit-sheet.open #bulk-ai-dock:not([hidden])) #action-toast.show{
+#bulk-edit-sheet.open.has-composer ~ #action-toast.show{
   transform:translate(-50%,0);
 }
 .bulk-ai-stat{margin:4px 0 0;font-size:0.8rem;}

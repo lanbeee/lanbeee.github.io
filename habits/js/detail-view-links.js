@@ -1,5 +1,5 @@
 /** RENDER: recurring Schedule links + temporary reorder links on Actions. */
-function renderDetailOrderPage(h = null){
+function renderDetailOrderPage(h = null,items = null){
   const block = $('detail-order-block');
   const list = $('detail-order-list');
   const clearBtn = $('detail-order-clear-all');
@@ -21,7 +21,7 @@ function renderDetailOrderPage(h = null){
     list.innerHTML = '';
     return;
   }
-  const data = load();
+  const data = items || load();
   const recurringHtml = persistentLinks.map(link=>{
     const other = data.find(item=>item && item.hid === link.anchorHid);
     const direction = link.direction || 'after';

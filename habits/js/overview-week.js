@@ -1017,9 +1017,8 @@ function weekViewYScroller(scroller){
   return scroller ? scroller.querySelector('.wv-yscroll') : null;
 }
 
-// The hour rail and the head corner are painted outside the scrollers, so
-// they follow the clock's vertical scroll with one composited transform.
-// Runs rAF-batched; safe to call from every scroll and scroll write.
+// Only geometry changes need a new header measurement. Scroll events already
+// arrive once per frame and can move the two tracks directly.
 function weekViewSyncRail(){
   if(_weekViewRailRaf)return;
   _weekViewRailRaf = requestAnimationFrame(()=>{
@@ -1034,11 +1033,11 @@ function weekViewPositionRail(){
   if(!host)return;
   const y = host.querySelector('.wv-yscroll');
   const rail = host.querySelector('.wv-rail');
-  const track = host.querySelector('.wv-rail .wv-gutter');
+  if(y && !y._wvTracks)y._wvTracks = host.querySelectorAll('.wv-rail .wv-gutter,.wv-nowtrack');
   const cover = host.querySelector('.wv-corner-cover');
   // Batch all layout reads before any style writes so scroll ticks never thrash.
   const headH = host.querySelector('.wv-board-head')?.offsetHeight || 0;
-  const scrollTop = y ? y.scrollTop : 0;
+  if(y)weekViewMoveTracks(y);
   const headPx = `${headH}px`;
   if(host._wvLastHeadH !== headH){
     host._wvLastHeadH = headH;
@@ -1047,10 +1046,15 @@ function weekViewPositionRail(){
     const nowrail = host.querySelector('.wv-nowrail');
     if(nowrail)nowrail.style.top = headPx;
   }
-  const nowtrack = host.querySelector('.wv-nowtrack');
-  const tf = `translate3d(0,${-scrollTop}px,0)`;
-  if(y && nowtrack && nowtrack.style.transform !== tf)nowtrack.style.transform = tf;
-  if(y && track && track.style.transform !== tf)track.style.transform = tf;
+}
+
+function weekViewMoveTracks(y){
+  if(!y._wvTracks)return;
+  const top = y.scrollTop;
+  if(y._wvTrackTop === top)return;
+  y._wvTrackTop = top;
+  const transform = `translate3d(0,${-top}px,0)`;
+  for(const track of y._wvTracks)track.style.transform = transform;
 }
 
 // Update the date title after the strip settles, without touching the day
@@ -1067,7 +1071,7 @@ function weekViewQueueSettle(scroller){
 function weekViewOnScrollSettled(scroller){
   clearTimeout(_weekViewSettleTimer);
   _weekViewSettleTimer = null;
-  if(!scroller || !scroller.isConnected)return;
+  if(!scroller || !scroller.isConnected || _weekViewAligning)return;
   // A finger pausing mid-gesture stops the scroll events without ending the
   // touch, so a settle fired now would yank the strip sideways under the
   // finger. Defer it to touch end instead.
@@ -1087,8 +1091,7 @@ function weekViewCancelScroll(){
 }
 
 // A free horizontal drag may stop mid-column. Once it settles, ease to the
-// nearest day so a column is not left cut off. The native snap does this for
-// a finger drag; this covers a stop that is still between days.
+// nearest day so a column is not left cut off.
 function weekViewAlignDays(scroller){
   if(!scroller || !scroller.isConnected || _weekViewAligning)return;
   const step = weekViewColumnStep(scroller);
@@ -1422,7 +1425,6 @@ let _weekViewRowsByDay = new Map();
 let _weekHorizonSeq = 0;
 let _weekViewTouchActive = false;
 let _weekViewScrollAt = 0;
-let _weekViewScrollAxis = '';        // 'x' (day strip) or 'y' (clock), last scrolled
 let _weekViewRefreshTimer = null;
 const WEEK_VIEW_PREFS_KEY = 'tings_week_view_v1';
 
@@ -1801,7 +1803,7 @@ function weekViewPaintTodayButton(){
   const day = button.querySelector('.wv-today-cal-day');
   if(dow)dow.textContent = now.toLocaleDateString(undefined,{weekday:'short'});
   if(day)day.textContent = String(now.getDate());
-  button.setAttribute('aria-label',`jump to today, ${now.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}`);
+  button.setAttribute('aria-label',`jump to today, ${calendarDayLabel(now)}`);
 }
 
 function renderWeekViewHeader(label,sub){
@@ -1816,7 +1818,6 @@ function renderWeekViewHeader(label,sub){
     labelEl.setAttribute('aria-label',label ? `${label}, choose a date` : 'choose a date');
   }
   if(subEl)subEl.textContent = sub || '';
-  weekViewSyncModeButton();
 }
 
 function renderWeekViewStatus(loading){
@@ -1872,11 +1873,14 @@ function weekViewPaintSelection(){
   const selected = visible[0];
   if(!selected)return;
   weekViewSizeMarkers(scroller,days.indexOf(selected),visible.length);
-  const changed = weekViewDaySel !== selected.dayKey;
+  // Programmatic snap steps can each emit scrollend. Leave the date and
+  // unplaced list alone until the leading day actually changes.
+  // A tap on a different column can change the action target independently.
   weekViewDaySel = selected.dayKey;
   weekViewOffset = selected.offset;
+  if(scroller._wvLeadingKey === selected.dayKey)return;
+  scroller._wvLeadingKey = selected.dayKey;
   renderWeekViewHeader(weekViewDateLabel(visible),weekViewSubtitle(visible));
-  if(!changed)return;
   const host = $('week-view-body');
   if(!host)return;
   const existing = host.querySelector('.wv-unplaced');
@@ -2072,14 +2076,17 @@ function renderWeekView(opts = {}){
   const visibleCount = desktop ? _weekViewWideDays : _weekViewPhoneDays;
   const guessStart = Math.max(0,days.findIndex(day=>day.dayKey === selectedDay.dayKey));
   const guess = days.slice(guessStart,guessStart + visibleCount);
+  // Measure before writing the header. A day swipe only updates the date,
+  // while changes to the board also need to sync the view controls.
+  const estimatedW = (prior && prior.clientWidth) || _weekViewLastGeom.width || (desktop ? 0 : Math.min(window.innerWidth || 0, 480));
   renderWeekViewHeader(weekViewDateLabel(guess),weekViewSubtitle(guess));
+  weekViewSyncModeButton();
   if(_weekViewOptionsOpen)weekViewRenderOptionsContent(data);
 
   const active = document.activeElement;
   const focusAttr = ['data-wv-dayhead','data-wv-event','data-wv-busy','data-wv-travel','data-wv-gap','data-wv-marker','data-wv-unplaced'].find(attr=>active && active.hasAttribute(attr));
   const focusValue = focusAttr ? active.getAttribute(focusAttr) : '';
 
-  const estimatedW = (prior && prior.clientWidth) || _weekViewLastGeom.width || (desktop ? 0 : Math.min(window.innerWidth || 0, 480));
   const preGrid = weekViewPrecomputedGrid(estimatedW,visibleCount,days.length);
   const doing = typeof getDoingNow === 'function' ? getDoingNow() : null;
   const minuteBucket = Math.floor(Date.now() / 60000);
@@ -2199,6 +2206,7 @@ function renderWeekView(opts = {}){
   const finalizeScroll = ()=>{
     const scroller = body.querySelector('.wv-scroller');
     if(!scroller)return;
+    scroller._wvLeadingKey = selectedDay.dayKey;
     weekViewSizeMarkers(scroller,guessStart,visibleCount);
     weekViewSizeBoard(scroller);
     const y = weekViewYScroller(scroller);
@@ -2292,7 +2300,7 @@ function updateWeekViewNowLine(){
 function weekViewTick(){
   if(!weekSheetOpen())return;
   const todayKey = dateKey(Date.now());
-  const data = typeof load === 'function' ? load() : [];
+  const data = typeof loadReadonly === 'function' ? loadReadonly() : load();
   if(todayKey !== _weekViewTodayKey || homePlannerDirtyKey(data) !== _weekViewDirtyKey){
     weekViewRequestRefresh();
     return;
@@ -2306,7 +2314,7 @@ function weekViewTick(){
 // ─────────────────────────────────────────────────────────────────────────
 function weekViewOpenDetail(hid){
   if(!hid)return;
-  const data = typeof load === 'function' ? load() : [];
+  const data = typeof loadReadonly === 'function' ? loadReadonly() : load();
   const idx = data.findIndex(h=>h && h.hid === hid);
   if(idx >= 0 && typeof openDetail === 'function'){
     openDetail(idx);
@@ -2323,8 +2331,8 @@ function weekViewOpenAdd(dayKey,minute){
     $('ting-due-time').value = `${String(Math.floor(rounded / 60)).padStart(2,'0')}:${String(rounded % 60).padStart(2,'0')}`;
   }
   syncTaskDueUi();
-  openSheet('add-sheet',{skipEntryMotion:true});
-  $('ting-message')?.focus({preventScroll:true});
+  if(typeof revealAddActions === 'function')revealAddActions();
+  openSheet('add-sheet',{focusEl:$('ting-message')});
 }
 
 function weekViewMarkDone(ev){
@@ -2500,17 +2508,16 @@ function weekViewRenderMonth(focusKey){
   const frame = monthFrame(_weekViewMonthOffset);
   const label = $('week-view-month-label');
   if(label)label.textContent = frame.label;
-  const data = (typeof load === 'function' ? load() : []).filter(h=>{
+  const data = (typeof loadReadonly === 'function' ? loadReadonly() : load()).filter(h=>{
     if(!h)return false;
     if(typeof isCalendarIgnored === 'function' && isCalendarIgnored(h))return false;
     if(typeof matchesOverviewFilters === 'function' && !matchesOverviewFilters(h))return false;
     return true;
   });
+  const start = frame.first.getTime();
+  const end = new Date(frame.year,frame.month + 1,1).getTime();
   const tally = typeof buildDayTally === 'function'
-    ? buildDayTally(data,ts=>{
-      const d = new Date(ts);
-      return d.getFullYear() === frame.year && d.getMonth() === frame.month;
-    })
+    ? buildDayTally(data,ts=>ts >= start && ts < end)
     : {map:new Map()};
   const heads = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=>`<div class="wv-cal-head" aria-hidden="true">${day}</div>`).join('');
   const blanks = Array.from({length:frame.first.getDay()},()=>'<div class="wv-cal-blank"></div>').join('');
@@ -2524,7 +2531,7 @@ function weekViewRenderMonth(focusKey){
     const count = (tally.map.get(key) || []).length;
     const density = count >= 3 ? ' is-dense' : count ? ' has-entry' : '';
     const flags = `${key === todayKey ? ' is-today' : ''}${key === weekViewDaySel ? ' is-selected' : ''}`;
-    const spoken = date.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+    const spoken = calendarDayLabel(date);
     return `<button type="button" class="wv-cal-day${density}${flags}" data-wv-month-day="${key}" tabindex="${key === tabKey ? 0 : -1}"${key === todayKey ? ' aria-current="date"' : ''} aria-pressed="${key === weekViewDaySel}" aria-label="${escapeHtml(count ? `${spoken}, ${count} items` : spoken)}"><b>${i + 1}</b>${count ? '<i></i>' : ''}</button>`;
   }).join('');
   const grid = $('week-view-month-grid');
@@ -2689,6 +2696,7 @@ function weekViewCleanup(){
   _weekViewStrip = [];
   _weekViewRowsByDay = new Map();
   _weekViewScrollAt = 0;
+  _weekViewSettlePending = false;
   _weekViewColStep = null;
   _weekViewLastSized = null;
   _weekHorizonSeq += 1;
@@ -2742,11 +2750,9 @@ function bindWeekView(){
     // settles onto a day; the clock just keeps the hour rail in step.
     if(cls.contains('wv-scroller')){
       ensureWeekViewColsHydrated();
-      _weekViewScrollAxis = 'x';
       weekViewQueueSettle(event.target);
     }else{
-      _weekViewScrollAxis = 'y';
-      weekViewSyncRail();
+      weekViewMoveTracks(event.target);
     }
   },{passive:true,capture:true});
   body.addEventListener('scrollend',event=>{
@@ -2755,18 +2761,19 @@ function bindWeekView(){
     weekViewOnScrollSettled(event.target);
   },{capture:true});
   body.addEventListener('pointerdown',event=>{
-    if(event.target.closest && event.target.closest('.wv-scroller'))weekViewCancelScroll();
+    if(!event.target.closest?.('.wv-scroller'))return;
+    // A second touch can stop an in-progress snap between days, even when
+    // that touch goes on to scroll only the clock.
+    if(event.pointerType === 'touch' && (_weekViewAligning || _weekViewSettleTimer))_weekViewSettlePending = true;
+    weekViewCancelScroll();
   },{capture:true});
   body.addEventListener('touchstart',()=>{_weekViewTouchActive = true;},{capture:true,passive:true});
   const endTouch = event=>{
     _weekViewTouchActive = event.touches.length > 0;
-    // Only a horizontal gesture asks the strip to settle on a day — a
-    // vertical fling must never pull it. A settle deferred because a finger
-    // paused mid-gesture still runs here, and while a fling keeps scrolling
-    // every frame re-arms the debounce, so release never snaps it early.
-    if(!_weekViewTouchActive && (_weekViewSettlePending
-      || (_weekViewScrollAxis === 'x' && Date.now() - _weekViewScrollAt < 400))){
-      weekViewOnScrollSettled(document.querySelector('#week-view-body .wv-scroller'));
+    // Release can start a fling. Let scrollend (or the quiet timer) snap
+    // instead of writing scrollLeft while native momentum is still running.
+    if(!_weekViewTouchActive && _weekViewSettlePending){
+      weekViewQueueSettle(document.querySelector('#week-view-body .wv-scroller'));
     }
   };
   window.addEventListener('touchend',endTouch,{capture:true,passive:true});
@@ -2951,12 +2958,22 @@ function bindWeekView(){
 
   // Any close path (button, Escape, backdrop, browser back, tier reset) must
   // release preview work — observe the open class instead of hooking each.
-  const observer = new MutationObserver(()=>{
-    if(!sheet.classList.contains('open') && (_weekViewTodayKey || _weekViewTimer || _weekPreviewWorker)){
+  const finishWeekClose = ()=>{
+    if(sheet.classList.contains('open'))return;
+    if(_weekViewTodayKey || _weekViewTimer || _weekPreviewWorker){
       weekViewParkBoard();
       weekViewCleanup();
       _weekViewOpener?.focus({preventScroll:true});
       _weekViewOpener = null;
+    }
+  };
+  const observer = new MutationObserver(()=>{
+    if(!sheet.classList.contains('open') && (_weekViewTodayKey || _weekViewTimer || _weekPreviewWorker)){
+      if(typeof isSheetExiting === 'function' && isSheetExiting('week-sheet')){
+        afterSheetExit('week-sheet',finishWeekClose);
+      }else{
+        finishWeekClose();
+      }
     }
   });
   observer.observe(sheet,{attributes:true,attributeFilter:['class']});

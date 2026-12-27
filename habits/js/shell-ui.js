@@ -777,14 +777,29 @@ function setIosKeyboardTransition(durationMs){
     },dur + 80);
   }
 }
-window.__tingsIosKeyboard = function(height,durationMs = 0){
+let pendingIosAddEntryStart = null;
+function clearPendingIosAddEntryStart(wrap){
+  if(!pendingIosAddEntryStart)return;
+  if(wrap && pendingIosAddEntryStart.wrap !== wrap)return;
+  clearTimeout(pendingIosAddEntryStart.timer);
+  pendingIosAddEntryStart = null;
+}
+window.__tingsIosKeyboard = function(height,durationMs = 0,willShow = false){
   const next = Math.max(0,Math.round(Number(height) || 0));
   nativeIosKeyboardDuration = Math.max(0,Math.round(Number(durationMs) || 0));
-  if(next === nativeIosKeyboardHeight)return;
-  setIosKeyboardTransition(nativeIosKeyboardDuration);
-  nativeIosKeyboardHeight = next;
-  updateKeyboardLift();
-  if(next > 0)requestAnimationFrame(keepFocusedInputVisible);
+  const addEntering = Boolean($('add-sheet')?.classList.contains('sheet-entering'));
+  if(next !== nativeIosKeyboardHeight){
+    // Don't animate .add-sheet height while the Add sheet is rising via GPU
+    // transform; its padding-bottom locks directly to the docked keyboard
+    // height so the swap on finishEntry is atomic with zero jump.
+    setIosKeyboardTransition(addEntering ? 0 : nativeIosKeyboardDuration);
+    nativeIosKeyboardHeight = next;
+    updateKeyboardLift();
+    if(next > 0 && !addEntering)requestAnimationFrame(keepFocusedInputVisible);
+  }
+  if((willShow || next > 0) && pendingIosAddEntryStart){
+    pendingIosAddEntryStart.start();
+  }
 };
 window.__tingsIosKeyboardDidHide = function(){
   clearTimeout(nativeIosKeyboardHideTimer);
@@ -862,7 +877,11 @@ function updateKeyboardLift(){
   document.body.classList.toggle('keyboard-visible',Boolean(needsLift && imeHeight > 80 && Math.abs((viewport?.scale || 1) - 1) < 0.01));
   if(addOpen && addActionsFallback && document.body.classList.contains('keyboard-visible')){
     clearTimeout(addActionsSettle);
-    addActionsSettle = setTimeout(revealAddActions,iosInset ? Math.min(220,nativeIosKeyboardDuration) : 70);
+    // Native iOS reports the final docked keyboard height immediately on
+    // keyboardWillChangeFrame, so reveal actions right away so they ride up
+    // with the rising Add sheet instead of popping in after it lands.
+    if(iosInset)revealAddActions();
+    else addActionsSettle = setTimeout(revealAddActions,70);
   }
   if(pickerOpen){
     picker.classList.toggle('kb-visible',picker.classList.contains('kb-open') && imeHeight > 80);
@@ -980,6 +999,9 @@ function keepFocusedInputVisible(){
   // their ancestors fights the browser's keyboard pan and the Home scroll reset.
   if(!active || active.matches('#habit-search,#detail-search-input,#detail-ask-input,#settings-search-input,#assistant-input,#bulk-search,#bulk-settings-search,#picker-search'))return;
   if(!active.matches('input,textarea,[contenteditable="true"]'))return;
+  // Never read mid-transform rects during sheet entry; they would mistake an
+  // offscreen rising input for a keyboard-covered one and scroll the form down.
+  if(active.closest('.sheet-wrap.sheet-entering'))return;
   let host = active.closest('.detail-sheet .detail-page,.add-content,.assistant-sheet,.settings-stack,.manager-body,.feedback-body,.bulk-edit-scroll,.bulk-batch-scroll,.value-log-stack,.picker-content');
   if(!host)return;
   // Minimal detail sections share the Settings scroll, rather than scrolling
@@ -1181,6 +1203,9 @@ const BROWSER_SCROLL_HOST_SELECTOR = '.detail-pager,.detail-page,.detail-minimal
 function rememberBrowserPageScroll(pages = browserNavigationEntries[browserNavigationIndex]){
   if(nativeOwnsBackStack())return;
   for(const page of pages || []){
+    // closeSheet saved the outgoing scroll before hiding/resetting it. The
+    // queued history sync must not lay out a closed page or overwrite it.
+    if(!edgeBackSurface(page.id))continue;
     const inner = getSheetInner(page.id);
     if(!inner)continue;
     const saved = [];
@@ -1288,6 +1313,7 @@ function restoreBrowserPages(target){
   const paint = ++browserNavigationPaint;
   document.body.classList.add('browser-history-navigation');
   try{
+    document.querySelectorAll('.sheet-wrap.sheet-exiting').forEach(cancelSheetExit);
     // Settings replaces Add visually, but returning and moving Forward must
     // keep the same draft rather than invoking Add's cancellation control.
     if(target.at(-1)?.fromAdd && browserOpenPages().at(-1)?.id === 'add-sheet'){
@@ -1369,9 +1395,14 @@ function edgeBackHideHint(){
   hint.style.transform = '';
 }
 
+function stopEdgeTracking(){
+  document.removeEventListener('touchmove',trackEdgeBack,true);
+  edgeBack = null;
+}
+
 function edgeBackAbort(){
   const surface = edgeBackSurfaceEl || edgeBack?.surface || null;
-  edgeBack = null;
+  stopEdgeTracking();
   edgeBackGeneration++;
   edgeBackSettling = false;
   edgeBackHideHint();
@@ -1435,7 +1466,7 @@ function edgeBackClaim(gesture){
   }
   gesture.claimed = true;
   gesture.surface = plan.surface;
-  sheetEnterMotions.get(plan.surface)?.cancel();
+  cancelSheetEntry(plan.surface);
   if(!plan.surface)return;
   plan.surface.classList.add('edge-back-dragging');
   plan.surface.dataset.edgeBackDir = gesture.dir > 0 ? 'right' : 'left';
@@ -1445,7 +1476,7 @@ function edgeBackClaim(gesture){
 function edgeBackFinish(gesture, commit){
   const surface = gesture.surface;
   const generation = edgeBackGeneration;
-  edgeBack = null;
+  stopEdgeTracking();
   const settleDone = ()=>{
     edgeBackSettling = false;
     if(generation !== edgeBackGeneration)return;
@@ -1543,9 +1574,12 @@ document.addEventListener('touchstart', e=>{
     signature:plan.signature,
     surface:null
   };
-}, {capture:true, passive:false});
+  // Only a viable edge gesture needs a cancelable move listener. Ordinary
+  // scrolling and system-owned navigation can stay on the compositor.
+  document.addEventListener('touchmove',trackEdgeBack,{capture:true,passive:false});
+}, {capture:true, passive:true});
 
-document.addEventListener('touchmove', e=>{
+function trackEdgeBack(e){
   if(!edgeBack)return;
   const t = edgeBackFromTouch(e, edgeBack.id);
   if(!t)return;
@@ -1561,12 +1595,12 @@ document.addEventListener('touchmove', e=>{
   if(!edgeBack.claimed){
     if(edgeBack.cancelled)return;
     if(dy >= EDGE_BACK_SLOP && dy > inward){
-      edgeBack = null;
+      stopEdgeTracking();
       return;
     }
     if(inward < EDGE_BACK_SLOP || inward <= dy)return;
     if(!e.cancelable){
-      edgeBack = null;
+      stopEdgeTracking();
       return;
     }
     edgeBackClaim(edgeBack);
@@ -1575,19 +1609,19 @@ document.addEventListener('touchmove', e=>{
   if(e.cancelable)e.preventDefault();
   edgeBack.dx = inward;
   edgeBackRender(edgeBack);
-}, {capture:true, passive:false});
+}
 
 document.addEventListener('touchend', e=>{
   if(!edgeBack)return;
   if(!edgeBackFromTouch(e, edgeBack.id))return;
   edgeBackRelease(true);
-}, {capture:true, passive:false});
+}, {capture:true, passive:true});
 
 document.addEventListener('touchcancel', ()=>{
   if(!edgeBack)return;
   edgeBack.cancelled = true;
   edgeBackRelease(false);
-}, {capture:true, passive:false});
+}, {capture:true, passive:true});
 
 window.addEventListener('popstate',event=>{
   if(nativeOwnsBackStack())return;
@@ -1625,8 +1659,17 @@ window.addEventListener('popstate',event=>{
 });
 
 // RENDER: opens a sheet or mounts it in the pane
+const SHEET_PUSH_DURATION = 320;
+const SHEET_POP_DURATION = 270;
+const SHEET_MODAL_RISE_DURATION = 360;
+const SHEET_MODAL_DROP_DURATION = 280;
+const SHEET_IOS_EASE = 'cubic-bezier(0.32,0.72,0,1)';
+function isModalRiseSheet(id){ return id === 'add-sheet'; }
 const sheetEnterMotions = new WeakMap();
 const sheetEnterCallbacks = new WeakMap();
+const sheetExitMotions = new WeakMap();
+const sheetExitCallbacks = new WeakMap();
+const sheetBgMotions = new WeakMap();
 function isSheetEntering(id){
   const wrap = $(id);
   const anim = wrap ? sheetEnterMotions.get(wrap) : null;
@@ -1640,6 +1683,89 @@ function afterSheetEntry(id,fn){
   let list = sheetEnterCallbacks.get(anim);
   if(!list){ list = []; sheetEnterCallbacks.set(anim,list); }
   list.push(fn);
+}
+function isSheetExiting(id){
+  const wrap = $(id);
+  const anim = wrap ? sheetExitMotions.get(wrap) : null;
+  return Boolean(anim && anim.playState === 'running');
+}
+function afterSheetExit(id,fn){
+  if(typeof fn !== 'function')return;
+  const wrap = $(id);
+  const anim = wrap ? sheetExitMotions.get(wrap) : null;
+  if(!anim || anim.playState !== 'running'){ fn(); return; }
+  let list = sheetExitCallbacks.get(anim);
+  if(!list){ list = []; sheetExitCallbacks.set(anim,list); }
+  list.push(fn);
+}
+function cancelSheetEntry(wrap){
+  if(!wrap)return;
+  clearPendingIosAddEntryStart(wrap);
+  const anim = sheetEnterMotions.get(wrap);
+  wrap.classList.remove('sheet-entering');
+  if(wrap.id === 'detail-sheet')document.body.classList.remove('detail-entering');
+  const inner = getSheetInner(wrap.id);
+  if(inner)inner.style.willChange = '';
+  if(anim)anim.cancel();
+}
+function cancelSheetExit(wrap){
+  if(!wrap)return;
+  const anim = sheetExitMotions.get(wrap);
+  wrap.classList.remove('sheet-exiting');
+  const inner = getSheetInner(wrap.id);
+  if(inner){
+    inner.style.willChange = '';
+    if(wrap.id === 'add-sheet')inner.style.removeProperty('--add-exit-pad');
+  }
+  if(anim)anim.cancel();
+}
+function sheetUnderlyingSurface(excludeId){
+  let best = null,bestZ = -Infinity;
+  document.querySelectorAll('.sheet-wrap.open').forEach(wrap=>{
+    if(wrap.id === excludeId || wrap.classList.contains('sheet-exiting'))return;
+    if(wrap.id !== 'add-sheet' && !isFullPageSheet(wrap.id))return;
+    const z = parseInt(getComputedStyle(wrap).zIndex,10) || 0;
+    if(z >= bestZ){ bestZ = z; best = getSheetInner(wrap.id); }
+  });
+  return best || document.querySelector('.pane-list');
+}
+function startUnderlyingRecede(el,fromScale,toScale,duration){
+  if(!el)return null;
+  sheetBgMotions.get(el)?.cancel();
+  el.style.willChange = 'transform';
+  el.style.transformOrigin = 'center top';
+  const anim = el.animate([
+    {transform:`scale3d(${fromScale},${fromScale},1)`},{transform:`scale3d(${toScale},${toScale},1)`}
+  ],{duration,easing:SHEET_IOS_EASE});
+  const clear = ()=>{
+    if(sheetBgMotions.get(el) === anim){
+      sheetBgMotions.delete(el);
+      el.style.willChange = '';
+      el.style.transformOrigin = '';
+    }
+  };
+  anim.addEventListener('finish',clear,{once:true});
+  anim.addEventListener('cancel',clear,{once:true});
+  sheetBgMotions.set(el,anim);
+  return anim;
+}
+function startUnderlyingParallax(el,fromX,toX,duration){
+  if(!el)return null;
+  sheetBgMotions.get(el)?.cancel();
+  el.style.willChange = 'transform';
+  const anim = el.animate([
+    {transform:`translate3d(${fromX},0,0)`},{transform:`translate3d(${toX},0,0)`}
+  ],{duration,easing:SHEET_IOS_EASE});
+  const clear = ()=>{
+    if(sheetBgMotions.get(el) === anim){
+      sheetBgMotions.delete(el);
+      el.style.willChange = '';
+    }
+  };
+  anim.addEventListener('finish',clear,{once:true});
+  anim.addEventListener('cancel',clear,{once:true});
+  sheetBgMotions.set(el,anim);
+  return anim;
 }
 // Keep stale rows out of the first layout. A Back/Forward or a second
 // opening can supersede the callback before the animation cancels.
@@ -1721,10 +1847,18 @@ function openDayContextPage(name,prepare,fill){
     resume = null;
   });
 }
+let suppressFocusCancelEntry = false;
+function focusDuringSheetEntry(el){
+  if(!el)return;
+  suppressFocusCancelEntry = true;
+  try{ el.focus({preventScroll:true}); }
+  finally{ suppressFocusCancelEntry = false; }
+}
 document.addEventListener('focusin',event=>{
-  // A focused editor must meet the keyboard immediately, even during entry.
+  // A focused editor must meet the keyboard immediately, even during entry,
+  // unless opening the sheet itself focused its initial top field (e.g. Add).
   if(event.target.matches('input,textarea,select,[contenteditable="true"]')){
-    sheetEnterMotions.get(event.target.closest('.sheet-wrap'))?.cancel();
+    if(!suppressFocusCancelEntry)cancelSheetEntry(event.target.closest('.sheet-wrap'));
     event.target.closest('.sheet-search-dock,.bottom-nav')?.getAnimations().filter(a=>a.id==='search-return').forEach(a=>a.cancel());
   }
 });
@@ -1759,14 +1893,20 @@ function openSheet(id,opts = {}){
   // Guided tours keep their spotlight targets still while measuring them.
   // Move the content inside the cover so Home's scroll lock cannot flash through.
   const wrap = $(id);
+  document.querySelectorAll('.sheet-wrap.sheet-entering').forEach(el=>{
+    if(el !== wrap)cancelSheetEntry(el);
+  });
+  document.querySelectorAll('.sheet-wrap.sheet-exiting').forEach(cancelSheetExit);
   const enter = !wasOpen && !opts.skipEntryMotion && !paneTierActive() && !browserNavigationApplying && !window.TingsCoach?.state().active
     && (id === 'add-sheet' || isFullPageSheet(id))
     && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const inner = enter && getSheetInner(id);
+  const underlying = inner ? sheetUnderlyingSurface(id) : null;
   if(inner){
-    sheetEnterMotions.get(wrap)?.cancel();
+    cancelSheetEntry(wrap);
     // Hide inactive detail panels before keyboard/viewport sync can force layout.
     wrap.classList.add('sheet-entering');
+    if(id === 'detail-sheet')document.body.classList.add('detail-entering');
   }
   wrap.classList.add('open');
   // The desktop bar stays usable while a modal is open. A sheet opened from
@@ -1778,28 +1918,69 @@ function openSheet(id,opts = {}){
   // opened. Arm every sheet so the next card does not need a whitelist entry.
   armSheetBackdropGuard(id);
   updateFullPageState();
+  // Focus an initial field (e.g. Add's name box) BEFORE starting the offscreen
+  // entry transform so WebKit computes its rect at the true resting position,
+  // paints the calm focus border on frame 1, and triggers the keyboard within
+  // the user gesture without scrolling an offscreen input into view.
+  if(opts.focusEl)focusDuringSheetEntry(opts.focusEl);
   syncSheetKeyboardLift();
   if(inner){
+    const modalRise = isModalRiseSheet(id);
+    const dur = modalRise ? SHEET_MODAL_RISE_DURATION : SHEET_PUSH_DURATION;
     inner.style.willChange = 'transform';
-    // Start partially on-screen so frame 0 already presents recognizable
-    // destination content (never a blank backdrop flash) and rasterizes
-    // tiles on the first commit instead of stalling mid-slide.
-    // Ease into motion so a 30 Hz first step doesn't jump across the header.
     const anim = inner.animate([
-      {transform:'translate3d(13%,0,0)'},{transform:'translate3d(0,0,0)'}
-    ],{duration:280,easing:'cubic-bezier(.32,.32,.39,1)'});
-    // WebKit can spend the entire slide revealing a content-visibility:hidden
-    // sheet. Keep entry cancellable at frame zero through the first paint.
+      {transform:modalRise ? 'translate3d(0,100%,0)' : 'translate3d(100%,0,0)'},{transform:'translate3d(0,0,0)'}
+    ],{duration:dur,easing:SHEET_IOS_EASE});
+    const scrimAnim = wrap.animate([
+      {backgroundColor:'rgba(0,0,0,0)'},{backgroundColor:modalRise ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.16)'}
+    ],{duration:dur,easing:SHEET_IOS_EASE});
+    const bgAnim = modalRise
+      ? startUnderlyingRecede(underlying,1,0.96,dur)
+      : startUnderlyingParallax(underlying,'0%','-22%',dur);
+    // Keep entering sheets off-screen until their first layer commits (and on
+    // native iOS Add, until UIKit's keyboardWillShow fires) so WebKit never
+    // teleports past the opening frames during keyboard XPC setup.
     anim.playbackRate = 0;
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(sheetEnterMotions.get(wrap) === anim && anim.playState === 'running'){
-        anim.updatePlaybackRate(1);
-      }
-    }));
+    scrimAnim.playbackRate = 0;
+    if(bgAnim)bgAnim.playbackRate = 0;
+    const unpauseEntry = ()=>{
+      if(sheetEnterMotions.get(wrap) !== anim || anim.playState !== 'running')return;
+      anim.currentTime = 0;
+      if(scrimAnim.playState === 'running')scrimAnim.currentTime = 0;
+      if(bgAnim && bgAnim.playState === 'running')bgAnim.currentTime = 0;
+      anim.updatePlaybackRate(1);
+      if(scrimAnim.playState === 'running')scrimAnim.updatePlaybackRate(1);
+      if(bgAnim && bgAnim.playState === 'running')bgAnim.updatePlaybackRate(1);
+    };
+    const awaitIosKeyboard = Boolean(modalRise && opts.focusEl && keyboardUsesIosNativeInset() && nativeIosKeyboardHeight === 0);
+    if(awaitIosKeyboard){
+      clearPendingIosAddEntryStart();
+      let started = false;
+      const start = ()=>{
+        if(started)return;
+        started = true;
+        clearPendingIosAddEntryStart(wrap);
+        // Commit the updated keyboard padding-bottom on the very next vsync
+        // and launch the rise in lockstep with UIKit's keyboard spring.
+        requestAnimationFrame(unpauseEntry);
+      };
+      pendingIosAddEntryStart = {
+        wrap,
+        start,
+        timer:setTimeout(start,180)
+      };
+    }else{
+      requestAnimationFrame(()=>requestAnimationFrame(unpauseEntry));
+    }
     const finishEntry = ()=>{
+      clearPendingIosAddEntryStart(wrap);
+      if(scrimAnim.playState === 'running')scrimAnim.cancel();
+      if(bgAnim && bgAnim.playState === 'running')bgAnim.cancel();
       if(sheetEnterMotions.get(wrap) === anim){
+        if(id === 'add-sheet')setIosKeyboardTransition(0);
         inner.style.willChange = '';
         wrap.classList.remove('sheet-entering');
+        if(id === 'detail-sheet')document.body.classList.remove('detail-entering');
       }
       const cbs = sheetEnterCallbacks.get(anim);
       if(cbs){
@@ -1852,20 +2033,45 @@ document.addEventListener('click',e=>{
 
 // RENDER: closes a sheet or unmounts its pane
 function closeSheet(id){
-  if(id === 'add-sheet' && addActionsFallback)revealAddActions();
-  if(id === 'day-logs-sheet')delete $(id).dataset.hideAgenda;
-  sheetEnterMotions.get($(id))?.cancel();
+  const wrap = $(id);
+  const wasOpen = Boolean(wrap?.classList.contains('open'));
+  const wasEntering = Boolean(wrap?.classList.contains('sheet-entering'));
+  const shouldExit = wasOpen && !wasEntering && !paneTierActive() && !browserNavigationApplying
+    && !edgeBackSettling && !wrap.classList.contains('edge-back-hold')
+    && !window.TingsCoach?.state().active
+    && (id === 'add-sheet' || isFullPageSheet(id))
+    && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let addExitPad = null;
+  if(id === 'add-sheet'){
+    if(addActionsFallback)revealAddActions();
+    if(shouldExit){
+      const currentInner = getSheetInner('add-sheet');
+      if(currentInner){
+        addExitPad = Math.max(0,Math.round(document.documentElement.clientHeight - currentInner.getBoundingClientRect().height));
+      }
+    }
+    if(wrap?.contains(document.activeElement) && typeof document.activeElement.blur === 'function'){
+      document.activeElement.blur();
+    }
+  }
+  if(id === 'day-logs-sheet')delete wrap.dataset.hideAgenda;
+  cancelSheetEntry(wrap);
+  cancelSheetExit(wrap);
   if(id === 'detail-sheet' && typeof invalidateDetailHydration === 'function')invalidateDetailHydration();
   rememberBrowserPageScroll();
-  // Reset after saving history while the visible layout is still current.
-  // Setting scrollTop on a warm reopen would force the first layout on tap.
-  if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet'){
-    const body = $(id).querySelector('.manager-body');
-    if(body)body.scrollTop = 0;
-  }else if(id === 'weather-context-sheet' || id === 'slipped-sheet' || id === 'free-time-sheet'){
-    const panel = $(id).querySelector('.context-sheet');
-    if(panel)panel.scrollTop = 0;
-  }
+  const resetExitScroll = ()=>{
+    // Reset after saving history (and after any slide-out) so a closing page
+    // does not jump to the top while sliding off screen, and a warm reopen
+    // avoids forcing a first layout on tap.
+    if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet'){
+      const body = wrap.querySelector('.manager-body');
+      if(body)body.scrollTop = 0;
+    }else if(id === 'weather-context-sheet' || id === 'slipped-sheet' || id === 'free-time-sheet'){
+      const panel = wrap.querySelector('.context-sheet');
+      if(panel)panel.scrollTop = 0;
+    }
+  };
+  if(!shouldExit)resetExitScroll();
   // If this sheet is currently mounted in the pane, unmount it instead.
   const pane = getPane();
   if (pane && pane.dataset.activeSheet === id) {
@@ -1886,26 +2092,67 @@ function closeSheet(id){
     if(typeof applyFilterSheetQuery === 'function')applyFilterSheetQuery('calendar-filter', '');
     else if(typeof renderOverview === 'function')renderOverview();
   }
-  if(returningSearchDock && $(id)?.contains(returningSearchDock)){
+  if(returningSearchDock && wrap?.contains(returningSearchDock)){
     clearTimeout(nativeIosKeyboardHideTimer);
     nativeIosKeyboardHideTimer = 0;
     returningSearchDock.classList.remove('waiting-for-keyboard');
     returningSearchDock = null;
   }
-  $(id).querySelectorAll('[data-settings-help-target]').forEach(button=>{
+  wrap.querySelectorAll('[data-settings-help-target]').forEach(button=>{
     button.setAttribute('aria-expanded','false');
     const body = $(button.dataset.settingsHelpTarget);
     if(body)body.hidden = true;
   });
-  $(id).classList.remove('open','sheet-entering');
-  if($(id).classList.contains('sheet-body-pending')){
-    $(id).classList.remove('sheet-body-pending');
-    $(id).removeAttribute('aria-busy');
+  const exitInner = shouldExit && getSheetInner(id);
+  if(exitInner){
+    if(id === 'add-sheet' && addExitPad !== null){
+      exitInner.style.setProperty('--add-exit-pad',`${addExitPad}px`);
+    }
+    wrap.classList.add('sheet-exiting');
   }
-  $(id).style.zIndex = '';
+  wrap.classList.remove('open','sheet-entering');
+  if(wrap.classList.contains('sheet-body-pending')){
+    wrap.classList.remove('sheet-body-pending');
+    wrap.removeAttribute('aria-busy');
+  }
+  wrap.style.zIndex = '';
   updateFullPageState();
   if(isFullPageSheet(id))suppressBottomNav(450);
-  if(id === 'presence-picker-sheet' || id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')updateKeyboardLift();
+  if(id === 'presence-picker-sheet' || id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')syncSheetKeyboardLift();
+  if(exitInner){
+    const modalRise = isModalRiseSheet(id);
+    const dur = modalRise ? SHEET_MODAL_DROP_DURATION : SHEET_POP_DURATION;
+    const underlying = sheetUnderlyingSurface(id);
+    exitInner.style.willChange = 'transform';
+    const anim = exitInner.animate([
+      {transform:'translate3d(0,0,0)'},{transform:modalRise ? 'translate3d(0,100%,0)' : 'translate3d(100%,0,0)'}
+    ],{duration:dur,easing:SHEET_IOS_EASE});
+    const scrimAnim = wrap.animate([
+      {backgroundColor:modalRise ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.16)'},{backgroundColor:'rgba(0,0,0,0)'}
+    ],{duration:dur,easing:SHEET_IOS_EASE});
+    const bgAnim = modalRise
+      ? startUnderlyingRecede(underlying,0.96,1,dur)
+      : startUnderlyingParallax(underlying,'-22%','0%',dur);
+    const finishExit = ()=>{
+      if(scrimAnim.playState === 'running')scrimAnim.cancel();
+      if(bgAnim && bgAnim.playState === 'running')bgAnim.cancel();
+      if(sheetExitMotions.get(wrap) === anim){
+        sheetExitMotions.delete(wrap);
+        exitInner.style.willChange = '';
+        if(id === 'add-sheet')exitInner.style.removeProperty('--add-exit-pad');
+        wrap.classList.remove('sheet-exiting');
+        if(!wrap.classList.contains('open'))resetExitScroll();
+      }
+      const cbs = sheetExitCallbacks.get(anim);
+      if(cbs){
+        sheetExitCallbacks.delete(anim);
+        for(const cb of cbs){ try{ cb(); }catch(_){} }
+      }
+    };
+    anim.addEventListener('finish',finishExit,{once:true});
+    anim.addEventListener('cancel',finishExit,{once:true});
+    sheetExitMotions.set(wrap,anim);
+  }
 }
 
 // HYBRID: opens a day drill-down item in detail without leaving the day sheet
@@ -1968,7 +2215,7 @@ function syncDetailIOSPageLock(detailOpen,modalOpen){
 function updateFullPageState(){
   syncBrowserBack();
   const openSheets = document.querySelectorAll('.sheet-wrap.open');
-  const fullPageOpen = Array.from(openSheets).some(sheet=>isFullPageSheet(sheet.id));
+  const fullPageOpen = Array.from(openSheets).some(sheet=>sheet.id === 'add-sheet' || isFullPageSheet(sheet.id));
   const modalOpen = openSheets.length > 0;
   document.documentElement.classList.toggle('modal-open',modalOpen);
   document.body.classList.toggle('fullpage-open',fullPageOpen);
@@ -2131,7 +2378,7 @@ function canOpenFromAction(action){
   if(action.openAction === false)return false;
   if(action.toastContext === 'calendar')return false;
   if(action.type !== 'entry')return false;
-  if(!load()[action.idx])return false;
+  if(!loadReadonly()[action.idx])return false;
   if($('day-logs-sheet')?.classList.contains('open'))return false;
   const detailOpen = $('detail-sheet')?.classList.contains('open');
   const detailPaneOpen = getPane()?.dataset.activeSheet === 'detail-sheet';
@@ -2152,7 +2399,7 @@ function actionToastLink(action){
   const completed = (action.type === 'entry' && !action.plan)
     || (action.type === 'replace-entry' && !action.toPlan);
   if(!completed)return null;
-  const data = load();
+  const data = loadReadonly();
   const h = action.hid ? data.find(item=>item.hid === action.hid) : data[action.idx];
   if(!h || h.type === 'zero')return null;
   return habitPrimaryLink(h);
@@ -2167,7 +2414,7 @@ function actionToastLinkLabel(link){
 
 function showActionToast(text,action){
   hideToast();
-  if(Number.isInteger(action.idx))action.hid ||= load()[action.idx]?.hid;
+  if(Number.isInteger(action.idx))action.hid ||= loadReadonly()[action.idx]?.hid;
   pendingAction = action;
   $('action-text').textContent = text;
   const actionBtn = $('action-undo');
@@ -2200,7 +2447,7 @@ function showActionToast(text,action){
     // Minimal mode has no snooze anywhere else, so it must not appear here.
     const minimal = typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(sortSettings?.minimalMode);
     const showSnooze = !onlyUndo && !minimal && action.type === 'entry' && action.plan
-      && action.ts > Date.now() && load()[action.idx]?.type !== 'zero';
+      && action.ts > Date.now() && loadReadonly()[action.idx]?.type !== 'zero';
     snoozeUntilBtn.hidden = !showSnooze;
     snoozeUntilBtn.setAttribute('aria-hidden',String(!showSnooze));
   }

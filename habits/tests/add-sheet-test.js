@@ -57,15 +57,15 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.equal(batchPlacement.inHead && !batchPlacement.inFooter,true,'add several sits quietly in the header instead of the primary footer');
     const nameField = page.locator('#ting-message');
     const actions = page.locator('.add-actions');
-    assert.equal(await page.evaluate(()=>document.activeElement.id),'ting-message','plus focuses the name immediately');
-    assert.equal(await actions.isVisible(),false,'no flash of actions at the pre-keyboard bottom');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'ting-message','phone plus focuses the name field immediately so the user can type right away');
+    assert.equal(await actions.isVisible(),true,'actions are immediately visible on phone add open');
     await nameField.pressSequentially('Go');
     await page.evaluate(()=>{visualViewport.height=510;updateKeyboardLift();});
     const typingY = (await nameField.boundingBox()).y;
-    await actions.waitFor({state:'visible',timeout:1500});
-    assert.equal(await nameField.inputValue(),'Go','short names typed during opening survive');
+    assert.equal(await actions.isVisible(),true,'actions stay visible above the keyboard');
+    assert.equal(await nameField.inputValue(),'Go','typed names survive keyboard opening');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'ting-message');
-    assert.equal((await nameField.boundingBox()).y,typingY,'revealing actions never shifts the name');
+    assert.equal((await nameField.boundingBox()).y,typingY,'keyboard opening never shifts the name');
     await nameField.fill('');
     assert.ok(await actions.isVisible(),'deleting the name keeps Cancel available');
     await page.evaluate(()=>{visualViewport.height=844;updateKeyboardLift();});
@@ -464,6 +464,7 @@ const URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     await page.locator('#open-add').tap();
     assert.equal(await page.evaluate(()=>document.querySelector('.add-content').scrollTop),0,'new drafts start at the beginning');
     const steadyOpen = await page.evaluate(async ()=>{
+      await new Promise(resolve=>afterSheetEntry('add-sheet',resolve));
       const sample = ()=>{
         const wrap = $('add-sheet');
         const beforeH = parseFloat(getComputedStyle(wrap,'::before').height) || 0;

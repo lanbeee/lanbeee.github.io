@@ -329,7 +329,7 @@ body.native-ios[data-pane-count="1"] #detail-sheet.sheet-entering > .detail-shee
 }
 /* overflow:hidden alone does not stop iOS's focus-driven document scroll.
    Offset the covered Home page by its saved scroll position while locked. */
-body.detail-ios-scroll-lock{position:fixed;top:var(--detail-page-top);left:0;width:100%;}
+body.detail-ios-scroll-lock:not(.detail-entering){position:fixed;top:var(--detail-page-top);left:0;width:100%;}
 body[data-pane-count="1"] :is(.detail-sheet,.settings-sheet) > .sheet-search-dock{
   position:absolute;left:50%;top:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--nav-bottom) - var(--keyboard-dock-safe-bottom,var(--content-safe-bottom)));bottom:auto;
   transform:translate(-50%,-100%);margin:0;width:max-content;max-width:calc(100vw - 24px);

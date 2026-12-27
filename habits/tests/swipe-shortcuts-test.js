@@ -28,7 +28,7 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
         links:[{kind:'phone',value:'+12125550123'}]}),
       baseHabit({hid:'swipe-zero',name:'Avoid',type:'zero',target:1,pinned:true})
     ]);
-    await page.waitForSelector('#list .swipe-row[data-hid="swipe-main"] .swipe-actions-left .swipe-action');
+    await page.waitForSelector('#list .swipe-row[data-hid="swipe-main"] .swipe-actions-left .swipe-action',{state:'attached'});
     await page.evaluate(()=>waitForHomeAgendaRender());
     await page.evaluate(()=>patchLocalAssistant({localAssistant:false}));
     const client = await context.newCDPSession(page);
@@ -88,6 +88,8 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     assert.deepEqual(await actions('swipe-zero','left'),['plan','activity'],'stop habits can log past activity');
     assert.equal(await page.locator('.swipe-action[data-action="log"],.swipe-action[data-action="edit"],.swipe-action[data-action="share"]').count(),0);
     assert.equal(await row('swipe-main').locator('.swipe-actions').evaluateAll(p=>p.every(a=>a.inert)),true);
+    assert.equal(await row('swipe-main').locator('.swipe-action-strip').first().evaluate(el=>getComputedStyle(el).contentVisibility),
+      'hidden','closed trays skip layout');
     await row('swipe-main').locator('.swipe-action').first().evaluate(button=>button.focus());
     assert.equal(await page.evaluate(()=>document.activeElement?.classList.contains('swipe-action')),false,'hidden buttons cannot receive focus');
 
@@ -136,6 +138,7 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     await activate('swipe-main',-1,'pin');
     await page.evaluate(()=>waitForHomeAgendaRender());
     assert.equal(await page.evaluate(()=>load()[0].pinned),false);
+    await openTrayDirect('swipe-main',-1);
     assert.equal(await row('swipe-main').locator('.swipe-action[data-action="pin"]').innerText(),'pin','pin label refreshes without a changed agenda');
     await activate('swipe-main',-1,'pin');
     await page.evaluate(()=>waitForHomeAgendaRender());
@@ -158,6 +161,7 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     await page.evaluate(()=>{setMinimalMode(false);startHabitTimer(1);setMinimalMode(true);});
     await page.evaluate(()=>waitForHomeAgendaRender());
     assert.deepEqual(await actions('swipe-sample','left'),['timer','activity'],'Stop takes precedence over Keep');
+    await openTrayDirect('swipe-sample',1);
     assert.equal(await row('swipe-sample').locator('[data-action="timer"]').innerText(),'stop');
     await activate('swipe-sample',1,'timer');
     assert.equal(await page.evaluate(()=>Boolean(habitTimer)),false,'Stop works after changing mode');

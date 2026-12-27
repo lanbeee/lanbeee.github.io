@@ -118,7 +118,7 @@ $('value-log-sheet')?.addEventListener('click',e=>{
 
 /** Prompt for a value when trackValue is on, otherwise log immediately. */
 function requestLogTing(idx,after,opts){
-  const h = load()[idx];
+  const h = loadReadonly()[idx];
   if(!h || isEventItem(h))return;
   if(h.trackValue){
     openValueLogSheet(idx,after,opts && opts.minutes,opts || null);
