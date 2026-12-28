@@ -598,7 +598,7 @@ function weekViewAlignedColumnHtml(day,rows,axis,todayKey,visibleCount){
     const height = Math.max(2,axis.timeToY(ev.botMin)-axis.timeToY(ev.topMin)-4);
     const shared = (ev.lanes || 1) > 1 && (ev.span || 1) < (ev.lanes || 1);
     const box = {
-      y:axis.timeToY(ev.topMin),h:height,fill:100,startMin:ev.topMin,endMin:ev.botMin,
+      y:axis.timeToY(ev.topMin),h:height,startMin:ev.topMin,endMin:ev.botMin,
       showMeta:wide && height >= 48,
       showDur:wide && height >= 36,
       showClock:!wide && height >= 28,
@@ -831,7 +831,7 @@ function weekCalendarRows(day,data,settings,topicMap,visibleHids,precomputed = n
         out.markers.push({
           id,
           hid:h.hid,
-          i:data.indexOf(h),
+          i:data.indexOf(h),h,
           kind:marker.kind,
           ts:marker.ts,
           title:h.name || 'habit',
@@ -1396,7 +1396,6 @@ let _weekViewMode = 'list';          // 'list' (elastic) or 'grid' (proportional
 let _weekViewOpenGaps = new Set();   // expanded long-gap ids, while the sheet is open
 let _weekViewDetailLayout = null;    // selected day's elastic layout, for the now line
 let _weekViewColumnLayouts = new Map();
-let _weekViewRenderedDay = '';
 let _weekViewPhoneDays = 3;
 let _weekViewWideDays = 7;
 let _weekViewZoom = 144;
@@ -1435,11 +1434,16 @@ function weekViewRequestRefresh(){
   clearTimeout(_weekViewRefreshTimer);
   _weekViewRefreshTimer = null;
   if(!weekSheetOpen())return;
+  const quick = $('week-quick');
+  if(quick.open){
+    quick.addEventListener('close',weekViewRequestRefresh,{once:true});
+    return;
+  }
   if(typeof isSheetEntering === 'function' && isSheetEntering('week-sheet')){
     afterSheetEntry('week-sheet',()=>weekViewRequestRefresh());
     return;
   }
-  if(_weekViewTouchActive || Date.now() - _weekViewScrollAt < 180){
+  if(_weekViewTouchActive || _weekViewAligning || Date.now() - _weekViewScrollAt < 180){
     _weekViewRefreshTimer = setTimeout(weekViewRequestRefresh,180);
     return;
   }
@@ -1542,11 +1546,10 @@ function weekViewEventHtml(ev){
   const when = `${weekViewTimeLabel(ev.start)} – ${weekViewTimeLabel(ev.end)}`;
   const label = `${when}, ${ev.title}`;
   _weekViewCtx.set(ev.id,ev);
-  return `<button type="button" class="wv-event ${density}${narrow}${statusCls}" data-wv-event="${escapeHtml(ev.id)}" data-wv-hid="${escapeHtml(ev.hid || '')}" style="${weekViewTokenVars(ev.token)}${weekViewLaneStyle(ev)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(`${when} · ${ev.title}`)}">`
-    + `<span class="wv-event-title">${ev.emoji ? `<span class="wv-event-emoji">${escapeHtml(ev.emoji)}</span>` : ''}<span class="wv-event-name">${escapeHtml(ev.title)}</span></span>`
+  const body = `<span class="wv-event-title"><span class="wv-event-name">${escapeHtml(ev.title)}</span></span>`
     + `<span class="wv-event-time"><span class="wv-event-time-full">${escapeHtml(weekViewEventTimeText(ev))}</span><span class="wv-event-time-short">${escapeHtml(weekViewCompactTime(ev.start))}</span></span>`
-    + (ev.status === 'active' ? '<span class="wv-event-flag">now</span>' : '')
-    + `</button>`;
+    + (ev.status === 'active' ? '<span class="wv-event-flag">now</span>' : '');
+  return weekViewCardHtml(ev,` ${density}${narrow}${statusCls}`,weekViewTokenVars(ev.token)+weekViewLaneStyle(ev),label,body,false);
 }
 
 function weekViewBusyHtml(b){
@@ -1595,9 +1598,39 @@ function weekViewDayColHtml(day,rows,todayKey,selectedKey,showNow){
     + `</div>`;
 }
 
-function weekViewMarkerChipHtml(m){
-  _weekViewCtx.set(m.id,m);
-  return `<button type="button" class="wv-marker-chip" data-wv-marker="${escapeHtml(m.id)}" style="${weekViewTokenVars(m.token)}" aria-label="${escapeHtml(`${weekViewMarkerLabel(m.kind)}: ${m.title}`)}"><i aria-hidden="true"></i><b>${escapeHtml(weekViewMarkerLabel(m.kind))}</b><span>${escapeHtml(m.title)}</span></button>`;
+function weekViewMarkerChipHtml(day,markers){
+  if(!markers.length)return '';
+  const first = markers[0];
+  const label = weekViewMarkerLabel(first.kind);
+  const more = markers.length - 1;
+  const summary = `${calendarDayLabel(new Date(day.dayBase))}, ${label}: ${first.title}${more ? `, plus ${more} more` : ''}`;
+  return `<button type="button" class="wv-marker-chip" data-wv-stack="${day.dayKey}" style="${weekViewTokenVars(first.token)}" aria-haspopup="dialog" aria-label="${escapeHtml(summary)}" title="${escapeHtml(summary)}">`
+    + `<span class="wv-marker-icon">${escapeHtml(first.h.emoji || '📌')}</span><b>${label}</b><span class="wv-marker-name">${escapeHtml(first.title)}</span>`
+    + (more ? `<strong>+${more}</strong><span class="wv-marker-total">${markers.length}</span>` : '') + '</button>';
+}
+
+function weekViewQuickActions(trigger,items,label){
+  const dialog = $('week-quick');
+  $('week-quick-title').textContent = label;
+  $('week-quick-items').innerHTML = items.map((item,i)=>{
+    const meta = item.start ? `${weekViewTimeLabel(item.start)} – ${weekViewTimeLabel(item.end)}` : weekViewMarkerLabel(item.kind);
+    const done = weekViewCanMarkDone(item)
+      ? `<button type="button" data-quick-done="${i}" aria-label="${escapeHtml(`Mark ${item.title} done`)}"><i class="ti ti-check" aria-hidden="true"></i> Done</button>` : '';
+    return `<div class="wv-quick-row" style="${weekViewTokenVars(item.token)}"><button type="button" data-quick-detail="${i}"><span aria-hidden="true">${escapeHtml(item.h.emoji || '📌')}</span><span><small>${escapeHtml(meta)}</small>${escapeHtml(item.title)}</span></button>${done}</div>`;
+  }).join('');
+  dialog.onclick = event=>{
+    const button = event.target.closest('button');
+    if(!button && event.target !== dialog)return;
+    dialog.close();
+    if(!button)return;
+    if(button.hasAttribute('data-quick-done'))weekViewMarkDone(items[button.dataset.quickDone]);
+    if(button.hasAttribute('data-quick-detail')){
+      _weekViewReturnFocus = trigger;
+      weekViewOpenDetail(items[button.dataset.quickDetail].hid);
+    }
+  };
+  dialog.showModal();
+  $('week-quick-items').scrollTop = 0;
 }
 
 function weekViewStatusLabel(status){
@@ -1634,9 +1667,9 @@ function weekViewDaysHeadHtml(days,todayKey,selectedKey,layoutByDay,visibleCount
 }
 
 function weekViewMarkersRowHtml(dayCells){
-  return dayCells.map(({rows})=>{
-    const chips = rows.markers.map(weekViewMarkerChipHtml).join('');
-    return `<div class="wv-marker-cell"><div class="wv-marker-chips">${chips}</div></div>`;
+  return dayCells.map(({day,rows})=>{
+    rows.markers.sort((a,b)=>(b.kind === 'deadline')-(a.kind === 'deadline'));
+    return `<div class="wv-marker-cell">${weekViewMarkerChipHtml(day,rows.markers)}</div>`;
   }).join('');
 }
 
@@ -1689,34 +1722,28 @@ function weekViewListHabitHtml(ev,box,rail){
   _weekViewCtx.set(ev.id,ev);
   const when = `${weekViewTimeLabel(ev.start)} – ${weekViewTimeLabel(ev.end)}`;
   const statusCls = ev.status === 'active' ? ' is-active' : ev.status === 'past' ? ' is-past' : '';
-  const full = box.fill >= 99 ? ' is-full' : '';
   const meta = box.showMeta ? `<span class="wv-event-meta">${escapeHtml(weekViewHabitMeta(ev))}</span>` : '';
   const dur = box.showDur === false ? '' : `<span class="wv-event-dur">${escapeHtml(weekViewDurCompact(box.endMin - box.startMin))}</span>`;
-  const title = `<span class="wv-event-title">${!box.flat && ev.emoji ? `<span class="wv-event-emoji">${escapeHtml(ev.emoji)}</span>` : ''}<span class="wv-event-clock">${escapeHtml(weekViewCompactTime(ev.start))}</span><span class="wv-event-name">${escapeHtml(ev.title)}</span></span>`;
-  const body = `<span class="wv-event-line">${title}${dur}</span>${meta}${ev.status === 'active' ? '<span class="wv-event-flag">now</span>' : ''}`;
-  const style = `${weekViewListPos(box,rail)}${weekViewTokenVars(ev.token)};--wv-fill:${box.fill || 0}%;`;
+  const clock = `<span class="wv-event-clock">${escapeHtml(weekViewCompactTime(ev.start))}</span>`;
+  const name = `<span class="wv-event-name">${escapeHtml(ev.title)}</span>`;
+  const body = box.flat && !box.wide ? name + (box.showClock ? clock : '')
+    : `<span class="wv-event-line"><span class="wv-event-title">${clock}${name}</span>${dur}</span>${meta}${ev.status === 'active' ? '<span class="wv-event-flag">now</span>' : ''}`;
+  const style = `${weekViewListPos(box,rail)}${weekViewTokenVars(ev.token)}`;
   const fit = `${box.narrow ? ' is-narrow' : ''}${box.brief ? ' is-brief' : ''}`;
-  if(box.flat && !box.wide){
-    const mark = weekViewCanMarkDone(ev)
-      ? `<button type="button" class="wv-event-mark" data-wv-done="${escapeHtml(ev.id)}" aria-label="${escapeHtml(`Mark ${ev.title} done`)}">${ev.emoji ? escapeHtml(ev.emoji) : '<i class="ti ti-check" aria-hidden="true"></i>'}</button>`
-      : (ev.emoji ? `<span class="wv-event-emoji" aria-hidden="true">${escapeHtml(ev.emoji)}</span>` : '');
-    const clock = box.showClock ? `<span class="wv-event-clock">${escapeHtml(weekViewCompactTime(ev.start))}</span>` : '';
-    return `<div class="wv-event${statusCls}${full}${fit}${mark ? ' has-mark' : ''}" style="${style}">`
-      + `<span class="wv-event-fill" aria-hidden="true"></span>${mark}`
-      + `<button type="button" class="wv-event-main" data-wv-event="${escapeHtml(ev.id)}" data-wv-hid="${escapeHtml(ev.hid || '')}" aria-label="${escapeHtml(`${when}, ${ev.title}`)}"><span class="wv-event-name">${escapeHtml(ev.title)}</span>${clock}</button>`
-      + `</div>`;
-  }
-  if(!box.flat){
-    return `<button type="button" class="wv-event${statusCls}${full}" data-wv-event="${escapeHtml(ev.id)}" data-wv-hid="${escapeHtml(ev.hid || '')}" style="${style}" aria-label="${escapeHtml(`${when}, ${ev.title}`)}">`
-      + `<span class="wv-event-fill" aria-hidden="true"></span>${body}</button>`;
-  }
-  const mark = weekViewCanMarkDone(ev)
-    ? `<button type="button" class="wv-event-mark" data-wv-done="${escapeHtml(ev.id)}" aria-label="${escapeHtml(ev.emoji ? `Mark ${ev.title} done` : `Mark ${ev.title} done`)}">${ev.emoji ? escapeHtml(ev.emoji) : '<i class="ti ti-check" aria-hidden="true"></i>'}</button>`
-    : (ev.emoji ? `<span class="wv-event-emoji" aria-hidden="true">${escapeHtml(ev.emoji)}</span>` : '');
-  return `<div class="wv-event${statusCls}${full}${mark ? ' has-mark' : ''}" style="${style}">`
-    + `<span class="wv-event-fill" aria-hidden="true"></span>${mark}`
-    + `<button type="button" class="wv-event-main" data-wv-event="${escapeHtml(ev.id)}" data-wv-hid="${escapeHtml(ev.hid || '')}" aria-label="${escapeHtml(`${when}, ${ev.title}`)}">${body}</button>`
-    + `</div>`;
+  return weekViewCardHtml(ev,statusCls+fit,style,`${when}, ${ev.title}`,body,box.flat);
+}
+
+function weekViewCardHtml(ev,classes,style,label,body,flat){
+  const emoji = escapeHtml(ev.emoji || '');
+  const done = weekViewCanMarkDone(ev);
+  const action = escapeHtml(`Mark ${ev.title} done`);
+  const mark = done
+    ? `<button type="button" class="wv-event-mark" data-wv-done="${escapeHtml(ev.id)}" aria-label="${action}" title="${action}">${flat && emoji ? emoji : '<i class="ti ti-check" aria-hidden="true"></i>'}</button>` : '';
+  const icon = emoji && !(flat && done) ? `<span class="wv-event-emoji" aria-hidden="true">${emoji}</span>` : '';
+  return `<div class="wv-event${classes}${mark ? ' has-mark' : ''}" style="${style}">`
+    + (flat ? mark + icon : '')
+    + `<button type="button" class="wv-event-main" data-wv-event="${escapeHtml(ev.id)}" data-wv-hid="${escapeHtml(ev.hid || '')}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${flat ? '' : icon}${body}</button>`
+    + (flat ? '' : mark) + '</div>';
 }
 
 function weekViewSyncModeButton(){
@@ -1961,7 +1988,7 @@ function weekViewBuildMarkersByDay(data,topicMap,settings,visibleHids){
       if(!list){ list = []; map.set(dayKey,list); }
       if(list.some(m=>m.id === id))continue;
       if(token === null)token = weekViewColorGroup(h,topicMap,settings).token;
-      list.push({id,hid:h.hid,i,kind:marker.kind,ts:marker.ts,title:h.name || 'habit',token});
+      list.push({id,hid:h.hid,i,h,kind:marker.kind,ts:marker.ts,title:h.name || 'habit',token});
     }
   }
   return map;
@@ -1972,7 +1999,7 @@ function renderWeekView(opts = {}){
   const body = $('week-view-body');
   const markersEl = $('week-view-markers');
   if(!body)return;
-  if(_weekViewTouchActive){weekViewRequestRefresh();return;}
+  if(_weekViewTouchActive || $('week-quick').open){weekViewRequestRefresh();return;}
   // Capture before updating controls: hiding grid zoom or wrapping a legend
   // can resize the viewport, especially on small phones.
   const prior = body.querySelector('.wv-scroller');
@@ -2084,7 +2111,7 @@ function renderWeekView(opts = {}){
   if(_weekViewOptionsOpen)weekViewRenderOptionsContent(data);
 
   const active = document.activeElement;
-  const focusAttr = ['data-wv-dayhead','data-wv-event','data-wv-busy','data-wv-travel','data-wv-gap','data-wv-marker','data-wv-unplaced'].find(attr=>active && active.hasAttribute(attr));
+  const focusAttr = ['data-wv-dayhead','data-wv-event','data-wv-busy','data-wv-travel','data-wv-gap','data-wv-stack','data-wv-done','data-wv-unplaced'].find(attr=>active && active.hasAttribute(attr));
   const focusValue = focusAttr ? active.getAttribute(focusAttr) : '';
 
   const preGrid = weekViewPrecomputedGrid(estimatedW,visibleCount,days.length);
@@ -2249,7 +2276,6 @@ function renderWeekView(opts = {}){
     }
   };
   if(opts.deferScroll){
-    _weekViewRenderedDay = weekViewDaySel;
     if(_weekViewMonthOpen)weekViewRenderMonth();
     return finalizeScroll;
   }
@@ -2258,7 +2284,6 @@ function renderWeekView(opts = {}){
     const restored = [...document.querySelectorAll(`#week-sheet [${focusAttr}]`)].find(el=>el.getAttribute(focusAttr) === focusValue);
     restored?.focus({preventScroll:true});
   }
-  _weekViewRenderedDay = weekViewDaySel;
   if(_weekViewMonthOpen)weekViewRenderMonth();
 }
 
@@ -2339,7 +2364,7 @@ function weekViewMarkDone(ev){
   if(!ev || !weekViewCanMarkDone(ev))return;
   const data = typeof load === 'function' ? load() : [];
   const i = data.findIndex(h=>h && h.hid === ev.hid);
-  if(i < 0)return;
+  if(i < 0 || !weekViewCanMarkDone({...ev,h:data[i]}) || (data[i].type === 'task' && isTaskDone(data[i])))return;
   const opts = {};
   if(ev.occurrenceKey)opts.occurrenceKey = ev.occurrenceKey;
   if(ev.scheduleOptionId)opts.scheduleOptionId = ev.scheduleOptionId;
@@ -2417,6 +2442,13 @@ function weekViewActivate(event){
     }
     return;
   }
+  const stack = target.closest('[data-wv-stack]');
+  if(stack){
+    const key = stack.dataset.wvStack;
+    const markers = _weekViewRowsByDay.get(key)?.markers;
+    if(markers?.length)weekViewQuickActions(stack,markers,calendarDayLabel(new Date(key+'T12:00:00')));
+    return;
+  }
   const doneEl = target.closest('[data-wv-done]');
   if(doneEl){
     weekViewMarkDone(_weekViewCtx.get(doneEl.dataset.wvDone));
@@ -2424,14 +2456,14 @@ function weekViewActivate(event){
   }
   const evEl = target.closest('[data-wv-event]') || (target.closest('.wv-event') && target.closest('.wv-event').querySelector('[data-wv-event]'));
   if(evEl){
+    const mark = evEl.parentElement.querySelector('[data-wv-done]');
+    const ev = _weekViewCtx.get(evEl.dataset.wvEvent);
+    if(mark && !mark.getClientRects().length && ev){
+      weekViewQuickActions(evEl,[ev],calendarDayLabel(new Date(ev.start)));
+      return;
+    }
     _weekViewReturnFocus = evEl;
     weekViewOpenDetail(evEl.dataset.wvHid);
-    return;
-  }
-  const markerEl = target.closest('[data-wv-marker]');
-  if(markerEl){
-    const ctx = _weekViewCtx.get(markerEl.dataset.wvMarker);
-    if(ctx){_weekViewReturnFocus = markerEl;weekViewOpenDetail(ctx.hid);}
     return;
   }
   const unplacedEl = target.closest('[data-wv-unplaced]');
@@ -2592,6 +2624,7 @@ function weekViewGoToday(){
 }
 
 function weekViewSuspend(){
+  if($('week-quick').open)$('week-quick').close();
   clearTimeout(_weekViewRefreshTimer);
   _weekViewRefreshTimer = null;
   _weekViewTouchActive = false;
@@ -2618,7 +2651,7 @@ function weekViewParkBoard(){
   const body = $('week-view-body');
   if(!cache || _weekViewLayout !== 'phone' || _weekViewError || _weekViewDeferredHydrator ||
     _weekViewAnchor || _weekViewSpan !== WEEK_VIEW_HORIZON || _weekViewOpenGaps.size ||
-    weekViewDaySel !== _weekViewTodayKey || _weekViewRenderedDay !== _weekViewTodayKey ||
+    _weekViewStrip[0]?.dayKey !== _weekViewTodayKey ||
     body.getAttribute('aria-busy') !== 'false' || !body.querySelector('.wv-clock'))return;
   const nodes = document.createDocumentFragment();
   while(body.firstChild)nodes.appendChild(body.firstChild);
@@ -2636,7 +2669,7 @@ function weekViewResumeBoard(){
   if(cache.reopenKey !== weekViewReopenKey(dirtyKey,getDoingNow()) || cache.initial !== weekViewInitialWeek(cache.data))return false;
   _weekViewDirtyKey = dirtyKey;
   _weekViewStrip = parked.strip;
-  _weekViewTodayKey = weekViewDaySel = _weekViewRenderedDay = parked.strip[0].dayKey;
+  _weekViewTodayKey = weekViewDaySel = parked.strip[0].dayKey;
   _weekViewCtx = parked.ctx;
   _weekViewRowsByDay = cache.rowsByDay;
   _weekViewColumnLayouts = parked.layouts;
@@ -2652,6 +2685,9 @@ function weekViewResumeBoard(){
   _weekViewColStep = parked.step;
   _weekViewLastSized = parked.sized;
   scroller.scrollLeft = 0;
+  // A parked strip may have been browsed past today. Reset the date title,
+  // visible marker cells and unscheduled items without rebuilding the cards.
+  weekViewPaintSelection();
   if(cache.axis)weekViewYScroller(scroller).scrollTop = Math.max(0,cache.axis.timeToY(weekViewMinuteOfDay(Date.now()))-72);
   else weekViewScrollSeed(scroller,null,weekViewDaySel);
   weekViewPositionRail();
@@ -2681,7 +2717,6 @@ function weekViewCleanup(){
   _weekViewOpenGaps = new Set();
   _weekViewDetailLayout = null;
   _weekViewColumnLayouts = new Map();
-  _weekViewRenderedDay = '';
   _weekViewSharedAxis = null;
   _weekViewWindowStart = 0;
   _weekViewOptionsOpen = false;
@@ -2735,6 +2770,11 @@ function bindWeekView(){
   const sheet = $('week-sheet');
   if(!body || !sheet)return;
   _weekViewBound = true;
+  $('week-quick').onclose = ()=>{
+    if($('week-quick').open)return;
+    $('week-quick').onclick = null;
+    $('week-quick-items').replaceChildren();
+  };
 
   // The sheet container is the persistent surface — chips, day heads, the
   // marker strip, and the grid are re-rendered inside it on every pass.
@@ -2850,7 +2890,7 @@ function bindWeekView(){
     if(!weekSheetOpen() || weekViewHasCoveringSheet())return;
     if(!records.some(record=>/\bopen\b/.test(record.oldValue || '') && !record.target.classList.contains('open')))return;
     const previous = _weekViewReturnFocus;
-    const attr = ['data-wv-dayhead','data-wv-event','data-wv-busy','data-wv-travel','data-wv-marker','data-wv-unplaced'].find(key=>previous?.hasAttribute(key));
+    const attr = ['data-wv-dayhead','data-wv-event','data-wv-busy','data-wv-travel','data-wv-stack','data-wv-done','data-wv-unplaced'].find(key=>previous?.hasAttribute(key));
     const value = attr ? previous.getAttribute(attr) : '';
     renderWeekView();
     const restored = attr ? [...sheet.querySelectorAll(`[${attr}]`)].find(el=>el.getAttribute(attr) === value) : previous;
@@ -2865,6 +2905,14 @@ function bindWeekView(){
   // Left and right move the selected day. Up and down still scroll the grid.
   document.addEventListener('keydown',e=>{
     if(!weekSheetOpen())return;
+    if($('week-quick').open){
+      if(e.key === 'Escape'){
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        $('week-quick').close();
+      }
+      return;
+    }
     if(_weekViewOptionsOpen && !weekViewHasCoveringSheet()){
       if(e.key === 'Escape'){
         e.preventDefault();
