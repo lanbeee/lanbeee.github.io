@@ -461,7 +461,7 @@ function parseSnoozeDateUntil(dateStr, timeStr = ''){
 }
 /** PURE: midnight at the start of tomorrow — “until the end of today”. */
 function snoozeUntilEndOfDay(now = Date.now()){
-  return dayStart(now) + 86400000;
+  return offsetCalendarDay(now,1);
 }
 function entryWhen(ts){
   const days = dayDistance(ts);

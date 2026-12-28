@@ -159,10 +159,7 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
     await page.locator('#weather-manager-close').click();
     await page.locator('#settings-close').click();
 
-    await page.evaluate(()=>{openSheet('snooze-sheet');$('snooze-hours').value='8';});
-    await tap('#snooze-hours');await type('6');
-    assert.equal(await page.locator('#snooze-hours').inputValue(),'6');await legible('#snooze-hours',390);
-    await page.evaluate(()=>{closeSheet('snooze-sheet');renderDayLogsAvailStep(dateKey(Date.now()));openSheet('day-logs-sheet');});
+    await page.evaluate(()=>{renderDayLogsAvailStep(dateKey(Date.now()));openSheet('day-logs-sheet');});
     await tap('#day-availability-minutes');await type('120');
     assert.equal(await page.locator('#day-availability-minutes').inputValue(),'120');await legible('#day-availability-minutes',390);
     await page.evaluate(()=>closeSheet('day-logs-sheet'));
@@ -195,9 +192,7 @@ const {baseHabit} = require('./helpers/planner-test-helpers');
       await page.evaluate(()=>{closeSettingsSheet();openWeatherManager();});
       await page.waitForSelector('#weather-manager-sheet.open');
       await legible('[data-weather-rule-min]',width);
-      await page.evaluate(()=>{closeWeatherManager();openSheet('snooze-sheet');$('snooze-hours').value='6';});
-      await legible('#snooze-hours',width);
-      await page.evaluate(()=>{closeSheet('snooze-sheet');renderDayLogsAvailStep(dateKey(Date.now()));openSheet('day-logs-sheet');$('day-availability-minutes').value='120';});
+      await page.evaluate(()=>{closeWeatherManager();renderDayLogsAvailStep(dateKey(Date.now()));openSheet('day-logs-sheet');$('day-availability-minutes').value='120';});
       await legible('#day-availability-minutes',width);
       await page.evaluate(()=>closeSheet('day-logs-sheet'));
     }

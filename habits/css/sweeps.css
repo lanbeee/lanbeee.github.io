@@ -180,7 +180,6 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
 /* The label stays one line; if the row is too narrow the whole pill wraps to
    the next flex line (.timer-row wraps) instead of breaking the words apart. */
 .timer-auto-stop-label{white-space:nowrap;min-width:0;}
-.snooze-hours-field input[type="number"]{min-height:44px;padding:8px 0;line-height:24px;}
 #settings-defaults-body .settings-range input[type="number"]{font-size:max(16px,calc(16px * var(--font-scale)));}
 .time-endpoint input.mini-time-input{font-size:max(16px,calc(16px * var(--font-scale)));}
 .day-availability input[type="number"]{padding:4px 8px;line-height:24px;}

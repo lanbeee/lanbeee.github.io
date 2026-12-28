@@ -1,4 +1,4 @@
-// Snooze sheet hours / end-of-day options, and unsnooze from Home + the sheet.
+// Snooze sheet one-tap returns (hours, days, next turn), and unsnooze from Home + the sheet.
 //
 //   HABITS_URL=http://127.0.0.1:4181/ node tests/snooze-options-test.js
 const { chromium } = require('playwright');
@@ -59,7 +59,7 @@ function assert(cond, msg){
     });
   }
 
-  // ── A. Sheet offers hour, today, day, and custom-hours controls ──
+  // ── A. Six one-tap returns, each showing when the item comes back ──
   console.log('\n[A] snooze sheet options');
   await page.evaluate(() => {
     const idx = load().findIndex(h => h.hid === 'snooze-item');
@@ -67,18 +67,42 @@ function assert(cond, msg){
   });
   await page.waitForSelector('#snooze-sheet.open', { timeout:3000 });
   const optionState = await page.evaluate(() => ({
-    hours:[...document.querySelectorAll('[data-snooze-hours]')].map(btn => btn.dataset.snoozeHours),
-    today:Boolean(document.querySelector('[data-snooze-until="eod"]')),
-    days:[...document.querySelectorAll('[data-snooze-days]')].map(btn => btn.dataset.snoozeDays),
-    custom:Boolean(document.getElementById('snooze-hours')),
-    apply:Boolean(document.getElementById('snooze-hours-apply')),
-    showNowHidden:document.getElementById('snooze-show-now')?.hidden === true
+    keys:[...document.querySelectorAll('[data-snooze-choice]')].map(btn => btn.dataset.snoozeChoice),
+    whens:[...document.querySelectorAll('[data-snooze-choice] small')].every(el => el.textContent.trim()),
+    statusHidden:document.getElementById('snooze-status').hidden,
+    calendarHidden:document.getElementById('snooze-step-calendar').hidden,
+    fits:(() => { const el = document.querySelector('.snooze-sheet'); return el.scrollHeight <= el.clientHeight + 1; })()
   }));
-  assert(optionState.hours.join(',') === '1,3,8', 'hour presets 1h 3h 8h');
-  assert(optionState.today, 'today / end-of-day button present');
-  assert(optionState.days.join(',') === '1,3,7,14', 'day presets unchanged');
-  assert(optionState.custom && optionState.apply, 'custom hours field and hide button');
-  assert(optionState.showNowHidden, 'show now hidden when not snoozed');
+  assert(optionState.keys.length === 6 && optionState.keys.slice(0,3).join(',') === 'hour,hours,tomorrow', 'six returns lead with 1h, 3h, tomorrow');
+  assert(optionState.whens, 'every return says when the item comes back');
+  assert(optionState.statusHidden, 'show now hidden when not snoozed');
+  assert(optionState.calendarHidden && optionState.fits, 'first step has no calendar and needs no scrolling');
+
+  // Fixed clocks: weekends collapse, next turn follows the rhythm, late returns are flagged.
+  const pure = await page.evaluate(() => {
+    const at = (y,m,d,h = 9) => new Date(y,m - 1,d,h).getTime();
+    const list = (h,now) => snoozeChoices({ ...load()[0], ...h },now).slice(2).map(c => `${c.key}:${dateKey(c.ts)}`);
+    const task = { ...load()[0], type:'task', eventTime:null, dueDate:at(2026,6,12,0) };
+    return {
+      wed:list({ target:1 },at(2026,6,10)),
+      fri:list({ target:1 },at(2026,6,12)),
+      sun:list({ target:1 },at(2026,6,14)),
+      turn:list({ target:3, lastLog:at(2026,6,9) },at(2026,6,10)),
+      overdue:list({ target:3, lastLog:at(2026,6,1) },at(2026,6,10)),
+      weekdays:list({ target:7 / 3, allowedWeekdays:[2,5,6] },at(2026,6,12)),
+      due:list(task,at(2026,6,10)),
+      late:[at(2026,6,12,0),at(2026,6,13,0)].map(ts => snoozeMissesDue(task,ts,at(2026,6,10))),
+      month:list({ target:1 },at(2026,1,30)).length
+    };
+  });
+  assert(pure.wed.join() === 'tomorrow:2026-06-11,weekend:2026-06-13,week:2026-06-15,fortnight:2026-06-24', 'midweek day returns');
+  assert(pure.fri.join() === 'tomorrow:2026-06-13,week:2026-06-15,fortnight:2026-06-26,month:2026-07-12', 'Friday drops the duplicate weekend');
+  assert(pure.sun.join() === 'tomorrow:2026-06-15,weekend:2026-06-20,fortnight:2026-06-28,month:2026-07-14', 'Sunday drops the duplicate next week');
+  assert(pure.turn.includes('turn:2026-06-15') || pure.turn.includes('week:2026-06-15'), 'next turn skips the one coming up');
+  assert(pure.overdue.includes('turn:2026-06-13'), 'an overdue habit skips only the overdue turn');
+  assert(pure.weekdays.includes('tomorrow:2026-06-13'), 'next turn lands on the next allowed day');
+  assert(pure.due.includes('due:2026-06-12') && pure.late.join() === 'false,true', 'tasks offer the due day and flag later returns');
+  assert(pure.month === 4, 'month ends still offer four day returns');
 
   // ── B. 3h preset ──
   console.log('\n[B] hide for 3 hours');
@@ -109,33 +133,40 @@ function assert(cond, msg){
   const undoText = await page.locator('#action-text').textContent();
   assert(/Showing/.test(undoText || ''), 'unsnooze toast says Showing');
 
-  // ── D. today = midnight tonight ──
-  console.log('\n[D] hide until end of today');
+  // ── D. tomorrow = the start of tomorrow, not 24 hours from now ──
+  console.log('\n[D] come back tomorrow');
   await resetSnooze();
   await page.evaluate(() => {
     const idx = load().findIndex(h => h.hid === 'snooze-item');
     openSnooze(idx);
   });
   await page.waitForSelector('#snooze-sheet.open');
-  await page.locator('[data-snooze-until="eod"]').click();
+  await page.locator('[data-snooze-choice="tomorrow"]').click();
   await page.waitForFunction(() => !document.getElementById('snooze-sheet')?.classList.contains('open'));
   state = await habitState();
-  assert(state.snoozedUntil === state.endOfDay, 'today snoozes until midnight tonight');
+  assert(state.snoozedUntil === state.endOfDay, 'tomorrow returns at the start of the day');
 
-  // ── E. custom hours ──
-  console.log('\n[E] custom hours');
+  // ── E. later today through the calendar ──
+  console.log('\n[E] later today');
   await resetSnooze();
   await page.evaluate(() => {
     const idx = load().findIndex(h => h.hid === 'snooze-item');
     openSnooze(idx);
   });
   await page.waitForSelector('#snooze-sheet.open');
-  await page.locator('#snooze-hours').fill('2');
-  await page.locator('#snooze-hours-apply').click();
-  await page.waitForFunction(() => !document.getElementById('snooze-sheet')?.classList.contains('open'));
-  state = await habitState();
-  assert(state.isSnoozed, 'custom hours snoozes the habit');
-  assert(Math.abs(state.snoozedUntil - state.now - 2 * 3600000) < 8000, 'custom 2 hours lands about 2h out');
+  await page.locator('[data-snooze-step="until"]').click();
+  await page.locator(`[data-snooze-cal-day="${await page.evaluate(() => dateKey(Date.now()))}"]`).click();
+  if(new Date().getHours() < 22){
+    assert(await page.locator('#snooze-until-time').inputValue() !== '', 'picking today suggests a time');
+    assert(await page.locator('#snooze-dates-apply').isEnabled(), 'suggested time can be applied');
+  }
+  await page.evaluate(() => { $('snooze-until-time').value = '00:00'; $('snooze-until-time').dispatchEvent(new Event('input',{ bubbles:true })); });
+  assert(await page.locator('#snooze-dates-apply').isDisabled(), 'a time already gone cannot be applied');
+  await page.keyboard.press('Escape');
+  assert(await page.locator('#snooze-step-choices').isVisible(), 'Escape steps back to the choices');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('snooze-sheet').classList.contains('open') && snoozeIdx === null);
+  await page.evaluate(() => doSnoozeHours(load().findIndex(h => h.hid === 'snooze-item'),2));
 
   // ── F. show now on the sheet ──
   console.log('\n[F] show now on the snooze sheet');
@@ -152,8 +183,8 @@ function assert(cond, msg){
       sub:btn?.querySelector('small')?.textContent || ''
     };
   });
-  assert(detailShow.title === 'show', 'detail action reads show while snoozed');
-  assert(/Bring it back/i.test(detailShow.sub), 'detail subtitle offers unsnooze');
+  assert(detailShow.title === 'snoozed', 'detail action reads snoozed');
+  assert(/^Until \S/.test(detailShow.sub), 'detail subtitle says when it returns');
   await page.locator('#detail-snooze').click({ force:true });
   await page.waitForSelector('#snooze-sheet.open');
   const showNowVisible = await page.locator('#snooze-show-now').isVisible();

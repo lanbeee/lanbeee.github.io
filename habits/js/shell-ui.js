@@ -104,6 +104,17 @@ function unmountPane() {
   syncBrowserBack();
 }
 
+// PURE: calendar date without relative words, e.g. "Thu, Dec 31"
+function snoozeDayText(ts,now = Date.now()){
+  const date = new Date(ts);
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  // Early next year still reads clearly without the year.
+  const near = ts - now < 180 * 86400000;
+  return date.toLocaleDateString(undefined,{
+    weekday:'short',month:'short',day:'numeric',...(sameYear || near ? {} : {year:'numeric'})
+  });
+}
+
 // PURE: concise human label for a YYYY-MM-DD snooze date
 function snoozeDateLabel(key,now = Date.now()){
   if(!key || !/^\d{4}-\d{2}-\d{2}$/.test(key))return '';
@@ -113,13 +124,7 @@ function snoozeDateLabel(key,now = Date.now()){
   const dt = new Date(y,m - 1,d,12,0,0,0);
   const diff = Math.round((dayStart(dt.getTime()) - dayStart(now)) / 86400000);
   if(diff === 1)return 'tomorrow';
-  const sameYear = dt.getFullYear() === new Date(now).getFullYear();
-  return dt.toLocaleDateString(undefined,{
-    weekday:'short',
-    month:'short',
-    day:'numeric',
-    ...(sameYear ? {} : {year:'numeric'})
-  });
+  return snoozeDayText(dt.getTime(),now);
 }
 
 // PURE: clock label for an optional snooze return time
@@ -135,161 +140,222 @@ function snoozeMonthDiffFromToday(key,now = Date.now()){
   return Math.max(0,(y - ref.getFullYear()) * 12 + ((m - 1) - ref.getMonth()));
 }
 
-// RENDER: syncs the inline date / multi-day calendar inside the snooze sheet
-function renderSnoozeCalendar(){
-  const grid = $('snooze-cal-grid');
-  if(!grid)return;
-  const now = Date.now();
+// PURE: when a snoozed item returns, e.g. "7:30 PM", "tomorrow", "Thu, Dec 31, 2 PM"
+function snoozeReturnLabel(ts,now = Date.now()){
+  const day = snoozeDateLabel(dateKey(ts),now);
+  if(ts === dayStart(ts))return day;
+  return day === 'today' ? snoozeFormatClock(ts) : `${day}, ${snoozeFormatClock(ts)}`;
+}
+
+// PURE: the turn after the current one for a routine habit, on an allowed day
+function snoozeNextTurnTs(h,now = Date.now()){
+  if(!h || h.type !== 'keepup' || isOpportunityHabit(h))return null;
+  const today = dayStart(now);
+  const gap = rhythmFillsEveryEligibleDay(h) ? 1 : Math.max(1,Math.round(effectiveTarget(h)));
+  const due = nextEligibleDate(h,Math.max(today,h.lastLog ? offsetCalendarDay(h.lastLog,gap) : today));
+  return due === null ? null : nextEligibleDate(h,offsetCalendarDay(due,gap));
+}
+
+// PURE: true when returning at ts would miss a task's still-upcoming deadline
+function snoozeMissesDue(h,ts,now = Date.now()){
+  const when = taskWhen(h);
+  if(when === null || when === undefined)return false;
+  const deadline = isTimedTask(h) ? when : offsetCalendarDay(when,1);
+  return deadline > now && ts >= deadline;
+}
+
+// PURE: six one-tap returns. Whole-day choices return at the start of the day;
+// two names for the same day keep only the plainer one.
+function snoozeChoices(h,now = Date.now()){
+  const today = dayStart(now);
+  const weekday = new Date(today).getDay();
+  const inDays = days=>offsetCalendarDay(today,days);
+  const month = new Date(today);
+  month.setMonth(month.getMonth() + 1);
+  // Jan 31 + 1 month would roll into March; settle on the last day instead.
+  if(month.getDate() !== new Date(today).getDate())month.setDate(0);
+  const due = taskWhen(h);
+  const days = [];
+  const add = (key,label,ts)=>{
+    if(ts && ts > now && !days.some(choice=>choice.ts === ts))days.push({key,label,ts});
+  };
+  add('tomorrow','Tomorrow',inDays(1));
+  if(due)add('due','Day it’s due',dayStart(due));
+  add('turn','Next time due',snoozeNextTurnTs(h,now));
+  add('weekend',weekday === 0 || weekday === 6 ? 'Next weekend' : 'This weekend',inDays((6 - weekday) || 7));
+  add('week','Next week',inDays((8 - weekday) % 7 || 7));
+  add('fortnight','In 2 weeks',inDays(14));
+  add('month','In a month',month.getTime());
+  return [
+    {key:'hour',label:'In 1 hour',ts:now + 3600000,hours:1},
+    {key:'hours',label:'In 3 hours',ts:now + 3 * 3600000,hours:3},
+    ...days.slice(0,4).sort((a,b)=>a.ts - b.ts)
+  ];
+}
+
+function snoozeSheetItem(){
+  return snoozeIdx === null ? null : load()[snoozeIdx] || null;
+}
+
+// RENDER: first step — current state, one-tap returns, and ways into the calendar
+function renderSnoozeChoices(h,now){
+  const returnTs = habitSnoozeReturnTs(h,now);
+  $('snooze-status').hidden = returnTs === null;
+  $('snooze-status-text').textContent = returnTs === null ? '' : `Snoozed until ${snoozeReturnLabel(returnTs,now)}`;
+  $('snooze-choices-label').textContent = returnTs === null ? 'come back' : 'or come back';
+  $('snooze-choices').innerHTML = snoozeChoices(h,now).map(choice=>{
+    const late = snoozeMissesDue(h,choice.ts,now);
+    const when = choice.hours
+      ? `${snoozeFormatClock(choice.ts)}${dateKey(choice.ts) === dateKey(now) ? '' : ' tomorrow'}`
+      : snoozeDayText(choice.ts,now);
+    return `<button type="button" class="snooze-choice" data-snooze-choice="${choice.key}" data-snooze-ts="${choice.ts}"${choice.hours ? ` data-snooze-hours="${choice.hours}"` : ''}><b>${choice.label}</b><small${late ? ' class="late"' : ''}>${escapeHtml(when)}${late ? ' <span>· after due</span>' : ''}</small></button>`;
+  }).join('');
+  const skipped = habitUpcomingSnoozedDates(h,now);
+  const names = skipped.slice(0,2).map(key=>snoozeDateLabel(key,now)).join(' · ');
+  $('snooze-days-sub').textContent = skipped.length
+    ? `Skipping ${names}${skipped.length > 2 ? ` +${skipped.length - 2}` : ''}`
+    : 'Hide only the days you mark';
+}
+
+// RENDER: second step — one return date, or a set of skipped days
+function renderSnoozeCalendar(h,now){
   const todayKey = dateKey(now);
-  const todayBase = dayStart(now);
-  const frame = typeof monthFrame === 'function'
-    ? monthFrame(snoozeCalOffset)
-    : (()=>{
-      const ref = new Date(now);
-      const anchor = new Date(ref.getFullYear(),ref.getMonth() + snoozeCalOffset,1);
-      const year = anchor.getFullYear();
-      const month = anchor.getMonth();
-      const first = new Date(year,month,1);
-      const last = new Date(year,month + 1,0);
-      return {year,month,first,last,label:first.toLocaleDateString(undefined,{month:'short',year:'numeric'}),today:todayKey};
-    })();
+  const pickingDays = snoozeStep === 'days';
+  const frame = monthFrame(snoozeCalOffset);
+  $('snooze-cal-month').textContent = frame.label;
+  $('snooze-cal-prev').disabled = snoozeCalOffset <= 0;
 
-  const monthEl = $('snooze-cal-month');
-  if(monthEl)monthEl.textContent = frame.label;
-  const prevBtn = $('snooze-cal-prev');
-  if(prevBtn)prevBtn.disabled = snoozeCalOffset <= 0;
-
-  document.querySelectorAll('[data-snooze-cal-mode]').forEach(btn=>{
-    const on = btn.dataset.snoozeCalMode === snoozeCalMode;
-    btn.classList.toggle('on',on);
-    btn.setAttribute('aria-selected',String(on));
-  });
-
-  const timeRow = $('snooze-cal-time-row');
-  const timeInput = $('snooze-until-time');
-  const timeClear = $('snooze-until-time-clear');
-  const timeVal = timeInput ? String(timeInput.value || '').trim() : '';
-  if(timeRow)timeRow.hidden = snoozeCalMode !== 'until';
-  if(timeClear)timeClear.hidden = !timeVal;
+  const time = String($('snooze-until-time').value || '').trim();
+  $('snooze-cal-time-row').hidden = pickingDays;
+  $('snooze-until-time-clear').hidden = !time;
+  $('snooze-time-hint').hidden = Boolean(time);
 
   const heads = ['s','m','t','w','t','f','s'].map(day=>`<div class="cal-head" aria-hidden="true">${day}</div>`);
   const blanks = Array.from({length:frame.first.getDay()},()=>'<div class="cal-day blank" aria-hidden="true"></div>');
   const days = Array.from({length:frame.last.getDate()},(_,idx)=>{
-    const date = new Date(frame.year,frame.month,idx + 1);
-    const key = dateKey(date.getTime());
+    const key = dateKey(new Date(frame.year,frame.month,idx + 1).getTime());
     const past = key < todayKey;
-    const isToday = key === todayKey;
-    const markedDay = snoozeCalSelectedDates.has(key);
-    let selected = false;
-    let inRange = false;
-    if(snoozeCalMode === 'until'){
-      selected = Boolean(snoozeCalUntilKey && key === snoozeCalUntilKey);
-      inRange = Boolean(snoozeCalUntilKey && snoozeCalUntilKey > todayKey && key >= todayKey && key < snoozeCalUntilKey);
-    }else{
-      selected = markedDay;
-    }
-    const classes = ['cal-day'];
-    if(past)classes.push('past');
-    else classes.push('pickable');
-    if(isToday)classes.push('today');
+    const selected = pickingDays ? snoozeCalSelectedDates.has(key) : key === snoozeCalUntilKey;
+    const inRange = !pickingDays && key >= todayKey && key < snoozeCalUntilKey;
+    const classes = ['cal-day',past ? 'past' : 'pickable'];
+    if(key === todayKey)classes.push('today');
     if(inRange)classes.push('in-range');
     if(selected)classes.push('selected');
-    if(snoozeCalMode === 'until' && markedDay && !selected)classes.push('has-snoozed-day');
-    const ariaLabel = snoozeDateLabel(key,now) || key;
-    return `<button type="button" class="${classes.join(' ')}" data-snooze-cal-day="${key}"${past ? ' disabled' : ''} aria-label="${escapeHtml(ariaLabel)}" aria-pressed="${selected ? 'true' : 'false'}">${idx + 1}</button>`;
+    return `<button type="button" class="${classes.join(' ')}" data-snooze-cal-day="${key}"${past ? ' disabled' : ''} aria-label="${escapeHtml(snoozeDateLabel(key,now))}" aria-pressed="${selected}">${idx + 1}</button>`;
   });
-  grid.innerHTML = [...heads,...blanks,...days].join('');
+  $('snooze-cal-grid').innerHTML = [...heads,...blanks,...days].join('');
 
-  const summary = $('snooze-cal-summary');
-  const applyBtn = $('snooze-dates-apply');
-  const clearBtn = $('snooze-dates-clear');
-  const h = snoozeIdx !== null ? load()[snoozeIdx] : null;
-  const savedUpcoming = h && typeof habitUpcomingSnoozedDates === 'function' ? habitUpcomingSnoozedDates(h,now) : [];
-
-  if(snoozeCalMode === 'until'){
-    if(clearBtn)clearBtn.hidden = !snoozeCalUntilKey;
-    if(!snoozeCalUntilKey){
-      if(summary)summary.textContent = 'Tap a return date — hidden from now until that day.';
-      if(applyBtn){applyBtn.disabled = true;applyBtn.textContent = 'hide until date';}
-      return;
+  let label = 'pick a date';
+  let ready = false;
+  let note = '';
+  let late = false;
+  if(pickingDays){
+    const picked = [...snoozeCalSelectedDates].sort();
+    const saved = habitUpcomingSnoozedDates(h,now);
+    ready = picked.join() !== saved.join();
+    label = picked.length === 1 ? `skip ${snoozeDateLabel(picked[0],now)}`
+      : picked.length ? `skip ${picked.length} days`
+      : saved.length ? 'stop skipping days' : 'pick days';
+    if(picked.length > 1){
+      note = picked.slice(0,4).map(key=>snoozeDateLabel(key,now)).join(' · ') + (picked.length > 4 ? ` +${picked.length - 4}` : '');
     }
-    const ts = typeof parseSnoozeDateUntil === 'function' ? parseSnoozeDateUntil(snoozeCalUntilKey,timeVal) : null;
-    if(ts == null){
-      if(summary)summary.textContent = 'That local clock time is invalid. Pick another time.';
-      if(applyBtn){applyBtn.disabled = true;applyBtn.textContent = 'hide until date';}
-      return;
-    }
-    if(ts <= now){
-      if(summary)summary.textContent = 'Pick a return time later today, or choose a future date.';
-      if(applyBtn){applyBtn.disabled = true;applyBtn.textContent = 'hide until date';}
-      return;
-    }
-    const label = snoozeDateLabel(snoozeCalUntilKey,now);
-    const clock = timeVal ? snoozeFormatClock(ts) : '';
-    const diffDays = Math.round((dayStart(ts) - todayBase) / 86400000);
-    if(summary){
-      if(diffDays === 0)summary.textContent = `Returns today at ${clock}`;
-      else if(diffDays === 1)summary.textContent = clock ? `Hidden through today · returns tomorrow at ${clock}` : 'Hidden through today · returns tomorrow';
-      else summary.textContent = clock ? `Hidden ${diffDays} days · returns ${label} at ${clock}` : `Hidden ${diffDays} days · returns ${label}`;
-    }
-    if(applyBtn){
-      applyBtn.disabled = false;
-      applyBtn.textContent = clock ? `hide until ${label} · ${clock}` : `hide until ${label}`;
-    }
-    return;
-  }
-
-  const selected = [...snoozeCalSelectedDates].filter(k=>k >= todayKey).sort();
-  if(clearBtn)clearBtn.hidden = selected.length === 0;
-  if(!selected.length){
-    if(savedUpcoming.length){
-      if(summary)summary.textContent = 'All snoozed days cleared.';
-      if(applyBtn){applyBtn.disabled = false;applyBtn.textContent = 'clear snoozed days';}
+  }else if(snoozeCalUntilKey){
+    const ts = parseSnoozeDateUntil(snoozeCalUntilKey,time);
+    ready = ts !== null && ts > now;
+    if(ready){
+      label = `snooze until ${snoozeReturnLabel(ts,now)}`;
+      late = snoozeMissesDue(h,ts,now);
+      if(late)note = `After it’s due, ${snoozeReturnLabel(taskWhen(h),now)}`;
     }else{
-      if(summary)summary.textContent = 'Tap any days to snooze (today or future).';
-      if(applyBtn){applyBtn.disabled = true;applyBtn.textContent = 'snooze days';}
+      label = 'pick another time';
+      note = ts === null ? 'That time doesn’t exist on this day.' : 'That time has already passed.';
     }
-    return;
   }
-  const labels = selected.slice(0,3).map(k=>snoozeDateLabel(k,now));
-  const extra = selected.length > 3 ? ` +${selected.length - 3}` : '';
-  if(summary){
-    summary.textContent = selected.length === 1
-      ? `Snooze ${labels[0]}`
-      : `${selected.length} days: ${labels.join(', ')}${extra}`;
+  const apply = $('snooze-dates-apply');
+  apply.disabled = !ready;
+  apply.textContent = label;
+  $('snooze-dates-clear').hidden = !pickingDays || !snoozeCalSelectedDates.size;
+  const summary = $('snooze-cal-summary');
+  summary.hidden = !note;
+  summary.textContent = note;
+  summary.classList.toggle('late',late);
+}
+
+// RENDER: paints the snooze sheet for the current step
+function renderSnoozeSheet(){
+  const h = snoozeSheetItem();
+  if(!h)return;
+  const now = Date.now();
+  const choosing = snoozeStep === 'choices';
+  $('snooze-icon').hidden = !choosing;
+  $('snooze-back').hidden = choosing;
+  $('snooze-step-choices').hidden = !choosing;
+  $('snooze-step-calendar').hidden = choosing;
+  $('snooze-eyebrow').textContent = choosing ? 'snooze' : h.name;
+  $('snooze-title').textContent = choosing ? h.name : snoozeStep === 'days' ? 'Skip days' : 'Come back on';
+  if(choosing)renderSnoozeChoices(h,now);
+  else renderSnoozeCalendar(h,now);
+}
+
+// HYBRID: moves between the choices and the calendar, starting from saved state
+function setSnoozeStep(step){
+  const h = snoozeSheetItem();
+  if(!h)return;
+  const from = snoozeStep;
+  const now = Date.now();
+  snoozeStep = step;
+  snoozeTimeSuggested = false;
+  const until = h.snoozedUntil && now < h.snoozedUntil ? h.snoozedUntil : null;
+  const upcoming = habitUpcomingSnoozedDates(h,now);
+  snoozeCalUntilKey = until ? dateKey(until) : '';
+  snoozeCalSelectedDates = new Set(upcoming);
+  snoozeCalOffset = snoozeMonthDiffFromToday(step === 'days' ? upcoming[0] : snoozeCalUntilKey,now);
+  const at = until && until !== dayStart(until) ? new Date(until) : null;
+  $('snooze-until-time').value = at
+    ? `${String(at.getHours()).padStart(2,'0')}:${String(at.getMinutes()).padStart(2,'0')}` : '';
+  const hadFocus = $('snooze-sheet').contains(document.activeElement);
+  renderSnoozeSheet();
+  getSheetInner('snooze-sheet').scrollTop = 0;
+  // The focused control was just hidden; land on its counterpart.
+  if(hadFocus){
+    const next = step === 'choices' ? document.querySelector(`[data-snooze-step="${from}"]`) : $('snooze-back');
+    next?.focus({preventScroll:true});
   }
-  if(applyBtn){
-    applyBtn.disabled = false;
-    applyBtn.textContent = selected.length === 1 ? 'snooze 1 day' : `snooze ${selected.length} days`;
+}
+
+// HANDLER: picks a return date or toggles a skipped day
+function pickSnoozeCalendarDay(key){
+  if(snoozeStep === 'days'){
+    if(!snoozeCalSelectedDates.delete(key))snoozeCalSelectedDates.add(key);
+  }else{
+    const input = $('snooze-until-time');
+    snoozeCalUntilKey = snoozeCalUntilKey === key ? '' : key;
+    // Coming back today only makes sense later today, so offer a time.
+    const now = new Date();
+    if(snoozeCalUntilKey === dateKey(now.getTime()) && !input.value && now.getHours() < 23){
+      input.value = `${String(Math.min(23,now.getHours() + 2)).padStart(2,'0')}:00`;
+      snoozeTimeSuggested = true;
+    }else if(snoozeTimeSuggested){
+      input.value = '';
+      snoozeTimeSuggested = false;
+    }
   }
+  renderSnoozeSheet();
 }
 
 // RENDER: syncs the detail snooze row for the current hide state
 function syncDetailSnoozeAction(h){
   const btn = $('detail-snooze');
   if(!btn)return;
-  const snoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h && h.snoozedUntil && Date.now() < h.snoozedUntil);
-  const upcoming = !snoozed && typeof habitUpcomingSnoozedDates === 'function' ? habitUpcomingSnoozedDates(h) : [];
-  const icon = btn.querySelector('i');
-  const title = btn.querySelector('b');
+  const returnTs = habitSnoozeReturnTs(h);
+  const upcoming = returnTs === null ? habitUpcomingSnoozedDates(h) : [];
+  const text = returnTs !== null ? `Until ${snoozeReturnLabel(returnTs)}`
+    : upcoming.length === 1 ? `Skipping ${snoozeDateLabel(upcoming[0])}`
+    : upcoming.length ? `Skipping ${upcoming.length} upcoming days` : '';
   const sub = btn.querySelector('small');
-  if(icon)icon.className = snoozed ? 'ti ti-moon-off' : 'ti ti-moon';
-  if(title)title.textContent = snoozed ? 'show' : 'snooze';
-  if(sub){
-    if(snoozed){
-      sub.hidden = false;
-      sub.textContent = 'Bring it back, or hide longer';
-    }else if(upcoming.length === 1){
-      sub.hidden = false;
-      sub.textContent = `Snoozed on ${snoozeDateLabel(upcoming[0])}`;
-    }else if(upcoming.length > 1){
-      sub.hidden = false;
-      sub.textContent = `Snoozed on ${upcoming.length} upcoming days`;
-    }else{
-      sub.hidden = true;
-      sub.textContent = '';
-    }
-  }
+  btn.querySelector('b').textContent = returnTs === null ? 'snooze' : 'snoozed';
+  sub.hidden = !text;
+  sub.textContent = text;
 }
 
 // HYBRID: opens snooze sheet and seeds its UI from state
@@ -297,56 +363,7 @@ function openSnooze(i){
   const h = load()[i];
   if(!h)return;
   snoozeIdx = i;
-  $('snooze-name').textContent = h.name;
-  const now = Date.now();
-  const snoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h,now) : Boolean(h.snoozedUntil && now < h.snoozedUntil);
-  const hasActiveUntil = Boolean(h.snoozedUntil && now < h.snoozedUntil);
-  const upcomingDates = typeof habitUpcomingSnoozedDates === 'function' ? habitUpcomingSnoozedDates(h,now) : [];
-  const showNow = $('snooze-show-now');
-  if(showNow){
-    showNow.hidden = !snoozed;
-    showNow.setAttribute('aria-hidden',String(!snoozed));
-  }
-  const sub = $('snooze-sub');
-  if(sub){
-    if(snoozed){
-      sub.hidden = false;
-      sub.textContent = 'Currently hidden. Show now or extend below.';
-    }else if(upcomingDates.length){
-      sub.hidden = false;
-      sub.textContent = upcomingDates.length === 1
-        ? `Snoozed on ${snoozeDateLabel(upcomingDates[0],now)}.`
-        : `Snoozed on ${upcomingDates.length} upcoming days.`;
-    }else{
-      sub.hidden = true;
-      sub.textContent = '';
-    }
-  }
-  document.querySelectorAll('[data-snooze-repetitions]').forEach(btn=>{
-    btn.hidden = h.type === 'zero';
-  });
-  const hoursInput = $('snooze-hours');
-  if(hoursInput)hoursInput.value = '';
-  snoozeCalSelectedDates = new Set(upcomingDates);
-  const timeInput = $('snooze-until-time');
-  if(hasActiveUntil){
-    snoozeCalUntilKey = dateKey(h.snoozedUntil);
-    snoozeCalOffset = snoozeMonthDiffFromToday(snoozeCalUntilKey,now);
-    if(timeInput){
-      if(h.snoozedUntil !== dayStart(h.snoozedUntil)){
-        const dt = new Date(h.snoozedUntil);
-        timeInput.value = `${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-      }else{
-        timeInput.value = '';
-      }
-    }
-  }else{
-    snoozeCalUntilKey = '';
-    if(timeInput)timeInput.value = '';
-    snoozeCalOffset = upcomingDates.length ? snoozeMonthDiffFromToday(upcomingDates[0],now) : 0;
-  }
-  snoozeCalMode = (upcomingDates.length > 0 && !hasActiveUntil) ? 'days' : 'until';
-  renderSnoozeCalendar();
+  setSnoozeStep('choices');
   const fromDetail = snoozeFromDetail;
   openSheet('snooze-sheet',{reopen:()=>{
     const index = load().findIndex(item=>item.hid === h.hid);
@@ -356,25 +373,12 @@ function openSnooze(i){
   }});
 }
 
-// PURE: computes the snooze undo label
-function snoozeUndoLabel(until,label){
-  if(label)return label;
-  const ms = until - Date.now();
-  if(ms < 86400000){
-    const hours = Math.max(1,Math.ceil(ms / 3600000));
-    return hours === 1 ? 'Hidden 1h' : `Hidden ${hours}h`;
-  }
-  const days = Math.max(1,Math.ceil(ms / 86400000));
-  return `Hidden ${days}d`;
-}
-
 function closeSnoozeSheet(){
   if(snoozeFromDetail && detailIdx !== null){
     const h = load()[detailIdx];
     if(h){
       syncDetailSnoozeAction(h);
-      const snoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h) : Boolean(h.snoozedUntil && Date.now() < h.snoozedUntil);
-      $('detail-head-card').classList.toggle('snoozed',snoozed);
+      $('detail-head-card').classList.toggle('snoozed',habitIsSnoozed(h));
     }
   }
   snoozeIdx = null;
@@ -383,54 +387,48 @@ function closeSnoozeSheet(){
 }
 
 // HANDLER: applies snooze until timestamp and re-renders
-function doSnoozeUntil(i,until,label = ''){
+function doSnoozeUntil(i,until){
   const data = load();
-  if(!data[i])return;
+  if(!data[i])return false;
+  const wasSnoozed = habitIsSnoozed(data[i]);
   const previous = data[i].snoozedUntil || null;
   const previousDates = Array.isArray(data[i].snoozedDates) ? data[i].snoozedDates.slice() : [];
   const name = toastItemName(data[i]);
   data[i].snoozedUntil = until;
-  if(save(data)){
-    showActionToast(`${snoozeUndoLabel(until,label)} · ${name}`,{type:'hide',idx:i,snoozedUntil:previous,snoozedDates:previousDates,openAction:false,undoLabel:'show'});
-    render();
-    // A snooze may leave the plan's clocks unchanged; still repaint its saved
-    // visibility and Show action from the mounted week immediately.
-    if(typeof renderHomePresentationOnly === 'function')renderHomePresentationOnly();
-  }
+  // Skipped days next to the return date can push it later; report the real one.
+  const returnTs = habitSnoozeReturnTs(data[i]) || until;
+  if(!save(data))return false;
+  showActionToast(`Snoozed until ${snoozeReturnLabel(returnTs)} · ${name}`,{type:'hide',idx:i,snoozedUntil:previous,snoozedDates:previousDates,openAction:false,undoLabel:wasSnoozed ? 'undo' : 'show'});
+  render();
+  // A snooze may leave the plan's clocks unchanged; still repaint its saved
+  // visibility and Show action from the mounted week immediately.
+  if(typeof renderHomePresentationOnly === 'function')renderHomePresentationOnly();
+  return true;
 }
 
 // HANDLER: snoozes until a picked local date (and optional HH:MM return time)
 function doSnoozeUntilDate(i,dateKeyStr,timeStr = ''){
-  const until = typeof parseSnoozeDateUntil === 'function' ? parseSnoozeDateUntil(dateKeyStr,timeStr) : null;
-  if(until == null || until <= Date.now())return false;
-  const labelDate = snoozeDateLabel(dateKeyStr);
-  const label = timeStr ? `Hidden until ${labelDate} ${snoozeFormatClock(until)}` : `Hidden until ${labelDate}`;
-  doSnoozeUntil(i,until,label);
-  return true;
+  const until = parseSnoozeDateUntil(dateKeyStr,timeStr);
+  return until !== null && until > Date.now() && doSnoozeUntil(i,until);
 }
 
-// HANDLER: saves specific calendar dates to snooze (single or multiple days)
+// HANDLER: saves specific calendar dates to skip (single or multiple days)
 function doSnoozeDates(i,dates){
   const data = load();
   if(!data[i])return false;
   const todayKey = todayIso();
-  const clean = (typeof normalizeSnoozedDates === 'function' ? normalizeSnoozedDates(dates) : [])
-    .filter(k=>k >= todayKey);
+  const clean = normalizeSnoozedDates(dates).filter(k=>k >= todayKey);
   const previous = data[i].snoozedUntil || null;
   const previousDates = Array.isArray(data[i].snoozedDates) ? data[i].snoozedDates.slice() : [];
   const name = toastItemName(data[i]);
   data[i].snoozedDates = clean;
-  if(save(data)){
-    const msg = clean.length === 0
-      ? `Cleared snoozed days · ${name}`
-      : (clean.length === 1 ? `Snoozed ${snoozeDateLabel(clean[0])} · ${name}` : `Snoozed ${clean.length} days · ${name}`);
-    showActionToast(msg,{type:'hide',idx:i,snoozedUntil:previous,snoozedDates:previousDates,openAction:false,undoLabel:'undo'});
-    if(typeof refreshOpenViews === 'function')refreshOpenViews();
-    else render();
-    if(typeof renderHomePresentationOnly === 'function')renderHomePresentationOnly();
-    return true;
-  }
-  return false;
+  if(!save(data))return false;
+  const msg = clean.length === 0 ? 'No longer skipping days'
+    : clean.length === 1 ? `Skipping ${snoozeDateLabel(clean[0])}` : `Skipping ${clean.length} days`;
+  showActionToast(`${msg} · ${name}`,{type:'hide',idx:i,snoozedUntil:previous,snoozedDates:previousDates,openAction:false,undoLabel:'undo'});
+  refreshOpenViews();
+  if(typeof renderHomePresentationOnly === 'function')renderHomePresentationOnly();
+  return true;
 }
 
 // HANDLER: clears an active snooze so the habit is visible again today
@@ -438,63 +436,22 @@ function doUnsnooze(i){
   const data = load();
   if(!data[i])return;
   const now = Date.now();
-  const isSnoozed = typeof habitIsSnoozed === 'function' ? habitIsSnoozed(data[i],now) : Boolean(data[i].snoozedUntil && now < data[i].snoozedUntil);
-  if(!isSnoozed)return;
+  if(!habitIsSnoozed(data[i],now))return;
   const previous = data[i].snoozedUntil || null;
   const previousDates = Array.isArray(data[i].snoozedDates) ? data[i].snoozedDates.slice() : [];
   const name = toastItemName(data[i]);
   data[i].snoozedUntil = null;
-  if(typeof clearSnoozedDateForDay === 'function')clearSnoozedDateForDay(data[i],now);
+  clearSnoozedDateForDay(data[i],now);
   if(save(data)){
     showActionToast(`Showing · ${name}`,{type:'hide',idx:i,snoozedUntil:previous,snoozedDates:previousDates,openAction:false,undoLabel:'hide'});
-    if(typeof refreshOpenViews === 'function')refreshOpenViews();
-    else render();
+    refreshOpenViews();
     if(typeof renderHomePresentationOnly === 'function')renderHomePresentationOnly();
   }
 }
 
-// HANDLER: snoozes a habit by a number of days
-function doSnooze(i,days){
-  doSnoozeUntil(i,Date.now() + days * 86400000,`Hidden ${days}d`);
-}
-
 // HANDLER: snoozes a habit by a number of hours
 function doSnoozeHours(i,hours){
-  const n = Math.round(Number(hours));
-  if(!Number.isFinite(n) || n < 1)return false;
-  const capped = Math.min(72, n);
-  const label = capped === 1 ? 'Hidden 1h' : `Hidden ${capped}h`;
-  doSnoozeUntil(i,Date.now() + capped * 3600000,label);
-  return true;
-}
-
-// HANDLER: snoozes until midnight tonight
-function doSnoozeEndOfDay(i){
-  const until = typeof snoozeUntilEndOfDay === 'function' ? snoozeUntilEndOfDay() : (dayStart(Date.now()) + 86400000);
-  doSnoozeUntil(i,until,'Hidden until tonight');
-}
-
-// PURE: computes repetition-based snooze until timestamp
-function repetitionSnoozeUntil(h,skipCount){
-  if(!h || h.type === 'zero')return null;
-  const targetDays = Math.max(1,effectiveTarget(h));
-  const targetMs = targetDays * 86400000;
-  const today = dayStart(Date.now());
-  let due = dayStart((h.lastLog || Date.now()) + targetMs);
-  while(due <= today)due += targetMs;
-  due += Math.max(0,skipCount) * targetMs;
-  const showBeforeDue = due - 86400000;
-  const tomorrow = today + 86400000;
-  return Math.max(showBeforeDue,tomorrow);
-}
-
-// HANDLER: snoozes a habit by skipped repetitions
-function doSnoozeRepetitions(i,skipCount){
-  const h = load()[i];
-  const until = repetitionSnoozeUntil(h,skipCount);
-  if(!until)return;
-  const label = skipCount === 1 ? 'Hidden 1 time' : `Hidden ${skipCount} times`;
-  doSnoozeUntil(i,until,label);
+  return doSnoozeUntil(i,Date.now() + hours * 3600000);
 }
 
 // HYBRID: opens activity sheet and seeds its UI from state
@@ -1274,6 +1231,7 @@ function appBackPlan(){
       if(getSheetInner('detail-sheet')?.classList.contains('detail-ask-on') && detailSummaryDraft())return plan('detail-draft', ()=>detailSummaryClearDraft());
       return plan('detail:' + $(id)?.dataset.backSequence, ()=>{dismissDetail();return true;}, edgeBackSurface(id));
     }
+    if(id === 'snooze-sheet' && visible($('snooze-back')))return plan('snooze-step', click($('snooze-back')));
     if(id === 'day-logs-sheet' && visible($('day-logs-back')))return plan('day-logs-step', click($('day-logs-back')));
     if(id === 'settings-sheet'){
       if($('settings-search-panel') && !$('settings-search-panel').hidden)return plan('settings-search', ()=>{setSettingsSearchOpen(false); return true;});
@@ -3215,7 +3173,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   const plan = appBackPlan();
-  if(plan && (plan.signature.startsWith('detail') || plan.signature === 'picker-search' || /^sheet:(location-picker-sheet|block-edit-sheet|travel-edit-sheet|presence-picker-sheet):/.test(plan.signature))){
+  if(plan && (plan.signature.startsWith('detail') || plan.signature === 'picker-search' || plan.signature === 'snooze-step' || /^sheet:(location-picker-sheet|block-edit-sheet|travel-edit-sheet|presence-picker-sheet):/.test(plan.signature))){
     e.preventDefault();
     plan.run();
     return;
@@ -3245,7 +3203,7 @@ document.addEventListener('keydown',e=>{
     else if (id === 'sample-habits-sheet') closeSheet('sample-habits-sheet');
     else if (id === 'home-filter-sheet') closeSheet('home-filter-sheet');
     else if (id === 'calendar-filter-sheet') closeSheet('calendar-filter-sheet');
-    else if (id === 'snooze-sheet' && typeof closeSheet === 'function') closeSheet('snooze-sheet');
+    else if (id === 'snooze-sheet') closeSnoozeSheet();
     else if (id === 'activity-sheet') { activityIdx = null; closeSheet('activity-sheet'); }
     else if (id === 'day-capacity-sheet') closeSheet('day-capacity-sheet');
     else if (id === 'day-logs-sheet') { if(typeof closeDayLogsSheet === 'function') closeDayLogsSheet({refreshOverview:!dayLogsScoped()}); else { dayLogsKey = null; if(typeof resetDayLogsStep === 'function')resetDayLogsStep(); closeSheet('day-logs-sheet'); } }

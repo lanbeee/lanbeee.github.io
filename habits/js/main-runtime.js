@@ -814,107 +814,53 @@ $('day-logs-sheet').addEventListener('pointerup',e=>{
   }
 });
 
-function applySnoozeSheetChoice(kind,value){
-  if(snoozeIdx === null)return false;
-  if(kind === 'days')doSnooze(snoozeIdx,value);
-  else if(kind === 'hours'){
-    if(!doSnoozeHours(snoozeIdx,value))return false;
-  }else if(kind === 'eod')doSnoozeEndOfDay(snoozeIdx);
-  else if(kind === 'repetitions')doSnoozeRepetitions(snoozeIdx,value);
-  else if(kind === 'until-date'){
-    if(!doSnoozeUntilDate(snoozeIdx,value?.date,value?.time))return false;
-  }else if(kind === 'snooze-dates'){
-    if(!doSnoozeDates(snoozeIdx,value))return false;
-  }else if(kind === 'show')doUnsnooze(snoozeIdx);
-  else return false;
-  closeSnoozeSheet();
-  return true;
-}
 $('snooze-sheet').addEventListener('click',e=>{
-  if(e.target === e.currentTarget){
+  if(e.target === e.currentTarget || e.target.closest('#snooze-close')){
     closeSnoozeSheet();
     return;
   }
-  const calMode = e.target.closest('[data-snooze-cal-mode]');
-  if(calMode){
-    snoozeCalMode = calMode.dataset.snoozeCalMode === 'days' ? 'days' : 'until';
-    renderSnoozeCalendar();
-    return;
+  const btn = e.target.closest('button');
+  if(!btn || btn.disabled || snoozeIdx === null)return;
+  if(btn.dataset.snoozeStep){
+    setSnoozeStep(btn.dataset.snoozeStep);
+  }else if(btn.id === 'snooze-back'){
+    setSnoozeStep('choices');
+  }else if(btn.dataset.snoozeChoice){
+    const hours = Number(btn.dataset.snoozeHours);
+    const ts = Number(btn.dataset.snoozeTs);
+    // A sheet left open overnight can offer a day that has already started.
+    if(!hours && ts <= Date.now())renderSnoozeSheet();
+    else if(hours ? doSnoozeHours(snoozeIdx,hours) : doSnoozeUntil(snoozeIdx,ts))closeSnoozeSheet();
+  }else if(btn.id === 'snooze-show-now'){
+    doUnsnooze(snoozeIdx);
+    closeSnoozeSheet();
+  }else if(btn.id === 'snooze-cal-prev' || btn.id === 'snooze-cal-next'){
+    snoozeCalOffset = Math.max(0,snoozeCalOffset + (btn.id === 'snooze-cal-next' ? 1 : -1));
+    renderSnoozeSheet();
+  }else if(btn.dataset.snoozeCalDay){
+    const key = btn.dataset.snoozeCalDay;
+    pickSnoozeCalendarDay(key);
+    // The grid was rebuilt; keep keyboard focus on the same day.
+    document.querySelector(`[data-snooze-cal-day="${key}"]`)?.focus({preventScroll:true});
+  }else if(btn.id === 'snooze-until-time-clear'){
+    $('snooze-until-time').value = '';
+    snoozeTimeSuggested = false;
+    renderSnoozeSheet();
+  }else if(btn.id === 'snooze-dates-clear'){
+    snoozeCalSelectedDates.clear();
+    renderSnoozeSheet();
+  }else if(btn.id === 'snooze-dates-apply'){
+    const saved = snoozeStep === 'days'
+      ? doSnoozeDates(snoozeIdx,[...snoozeCalSelectedDates])
+      : doSnoozeUntilDate(snoozeIdx,snoozeCalUntilKey,$('snooze-until-time').value);
+    if(saved)closeSnoozeSheet();
+    else renderSnoozeSheet();
   }
-  if(e.target.closest('#snooze-cal-prev')){
-    if(snoozeCalOffset > 0){
-      snoozeCalOffset -= 1;
-      renderSnoozeCalendar();
-    }
-    return;
-  }
-  if(e.target.closest('#snooze-cal-next')){
-    snoozeCalOffset += 1;
-    renderSnoozeCalendar();
-    return;
-  }
-  const calDay = e.target.closest('[data-snooze-cal-day]');
-  if(calDay && !calDay.disabled){
-    const key = calDay.dataset.snoozeCalDay;
-    if(snoozeCalMode === 'until'){
-      snoozeCalUntilKey = snoozeCalUntilKey === key ? '' : key;
-    }else{
-      if(snoozeCalSelectedDates.has(key))snoozeCalSelectedDates.delete(key);
-      else snoozeCalSelectedDates.add(key);
-    }
-    renderSnoozeCalendar();
-    return;
-  }
-  if(e.target.closest('#snooze-until-time-clear')){
-    const input = $('snooze-until-time');
-    if(input)input.value = '';
-    renderSnoozeCalendar();
-    return;
-  }
-  if(e.target.closest('#snooze-dates-clear')){
-    if(snoozeCalMode === 'until'){
-      snoozeCalUntilKey = '';
-      const input = $('snooze-until-time');
-      if(input)input.value = '';
-    }else{
-      snoozeCalSelectedDates.clear();
-    }
-    renderSnoozeCalendar();
-    return;
-  }
-  if(e.target.closest('#snooze-dates-apply')){
-    if(snoozeCalMode === 'until'){
-      applySnoozeSheetChoice('until-date',{
-        date:snoozeCalUntilKey,
-        time:$('snooze-until-time')?.value || ''
-      });
-    }else{
-      applySnoozeSheetChoice('snooze-dates',[...snoozeCalSelectedDates].sort());
-    }
-    return;
-  }
-  const days = e.target.closest('[data-snooze-days]');
-  const hours = e.target.closest('[data-snooze-hours]');
-  const until = e.target.closest('[data-snooze-until]');
-  const reps = e.target.closest('[data-snooze-repetitions]');
-  const showNow = e.target.closest('#snooze-show-now');
-  const hoursApply = e.target.closest('#snooze-hours-apply');
-  if(!days && !hours && !until && !reps && !showNow && !hoursApply)return;
-  if(days)applySnoozeSheetChoice('days',parseInt(days.dataset.snoozeDays,10));
-  else if(hours)applySnoozeSheetChoice('hours',parseInt(hours.dataset.snoozeHours,10));
-  else if(until && until.dataset.snoozeUntil === 'eod')applySnoozeSheetChoice('eod');
-  else if(reps)applySnoozeSheetChoice('repetitions',parseInt(reps.dataset.snoozeRepetitions,10));
-  else if(showNow)applySnoozeSheetChoice('show');
-  else if(hoursApply)applySnoozeSheetChoice('hours',$('snooze-hours')?.value);
 });
-$('snooze-until-time')?.addEventListener('input',()=>renderSnoozeCalendar());
-$('snooze-until-time')?.addEventListener('change',()=>renderSnoozeCalendar());
-$('snooze-hours')?.addEventListener('keydown',e=>{
-  if(e.key !== 'Enter')return;
-  e.preventDefault();
-  applySnoozeSheetChoice('hours',$('snooze-hours').value);
+for(const type of ['input','change'])$('snooze-until-time').addEventListener(type,()=>{
+  snoozeTimeSuggested = false;
+  renderSnoozeSheet();
 });
-$('snooze-cancel').addEventListener('click',closeSnoozeSheet);
 
 $('reminder-quick-close').addEventListener('click',()=>closeSheet('reminder-quick-sheet'));
 $('activity-close').addEventListener('click',()=>{activityIdx = null;closeSheet('activity-sheet');});
@@ -998,7 +944,7 @@ $('snooze-until-planned')?.addEventListener('click',()=>{
   const idx = pendingAction.idx;
   const until = pendingAction.ts;
   hideActionToast();
-  doSnoozeUntil(idx,until,'Planned');
+  doSnoozeUntil(idx,until);
 });
 
 $('list').addEventListener('touchstart',e=>{

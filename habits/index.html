@@ -1853,65 +1853,49 @@
     </div>
   </div>
 
-  <!-- snooze sheet -->
+  <!-- snooze sheet: one-tap returns first, calendar as a second step -->
   <div class="sheet-wrap" id="snooze-sheet">
-    <div class="sheet snooze-sheet">
-      <p class="sheet-name" id="snooze-name"></p>
-      <p class="sheet-sub" id="snooze-sub" hidden></p>
-      <button class="btn primary" id="snooze-show-now" type="button" hidden>show now</button>
-      <div class="snooze-options snooze-options-hours">
-        <button class="btn" data-snooze-hours="1">1h</button>
-        <button class="btn" data-snooze-hours="3">3h</button>
-        <button class="btn" data-snooze-hours="8">8h</button>
-        <button class="btn" data-snooze-until="eod">today</button>
+    <div class="sheet snooze-sheet" role="dialog" aria-modal="true" aria-labelledby="snooze-title">
+      <div class="utility-sheet-head">
+        <span class="utility-sheet-icon teal" id="snooze-icon"><i class="ti ti-moon" aria-hidden="true"></i></span>
+        <button class="icon-btn snooze-back" type="button" id="snooze-back" aria-label="back to snooze choices" hidden><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+        <div class="utility-sheet-copy">
+          <span class="sheet-eyebrow" id="snooze-eyebrow">snooze</span>
+          <p class="sheet-title" id="snooze-title"></p>
+        </div>
+        <button class="icon-btn utility-sheet-close" type="button" id="snooze-close" aria-label="close snooze"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
-      <div class="snooze-options">
-        <button class="btn" data-snooze-days="1">1d</button>
-        <button class="btn" data-snooze-days="3">3d</button>
-        <button class="btn" data-snooze-days="7">7d</button>
-        <button class="btn" data-snooze-days="14">14d</button>
+      <div id="snooze-step-choices">
+        <div class="utility-sheet-panel snooze-status" id="snooze-status" hidden>
+          <p id="snooze-status-text"></p>
+          <button class="btn primary" id="snooze-show-now" type="button">show now</button>
+        </div>
+        <p class="utility-field-label" id="snooze-choices-label">come back</p>
+        <div class="snooze-choices" id="snooze-choices" role="group" aria-labelledby="snooze-choices-label"></div>
+        <div class="day-quick-actions">
+          <button type="button" class="day-quick-action" data-snooze-step="until"><i class="ti ti-calendar" aria-hidden="true"></i><span><b>Pick a date</b><small>Any day, with an optional time</small></span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+          <button type="button" class="day-quick-action" data-snooze-step="days"><i class="ti ti-calendar-off" aria-hidden="true"></i><span><b>Skip days</b><small id="snooze-days-sub"></small></span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+        </div>
       </div>
-      <div class="snooze-options snooze-options-reps">
-        <button class="btn" data-snooze-repetitions="1">1 time</button>
-        <button class="btn" data-snooze-repetitions="2">2 times</button>
-      </div>
-      <div class="snooze-hours-row">
-        <label class="snooze-hours-field">
-          <input id="snooze-hours" type="number" min="1" max="72" step="1" inputmode="numeric" aria-label="hours to hide">
-          <span>hours</span>
-        </label>
-        <button class="btn" id="snooze-hours-apply" type="button">hide</button>
-      </div>
-      <div class="snooze-cal-box" id="snooze-dates-section">
-        <div class="snooze-cal-top">
-          <div class="seg snooze-cal-mode" role="tablist" aria-label="Date snooze mode">
-            <button type="button" class="seg-opt on" data-snooze-cal-mode="until" role="tab" aria-selected="true">until date</button>
-            <button type="button" class="seg-opt" data-snooze-cal-mode="days" role="tab" aria-selected="false">pick days</button>
-          </div>
+      <div id="snooze-step-calendar" hidden>
+        <div class="utility-sheet-panel">
           <div class="snooze-cal-nav">
             <button type="button" class="mini-nav" id="snooze-cal-prev" aria-label="previous month"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
-            <span class="snooze-cal-month" id="snooze-cal-month"></span>
+            <span class="snooze-cal-month" id="snooze-cal-month" aria-live="polite"></span>
             <button type="button" class="mini-nav" id="snooze-cal-next" aria-label="next month"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
           </div>
-        </div>
-        <div class="month-grid snooze-cal-grid" id="snooze-cal-grid" role="grid" aria-label="Pick snooze dates"></div>
-        <div class="snooze-cal-time-row" id="snooze-cal-time-row">
-          <label class="snooze-cal-time-label" for="snooze-until-time">return time <span>(optional)</span></label>
-          <div class="snooze-cal-time-controls">
-            <input type="time" id="snooze-until-time" class="plan-time-input snooze-until-time" step="300" aria-label="optional return time" />
-            <button type="button" class="btn snooze-time-clear" id="snooze-until-time-clear" hidden aria-label="reset to start of day">start of day</button>
+          <div class="month-grid snooze-cal-grid" id="snooze-cal-grid" role="group" aria-labelledby="snooze-title"></div>
+          <div class="snooze-cal-time-row" id="snooze-cal-time-row">
+            <label for="snooze-until-time">time <span id="snooze-time-hint">start of day</span></label>
+            <button type="button" class="mini-text-btn" id="snooze-until-time-clear" hidden>clear</button>
+            <input type="time" id="snooze-until-time" class="plan-time-input" step="300" />
           </div>
         </div>
-        <div class="snooze-cal-footer">
-          <p class="snooze-cal-summary" id="snooze-cal-summary"></p>
-          <div class="snooze-cal-actions">
-            <button type="button" class="btn" id="snooze-dates-clear" hidden>clear</button>
-            <button type="button" class="btn primary" id="snooze-dates-apply" disabled>hide until date</button>
-          </div>
+        <p class="snooze-cal-summary" id="snooze-cal-summary" role="status" hidden></p>
+        <div class="btn-row utility-sheet-actions">
+          <button type="button" class="btn" id="snooze-dates-clear" hidden>clear</button>
+          <button type="button" class="btn primary" id="snooze-dates-apply" disabled></button>
         </div>
-      </div>
-      <div class="btn-row">
-        <button class="btn" id="snooze-cancel">cancel</button>
       </div>
     </div>
   </div>

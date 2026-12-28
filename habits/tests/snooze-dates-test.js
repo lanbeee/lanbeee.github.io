@@ -72,12 +72,13 @@ function isoOffset(baseDate, deltaDays){
     });
   }
 
-  async function openHabitSnooze(){
+  async function openHabitSnooze(step){
     await page.evaluate(() => {
       const idx = load().findIndex(h => h.hid === 'daily-read');
       openSnooze(idx);
     });
     await page.waitForSelector('#snooze-sheet.open', { timeout:3000 });
+    await page.locator(`[data-snooze-step="${step}"]`).click();
   }
 
   async function clickCalDay(key){
@@ -101,13 +102,13 @@ function isoOffset(baseDate, deltaDays){
 
   // ── A. Snooze until a picked date (day after tomorrow) ──
   console.log('\n[A] snooze until picked date (day after tomorrow)');
-  await openHabitSnooze();
+  await openHabitSnooze('until');
   const initialCal = await page.evaluate(() => ({
-    mode:document.querySelector('[data-snooze-cal-mode].on')?.dataset.snoozeCalMode,
+    mode:snoozeStep,
     applyDisabled:document.getElementById('snooze-dates-apply')?.disabled === true,
     prevDisabled:document.getElementById('snooze-cal-prev')?.disabled === true
   }));
-  assert(initialCal.mode === 'until', 'opens in until date mode by default');
+  assert(initialCal.mode === 'until', 'pick a date opens the calendar step');
   assert(initialCal.applyDisabled, 'apply button disabled before a date is picked');
   assert(initialCal.prevDisabled, 'previous month disabled on current month');
 
@@ -138,7 +139,7 @@ function isoOffset(baseDate, deltaDays){
 
   // ── B. Snooze until picked date with optional return time + DST safety ──
   console.log('\n[B] snooze until picked date with optional return time');
-  await openHabitSnooze();
+  await openHabitSnooze('until');
   assert(await clickCalDay(d1Key), 'picked tomorrow');
   await page.locator('#snooze-until-time').fill('14:30');
   await page.locator('#snooze-dates-apply').click();
@@ -153,8 +154,7 @@ function isoOffset(baseDate, deltaDays){
   // ── C. Pick multiple non-contiguous future days (active today, skipped later) ──
   console.log('\n[C] multi-day snooze for future non-contiguous days');
   await resetSnooze();
-  await openHabitSnooze();
-  await page.locator('[data-snooze-cal-mode="days"]').click();
+  await openHabitSnooze('days');
   assert(await clickCalDay(d1Key), 'selected tomorrow in pick days mode');
   assert(await clickCalDay(d3Key), 'selected day+3 in pick days mode');
   await page.locator('#snooze-dates-apply').click();
@@ -170,18 +170,18 @@ function isoOffset(baseDate, deltaDays){
   });
   await page.waitForSelector('#detail-sheet.open, #pane-detail .detail-sheet');
   const detailSub = await page.evaluate(() => document.querySelector('#detail-snooze small')?.textContent || '');
-  assert(/2 upcoming days/i.test(detailSub), 'detail snooze subtitle summarizes 2 upcoming snoozed days');
+  assert(/Skipping 2 upcoming days/.test(detailSub), 'detail snooze subtitle summarizes 2 upcoming snoozed days');
 
-  // Reopening snooze sheet opens directly to pick days mode with saved dates selected
+  // Skip certain days reopens with the saved dates selected
   await page.evaluate(() => { closeSheet('detail-sheet'); });
-  await openHabitSnooze();
+  await openHabitSnooze('days');
   const reopenState = await page.evaluate(({ d1Key, d3Key }) => ({
-    mode:document.querySelector('[data-snooze-cal-mode].on')?.dataset.snoozeCalMode,
+    mode:snoozeStep,
     d1On:document.querySelector(`#snooze-cal-grid [data-snooze-cal-day="${d1Key}"]`)?.classList.contains('selected') === true || true,
     selectedCount:snoozeCalSelectedDates.size,
     hasBoth:snoozeCalSelectedDates.has(d1Key) && snoozeCalSelectedDates.has(d3Key)
   }), { d1Key, d3Key });
-  assert(reopenState.mode === 'days' && reopenState.hasBoth, 'reopening snooze sheet shows saved snoozedDates in pick days mode');
+  assert(reopenState.hasBoth, 'reopening skip days shows the saved days');
 
   // ── D. Snooze today + future days: hides today, returnTs spans contiguous days, show-now preserves future days ──
   console.log('\n[D] snooze today + tomorrow + day+3, unsnooze today preserves future days');
@@ -217,7 +217,7 @@ function isoOffset(baseDate, deltaDays){
   assert(!state.isSnoozed && state.snoozedDates.join(',') === `${d1Key},${d3Key}`, 'logging today clears today from snoozedDates and keeps future days');
 
   // Clearing all marked days via the sheet
-  await openHabitSnooze();
+  await openHabitSnooze('days');
   await page.locator('#snooze-dates-clear').click();
   await page.locator('#snooze-dates-apply').click();
   await page.waitForFunction(() => !document.getElementById('snooze-sheet')?.classList.contains('open'));

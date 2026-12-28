@@ -81,7 +81,7 @@
     --glass-bg:var(--bg);
   }
   :root:not([data-theme="light"]) .bottom-nav{box-shadow:0 10px 30px rgba(0,0,0,0.36);}
-  :root:not([data-theme="light"]) .cal-day{background:#242426;}
+  :root:not([data-theme="light"]) .cal-day:where(:not(.blank)){background:#242426;}
   :root:not([data-theme="light"]) .graph{
     background:
       linear-gradient(to top,rgba(255,255,255,0.045) 1px,transparent 1px) 0 25%/100% 25%,
@@ -116,7 +116,7 @@
   --glass-bg:var(--bg);
 }
 :root[data-theme="dark"] .bottom-nav{box-shadow:0 10px 30px rgba(0,0,0,0.36);}
-:root[data-theme="dark"] .cal-day{background:#242426;}
+:root[data-theme="dark"] .cal-day:where(:not(.blank)){background:#242426;}
 :root[data-theme="dark"] .graph{
   background:
     linear-gradient(to top,rgba(255,255,255,0.045) 1px,transparent 1px) 0 25%/100% 25%,
