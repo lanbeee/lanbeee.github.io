@@ -987,3 +987,39 @@ body.search-active .home-samples-link,body:not(.search-active) .home-search-acti
 .weather-period-pill.weather-tone-storm{color:var(--red-text);background:var(--red-bg);}
 .weather-period-pill.guidance-caution,.weather-period-pill.guidance-blocked{box-shadow:inset 0 0 0 .5px var(--amber-icon);}
 .weather-period-pill.guidance-override{box-shadow:inset 0 0 0 .5px var(--red-icon);}
+
+/* Today's progress. Sits on Home when pinned, otherwise in Calendar. */
+.today-stats{
+  display:flex;align-items:center;gap:4px;margin:0 0 10px;padding:4px;
+  border-radius:22px;background:var(--bg);
+}
+.overview-sheet .today-stats{background:var(--bg2);}
+.pane-overview .today-stats{background:var(--bg);}
+.today-stats-main,.today-stats-pin{
+  border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+.today-stats-main{
+  flex:1 1 auto;min-width:0;min-height:52px;display:flex;align-items:center;gap:12px;
+  padding:6px 8px;border-radius:18px;text-align:left;
+}
+.today-stats-ring{
+  --done:0%;flex:none;width:36px;height:36px;border-radius:50%;
+  display:grid;place-items:center;position:relative;
+  background:conic-gradient(var(--teal-icon) var(--done),var(--bg3) 0);
+}
+.today-stats-ring::before{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--bg);}
+.overview-sheet .today-stats-ring::before{background:var(--bg2);}
+.pane-overview .today-stats-ring::before{background:var(--bg);}
+.today-stats-ring i{position:relative;font-size:16px;color:var(--text3);}
+.today-stats.is-complete .today-stats-ring::before{background:var(--teal-icon);}
+.today-stats.is-complete .today-stats-ring i{color:var(--bg);}
+.today-stats-copy{min-width:0;display:flex;flex-direction:column;gap:2px;}
+.today-stats-copy b{font-size:calc(15px * var(--font-scale));font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
+.today-stats-copy small{font-size:calc(12.5px * var(--font-scale));color:var(--text2);font-variant-numeric:tabular-nums;}
+.today-stats-pin{flex:none;width:44px;height:44px;border-radius:16px;display:grid;place-items:center;color:var(--text2);}
+.today-stats-pin[aria-pressed="true"]{color:var(--teal-text);}
+.today-stats-pin i{font-size:17px;}
+.today-stats button:focus-visible{outline-offset:-2px;}
+@media (hover:hover) and (pointer:fine){.today-stats button:hover{background:var(--bg3);}}
+#today-stats .today-stats{margin:12px 0 4px;}

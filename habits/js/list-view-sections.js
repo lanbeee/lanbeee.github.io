@@ -2254,6 +2254,7 @@ function render(opts){
   if(typeof syncAppBarChrome === 'function')syncAppBarChrome(data);
   if(!indices.length){
     empty.style.display = 'block';
+    renderTodayStats({week:o.__optimizedWeek});
     if(!searching && typeof renderWeekOnHome === 'function')renderWeekOnHome();
     if(!searching && typeof queueNativeReminders === 'function')queueNativeReminders();
     const hasSearch = searching;
@@ -2984,6 +2985,7 @@ function render(opts){
     updateStuckSectionHeaders();
   }
 
+  renderTodayStats({week:o.__optimizedWeek});
   if(!searching && typeof renderWeekOnHome === 'function')renderWeekOnHome();
   if(typeof renderOverview === 'function' && _homeRenderedWeek && Array.isArray(_homeRenderedWeek.days)
     && _homeRenderedWeek !== _overviewSyncedWeekRef){

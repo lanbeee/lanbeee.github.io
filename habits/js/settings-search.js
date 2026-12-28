@@ -51,6 +51,7 @@ const SETTINGS_SEARCH_ALIASES = {
   'settings-android-assistant-body':'gemini google hey voice appfunctions shortcuts',
   'settings-siri-body':'siri voice shortcuts hey apple needle planner vocal control center action button lock screen',
   minimalMode:'simple basic easy essentials',
+  showTodayStats:'stats statistics progress score card done count pin today',
   'backup-export':'download save json',
   'backup-import':'restore upload recover json',
   'settings-reset':'factory defaults',

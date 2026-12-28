@@ -313,6 +313,10 @@ const DEFAULT_SORT_SETTINGS = {
   // Settings — new users start on the full surface (see loadSortSettings).
   minimalMode:false,
 
+  // Today's progress card pinned to the top of Home. Off until someone asks:
+  // the card waits in Calendar, so a new user's Home stays just the agenda.
+  showTodayStats:false,
+
   soundEffects:true,
   compactMode:false,
   fontScale:'medium',

@@ -1026,6 +1026,7 @@ function renderOverview(){
   const data = allData.filter(h=>matchesFilterSelection(h,selection));
   if(overviewRangeFilter === 'recent')renderOverviewRecent(data,library);
   else renderOverviewMonth(data,overviewRangeFilter === 'all',library);
+  renderTodayStats({overview:true});
   _overviewLastRenderKey = renderKey;
   _overviewLastRenderRaw = raw;
   _overviewLastSortRaw = sortRaw;

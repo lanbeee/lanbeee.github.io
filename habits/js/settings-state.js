@@ -127,6 +127,7 @@ function toggleAppSettingButton(btn){
   if(!key)return;
   if(key === 'minimalMode'){setMinimalMode(!isMinimalMode());return;}
   if(key === 'reminders'){toggleReminders();return;}
+  if(key === 'showTodayStats'){setTodayStatsPinned(!sortSettings.showTodayStats);return;}
   if(key === 'soundEffects'){
     updateSortSetting({soundEffects:!sortSettings.soundEffects},{renderNow:false});
     return;

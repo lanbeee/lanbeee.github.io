@@ -1393,6 +1393,16 @@ $('home-tag-filter')?.addEventListener('click',e=>{
     syncSharedFilterSurfaces('home');
   }
 });
+$('home-filter-quick')?.addEventListener('click',e=>{
+  if(e.target.closest('#home-filter-quick-save')){
+    toggleSavedQuickFilter();
+    return;
+  }
+  const chip = e.target.closest('[data-quick-filter]');
+  if(!chip || !toggleQuickFilter(chip.dataset.quickFilter))return;
+  applyHomeFilterChange();
+  syncSharedFilterSurfaces('home');
+});
 $('home-filter-active')?.addEventListener('click',e=>{
   if(takeFilterClick(e, FILTER_DIMENSIONS.map(kind=>[
     `data-sheet-clear-home-${kind}`,

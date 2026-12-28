@@ -69,11 +69,59 @@ function nativeForecast(settings,days,now){
   return result;
 }
 
+function agendaItemDoneOnDay(h,start){
+  return h.type === 'task' ? isTaskDone(h) : completedOnDay(h,start);
+}
+
+// PURE: what one day asks for and what is finished. Home's progress card and
+// the native widgets both count from here, so they always agree.
+function agendaDayProgress(data,settings,day,start,now = Date.now()){
+  const key = dateKey(start),today = key === dateKey(now);
+  const byId = new Map(data.filter(h=>!isCalendarIgnored(h,settings)).map(h=>[h.hid,h]));
+  const suggested = loadTodaySuggested();
+  const subject = row=>{
+    const h=byId.get(row.hid || row.h?.hid) || (!row.hid && !row.h?.hid ? data[row.i] : null);
+    return h && !isCalendarIgnored(h,settings) ? h : null;
+  };
+  const groups = new Map();
+  for(const row of day?.timeline || []){
+    if(!['fill','scheduled'].includes(row.kind))continue;
+    const h = subject(row);if(!h)continue;
+    if(!groups.has(h.hid))groups.set(h.hid,[]);
+    groups.get(h.hid).push(row);
+  }
+  const active = new Set();
+  for(const [hid,rows] of groups){
+    const h = byId.get(hid);
+    if(h.type === 'task' && isTaskDone(h))continue;
+    for(const row of agendaRowsAfterCompletions(h,rows,start))active.add(row);
+  }
+  // Use the exact displayed IDs and occurrence keys used by Home's missed
+  // pill. Saved expectations are evidence, not a fresh overdue sweep.
+  const displayed = (day?.homeDisplayedTimeline || (day?.timeline || []).filter(row=>active.has(row)))
+    .filter(row=>['fill','scheduled'].includes(row.kind) && subject(row));
+  const rendered = {[key]:{occurrences:displayed.filter(row=>habitHasMultipleDailyOccurrences(subject(row)))}};
+  const dropped = day && today
+    ? collectMissedFromSnapshot(data,displayed.map(row=>subject(row)?.hid).filter(Boolean),suggested,rendered,now) : [];
+  const missed = new Set(dropped.map(row=>row.hid));
+  const ids = new Set(groups.keys());
+  // Expectations only grow during a day. Something hidden, or moved to another
+  // day, since it was planned is no longer today's work.
+  for(const hid of suggested.expectations?.[key]?.hids || []){
+    const h = byId.get(hid);
+    if(!h || ids.has(hid))continue;
+    if(today && day && !missed.has(hid) && !agendaItemDoneOnDay(h,start)
+      && (habitIsSnoozedOnDay(h,start,now) || (!isFixedAppointment(h) && !agendaDayObligation(h,settings,start,now).due)))continue;
+    ids.add(hid);
+  }
+  for(const h of data)if(habitOccurrenceLogsForDay(h,start).length)ids.add(h.hid);
+  const subjects = [...ids].map(hid=>byId.get(hid)).filter(h=>h && h.type !== 'zero');
+  return {subject,groups,active,dropped,items:subjects.filter(h=>!isEventItem(h)),events:subjects.filter(isEventItem)};
+}
+
 // Read-only home-screen projections. The Android shell renders these without
 // starting a WebView; both foreground and closed refresh use this same code.
 function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
-  const byId = new Map(data.filter(h=>!isCalendarIgnored(h,settings)).map(h=>[h.hid,h]));
-  const suggested = loadTodaySuggested(),expectations = suggested.expectations || {};
   const planned = new Map((week?.days || []).map(day=>[dateKey(day.dayBase),day]));
   const keys = new Set([dateKey(now),...planned.keys()]);
   const clean = value=>String(value || '').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,120);
@@ -81,23 +129,8 @@ function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
     const start = new Date(`${key}T00:00:00`).getTime(),next = new Date(start);
     next.setDate(next.getDate()+1);
     const end = next.getTime(),day = planned.get(key);
-    const subject = row=>{
-      const h=byId.get(row.hid || row.h?.hid) || (!row.hid && !row.h?.hid ? data[row.i] : null);
-      return h && !isCalendarIgnored(h,settings) ? h : null;
-    };
-    const groups = new Map();
-    for(const row of day?.timeline || []){
-      if(!['fill','scheduled'].includes(row.kind))continue;
-      const h = subject(row);if(!h)continue;
-      if(!groups.has(h.hid))groups.set(h.hid,[]);
-      groups.get(h.hid).push(row);
-    }
-    const active = new Set();
-    for(const [hid,rows] of groups){
-      const h = byId.get(hid);
-      if(h.type === 'task' && isTaskDone(h))continue;
-      for(const row of agendaRowsAfterCompletions(h,rows,start))active.add(row);
-    }
+    const progress = agendaDayProgress(data,settings,day,start,now);
+    const {subject,groups,active} = progress;
     const timeline = (day?.timeline || []).filter((row,index,all)=>{
       if(row.kind==='travel'){
         const destination=all.slice(index+1).find(next=>next.kind!=='travel' && next.start===row.end && next.locationId===row.to);
@@ -125,29 +158,19 @@ function compileNativeWidgetSnapshot(week,data,settings,now = Date.now()){
     const occupied = timeline.map(row=>row.kind === 'blocked' ? {...row,kind:'scheduled'} : row);
     const gaps = day ? computeDayFreeGaps({...day,timeline:occupied,isToday:false},settings,now).gaps
       .map(g=>({start:Math.max(start,g.start),end:Math.min(end,g.end)})).filter(g=>g.end>g.start) : [];
-    const ids = new Set([...(expectations[key]?.hids || []),...groups.keys()]);
-    for(const h of data)if(habitOccurrenceLogsForDay(h,start).length)ids.add(h.hid);
-    const subjects = [...ids].map(hid=>byId.get(hid)).filter(h=>h && h.type !== 'zero');
     // Events have no completion button on Home. Show their clock status
     // separately, rather than silently treating attendance as a logged task.
-    const events = subjects.filter(isEventItem).map(h=>({hid:h.hid,
+    const events = progress.events.map(h=>({hid:h.hid,
       end:Math.max(0,...(groups.get(h.hid) || []).map(row=>row.end))}));
-    const items = subjects.filter(h=>!isEventItem(h)).map(h=>({hid:h.hid,title:clean(h.name),
-      done:h.type === 'task' ? isTaskDone(h) : completedOnDay(h,start),
+    const items = progress.items.map(h=>({hid:h.hid,title:clean(h.name),
+      done:agendaItemDoneOnDay(h,start),
       completedMinutes:h.breakable ? breakableProgressMinutes(h,start) : 0,
       totalMinutes:h.breakable ? breakableTotalMinutes(h) : 0,
       completedCount:habitOccurrenceLogsForDay(h,start).length,
       targetCount:habitOccurrenceTargetForDay(h,start),
       detail:h.breakable ? `${Math.min(breakableProgressMinutes(h,start),breakableTotalMinutes(h))}/${breakableTotalMinutes(h)} min`
         : habitHasMultipleDailyOccurrences(h) ? `${Math.min(habitOccurrenceLogsForDay(h,start).length,habitOccurrenceTargetForDay(h,start))}/${habitOccurrenceTargetForDay(h,start)}` : ''}));
-    // Use the exact displayed IDs and occurrence keys used by Home's missed
-    // pill. Saved expectations are evidence, not a fresh overdue sweep.
-    const display = day?.homeDisplayedTimeline || timeline;
-    const displayed = display.filter(row=>['fill','scheduled'].includes(row.kind) && subject(row));
-    const rendered = {[key]:{occurrences:displayed.filter(row=>habitHasMultipleDailyOccurrences(subject(row)))}};
-    const dropped = day && key === dateKey(now)
-      ? collectMissedFromSnapshot(data,displayed.map(row=>subject(row)?.hid).filter(Boolean),suggested,rendered,now) : [];
-    const {visible,hidden} = partitionDroppedItems(dropped,now);
+    const {visible,hidden} = partitionDroppedItems(progress.dropped,now);
     const missed = visible.map(row=>({hid:row.hid,title:clean(row.name),expectedDay:row.expectedDay,
       occurrenceKey:row.occurrenceKey || '',dayLabel:row.dayLabel,detail:row.dayLabel}));
     return {key,start,end,ready:Boolean(day),rows,gaps,

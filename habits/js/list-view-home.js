@@ -1531,6 +1531,113 @@ function syncFilterSheetChrome({prefix, view, surfaceLabel}){
   }
 }
 
+// QUICK FILTERS: one-tap selections at the top of the Home filter page.
+// Chips show no counts, so opening the page never scans items for them. Saved ones
+// are plain selections in settings; their label is derived, so nothing needs naming.
+const QUICK_FILTERS = [
+  {id:'due', label:'Due now', icon:'ti-target', title:'Overdue or due today', sel:{when:['overdue','today']}},
+  {id:'quick', label:'Quick wins', icon:'ti-bolt', title:'Overdue or due today, 15 minutes or less', sel:{when:['overdue','today'],duration:'quick'}},
+  {id:'high', label:'High priority', icon:'ti-flag-filled', title:'P0 critical and P1 high', sel:{priority:['p0','p1']}},
+  {id:'week', label:'Tasks next 7 days', icon:'ti-calendar-stats', title:'Tasks overdue or due within 7 days', sel:{type:'task',when:['overdue','soon7']}},
+  {id:'undated', label:'Undated tasks', icon:'ti-inbox', title:'Tasks with no deadline', sel:{type:'task',when:'undated'}}
+];
+const QUICK_FILTER_SAVE_MAX = 8;
+const QUICK_FILTER_LABEL_ORDER = ['topic','location','type','when','priority','duration','trait'];
+const QUICK_FILTER_CATALOGS = {
+  type:FILTER_TYPE_CHOICES, when:FILTER_WHEN_CHOICES, priority:FILTER_PRIORITY_CHOICES,
+  duration:FILTER_DURATION_CHOICES, trait:FILTER_TRAIT_CHOICES
+};
+let _quickFilterRows = [];
+
+function savedQuickFilters(){
+  const saved = sortSettings?.savedFilters;
+  return Array.isArray(saved) ? saved.filter(row=>row && typeof row === 'object').slice(0,QUICK_FILTER_SAVE_MAX) : [];
+}
+
+function sameQuickSelection(a,b){
+  return FILTER_DIMENSIONS.every(kind=>filterValueSignature(a[kind]) === filterValueSignature(b[kind]));
+}
+
+// PURE: a stored selection against today's choices. Null when a topic or place
+// it depends on is unavailable, because applying the rest would match too much.
+function resolveQuickSelection(sel,catalogs){
+  const out = {};
+  for(const kind of FILTER_DIMENSIONS){
+    out[kind] = pruneFilterValue(sel[kind],catalogs[kind],{caseInsensitive:kind === 'topic'});
+    if(filterSelectedKeys(sel[kind]).length && out[kind] === 'all')return null;
+  }
+  return countActiveFilters(out) ? out : null;
+}
+
+function quickSelectionLabel(sel,catalogs){
+  return QUICK_FILTER_LABEL_ORDER.map(kind=>filterSelectedKeys(sel[kind])
+    .map(key=>(catalogs[kind] || []).find(row=>row.key === key)?.label || key).join(', '))
+    .filter(Boolean).join(' · ');
+}
+
+function renderQuickFilters({selection,topicChoices,locationChoices,hasItems}){
+  const strip = $('home-filter-quick');
+  if(!strip)return;
+  const catalogs = {...QUICK_FILTER_CATALOGS,topic:topicChoices,location:locationChoices};
+  const saved = savedQuickFilters().map((stored,savedIndex)=>{
+    const sel = resolveQuickSelection(stored,catalogs);
+    if(!sel)return null;
+    const label = quickSelectionLabel(sel,catalogs);
+    return {id:`saved-${savedIndex}`,label,title:label,icon:'ti-bookmark-filled',sel,savedIndex};
+  }).filter(Boolean);
+  _quickFilterRows = [...saved,...QUICK_FILTERS];
+  const active = _quickFilterRows.find(row=>sameQuickSelection(row.sel,selection));
+  strip.hidden = !hasItems;
+  const list = $('home-filter-quick-list');
+  const left = list.scrollLeft;
+  list.innerHTML = _quickFilterRows.map(row=>`<button type="button" class="quick-filter${row === active ? ' on' : ''}" data-quick-filter="${row.id}" aria-pressed="${row === active}" title="${escapeHtml(row.title)}"><i class="ti ${row.icon}" aria-hidden="true"></i><span>${escapeHtml(row.label)}</span></button>`).join('');
+  list.scrollLeft = left;
+  // One button: save a new combination, or remove the saved one in use.
+  const action = $('home-filter-quick-save');
+  const remove = active?.savedIndex != null;
+  action.hidden = !countActiveFilters(selection) || Boolean(active && !remove);
+  action.dataset.savedIndex = remove ? String(active.savedIndex) : '';
+  action.setAttribute('aria-label',remove ? 'remove this saved filter' : 'save these filters as a quick filter');
+  action.innerHTML = `<i class="ti ${remove ? 'ti-bookmark-minus' : 'ti-bookmark-plus'}" aria-hidden="true"></i><span>${remove ? 'Unsave' : 'Save'}</span>`;
+}
+
+// Tapping the quick filter in use clears it; any other replaces the selection.
+function toggleQuickFilter(id){
+  const row = _quickFilterRows.find(entry=>entry.id === id);
+  if(!row)return false;
+  const wasOn = sameQuickSelection(row.sel,homeFilterSelection());
+  clearSharedFilters();
+  if(!wasOn)FILTER_DIMENSIONS.forEach(kind=>setSharedFilter(kind,row.sel[kind]));
+  return true;
+}
+
+// Saving changes only settings and this page; Home and the plan stay as they are.
+function toggleSavedQuickFilter(){
+  const saved = savedQuickFilters();
+  const index = $('home-filter-quick-save').dataset.savedIndex;
+  if(index){
+    saved.splice(Number(index),1);
+  }else{
+    // Saved filters whose topic or place is gone have no chip; free their slot first.
+    if(saved.length >= QUICK_FILTER_SAVE_MAX){
+      const shown = new Set(_quickFilterRows.map(row=>row.savedIndex));
+      const stale = saved.findIndex((_,i)=>!shown.has(i));
+      if(stale < 0){
+        showToast(`You can save up to ${QUICK_FILTER_SAVE_MAX} filters. Unsave one first.`);
+        return;
+      }
+      saved.splice(stale,1);
+    }
+    const selection = homeFilterSelection();
+    const entry = {};
+    FILTER_DIMENSIONS.forEach(kind=>{ if(filterSelectedKeys(selection[kind]).length)entry[kind] = selection[kind]; });
+    saved.unshift(entry);
+  }
+  updateSortSetting({savedFilters:saved},{sync:false,renderNow:false});
+  renderHomeTagFilter(load());
+  if(!index)$('home-filter-quick-list').scrollLeft = 0;
+}
+
 function describeActiveHomeFilters(){
   const parts = [];
   const labelFor = (catalog, value)=>{
@@ -1617,7 +1724,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     sortSettings?.calendarIgnores,sortSettings?.pinnedLocationId,anchor,
     liveOptIn,hasLiveCoord,gpsMatchedId,nativeBgOn,
     presence && [presence.kind,presence.name,presence.gps,Boolean(presence.pinned),presence.metres != null ? Math.round(presence.metres / 50) : null],
-    registry.map(l=>[l.id,l.name,l.placeType]),sortSettings?.topics
+    registry.map(l=>[l.id,l.name,l.placeType]),sortSettings?.topics,sortSettings?.savedFilters
   ]);
   if(raw !== undefined && raw === _homeTagFilterRenderedRaw && cacheKey === _homeTagFilterRenderedKey
     && wrap.childElementCount > 0 && (!groups || groups.childElementCount > 0)){
@@ -1686,6 +1793,7 @@ function renderHomeTagFilter(data,precomputedIndices = null){
     </button>`;
 
   syncFilterSheetChrome({prefix:'home-filter', view, surfaceLabel:'list'});
+  renderQuickFilters({selection:prunedSelection, topicChoices, locationChoices:locChoices, hasItems:items.length > 0});
   _homeTagFilterRenderedKey = cacheKey;
   _homeTagFilterRenderedRaw = raw;
 }

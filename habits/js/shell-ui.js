@@ -2597,6 +2597,8 @@ function refreshCompanionOpenViews(){
     else syncDetailSnoozeAction(load()[detailIdx]);
   }
   if($('overview-sheet').classList.contains('open') || paneTierActive())renderOverview();
+  // A log counts right away, even while Home holds its rows still.
+  renderTodayStats();
   if(dayLogsKey && $('day-logs-sheet').classList.contains('open'))renderDayLogs(dayLogsKey);
   if(typeof weekSheetOpen === 'function' && weekSheetOpen())renderWeekView();
   if(typeof checkReminders === 'function')checkReminders();

@@ -364,6 +364,7 @@ function loadSortSettings(){
     // Minimal mode is opt-in: the default is the fuller surface, and a saved
     // explicit value always wins (see config.js minimalMode).
     merged.minimalMode = Boolean(merged.minimalMode);
+    merged.showTodayStats = Boolean(merged.showTodayStats);
     merged.colorPalette = ['default','neutral','sage','sky','lavender','sand'].includes(merged.colorPalette) ? merged.colorPalette : 'default';
     merged.soundEffects = merged.soundEffects !== false;
     merged.compactMode = legacyCalmDefault('compactMode') || Boolean(merged.compactMode);
@@ -493,6 +494,7 @@ function saveSortSettings(settings){
   next.minimalShowAgendaTimeOnCards = Boolean(next.minimalShowAgendaTimeOnCards);
   next.minimalShowCueOnCards = next.minimalShowCueOnCards !== false;
   next.minimalMode = Boolean(next.minimalMode);
+  next.showTodayStats = Boolean(next.showTodayStats);
   next.colorPalette = ['default','neutral','sage','sky','lavender','sand'].includes(next.colorPalette) ? next.colorPalette : 'default';
   next.soundEffects = next.soundEffects !== false;
   next.compactMode = Boolean(next.compactMode);

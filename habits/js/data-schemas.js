@@ -231,6 +231,7 @@
  * @property {boolean} showCueOnCards                          — show one-line status on home cards
  * @property {boolean} showOrderPillsOnCards                   — show before/after, doing-now, linked marks on home cards
  * @property {boolean} minimalMode                             — visual-only: emoji/title/cue/repetition on cards; stripped detail & overview (default off, opt-in)
+ * @property {boolean} showTodayStats                          — pin today's progress card to the top of Home (default off; otherwise it sits in Calendar)
  * @property {boolean} agendaOptimizer                         — exact ILP packer for tight windows (lazy GLPK); off by default, fast planner is the default
  * @property {{travel:number,cluster:number,day:number,asap:number,scarce:number,preference:number}} agendaScoreWeights — unified placement score weights
  * @property {'keepup'|'reduce'|'zero'|'task'} defaultType            — type prefilled in the add-habit sheet
