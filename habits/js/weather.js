@@ -1911,9 +1911,43 @@ function weatherMetricExtra(meta,ts,secondary,cm){
     : `gusts ${weatherChartNumber(weatherWindConverted(secondary))}`;
 }
 
+function weatherMetricYAxisTicks(metricKey,vMin,vMax){
+  if(metricKey==='precip'){
+    return [{v:0,label:'0%'},{v:50,label:'50%'},{v:100,label:'100%'}];
+  }
+  const toDisp=v=>metricKey==='temp' ? weatherTempConverted(v)
+    : metricKey==='wind' ? weatherWindConverted(v) : v;
+  const fromDisp=d=>metricKey==='temp' ? (weatherUsesFahrenheit() ? (d-32)*5/9 : d)
+    : metricKey==='wind' ? (weatherWindUsesMph() ? d/0.621371192237334 : d) : d;
+  const fmt=d=>metricKey==='temp' ? `${Math.round(d)}°` : String(Math.round(d));
+  const dMin=toDisp(vMin),dMax=toDisp(vMax),span=Math.max(1,dMax-dMin);
+  const zeroFloor=metricKey==='wind' || metricKey==='uv';
+  const steps=metricKey==='uv' ? [1,2,3,4,5]
+    : metricKey==='wind' ? [5,10,15,20,25,30,50]
+    : [2,5,10,15,20,25];
+  let best=null;
+  for(const candidate of steps){
+    const first=zeroFloor && dMin<=0.01 ? 0 : Math.ceil((dMin+span*0.03)/candidate)*candidate;
+    const last=Math.floor((dMax-span*0.02)/candidate)*candidate;
+    const list=[];
+    for(let d=first;d<=last+1e-6;d+=candidate)list.push(d);
+    if(list.length>=3 && list.length<=5){
+      if(!best || Math.abs(list.length-4)<Math.abs(best.length-4))best=list;
+    }else if(!best && list.length>=2){
+      best=list;
+    }
+  }
+  if(!best || best.length<2){
+    const a=Math.round(dMin+span*0.18),b=Math.round((dMin+dMax)/2),c=Math.round(dMax-span*0.18);
+    best=[...new Set([a,b,c])];
+  }
+  return best.map(d=>({v:fromDisp(d),label:fmt(d)}))
+    .filter(tick=>tick.v>=vMin-1e-6 && tick.v<=vMax+1e-6);
+}
+
 function weatherMetricChartHtml(metricKey,rows,summary,overlayKeys=[]){
   const detail=WEATHER_METRIC_DETAILS[metricKey];
-  const W=340,H=152,top=24,bottom=128,left=8,right=8;
+  const W=360,H=256,top=28,bottom=224,left=10,right=10,plotRight=W-right;
   const pts=rows.map(row=>({ts:Number(row.ts),v:Number(row[detail.primary]),s:Number(row[detail.secondary]),
     w:detail.snow ? Number(row[detail.snow]) : NaN}))
     .filter(p=>Number.isFinite(p.v)).sort((a,b)=>a.ts-b.ts);
@@ -1945,13 +1979,14 @@ function weatherMetricChartHtml(metricKey,rows,summary,overlayKeys=[]){
   if(!zeroBased)vMin=vMin<0 ? vMin-pad : Math.max(0,vMin-pad);
   const hasBars=metricKey==='precip' || overlayKeys.includes('precip');
   const domainStart=pts[0].ts,domainEnd=pts[pts.length-1].ts+(hasBars ? 3600000 : 0);
-  const xOfTs=ts=>left+Math.max(0,Math.min(1,(Number(ts)-domainStart)/Math.max(1,domainEnd-domainStart)))*(W-left-right);
+  const xOfTs=ts=>left+Math.max(0,Math.min(1,(Number(ts)-domainStart)/Math.max(1,domainEnd-domainStart)))*(plotRight-left);
   const yAt=v=>bottom-((v-vMin)/(vMax-vMin))*(bottom-top);
   const xs=pts.map(p=>xOfTs(p.ts));
   const maxIdx=pts.reduce((best,p,i)=>p.v>pts[best].v?i:best,0);
   const minIdx=pts.reduce((best,p,i)=>p.v<pts[best].v?i:best,0);
   const {hourOf,formatAxisHour,formatCompactClock,hourFull}=weatherTimeFormatters(summary.timezone,settings);
   const hourIdxs=weatherAxisTickIndices(pts,xOfTs,hourOf);
+  const yTicks=weatherMetricYAxisTicks(metricKey,vMin,vMax);
   // The readout starts at "now" on today, else on the day's peak.
   let idx0=maxIdx;
   if(weatherRequestedDayKey(Date.now())===summary.key){
@@ -1977,84 +2012,113 @@ function weatherMetricChartHtml(metricKey,rows,summary,overlayKeys=[]){
     overlays:overlayParts.meta
   };
   let inner='';
+  if(sun){
+    // Shade the night bookends behind the grid so daylight stands out softly.
+    const riseX=xOfTs(sun.sunrise),setX=xOfTs(sun.sunset);
+    if(riseX-left>1)inner+=`<rect class="night" x="${left}" y="${top-4}" width="${(riseX-left).toFixed(1)}" height="${bottom-top+4}" rx="4"/>`;
+    if(plotRight-setX>1)inner+=`<rect class="night" x="${setX.toFixed(1)}" y="${top-4}" width="${(plotRight-setX).toFixed(1)}" height="${bottom-top+4}" rx="4"/>`;
+  }
+  const refs=(WEATHER_METRIC_REF_LINES[metricKey] || []).filter(ref=>ref.v>vMin && ref.v<vMax);
+  const refYs=refs.map(ref=>yAt(ref.v));
+  let yLabels='';
+  for(const tick of yTicks){
+    const ty=yAt(tick.v);
+    const nearRef=refYs.some(ry=>Math.abs(ry-ty)<10);
+    if(!nearRef && Math.abs(ty-bottom)>3){
+      inner+=`<line class="y-grid" x1="${left}" y1="${ty.toFixed(1)}" x2="${plotRight}" y2="${ty.toFixed(1)}"/>`;
+    }
+    const labelY=Math.max(top+9,ty-3.5);
+    yLabels+=`<text class="y-tick" x="${plotRight-2}" y="${labelY.toFixed(1)}" text-anchor="end">${escapeHtml(tick.label)}</text>`;
+  }
   for(const i of hourIdxs){
     const gx=xs[i].toFixed(1);
     inner+=`<line class="axis-grid" x1="${gx}" y1="${top}" x2="${gx}" y2="${bottom}"/>`;
   }
-  inner+=`<line class="axis-baseline" x1="${left}" y1="${bottom}" x2="${W-right}" y2="${bottom}"/>`;
+  inner+=`<line class="axis-baseline" x1="${left}" y1="${bottom}" x2="${plotRight}" y2="${bottom}"/>`;
   if(sun){
-    // Shade the night bookends and mark sunrise/sunset with their times.
     const riseX=xOfTs(sun.sunrise),setX=xOfTs(sun.sunset);
-    if(riseX-left>1)inner+=`<rect class="night" x="${left}" y="${top-4}" width="${(riseX-left).toFixed(1)}" height="${bottom-top+4}"/>`;
-    if(W-right-setX>1)inner+=`<rect class="night" x="${setX.toFixed(1)}" y="${top-4}" width="${(W-right-setX).toFixed(1)}" height="${bottom-top+4}"/>`;
-    for(const [x,arrow] of [[riseX,'↑'],[setX,'↓']]){
-      const anchor=x<52 ? 'start' : x>W-52 ? 'end' : 'middle';
-      const label=`${arrow} ${formatCompactClock(arrow==='↑' ? sun.sunrise : sun.sunset)}`;
-      // Inside the plot (below the top edge) so it never collides with the
-      // 'now' label, which owns the strip above the chart.
-      inner+=`<line class="sunline" x1="${x.toFixed(1)}" y1="${top-4}" x2="${x.toFixed(1)}" y2="${bottom}"/><text class="sunmark" x="${x.toFixed(1)}" y="${top+11}" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
+    const tight=setX-riseX<92;
+    for(const [x,arrow,isRise] of [[riseX,'↑',true],[setX,'↓',false]]){
+      const anchor=x<left+48 ? 'start' : x>plotRight-48 ? 'end' : (tight ? (isRise ? 'end' : 'start') : 'middle');
+      const dx=tight && anchor!=='middle' ? (isRise ? -4 : 4) : 0;
+      const label=`${arrow} ${formatCompactClock(isRise ? sun.sunrise : sun.sunset)}`;
+      inner+=`<line class="sunline" x1="${x.toFixed(1)}" y1="${top-4}" x2="${x.toFixed(1)}" y2="${bottom}"/><text class="sunmark" x="${(x+dx).toFixed(1)}" y="${top+11}" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
     }
   }
   inner+=overlayParts.back;
+  const gradId=`weather-grad-${escapeHtml(metricKey)}`;
+  const maskId=`weather-mask-${escapeHtml(metricKey)}`;
+  const fadeId=`weather-fade-${escapeHtml(metricKey)}`;
   if(metricKey==='precip'){
-    const step=(W-left-right)/pts.length;
+    const step=(plotRight-left)/pts.length;
     pts.forEach((p,i)=>{
       const h=((p.v-vMin)/(vMax-vMin))*(bottom-top);
       if(h<1.5)return; // 0% hours stay silent instead of stubbing the baseline
       const snowing=p.w>0; // snow hours get their own tint and a snow-unit readout
-      const barW=Math.min(12,Math.max(3,step*0.6));
-      inner+=`<rect class="bar${snowing?' snow':''}" x="${(xs[i]-barW/2).toFixed(1)}" y="${(bottom-h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>${escapeHtml(`${hourFull.format(p.ts)} · ${Math.round(p.v)}%${snowing ? ` · ${Math.round(weatherSnowConverted(p.w)*10)/10} ${weatherSnowUnitLabel()} snow` : ''}`)}</title></rect>`;
+      const barW=Math.min(13,Math.max(4,step*0.64));
+      inner+=`<rect class="bar${snowing?' snow':''}" x="${(xs[i]-barW/2).toFixed(1)}" y="${(bottom-h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3.5"><title>${escapeHtml(`${hourFull.format(p.ts)} · ${Math.round(p.v)}%${snowing ? ` · ${Math.round(weatherSnowConverted(p.w)*10)/10} ${weatherSnowUnitLabel()} snow` : ''}`)}</title></rect>`;
     });
   }else{
     const line=weatherSmoothPath(pts.map((p,i)=>[xs[i],yAt(p.v)]));
-    inner+=`<path class="area" fill="url(#weather-grad-${escapeHtml(metricKey)})" d="${line}L${xs[xs.length-1].toFixed(1)} ${bottom}L${left} ${bottom}Z"/>`;
-    inner+=`<path class="line" d="${line}"/>`;
+    inner+=`<path class="area" fill="url(#${gradId})" mask="url(#${maskId})" d="${line}L${xs[xs.length-1].toFixed(1)} ${bottom}L${xs[0].toFixed(1)} ${bottom}Z"/>`;
     if((metricKey==='temp' || metricKey==='wind') && detail.secondary){
       const secPts=pts.map((p,i)=>Number.isFinite(p.s) ? [xs[i],yAt(p.s)] : null).filter(Boolean);
       if(secPts.length>1)inner+=`<path class="line secondary" d="${weatherSmoothPath(secPts)}"/>`;
     }
+    inner+=`<path class="line-halo" d="${line}"/>`;
+    inner+=`<path class="line" stroke="url(#${gradId})" d="${line}"/>`;
   }
   inner+=overlayParts.front;
+  inner+=yLabels;
   // Threshold context lines (freezing / UV levels / breeze strength / even
-  // chance): dashed, labelled at the left edge (the right corner is the now
-  // line's and sunset mark's), skipped outside the domain.
-  for(const ref of WEATHER_METRIC_REF_LINES[metricKey] || []){
-    if(ref.v<=vMin || ref.v>=vMax)continue;
+  // chance): dashed, labelled cleanly on the left edge, skipped outside the domain.
+  for(const ref of refs){
     const ry=yAt(ref.v).toFixed(1);
-    inner+=`<g class="ref"><line class="refline" x1="${left}" y1="${ry}" x2="${W-right}" y2="${ry}"/>`
-      +`<text class="reflabel" x="${left+3}" y="${(yAt(ref.v)-2.5).toFixed(1)}" text-anchor="start">${escapeHtml(weatherMetricRefText(metricKey,ref))}</text></g>`;
+    inner+=`<g class="ref"><line class="refline" x1="${left}" y1="${ry}" x2="${plotRight}" y2="${ry}"/>`
+      +`<text class="reflabel" x="${left+4}" y="${(yAt(ref.v)-3.5).toFixed(1)}" text-anchor="start">${escapeHtml(weatherMetricRefText(metricKey,ref))}</text></g>`;
   }
-  const mark=(idx,cls,dy)=>{
+  let markDots='',markTexts='';
+  const addMark=(idx,cls,dy)=>{
     const px=xs[idx],py=yAt(pts[idx].v);
-    const anchor=px<32 ? 'start' : px>W-32 ? 'end' : 'middle';
-    return `<circle class="dot" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.2"><title>${escapeHtml(`${hourFull.format(pts[idx].ts)} · ${weatherMetricMarkText(metricKey,pts[idx].v)}`)}</title></circle>`
-      +`<text class="mark ${cls}" x="${px.toFixed(1)}" y="${(py+dy).toFixed(1)}" text-anchor="${anchor}">${escapeHtml(weatherMetricMarkText(metricKey,pts[idx].v))}</text>`;
+    const anchor=px<left+26 ? 'start' : px>plotRight-26 ? 'end' : 'middle';
+    const tone=weatherMetricTone(metricKey,pts[idx].v);
+    const labelY=Math.max(top+11,Math.min(bottom-6,py+dy));
+    markDots+=`<circle class="dot tone-${tone}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.8"><title>${escapeHtml(`${hourFull.format(pts[idx].ts)} · ${weatherMetricMarkText(metricKey,pts[idx].v)}`)}</title></circle>`;
+    markTexts+=`<text class="mark ${cls}" x="${px.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${anchor}">${escapeHtml(weatherMetricMarkText(metricKey,pts[idx].v))}</text>`;
   };
-  inner+=mark(maxIdx,'max',-7);
-  if(minIdx!==maxIdx && (metricKey==='temp' || metricKey==='wind'))inner+=mark(minIdx,'min',13);
+  addMark(maxIdx,'max',-11);
+  if(minIdx!==maxIdx && (metricKey==='temp' || metricKey==='wind'))addMark(minIdx,'min',16);
+  inner+=markDots;
   // Sparse Apple Maps / Apple Weather hour ticks (12AM, 6AM, 12PM, 6PM on full days).
   for(const i of hourIdxs){
     const px=xs[i];
-    const anchor=px<28?'start':px>W-28?'end':'middle';
-    inner+=`<text class="hour" x="${px.toFixed(1)}" y="${H-8}" text-anchor="${anchor}">${escapeHtml(formatAxisHour(pts[i].ts))}</text>`;
+    const anchor=px<left+22?'start':px>plotRight-22?'end':'middle';
+    inner+=`<text class="hour" x="${px.toFixed(1)}" y="${H-10}" text-anchor="${anchor}">${escapeHtml(formatAxisHour(pts[i].ts))}</text>`;
   }
   if(weatherRequestedDayKey(Date.now())===summary.key){
     const t=(Date.now()-domainStart)/Math.max(1,domainEnd-domainStart);
     if(t>=0 && t<=1){
-      const nx=left+t*(W-left-right);
-      inner+=`<line class="nowline" x1="${nx.toFixed(1)}" y1="${top-4}" x2="${nx.toFixed(1)}" y2="${bottom}"/><text class="now" x="${nx.toFixed(1)}" y="${top-9}" text-anchor="${nx>W-40 ? 'end' : 'middle'}">now</text>`;
+      const nx=left+t*(plotRight-left);
+      const nAnchor=nx<left+24 ? 'start' : nx>plotRight-24 ? 'end' : 'middle';
+      inner+=`<line class="nowline" x1="${nx.toFixed(1)}" y1="${top-6}" x2="${nx.toFixed(1)}" y2="${bottom}"/><text class="now" x="${nx.toFixed(1)}" y="${top-11}" text-anchor="${nAnchor}">now</text>`;
     }
   }
   const sVal=pts[idx0].s;
-  inner+=`<g class="scrub"><line class="scrubline" x1="${xs[idx0].toFixed(1)}" y1="${top-4}" x2="${xs[idx0].toFixed(1)}" y2="${bottom}"/>`
-    +`<circle class="scrubhalo" cx="${xs[idx0].toFixed(1)}" cy="${yAt(pts[idx0].v).toFixed(1)}" r="9"/>`
-    +`<circle class="scrubdot" cx="${xs[idx0].toFixed(1)}" cy="${yAt(pts[idx0].v).toFixed(1)}" r="3.6"/>`
-    +(Number.isFinite(sVal) && metricKey!=='precip' && metricKey!=='uv' ? `<circle class="scrubdot secondary" cx="${xs[idx0].toFixed(1)}" cy="${yAt(sVal).toFixed(1)}" r="3"/>` : `<circle class="scrubdot secondary" r="3" style="display:none"/>`)
+  inner+=`<g class="scrub"><line class="scrubline" x1="${xs[idx0].toFixed(1)}" y1="${top-6}" x2="${xs[idx0].toFixed(1)}" y2="${bottom}"/>`
+    +`<circle class="scrubhalo" cx="${xs[idx0].toFixed(1)}" cy="${yAt(pts[idx0].v).toFixed(1)}" r="11"/>`
+    +`<circle class="scrubdot" cx="${xs[idx0].toFixed(1)}" cy="${yAt(pts[idx0].v).toFixed(1)}" r="4.5"/>`
+    +(Number.isFinite(sVal) && metricKey!=='precip' && metricKey!=='uv' ? `<circle class="scrubdot secondary" cx="${xs[idx0].toFixed(1)}" cy="${yAt(sVal).toFixed(1)}" r="3.4"/>` : `<circle class="scrubdot secondary" r="3.4" style="display:none"/>`)
     +overlayParts.dots
-    +`</g>`;
+    +`</g>`+markTexts;
+  const defs=metricKey==='precip'
+    ? `<linearGradient id="weather-bar-rain" x1="0" y1="0" x2="0" y2="1"><stop class="rain-a" offset="0%"/><stop class="rain-b" offset="100%"/></linearGradient>`
+      +`<linearGradient id="weather-bar-snow" x1="0" y1="0" x2="0" y2="1"><stop class="snow-a" offset="0%"/><stop class="snow-b" offset="100%"/></linearGradient>`
+    : `<linearGradient id="${gradId}" gradientUnits="userSpaceOnUse" x1="0" y1="${bottom}" x2="0" y2="${top}">${weatherMetricGradientStopsHtml(metricKey,vMin,vMax)}</linearGradient>`
+      +`<linearGradient id="${fadeId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff" stop-opacity=".34"/><stop offset="72%" stop-color="#fff" stop-opacity=".09"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/></linearGradient>`
+      +`<mask id="${maskId}"><rect x="${left}" y="${top}" width="${plotRight-left}" height="${bottom-top}" fill="url(#${fadeId})"/></mask>`;
   const overlayNames=overlayParts.meta.map(item=>WEATHER_METRIC_DETAILS[item.key]?.label).filter(Boolean);
   const overlayNote=overlayNames.length ? `, overlaid with ${overlayNames.join(', ')}` : '';
-  return `<svg class="weather-metric-chart metric-${escapeHtml(metricKey)}${overlayNames.length?' has-overlay':''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(`${detail.label} by hour${overlayNote}, hold and drag to inspect time, swipe to change day`)}"><defs><linearGradient id="weather-grad-${escapeHtml(metricKey)}" x1="0" y1="0" x2="0" y2="1"><stop class="a" offset="0"/><stop class="b" offset="1"/></linearGradient></defs><g class="weather-chart-stage">${inner}</g></svg>`;
+  return `<svg class="weather-metric-chart metric-${escapeHtml(metricKey)}${overlayNames.length?' has-overlay':''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(`${detail.label} by hour${overlayNote}, hold and drag to inspect time, swipe to change day`)}"><defs>${defs}</defs><g class="weather-chart-stage">${inner}</g></svg>`;
 }
 
 function weatherAgendaMetricSummary(row,metricKey,weatherRows){
@@ -2488,19 +2552,25 @@ function weatherBindChart(meta,svg,readout,page){
       const text=weatherOverlayValueLabel(key,v);
       if(!text)return '';
       const name=key==='uv' || (!page && key===metricKey && key==='precip') ? '' : WEATHER_OVERLAY_SHORT[key]+' ';
+      if(!page && key===metricKey){
+        return `<span class="metric-hero-val">${name?`<small class="hero-prefix">${escapeHtml(name)}</small>`:''}<strong>${escapeHtml(text)}</strong></span>`;
+      }
       const cls=page || key!==metricKey ? `overlay-readout series-${key}` : '';
       return `<span class="${cls}">${escapeHtml(name+text)}</span>`;
     };
     const extra=page ? '' : weatherMetricExtra(meta,time,second,meta.snow?.[time===ts[i+1] ? i+1 : i]);
-    let html=`<b>${meta.hourFull.format(time)}</b>`+(label(metricKey,value) || '<span>No data</span>');
+    const estimated=time!==ts[i] && time!==ts[i+1] && Number.isFinite(value);
+    const precisionHtml=`<span class="dim weather-precision"${estimated || bar ? '' : ' aria-hidden="true"'}>${bar ? 'hourly' : 'est.'}</span>`;
+    let html=`<b>${meta.hourFull.format(time)}</b>`
+      +(!page ? `${precisionHtml}<span class="readout-break" aria-hidden="true"></span>` : '')
+      +(label(metricKey,value) || '<span class="metric-hero-val"><strong>No data</strong></span>');
     if(extra)html+=`<span class="dim">${escapeHtml(extra)}</span>`;
     for(const series of overlays){
       const v=sample(series.values,series.key);
       move(series.dot,v,series.yAt);
       html+=label(series.key,v);
     }
-    const estimated=time!==ts[i] && time!==ts[i+1] && Number.isFinite(value);
-    html+=`<span class="dim weather-precision"${estimated || bar ? '' : ' aria-hidden="true"'}>${bar ? 'hourly' : 'est.'}</span>`;
+    if(page)html+=precisionHtml;
     if(html!==lastHtml){
       readout.innerHTML=html;
       lastHtml=html;
@@ -2744,14 +2814,14 @@ function weatherMetricStatsHtml(metricKey,rows,summary){
     .filter(p=>Number.isFinite(p.v)).sort((a,b)=>a.ts-b.ts);
   const primary=pick(detail.primary);
   if(!primary.length)return '';
-  const chip=(label,value)=>`<div class="weather-metric-stat"><small>${escapeHtml(label)}</small><b>${escapeHtml(value)}</b></div>`;
+  const chip=(label,value,sub='')=>`<div class="weather-metric-stat"><small>${escapeHtml(label)}</small><b>${escapeHtml(value)}${sub?`<span class="stat-time">${escapeHtml(sub)}</span>`:''}</b></div>`;
   const at=p=>` · ${formatCompactClock(p.ts)}`;
   const peakOf=list=>list.reduce((a,p)=>p.v>a.v?p:a);
   const lowOf=list=>list.reduce((a,p)=>p.v<a.v?p:a);
   let chips='';
   if(metricKey==='temp'){
     const low=lowOf(primary),high=peakOf(primary);
-    chips=chip('coolest',`${weatherTempDisplay(low.v)}°${at(low)}`)+chip('warmest',`${weatherTempDisplay(high.v)}°${at(high)}`);
+    chips=chip('coolest',`${weatherTempDisplay(low.v)}°`,at(low))+chip('warmest',`${weatherTempDisplay(high.v)}°`,at(high));
   }else if(metricKey==='precip'){
     const chance=peakOf(primary);
     const total=pick(detail.secondary).reduce((sum,p)=>sum+p.v,0);
@@ -2761,11 +2831,11 @@ function weatherMetricStatsHtml(metricKey,rows,summary){
   }else if(metricKey==='wind'){
     const peak=peakOf(primary);
     const gusts=pick(detail.secondary);
-    chips=chip('wind up to',`${Math.round(weatherWindConverted(peak.v))} ${weatherWindUnitLabel()}${at(peak)}`);
+    chips=chip('wind up to',`${Math.round(weatherWindConverted(peak.v))} ${weatherWindUnitLabel()}`,at(peak));
     if(gusts.length)chips+=chip('gusts up to',`${Math.round(weatherWindConverted(peakOf(gusts).v))} ${weatherWindUnitLabel()}`);
   }else{
     const peak=peakOf(primary);
-    chips=chip('peak',`${Math.round(peak.v)}${at(peak)}`);
+    chips=chip('peak',`${Math.round(peak.v)}`,at(peak));
     const sun=weatherSunTimesFor(summary);
     if(sun){
       const mins=Math.max(0,Math.round((sun.sunset-sun.sunrise)/60000));
@@ -3574,16 +3644,35 @@ function renderWeatherMetricSheet(metricKey){
   const eyebrow=document.getElementById('weather-metric-eyebrow');
   const icon=document.getElementById('weather-metric-icon');
   const content=document.getElementById('weather-metric-content');
+  const panel=content?.closest('.weather-metric-sheet') || null;
+  if(panel)panel.dataset.metric=metricKey;
   if(title)title.textContent=detail.label;
   if(eyebrow)eyebrow.textContent='hourly forecast';
   if(icon)icon.innerHTML=`<i class="ti ${detail.icon}" aria-hidden="true"></i>`;
-  const date=new Date(summary.dayBase).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  const date=new Date(summary.dayBase).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
   if(sub)sub.textContent=`${date} · ${summary.cityName} · ${weatherFreshnessText(summary.fetchedAt)}`;
   if(content){
-    const panel=content.closest('.context-sheet');
     const prevScroll=panel ? panel.scrollTop : 0;
+    const dayKey=typeof dateKey==='function' ? dateKey(summary.dayBase) : '';
+    const switchHtml=plannerDaySwitchHtml(dayKey,'data-weather-day','see hourly forecast on another day','weather');
+    const mountMetricBody=bodyHtml=>{
+      const existingSwitch=content.querySelector(':scope > .free-day-switch');
+      const existingBody=content.querySelector(':scope > .weather-metric-body');
+      if(existingSwitch && plannerDaySwitchSync(existingSwitch,dayKey,'data-weather-day',switchHtml)){
+        if(existingBody)existingBody.innerHTML=bodyHtml;
+        else{
+          const body=document.createElement('div');
+          body.className='weather-metric-body';
+          body.innerHTML=bodyHtml;
+          content.appendChild(body);
+        }
+      }else{
+        content.innerHTML=`${switchHtml}<div class="weather-metric-body">${bodyHtml}</div>`;
+        plannerDaySwitchReveal(content);
+      }
+    };
     if(!rows.length){
-      content.innerHTML='<p class="weather-context-empty">No hourly forecast is available for this day.</p>';
+      mountMetricBody('<p class="weather-context-empty">No hourly forecast is available for this day.</p>');
     }else{
       const stats=weatherMetricStatsHtml(metricKey,rows,summary);
       const available=weatherOverlayAvailableKeys(_weatherContextDay,settings,dayRows);
@@ -3598,10 +3687,11 @@ function renderWeatherMetricSheet(metricKey){
       const overlayLegend=overlayKeys.length
         ? `<p class="weather-metric-legend overlay">${overlayKeys.map(key=>`<span class="key series-${escapeHtml(key)}"></span>${escapeHtml(WEATHER_METRIC_DETAILS[key].label)}`).join('')}</p>`
         : '';
+      const legends=legend || overlayLegend ? `<div class="weather-metric-legends">${legend}${overlayLegend}</div>` : '';
       const picker=available.length>1
-        ? `<div class="weather-overlay-row"><span>overlay</span>${weatherOverlayPickerHtml(available,[metricKey,...overlayKeys],'data-weather-metric-overlay',{label:'overlay more graphs',locked:[metricKey]})}</div>`
+        ? `<div class="weather-overlay-row"><span>compare</span>${weatherOverlayPickerHtml(available,[metricKey,...overlayKeys],'data-weather-metric-overlay',{label:'overlay more graphs',locked:[metricKey]})}</div>`
         : '';
-      content.innerHTML=`${stats}${picker}<div class="weather-metric-readout" id="weather-metric-readout"></div>${chart || '<p class="weather-context-empty">Not enough hourly data to chart this day.</p>'}${legend}${overlayLegend}`;
+      mountMetricBody(`<section class="weather-metric-card" aria-label="${escapeHtml(`${detail.label} hourly chart`)}"><div class="weather-metric-readout" id="weather-metric-readout"></div>${chart || '<p class="weather-context-empty">Not enough hourly data to chart this day.</p>'}${legends}</section>${stats}${picker}`);
       weatherBindMetricChartScrub();
     }
     if(panel && prevScroll>0)panel.scrollTop=prevScroll;
@@ -3627,7 +3717,7 @@ function renderWeatherAgendaSheet(metricKey){
   const content=document.getElementById('weather-agenda-content');
   if(title)title.textContent=`agenda × ${detail.label}`;
   if(icon)icon.innerHTML=`<i class="ti ${detail.icon}" aria-hidden="true"></i>`;
-  const date=new Date(summary.dayBase).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  const date=new Date(summary.dayBase).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
   if(sub)sub.textContent=`${date} · ${summary.cityName}`;
   if(metrics){
     const keys=weatherOverlayAvailableKeys(_weatherContextDay,settings,dayRows);

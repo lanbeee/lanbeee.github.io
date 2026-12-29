@@ -1365,6 +1365,70 @@ function assert(value,message){
     'metric drill-down chart uses matching sparse 12-hour x-axis ticks and vertical gridlines');
   assert(JSON.stringify(headerAndAxis.labels24)==='["00","06","12","18"]',
     'charts switch cleanly to sparse 24-hour labels when use24HourTime is enabled');
+
+  // Detailed metric sheet (Apple Weather style): taller hero graph with
+  // right-hand y-axis scale ticks + horizontal gridlines, semantic userSpace
+  // gradient, prominent hero scrub readout, embedded 7-day switcher, and clean
+  // fit at 320px width.
+  const metricDetail=await page.evaluate(({base})=>{
+    const cache=weatherCacheRead();
+    if(cache.weekly){
+      cache.weekly.fetchedAt=Date.now()-600000;
+      weatherCacheWrite(cache);
+    }
+    sortSettings=loadSortSettings();
+    openWeatherContextSheet(base,null,'');
+    document.querySelector('#weather-context-content [data-weather-metric="temp"]').click();
+    const sheet=document.querySelector('.weather-metric-sheet');
+    const metricAttr=sheet?.dataset.metric || '';
+    const content=document.getElementById('weather-metric-content');
+    const svg=content.querySelector('svg.weather-metric-chart');
+    const grad=svg?.querySelector('linearGradient');
+    const yTicks=[...svg.querySelectorAll('.y-tick')].map(el=>el.textContent);
+    const yGrids=svg.querySelectorAll('.y-grid').length;
+    const heroVal=document.querySelector('#weather-metric-readout .metric-hero-val strong')?.textContent || '';
+    const daySwitch=content.querySelector(':scope > .free-day-switch');
+    const tomorrowKey=dateKey(base+86400000);
+    const switchBtn=daySwitch?.querySelector(`[data-weather-day="${tomorrowKey}"]`);
+    const switchBefore=daySwitch;
+    switchBtn?.click();
+    const switchPreserved=content.querySelector(':scope > .free-day-switch')===switchBefore;
+    const switchedDay=dateKey(_weatherContextDay);
+    const stillOpen=document.getElementById('weather-metric-sheet').classList.contains('open');
+    const overflow=content.scrollWidth>content.clientWidth+1;
+    // Also verify precip bars use 0%/50%/100% y-axis ticks and render grounded full height.
+    document.getElementById('weather-metric-close').click();
+    document.querySelector('#weather-context-content [data-weather-metric="precip"]').click();
+    const precipSvg=document.querySelector('#weather-metric-content svg.weather-metric-chart');
+    const precipTicks=[...precipSvg.querySelectorAll('.y-tick')].map(el=>el.textContent);
+    const barHeights=[...precipSvg.querySelectorAll('rect.bar')].map(el=>({
+      attr:Number(el.getAttribute('height')),
+      box:el.getBoundingClientRect().height
+    }));
+    const precipGrounded=barHeights.length>0 && barHeights.every(b=>b.attr>50 ? b.box>50 : true);
+    document.getElementById('weather-metric-close').click();
+    document.getElementById('weather-context-done').click();
+    return {
+      metricAttr,
+      viewBox:svg?.getAttribute('viewBox') || '',
+      plotH:_weatherChartMeta ? _weatherChartMeta.geom.bottom-_weatherChartMeta.geom.top : 0,
+      gradUnits:grad?.getAttribute('gradientUnits') || '',
+      yTicks,yGrids,heroVal,
+      hasDaySwitch:Boolean(daySwitch),switchPreserved,switchedDay,tomorrowKey,stillOpen,overflow,
+      precipTicks,precipGrounded
+    };
+  },seeded);
+  assert(metricDetail.metricAttr==='temp' && metricDetail.viewBox==='0 0 360 256' && metricDetail.plotH>=190,
+    'detailed metric sheet renders a taller, more spacious hero graph');
+  assert(metricDetail.gradUnits==='userSpaceOnUse' && metricDetail.yTicks.length>=2 && metricDetail.yGrids>=1,
+    'detailed metric graph uses a semantic userSpace gradient with right-hand y-axis scale ticks and gridlines');
+  assert(metricDetail.heroVal.length>0,
+    'detailed metric sheet highlights the scrubbed primary figure in the hero readout');
+  assert(metricDetail.hasDaySwitch && metricDetail.switchPreserved && metricDetail.switchedDay===metricDetail.tomorrowKey && metricDetail.stillOpen,
+    'detailed metric sheet includes a persistent 7-day strip that switches days in place');
+  assert(!metricDetail.overflow,'detailed metric sheet fits cleanly without horizontal overflow');
+  assert(JSON.stringify(metricDetail.precipTicks)==='["0%","50%","100%"]' && metricDetail.precipGrounded,
+    'precipitation detail chart renders clean 0%/50%/100% y-axis labels and grounded full-height bars');
   assert(errors.length===0,'no page errors during unit switching');
 
   await browser.close();
