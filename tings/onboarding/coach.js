@@ -61,6 +61,7 @@
   let active = false;
   let mode = 'essentials';
   let stage = '';
+  let stageRevision = 0;
   let interactive = false;
   let root = null;
   let bubble = null;
@@ -1170,6 +1171,7 @@
     // the next control (frequency, deadline, and duration all accept typing).
     if(mode === 'essentials' && document.activeElement?.matches('input,textarea,[contenteditable="true"]'))document.activeElement.blur();
     stage = next;
+    stageRevision += 1;
     lastAutoRevealed = '';
     if(next !== 'iSteps')setChromeOverlay(false);
     prepareStage(next);
@@ -1923,8 +1925,11 @@
   }
 
   function advanceFrom(from,next,delay,check){
+    // A quick Back can return to this step before the timer fires. The advance
+    // belongs to the earlier visit, so it must not push the new one forward.
+    const revision = stageRevision;
     setTimeout(()=>{
-      if(!active || exitPrompt || stage !== from)return;
+      if(!active || exitPrompt || stage !== from || stageRevision !== revision)return;
       if(check && !check())return;
       setStage(next);
     },delay);

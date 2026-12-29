@@ -981,9 +981,10 @@ if(!load().length && !coachStorageValue(TINGS_ESSENTIALS_COACH_KEY)){
   const noteCoachBootInteraction = ()=>{coachBootInteracted = true;};
   document.addEventListener('pointerdown',noteCoachBootInteraction,{once:true,passive:true});
   document.addEventListener('keydown',noteCoachBootInteraction,{once:true});
+  const coachUnwanted = ()=>coachBootInteracted || document.hidden || document.querySelector('.sheet-wrap.open')
+    || load().length || coachStorageValue(TINGS_ESSENTIALS_COACH_KEY);
   const offerCoach = ()=>{
-    if(coachBootInteracted || document.hidden || document.querySelector('.sheet-wrap.open')
-      || load().length || coachStorageValue(TINGS_ESSENTIALS_COACH_KEY))return;
+    if(coachUnwanted())return;
     // A first-run browser user is taught to install first; the install tour
     // then hands over to the guided start. Someone already running the
     // installed app (or who finished the install guide before) goes straight
@@ -991,7 +992,9 @@ if(!load().length && !coachStorageValue(TINGS_ESSENTIALS_COACH_KEY)){
     const standalone = typeof isStandalonePwa === 'function' && isStandalonePwa();
     const native = Boolean(window.TingsNative?.isNative || window.Capacitor?.isNativePlatform?.());
     const seenInstallGuide = Boolean(coachStorageValue(TINGS_INSTALL_COACH_KEY));
-    void startTingsCoach(native || standalone || seenInstallGuide ? 'essentials' : 'install');
+    // Starting the tour closes open sheets. Check again once it has downloaded:
+    // on a slow connection the person may already be adding their first item.
+    void startTingsCoach(native || standalone || seenInstallGuide ? 'essentials' : 'install',{unless:coachUnwanted});
   };
   // The coach belongs to the usable home page, never above the launch cover.
   Promise.resolve(window.tingsWhenLaunched).then(()=>setTimeout(offerCoach,900));

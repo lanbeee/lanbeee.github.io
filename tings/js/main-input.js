@@ -314,7 +314,7 @@ function loadTingsCoach(){
       return;
     }
     script = document.createElement('script');
-    script.src = './onboarding/coach.js?v=44';
+    script.src = './onboarding/coach.js?v=45';
     script.defer = true;
     script.dataset.tingsCoach = '1';
     script.addEventListener('load',()=>{
@@ -332,7 +332,7 @@ function loadTingsCoach(){
 function startTingsCoach(kind = 'essentials',options = {}){
   if(kind === 'install' && (window.TingsNative?.isNative || window.Capacitor?.isNativePlatform?.()))kind = 'essentials';
   return loadTingsCoach()
-    .then(coach=>coach.start({kind,force:Boolean(options.force)}))
+    .then(coach=>options.unless?.() ? false : coach.start({kind,force:Boolean(options.force)}))
     .catch(()=>{ if(typeof showToast === 'function')showToast('coach could not load'); });
 }
 window.startTingsCoach = startTingsCoach;

@@ -1699,89 +1699,6 @@ let pullRefreshAnimation = null, pullRefreshSpin = null, pullRefreshSpinLead = n
 const pullRefreshMotion = {offset:0,angle:0,targetOffset:0,targetAngle:0,velocity:0,angleVelocity:0,frame:0,time:0};
 const PULL_REFRESH_THRESHOLD = 220;
 const PULL_REFRESH_SLOP = 36;
-// Keep scrolling native. Move only the list beyond an edge, then ease it
-// back once. WebViews can omit edge feedback even with overscroll enabled.
-(function bindHomeRebound(){
-  const list=$('list'),pane=list.closest('.pane-list');
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let host,drag,animation,top,time,speed,impact,offset=0;
-  function rebound(kick){
-    const frames=[{translate:`0 ${offset}px`}];
-    if(!offset && kick){
-      frames[0].easing='cubic-bezier(.15,.6,.35,1)';
-      frames.push({translate:`0 ${kick}px`,offset:.24});
-    }
-    frames.at(-1).easing='cubic-bezier(.2,.75,.25,1)';
-    frames.push({translate:'0 0'});
-    animation?.cancel();
-    animation=list.animate(frames,{duration:offset ? 310 : 400});
-    list.style.removeProperty('translate');
-    offset=0;
-  }
-  function onScroll(){
-    if(!host || document.documentElement.classList.contains('native-ios') || document.body.classList.contains('native-ios'))return;
-    const now=performance.now(),dt=now-time,delta=host.scrollTop-top;
-    if(!delta)return;
-    if(!drag && dt>200){host=null;return;}
-    top=host.scrollTop;time=now;
-    const edge=delta<0 ? top<=1 : top>=host.scrollHeight-host.clientHeight-1;
-    const incoming=dt<80 && delta*speed>0 ? Math.abs(speed) : 0;
-    speed=delta/Math.max(12,dt);
-    impact=0;
-    if(!edge){
-      animation?.cancel();
-      if(offset){list.style.removeProperty('translate');offset=0;}
-      return;
-    }
-    // The last scroll sample is clipped at the boundary. Use the previous
-    // sample too, so a fast flick still has a visible, bounded rebound.
-    const velocity=Math.max(incoming,Math.abs(speed));
-    if(velocity<.12 || reduced.matches)return;
-    impact=-Math.sign(delta)*Math.min(delta<0 ? 23 : 30,7+velocity*12);
-    if(!drag){rebound(impact);host=null;}
-  }
-  function end(){
-    if(!drag)return;
-    drag=null;
-    if(offset || impact && performance.now()-time<120)rebound(impact);
-    if(impact)host=null;
-    impact=0;
-  }
-  window.addEventListener('scroll',onScroll,{passive:true});
-  pane.addEventListener('scroll',onScroll,{passive:true});
-  document.addEventListener('touchstart',e=>{
-    end();host=null;
-    if(reduced.matches || document.documentElement.classList.contains('native-ios') || document.body.classList.contains('native-ios')
-      || e.touches.length!==1 || !pane.contains(e.target)
-      || document.querySelector('.sheet-wrap.open'))return;
-    host=document.body.dataset.paneCount==='1' ? document.scrollingElement : pane;
-    top=host.scrollTop;time=performance.now();speed=impact=0;
-    const {clientX:x,clientY:y}=e.touches[0];
-    drag={x,y,last:y,distance:0,row:e.target.closest('.swipe-row')};
-  },{passive:true});
-  document.addEventListener('touchmove',e=>{
-    if(!drag)return;
-    const {clientX:x,clientY:y}=e.touches[0];
-    if(e.touches.length!==1 || Math.abs(x-drag.x)>Math.max(16,Math.abs(y-drag.y))
-      || ['swipe','scrub','reorder'].includes(cardGestureOwner(drag.row))
-      || document.querySelector('.sheet-wrap.open')){
-      end();host=null;return;
-    }
-    const dy=y-drag.last;
-    drag.last=y;
-    const distance=drag.distance+dy;
-    const atEdge=distance>0 ? host.scrollTop<=1 : host.scrollTop>=host.scrollHeight-host.clientHeight-1;
-    drag.distance=atEdge ? distance : 0;
-    if(!drag.distance && !offset)return;
-    animation?.cancel();
-    const limit=distance>0 ? 42 : 58;
-    offset=Math.sign(distance)*limit*(1-Math.exp(-Math.abs(drag.distance)/150));
-    list.style.translate=`0 ${offset}px`;
-  },{passive:true});
-  document.addEventListener('touchend',end,{passive:true});
-  document.addEventListener('touchcancel',()=>{end();host=null;},{passive:true});
-})();
-
 const pullRefreshStatus = document.createElement('div');
 pullRefreshStatus.className = 'pull-refresh-status';pullRefreshStatus.hidden = true;
 pullRefreshStatus.setAttribute('role','status');
@@ -1924,6 +1841,9 @@ async function refreshHomeAgenda(){
 document.querySelectorAll('[data-refresh-agenda]').forEach(button=>button.addEventListener('click',()=>void refreshHomeAgenda()));
 document.addEventListener('touchstart',e=>{
   if(pullRefreshStart)cancelPullRefresh();
+  // iOS browser tabs already have their own pull to refresh. Installed Tings
+  // and the native apps do not.
+  if(isIosDevice() && !window.TingsNative?.isNative && !isStandalonePwa()){pullRefreshStart=null;return;}
   const target = e.target instanceof Element ? e.target : null;
   const pane = target?.closest('.pane-list');
   // Track vertical card drags too; their horizontal swipes, dials and reorder
