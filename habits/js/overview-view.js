@@ -1967,10 +1967,11 @@ function closeDayLogsSheet({refreshOverview = false} = {}){
   resetDayLogsStep();
   closeSheet('day-logs-sheet');
   const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : -2;
+  // Rebuild once the sheet has dropped, so the work cannot stall its motion.
   if(refreshOverview){
     if(rev === _dayLogsOpenedRev && syncOverviewSelectedDay(null))return;
-    if(typeof renderOverview === 'function')renderOverview();
+    if(typeof renderOverview === 'function')afterSheetExit('day-logs-sheet',renderOverview);
   }else if(rev !== _dayLogsOpenedRev && typeof refreshOpenViews === 'function'){
-    refreshOpenViews();
+    afterSheetExit('day-logs-sheet',()=>refreshOpenViews());
   }
 }

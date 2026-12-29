@@ -32,6 +32,8 @@ const SHEETS = ['slipped','snooze','reminder-quick','activity','day-capacity','d
       for(let i = 1;i <= steps;i++)await touch('touchMove',from.x,from.y + dy * i / steps);
       if(hold)await page.waitForTimeout(120);
       await touch('touchEnd');
+      // Closing follows the start of the drop by two frames.
+      await page.waitForFunction(()=>!sheetDragExit);
     }
     const settled = id=>page.waitForFunction(id=>!isSheetEntering(id) && !isSheetExiting(id)
       && !getSheetInner(id).getAnimations().length,id);
@@ -82,6 +84,10 @@ const SHEETS = ['slipped','snooze','reminder-quick','activity','day-capacity','d
     await drag({x:160,y:400},60);
     assert.equal(await isOpen('slipped-sheet'),true,'dragging the list scrolls it instead of closing');
 
+    // Without their own layers every finger move repaints the dimming and Home.
+    assert.deepEqual(await page.evaluate(()=>[getSheetInner('slipped-sheet'),sheetScrim($('slipped-sheet'))].map(el=>getComputedStyle(el).willChange)),
+      ['transform','opacity'],'the sheet and its dimming hold their own layers while open');
+
     // Tracks the finger, then springs back from a short pull.
     const from = await grab('slipped-sheet');
     await touch('touchStart',from.x,from.y);
@@ -98,14 +104,20 @@ const SHEETS = ['slipped','snooze','reminder-quick','activity','day-capacity','d
     await page.evaluate(()=>{
       window._drops = [];
       const run = Element.prototype.animate;
-      Element.prototype.animate = function(frames,opts){ if(this.matches('.sheet'))window._drops.push(frames[0].transform); return run.call(this,frames,opts); };
+      Element.prototype.animate = function(frames,opts){
+        if(this.matches('.sheet')){ window._drops.push(frames[0].transform); window._openAtDrop = $('slipped-sheet').classList.contains('open'); }
+        return run.call(this,frames,opts);
+      };
     });
     await drag(await grab('slipped-sheet'),220);
     assert.equal(await isOpen('slipped-sheet'),false,'a long pull dismisses');
     const dropFrom = await page.evaluate(()=>parseFloat(window._drops.at(-1).split(',')[1]));
     assert.ok(dropFrom > 190,`the drop continues from the finger (${dropFrom}px)`);
+    assert.deepEqual(await page.evaluate(()=>[window._drops.length,window._openAtDrop]),[1,true],'one motion starts before the closing work and carries through it');
+    assert.equal(await page.evaluate(()=>document.body.classList.contains('sheet-leaving')),true,'hidden pages stay asleep during the drop');
     await settled('slipped-sheet');
     assert.ok(await clean('slipped-sheet'),'nothing is left on the closed sheet');
+    assert.equal(await page.evaluate(()=>document.body.classList.contains('sheet-leaving')),false,'they wake once it is gone');
     await page.waitForFunction(()=>!appBackHistoryCleaning && !browserOpenPages().length);
 
     // A quick flick is enough, and the header drags too.

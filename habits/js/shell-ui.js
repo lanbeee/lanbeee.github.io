@@ -2058,8 +2058,7 @@ function openSheet(id,opts = {}){
       if(bgAnim && bgAnim.playState === 'running')bgAnim.cancel();
       if(sheetEnterMotions.get(wrap) === anim){
         if(modalRise)setIosKeyboardTransition(0);
-        // A drag that caught the sheet mid-rise still needs its layer.
-        if(sheetDrag?.inner !== inner)inner.style.willChange = '';
+        inner.style.willChange = '';
         wrap.classList.remove('sheet-entering');
         if(id === 'detail-sheet')document.body.classList.remove('detail-entering');
         if(id === 'assistant-sheet')document.body.classList.remove('assistant-entering');
@@ -2132,7 +2131,7 @@ function closeSheet(id){
   if(shouldExit){
     const currentInner = getSheetInner(id);
     if(currentInner){
-      sheetExitPad = Math.max(0,Math.round(document.documentElement.clientHeight - currentInner.getBoundingClientRect().bottom + (dragged?.y || 0)));
+      sheetExitPad = dragged?.motions ? dragged.pad : Math.max(0,Math.round(document.documentElement.clientHeight - currentInner.getBoundingClientRect().bottom + (dragged?.y || 0)));
     }
   }
   if(wrap?.contains(document.activeElement) && typeof document.activeElement.blur === 'function'){
@@ -2193,6 +2192,7 @@ function closeSheet(id){
       wrap.style.setProperty('--sheet-exit-pad',`${sheetExitPad}px`);
     }
     wrap.classList.add('sheet-exiting');
+    document.body.classList.add('sheet-leaving');
   }
   wrap.classList.remove('open','sheet-entering');
   if(wrap.classList.contains('sheet-body-pending')){
@@ -2209,17 +2209,20 @@ function closeSheet(id){
     const underlying = bottom ? null : sheetUnderlyingSurface(id);
     const dropTo = bottom ? `translate3d(0,calc(100% + ${sheetExitPad || 0}px),0)` : 'translate3d(0,100%,0)';
     exitInner.style.willChange = 'transform';
-    const anim = exitInner.animate([
+    // A drag release already started the drop; carry on with that motion.
+    const drop = dragged?.motions;
+    if(drop)dragged.motions = null;
+    const anim = drop?.[0] || exitInner.animate([
       {transform:`translate3d(0,${dragged?.y || 0}px,0)`},{transform:modalRise ? dropTo : 'translate3d(100%,0,0)'}
     ],{duration:dur,easing:SHEET_IOS_EASE});
-    const scrimAnim = bottom ? sheetScrim(wrap).animate([{opacity:dragged?.opacity ?? 1},{opacity:0}],{duration:dur,easing:SHEET_IOS_EASE}) : wrap.animate([
+    const scrimAnim = drop?.[1] || (bottom ? sheetScrim(wrap).animate([{opacity:dragged?.opacity ?? 1},{opacity:0}],{duration:dur,easing:SHEET_IOS_EASE}) : wrap.animate([
       {backgroundColor:modalRise ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.16)'},{backgroundColor:'rgba(0,0,0,0)'}
-    ],{duration:dur,easing:SHEET_IOS_EASE});
+    ],{duration:dur,easing:SHEET_IOS_EASE}));
     const bgAnim = modalRise
       ? startUnderlyingRecede(underlying,0.96,1,dur)
       : startUnderlyingParallax(underlying,'-22%','0%',dur);
     const finishExit = ()=>{
-      if(scrimAnim.playState === 'running')scrimAnim.cancel();
+      if(drop || scrimAnim.playState === 'running')scrimAnim.cancel();
       if(bgAnim && bgAnim.playState === 'running')bgAnim.cancel();
       if(sheetExitMotions.get(wrap) === anim){
         sheetExitMotions.delete(wrap);
@@ -2228,21 +2231,25 @@ function closeSheet(id){
         wrap.classList.remove('sheet-exiting');
         if(!wrap.classList.contains('open'))resetExitScroll();
       }
+      if(!document.querySelector('.sheet-wrap.sheet-exiting'))document.body.classList.remove('sheet-leaving');
       const cbs = sheetExitCallbacks.get(anim);
       if(cbs){
         sheetExitCallbacks.delete(anim);
         for(const cb of cbs){ try{ cb(); }catch(_){} }
       }
+      // A drag's drop holds its last frame until the sheet is hidden.
+      if(drop)anim.cancel();
     };
     anim.addEventListener('finish',finishExit,{once:true});
     anim.addEventListener('cancel',finishExit,{once:true});
     sheetExitMotions.set(wrap,anim);
+    if(anim.playState === 'finished')finishExit();
   }
 }
 
 // Drag a bottom sheet down by its handle or header. The sheet follows the
-// finger through its transform alone; release hands the same offset to the
-// shared exit motion, or springs it back.
+// finger through its transform alone; release drops it from there through the
+// shared exit, or springs it back.
 const SHEET_DRAG_ZONE = '.sheet-grab,.sheet-grab + :not(.value-log-stack,.picker-content,.page-head)';
 const SHEET_DRAG_SETTLE_DURATION = 240;
 const sheetSettleMotions = new WeakMap();
@@ -2264,12 +2271,10 @@ function stopSheetDragTracking(){
 function abortSheetDrag(){
   const drag = sheetDrag;
   stopSheetDragTracking();
-  if(!drag?.claimed)return;
-  clearSheetDragStyles(drag);
-  drag.inner.style.willChange = '';
+  if(drag?.claimed)clearSheetDragStyles(drag);
 }
 function startSheetDrag(event){
-  if(!event.isPrimary || event.button !== 0 || sheetDrag || paneTierActive())return;
+  if(!event.isPrimary || event.button !== 0 || sheetDrag || sheetDragExit || paneTierActive())return;
   const zone = event.target.closest(SHEET_DRAG_ZONE);
   const wrap = zone?.closest('.bottom-sheet.open');
   if(!wrap || event.target.closest(EDGE_BACK_IGNORE))return;
@@ -2297,7 +2302,6 @@ function trackSheetDrag(event){
     drag.claimed = true;
     cancelSheetEntry(drag.wrap);
     sheetSettleMotions.get(drag.inner)?.forEach(anim=>anim.cancel());
-    drag.inner.style.willChange = 'transform';
     try{drag.inner.setPointerCapture(drag.id);}catch(_){}
   }
   const dt = event.timeStamp - drag.lastT;
@@ -2320,37 +2324,55 @@ function releaseSheetDrag(event){
   const velocity = event.timeStamp - drag.lastT > 80 ? 0 : drag.velocity;
   const commit = event.type === 'pointerup' && velocity > -0.2
     && (drag.y > Math.min(160,drag.height * 0.35) || (drag.y > 24 && velocity > 0.5));
-  if(commit){
-    sheetDragExit = {
-      wrap:drag.wrap,y:drag.y,opacity:drag.opacity,
-      duration:Math.max(140,Math.min(SHEET_MODAL_DROP_DURATION,(drag.height - drag.y) / Math.max(velocity,1)))
-    };
+  if(commit)dropDraggedSheet(drag,velocity);
+  else settleDraggedSheet(drag);
+}
+function dropDraggedSheet(drag,velocity){
+  const {wrap,inner,scrim} = drag;
+  const pad = Math.max(0,Math.round(document.documentElement.clientHeight - inner.getBoundingClientRect().bottom + drag.y));
+  // Leave at the speed of the finger, then ease out. A much shorter or steeper
+  // drop covers the screen in a few big steps and reads as dropped frames.
+  const left = Math.max(1,drag.height + pad - drag.y);
+  const duration = Math.max(220,Math.min(SHEET_MODAL_DROP_DURATION,1.6 * left / Math.max(velocity,0.01)));
+  const slope = Math.max(0.8,Math.min(2.2,velocity * duration / left));
+  const exit = sheetDragExit = {wrap,pad,duration,y:drag.y,opacity:drag.opacity,motions:null};
+  const dismiss = ()=>{
     try{
       // Same path as tapping outside, so each sheet keeps its own cleanup.
       // Sheets that ignore outside taps name their cancel control instead.
-      delete drag.wrap.dataset.ignoreBackdropUntil;
-      ($(drag.wrap.dataset.dragClose) || drag.wrap).click();
+      if(wrap.classList.contains('open')){
+        delete wrap.dataset.ignoreBackdropUntil;
+        ($(wrap.dataset.dragClose) || wrap).click();
+      }
     }finally{ sheetDragExit = null; }
-  }
+    // A sheet with unsaved work may ask first and stay open.
+    if(wrap.classList.contains('open')){
+      if(exit.motions){
+        drag.y = new DOMMatrixReadOnly(getComputedStyle(inner).transform).m42;
+        drag.opacity = Number(getComputedStyle(scrim).opacity);
+      }
+      settleDraggedSheet(drag);
+    }else clearSheetDragStyles(drag);
+    exit.motions?.forEach(anim=>anim.cancel());
+  };
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){dismiss();return;}
+  // Start falling now and close two frames later: closing restyles the page,
+  // which would otherwise freeze the sheet at the moment the finger lifts.
+  const timing = {duration,easing:`cubic-bezier(0.3,${(0.3 * slope).toFixed(3)},0.6,1)`,fill:'forwards'};
+  exit.motions = [
+    inner.animate([{transform:`translate3d(0,${drag.y}px,0)`},{transform:`translate3d(0,calc(100% + ${pad}px),0)`}],timing),
+    scrim.animate([{opacity:drag.opacity},{opacity:0}],timing)
+  ];
+  requestAnimationFrame(()=>requestAnimationFrame(dismiss));
+}
+function settleDraggedSheet(drag){
   clearSheetDragStyles(drag);
-  // A sheet with unsaved work may ask first and stay open.
-  if(!drag.wrap.classList.contains('open')){
-    if(!drag.wrap.classList.contains('sheet-exiting'))drag.inner.style.willChange = '';
-    return;
-  }
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
-    drag.inner.style.willChange = '';
-    return;
-  }
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const timing = {duration:SHEET_DRAG_SETTLE_DURATION,easing:SHEET_IOS_EASE};
-  const settle = [
+  sheetSettleMotions.set(drag.inner,[
     drag.inner.animate([{transform:`translate3d(0,${drag.y}px,0)`},{transform:'translate3d(0,0,0)'}],timing),
     drag.scrim.animate([{opacity:drag.opacity},{opacity:1}],timing)
-  ];
-  sheetSettleMotions.set(drag.inner,settle);
-  settle[0].finished.then(()=>{
-    if(sheetSettleMotions.get(drag.inner) === settle && sheetDrag?.inner !== drag.inner)drag.inner.style.willChange = '';
-  },()=>{});
+  ]);
 }
 document.querySelectorAll('.bottom-sheet').forEach(wrap=>{
   const scrim = document.createElement('div');

@@ -33,10 +33,12 @@ body[data-pane-count="1"] .sheet-wrap:is(.sheet-entering,.sheet-exiting){
 body[data-pane-count="1"] .sheet-wrap:is(.sheet-entering,.sheet-exiting) > .sheet{
   box-shadow:-12px 0 32px rgba(0,0,0,0.14);
 }
-body[data-pane-count="1"] :is(#add-sheet,#assistant-sheet,#feedback-sheet,.bottom-sheet):is(.sheet-entering,.sheet-exiting) > .sheet{
+body[data-pane-count="1"] :is(#add-sheet,#assistant-sheet,#feedback-sheet):is(.sheet-entering,.sheet-exiting) > .sheet{
   border-radius:20px 20px 0 0;
   box-shadow:0 -8px 28px rgba(0,0,0,0.12);
 }
+/* Drawers look the same at rest and in motion, so closing never repaints one. */
+body[data-pane-count="1"] .bottom-sheet:is(.sheet-entering,.sheet-exiting) > .sheet{box-shadow:none;}
 body[data-pane-count="1"] :is(#add-sheet,#assistant-sheet,#feedback-sheet,#bulk-edit-sheet):is(.sheet-entering,.sheet-exiting) :is(#ting-message,#assistant-input,#feedback-note,#bulk-ai-input){
   caret-color:transparent;transition:none;
 }
@@ -78,15 +80,18 @@ body[data-pane-count="1"] .sheet-wrap.sheet-entering::before{display:none !impor
   display:none;
 }
 /* Keep Home's most-opened sheets warm on idle Home (and Assistant warm when
-   enabled) so WebKit doesn't stall the tap frame waking content-visibility. */
-body[data-pane-count="1"]:not(.modal-open) :is(#overview-sheet,#detail-sheet,#add-sheet,#settings-sheet):not(.open):not(.sheet-exiting),
+   enabled) so WebKit doesn't stall the tap frame waking content-visibility.
+   Waking them waits for a closing sheet to finish, or it stalls that motion. */
+body[data-pane-count="1"]:not(.modal-open,.sheet-leaving) :is(#overview-sheet,#detail-sheet,#add-sheet,#settings-sheet):not(.open):not(.sheet-exiting),
 body.assistant-on[data-pane-count="1"] #assistant-sheet:not(.open):not(.sheet-exiting){
   visibility:hidden;
   content-visibility:visible;
 }
 /* Phone bottom sheets: partial-height drawers over a dimmed page. The entry,
    exit and finger drag only touch the sheet's transform and the scrim's
-   opacity, so every frame stays on the compositor. */
+   opacity, so every frame stays on the compositor. Both hold their own layer
+   while the drawer is up: without one, each finger move repaints the dimming
+   and the page under it. */
 .sheet-scrim,.sheet-grab{display:none;}
 body[data-pane-count="1"] .bottom-sheet{background:transparent;transition:none;}
 body[data-pane-count="1"] .bottom-sheet > .sheet{
@@ -97,6 +102,8 @@ body[data-pane-count="1"] .bottom-sheet > .sheet-scrim{
   background:rgba(0,0,0,0.42);opacity:0;pointer-events:none;
 }
 body[data-pane-count="1"] .bottom-sheet.open > .sheet-scrim{opacity:1;}
+body[data-pane-count="1"] .bottom-sheet:is(.open,.sheet-exiting) > .sheet-scrim{will-change:opacity;}
+body[data-pane-count="1"] .bottom-sheet:is(.open,.sheet-exiting) > .sheet{will-change:transform;}
 body[data-pane-count="1"] .bottom-sheet > .sheet > .sheet-grab{
   display:block;position:sticky;top:0;z-index:66;flex:0 0 28px;height:28px;
   background:var(--bg);cursor:grab;
