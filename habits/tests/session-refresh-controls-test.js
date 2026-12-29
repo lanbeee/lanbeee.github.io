@@ -81,6 +81,18 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
     const card=page.locator('.ting-card').first();await card.waitFor({state:'visible'});
     const box=await card.boundingBox(),x=Math.round(box.x+box.width*.4),y=Math.round(box.y+Math.min(30,box.height/2));
     const touch=async(type,px=x,py=y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'||type==='touchCancel'?[]:[{x:px,y:py}]});
+    // Chromium's own edge bounce can keep moving the page after a synthetic
+    // drag, long after the app is done. Start each gesture from a still page.
+    const settleAt=edge=>page.evaluate(async edge=>{
+      const deadline=performance.now()+10000;
+      for(let still=0;still<10;){
+        if(performance.now()>deadline)throw new Error(`page never settled at the ${edge}: ${window.scrollY}`);
+        const top=edge==='top' ? 0 : document.documentElement.scrollHeight-innerHeight;
+        if(Math.abs(window.scrollY-top)<=(edge==='top' ? 0 : 1))still+=1;
+        else{still=0;window.scrollTo({top,behavior:'instant'});}
+        await new Promise(requestAnimationFrame);
+      }
+    },edge);
     await page.waitForFunction(()=>pullRefreshStatus.hidden);
     // A slight sideways start followed by vertical travel cannot claim a
     // swipe, even if the finger drifts across the card later.
@@ -112,6 +124,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
       return started && !cardGestureOwner(row) && !row.dataset.swipeOpen && !target.style.transform;
     });
     assert.equal(recovered,true,'a sideways nudge releases the card when vertical scrolling takes over');
+    await settleAt('top');
     await touch('touchStart');await touch('touchMove',x,y+20);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await page.evaluate(()=>pullRefreshStatus.hidden),true,'small overscroll leaves the indicator hidden');
@@ -136,6 +149,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
     await page.waitForFunction(()=>!pullRefreshPromise && pullRefreshStatus.hidden);
     // A short pull springs home without refreshing, including when reduced
     // motion is requested. Retreating below the threshold also disarms it.
+    await settleAt('top');
     await touch('touchStart');await touch('touchMove',x,y+240);
     await page.waitForFunction(()=>pullRefreshReady,null,{timeout:2000});
     await touch('touchMove',x,y+25);
@@ -156,28 +170,33 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
     await page.evaluate(()=>window.scrollTo({top:60,behavior:'instant'}));
     await touch('touchStart',150,250);
     assert.equal(await page.evaluate(()=>pullRefreshStart===null),true);
-    await touch('touchMove',150,360);await touch('touchMove',150,460);await touch('touchEnd');
+    await touch('touchMove',150,360);await touch('touchMove',150,460);
     await page.waitForFunction(()=>window.scrollY===0);
+    await touch('touchEnd');
     assert.equal(await page.evaluate(()=>window.refreshGestureCalls),1);
+    // Edge feedback belongs to the platform. Home must leave native overscroll
+    // enabled and never move the list itself at either edge.
+    assert.deepEqual(await page.evaluate(()=>[document.documentElement,document.querySelector('.pane-list')]
+      .map(el=>getComputedStyle(el).overscrollBehaviorY)),['contain','contain'],'native edge feedback stays enabled');
     for(const dir of [1,-1]){
-      await page.evaluate(d=>window.scrollTo({top:d===1?0:document.documentElement.scrollHeight,behavior:'instant'}),dir);
-      await page.waitForFunction(d=>window.scrollY===(d===1?0:document.documentElement.scrollHeight-innerHeight),dir);
-      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await settleAt(dir===1 ? 'top' : 'bottom');
       await touch('touchStart',150,300);
       for(const distance of [30,65,100])await touch('touchMove',150,300+dir*distance);
-      await page.waitForFunction(d=>parseFloat($('list').style.translate.split(' ')[1])*d>10,dir,{timeout:2000});
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      const moved=()=>page.evaluate(()=>getComputedStyle($('list')).translate!=='none' || $('list').getAnimations().length>0);
+      assert.equal(await moved(),false,'dragging past an edge does not move the list from script');
       await touch('touchEnd');
-      await page.waitForFunction(()=>!$('list').style.translate && $('list').getAnimations().some(a=>a.effect.getKeyframes()[0].translate),null,{timeout:2000});
-      await page.waitForFunction(()=>getComputedStyle($('list')).translate==='none');
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      assert.equal(await moved(),false,'release does not start a scripted rebound');
       assert.equal(await page.evaluate(()=>window.refreshGestureCalls),1,'edge bounce alone never refreshes');
     }
     await page.evaluate(()=>{$('list').style.removeProperty('min-height');window.scrollTo({top:0,behavior:'instant'});});
     await page.emulateMedia({reducedMotion:'reduce'});
     await touch('touchStart');await touch('touchMove',x,y+25);
     await page.evaluate(()=>new Promise(requestAnimationFrame));
-    assert.equal(await page.evaluate(()=>$('list').style.translate),'','reduced motion skips edge stretch');
     await touch('touchEnd');
     await page.waitForFunction(()=>pullRefreshStatus.hidden);
+    await settleAt('top');
     // Multiple input samples within one display frame coalesce into one
     // paint. The icon continues moving between sparse touch samples.
     const batched=await page.evaluate(async()=>{

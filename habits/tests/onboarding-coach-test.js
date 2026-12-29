@@ -465,6 +465,9 @@ async function eventAndOffPathQuickStart(browser){
   // Verify Back from aSearchTools returns cleanly to aSearch and closes search.
   await page.locator('[data-coach-back]').click();
   await stage(page,'aSearch');
+  // The tap that opened search queued an advance. Back must cancel it.
+  await page.waitForTimeout(200);
+  await stage(page,'aSearch');
   await page.locator('#open-search').click();
   await stage(page,'aSearchTools');
   await primary(page,'aSearchTools','aCalendar');
@@ -480,6 +483,27 @@ async function eventAndOffPathQuickStart(browser){
   await page.evaluate(()=>window.TingsCoach.stop());
   assert(await page.evaluate(()=>localStorage.getItem('tings_calendar_view_v1') === 'week'),'advanced coach restores remembered calendar view on exit');
   assert(errors.length === 0,'event and off-path Quick start has no page errors');
+  await page.close();
+}
+
+// The tour closes open sheets when it starts. If the person taps Add while it
+// is still downloading, it must stay away and leave their screen alone.
+async function slowCoachDownloadYields(browser){
+  const page = await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  let requested;
+  const coachRequested = new Promise(resolve=>{requested = resolve;});
+  let release;
+  const held = new Promise(resolve=>{release = resolve;});
+  await page.route('**/onboarding/coach.js*',async route=>{requested();await held;await route.continue();});
+  await page.goto(coachUrl,{waitUntil:'load'});
+  await coachRequested;
+  await page.locator('#open-add').tap();
+  await page.locator('#add-sheet.open').waitFor();
+  release();
+  await page.waitForFunction(()=>Boolean(window.TingsCoach));
+  await page.waitForTimeout(200);
+  assert(await page.locator('#add-sheet.open').count() === 1 && await page.locator('#tings-coach').count() === 0,
+    'a tour that finishes downloading late leaves the open Add screen alone');
   await page.close();
 }
 
@@ -716,6 +740,7 @@ async function nativeRemindersChapterCheck(browser){
   await phoneQuickStart(browser,393,852,true,true);
   await conditionalQuickStart(browser,false,'new-place');
   await conditionalQuickStart(browser,false,'new-weather');
+  await slowCoachDownloadYields(browser);
   await eventAndOffPathQuickStart(browser);
   await summaryAssistantAutoDownloadQuickStart(browser);
   await nativeRemindersChapterCheck(browser);

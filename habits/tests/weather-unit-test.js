@@ -19,6 +19,8 @@ function assert(value,message){
   // Keep "happening now" rows inside one day, away from the midnight edge.
   const clock = new Date();clock.setHours(12,0,0,0);
   await page.clock.setSystemTime(clock);
+  // The first-run tour closes sheets it did not ask for, so keep it out.
+  await page.addInitScript(()=>localStorage.setItem('tings_coach_essentials_v2','done'));
   const errors=[];
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto(BASE,{waitUntil:'networkidle'});

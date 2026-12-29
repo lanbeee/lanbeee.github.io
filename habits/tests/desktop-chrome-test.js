@@ -40,6 +40,21 @@ const playwright = require('playwright');
     assert.ok(logo.x < 80,'wordmark stays at the leading edge');
     assert.ok(search.x > add.x,'search sits with add at the trailing edge');
 
+    // The calendar pane scrolls by wheel in both desktop layouts. Its sheet has
+    // nothing to scroll and must not swallow the gesture.
+    for(const [width,panes] of [[1440,'3'],[1000,'2']]){
+      await page.setViewportSize({width,height:560});
+      await page.waitForFunction(panes=>document.body.dataset.paneCount === panes,panes);
+      const pane = page.locator('#pane-overview');
+      assert.ok(await pane.evaluate(el=>el.scrollHeight > el.clientHeight + 40),'the calendar pane has more to scroll');
+      const paneBox = await pane.boundingBox();
+      await page.mouse.move(paneBox.x + paneBox.width / 2,paneBox.y + paneBox.height / 2);
+      await page.mouse.wheel(0,200);
+      await page.waitForFunction(()=>document.getElementById('pane-overview').scrollTop > 20,null,{timeout:5000});
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await page.waitForFunction(()=>document.body.dataset.paneCount === '3');
+
     await page.evaluate(()=>document.getElementById('app-bar').setAttribute('hidden',''));
     const forced = await page.locator('#bar-open-add').boundingBox();
     assert.ok(forced && forced.width >= 24,'a leftover hidden attribute cannot remove the desktop bar');

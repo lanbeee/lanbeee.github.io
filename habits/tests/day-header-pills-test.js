@@ -51,6 +51,8 @@ async function closeSheetIfOpen(page, sheetSel, closeSel){
     await page.waitForSelector(`${sheetSel}.sheet-entering`,{state:'detached',timeout:2500}).catch(()=>{});
     await page.locator(closeSel).click({force:true});
     await page.waitForSelector(`${sheetSel}.open`, {state:'hidden',timeout:3000});
+    // Home slides back into place as the page leaves. Measure pills after that.
+    await page.waitForFunction(()=>!document.querySelector('.sheet-wrap.sheet-exiting'),null,{timeout:3000});
   }
 }
 

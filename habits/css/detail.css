@@ -194,6 +194,9 @@
   scrollbar-width:none;
 }
 .detail-pager::-webkit-scrollbar{display:none;}
+/* Snap only while the sheet is open. WebKit re-snaps the hidden strip as the
+   page loads and can leave it on another tab, so the first item opened there. */
+.sheet-wrap:not(.open) .detail-pager{scroll-snap-type:none;}
 .detail-page{
   flex:1 1 auto;
   min-height:min(432px,calc(100dvh - 218px));margin-bottom:0;

@@ -397,10 +397,11 @@ body[data-pane-count="3"] .section-header{
 }
 .free-panel-value{font-weight:600;color:var(--text);}
 .free-panel-note{font-size:11px;color:var(--text3);padding:1px 8px;}
-/* Avoid a second bounce or browser reload during the Home rebound.
-   Native iOS uses WKWebView's built-in UIScrollView rubber-band bounce. */
-html:not(.native-ios),.pane-list{overscroll-behavior-y:none;}
-html.native-ios,html.native-ios body,html.native-ios .pane-list{overscroll-behavior-y:auto;}
+/* Edge feedback is the platform's own everywhere: rubber band on iOS, stretch
+   on Android. `contain` keeps it while blocking the browser's own reload pull.
+   Never use `none` here or animate the list from scroll events. */
+html,.pane-list{overscroll-behavior-y:contain;}
+/* The iPhone app's web view only bounces when the page can scroll. */
 body.native-ios[data-pane-count="1"]:not(.modal-open){min-height:calc(100dvh + 1px);}
 .pull-refresh-status{
   position:fixed;z-index:50;top:calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px)) + 8px);

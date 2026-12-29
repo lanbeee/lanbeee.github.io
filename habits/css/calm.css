@@ -93,8 +93,10 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) :is(.pane-overview,.pane-de
   min-height:0;padding:20px 20px 16px;
   scrollbar-width:thin;scrollbar-color:var(--bg3) transparent;
 }
+/* The pane scrolls, not the sheet in it. Chrome lets a sheet with nothing to
+   scroll still swallow the wheel, so pass it on to the pane. */
 body:is([data-pane-count="2"],[data-pane-count="3"]) :is(.pane-overview,.pane-detail) > .sheet{
-  padding:0;min-height:0;background:transparent;
+  padding:0;min-height:0;background:transparent;overscroll-behavior:auto;
 }
 body:is([data-pane-count="2"],[data-pane-count="3"]) .pane-detail > .detail-sheet{
   height:100%;max-height:100%;

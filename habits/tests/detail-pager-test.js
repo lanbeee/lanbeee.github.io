@@ -199,6 +199,8 @@ async function runSwipe(browser, name, phone){
 
     await page.goto(BASE,{waitUntil:'load'});
     await page.locator('#launch-screen').waitFor({state:'hidden'});
+    // Snapping a hidden strip lets WebKit park it on another tab during load.
+    if(phone)assert.equal(await pager.evaluate(el=>getComputedStyle(el).scrollSnapType),'none','a closed sheet does not snap');
     await page.evaluate(()=>openDetail(0));
     await page.locator('#detail-summary [data-summary-field]').first().waitFor();
     await settled('summary');
