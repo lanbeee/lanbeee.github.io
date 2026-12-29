@@ -47,7 +47,7 @@ const ORDER_CONSTRAINTS_KEY = 'tings_order_constraints_v1';
  */
 
 function yesterdayIso(){
-  return dateKey(Date.now() - 86400000);
+  return dateKey(offsetCalendarDay(Date.now(),-1));
 }
 
 function newOrderConstraintId(){
@@ -546,7 +546,7 @@ function temporaryOrderConflict(dayBase,edges,data = null){
 }
 
 function dataFingerprint(data){
-  return data.map(h=>[h.hid,h.lastLog,h.snoozedUntil,JSON.stringify(h.snoozedDates || []),h.target,h.repeatMode,h.allowedWeekdays,JSON.stringify(h.allowedOrdinalWeekdays),JSON.stringify(h.preferredOrdinalWeekdays),h.allowedTimeStart,h.allowedTimeEnd,h.allowedTimeFixedStart,h.dueDate,h.planByDate,h.weatherProfileMode,h.weatherProfileId,h.weatherLocationId,JSON.stringify(h.scheduleLinks || []),JSON.stringify(h.scheduleOptions || [])].join(':')).join('|');
+  return data.map(h=>[h.hid,h.lastLog,h.snoozedUntil,JSON.stringify(h.snoozedDates || []),h.target,h.repeatMode,h.trackOnly ? 1 : 0,h.allowedWeekdays,JSON.stringify(h.allowedOrdinalWeekdays),JSON.stringify(h.preferredOrdinalWeekdays),h.allowedTimeStart,h.allowedTimeEnd,h.allowedTimeFixedStart,h.dueDate,h.planByDate,h.weatherProfileMode,h.weatherProfileId,h.weatherLocationId,JSON.stringify(h.scheduleLinks || []),JSON.stringify(h.scheduleOptions || [])].join(':')).join('|');
 }
 
 function normalizeSuggestedOccurrences(rows){
@@ -678,7 +678,7 @@ function hideMissedRow(row, now = Date.now()){
   const id = missedHideId(row);
   const until = typeof snoozeUntilEndOfDay === 'function'
     ? snoozeUntilEndOfDay(now)
-    : (typeof dayStart === 'function' ? dayStart(now) + 86400000 : now + 86400000);
+    : (typeof dayStart === 'function' ? dayEndOf(dayStart(now)) : now + 86400000);
   const result = setMissedHideUntil(id, until, now);
   return {...result, until};
 }
@@ -792,7 +792,7 @@ function recordTodaySuggested(data,currentHids,now = Date.now(),projectionHids =
     if(day < oldest || day > furthest){ delete snap.expectations[day]; changed = true; }
   }
   if(projectionHids && fingerprint){
-    const tomorrow = dateKey(now + 86400000);
+    const tomorrow = dateKey(offsetCalendarDay(now,1));
     if(!snap.projection || snap.projection.day !== tomorrow || snap.projection.fingerprint !== fingerprint){
       snap.projection = {day:tomorrow,hids:projectionHids,fingerprint};
       changed = true;
@@ -818,7 +818,7 @@ function completedToday(h,now = Date.now()){
     return total > 0 && breakableProgressMinutes(h,base) >= total;
   }
   const start = dayStart(now);
-  const end = start + 86400000;
+  const end = dayEndOf(start);
   if(habitHasMultipleDailyOccurrences(h))return habitOccurrenceLogsForDay(h,start).length >= habitOccurrenceTargetForDay(h,start);
   return actualLogs(h.logs).some(ts=>ts >= start && ts < end);
 }
@@ -839,7 +839,7 @@ function completedOnDay(h,dayBase){
     const total = breakableTotalMinutes(h);
     return total > 0 && breakableProgressMinutes(h,start) >= total;
   }
-  const end = start + 86400000;
+  const end = dayEndOf(start);
   if(habitHasMultipleDailyOccurrences(h))return habitOccurrenceLogsForDay(h,start).length >= habitOccurrenceTargetForDay(h,start);
   return actualLogs(h.logs).some(ts=>ts >= start && ts < end);
 }
@@ -1090,7 +1090,7 @@ function effectiveAutoMarkTrigger(h,now = Date.now()){
   }
   if(h.type === 'task'){
     return h.eventTime ?? (h.dueDate !== null
-        ? dayStart(h.dueDate) - habitEarlyWindowDays(h) * 86400000
+        ? offsetCalendarDay(h.dueDate,-habitEarlyWindowDays(h))
       : null);
   }
   return null;
@@ -1232,15 +1232,15 @@ function sweepAutoDoneTasks(){
       // that has no entry yet. Only fires when an explicit day schedule is set.
       if(!hasDaySchedule(h))return;
       const anchor = h.lastLog !== null ? h.lastLog : (h.createdAt || now);
-      const floor = todayStart - 60 * 86400000; // cap to avoid huge back-fills
-      let cursor = Math.max(dayStart(anchor) + 86400000, floor);
+      const floor = offsetCalendarDay(todayStart,-60); // cap to avoid huge back-fills
+      let cursor = Math.max(offsetCalendarDay(anchor,1), floor);
       const taken = new Set(normalizeLogs(h.logs).map(l=>dateKey(logTime(l))));
       const toAdd = [];
       while(cursor < todayStart){
         if(isDateEligibleForHabit(h,cursor) && !taken.has(dateKey(cursor))){
-          toAdd.push(cursor + 12 * 3600000); // noon, same local day
+          toAdd.push(dayClock(cursor,720)); // noon, same local day
         }
-        cursor += 86400000;
+        cursor = offsetCalendarDay(cursor,1);
       }
       if(toAdd.length){
         h.logs = normalizeLogs([...normalizeLogs(h.logs), ...toAdd]);

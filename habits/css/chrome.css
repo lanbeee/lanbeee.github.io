@@ -192,7 +192,7 @@ body.replica-display-mode .app-bar-filters{display:none;}
 .app-bar-search .search-clear i{font-size:18px;}
 
 .bottom-nav{
-  position:fixed;left:calc(50% - var(--nav-center-offset,0px));top:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--nav-bottom) - var(--keyboard-dock-safe-bottom,var(--content-safe-bottom)));bottom:auto;
+  position:fixed;left:50%;top:calc(min(100%,var(--keyboard-viewport-bottom,100dvh)) - var(--nav-bottom) - var(--keyboard-dock-safe-bottom,var(--content-safe-bottom)));bottom:auto;
   transform:translate(-50%,-100%);z-index:50;
   display:flex;align-items:center;gap:6px;
   width:max-content;max-width:calc(100vw - 24px);
@@ -204,11 +204,10 @@ body.replica-display-mode .app-bar-filters{display:none;}
   transition:left var(--dur-med) var(--ease-snappy),transform var(--dur-med) var(--ease-tight),opacity var(--dur-med) ease;
   will-change:transform;
 }
-/* Completing the first task makes its history searchable. Grow that new
-   control to the right while Calendar and Add stay under the same fingers. */
-.bottom-nav:has(#open-overview:not(.is-hidden)):has(#open-search.is-hidden):not(.search-open){
-  --nav-center-offset:25px;
-}
+/* Completing the first task makes its history searchable. For the rest of that
+   visit, grow the new control to the right so Calendar and Add stay under the
+   same fingers. The dock is centered again on the next launch. */
+.bottom-nav.search-arrived:not(.search-open){left:calc(50% + 25px);}
 .bottom-nav:not(.search-open) :is(#open-search,#open-overview){
   display:flex;flex-basis:44px;width:44px;min-width:0;overflow:hidden;
   opacity:1;visibility:visible;

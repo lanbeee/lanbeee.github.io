@@ -1766,6 +1766,7 @@ function homeCardFaceSignature(data = (typeof load === 'function' ? load() : [])
       h.planByDate || 0,
       h.hardDue ? 1 : 0,
       h.target || '',
+      h.trackOnly ? 1 : 0,
       h.durationMinutes || 0,
       h.breakable ? 1 : 0,
       h.tapStartsSession ? 1 : 0,

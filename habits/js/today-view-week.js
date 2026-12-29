@@ -5,8 +5,8 @@ function buildDayAgenda(data,settings,dayBase,opts = {}){
   const isToday = dayStart(planningNow) === dayBase;
   const scheduled = collectScheduledAgendaEvents(data,dayKey,settings);
   const totalMinutes = effectiveAvailabilityMinutes(dayKey,settings);
-  const firstOpen = dayBase
-    + dayFirstOpenMinute(normalizeBlockedTimes(settings.blockedTimes),weekday,dayBase) * 60000;
+  const firstOpen = dayClock(dayBase,
+    dayFirstOpenMinute(normalizeBlockedTimes(settings.blockedTimes),weekday,dayBase));
   // Missed-occurrence reconstruction asks what the planner would have put on
   // this day before any of its usable windows elapsed. Normal planning still
   // clips today to the current clock.
@@ -267,6 +267,7 @@ function occurrenceDueOrOverdueOnDay(h,dayBase){
   }
   const planBy = typeof habitPlanByDate === 'function' ? habitPlanByDate(h) : h.planByDate;
   if(planBy != null)return dayStart(planBy) <= base;
+  if(isTrackOnlyLimit(h))return false;
   const days = typeof daysSince === 'function' ? daysSince(h.lastLog) : null;
   if(days === null || days < 0)return false;
   const target = typeof effectiveRhythmCadenceGapDays === 'function'
@@ -463,6 +464,7 @@ function isWeekCandidate(h,settings,dayBase,weekday){
     if(dayBase < todayBase)return false;
     return true;
   }
+  if(isTrackOnlyLimit(h))return false;
   const days = daysSince(h.lastLog);
   const target = typeof effectiveRhythmCadenceGapDays === 'function'
     ? effectiveRhythmCadenceGapDays(h)
@@ -528,6 +530,7 @@ function scheduleLinkFlexAllowsDay(h,dayBase,weekday,settings,opts){
     if(ready !== null && dayBase < dayStart(ready))return false;
     return dayBase >= todayBase || dueBase < todayBase;
   }
+  if(isTrackOnlyLimit(h))return false;
   const days = daysSince(h.lastLog);
   if(days !== null && days < 0)return false;
   if(days === null)return true;
@@ -863,6 +866,7 @@ function clusterNativeDueOnDay(p,dayBase,weekday,cfg){
   if(typeof hasDaySchedule === 'function' && hasDaySchedule(h)
     && typeof isDateEligibleForHabit === 'function'
     && !isDateEligibleForHabit(h,dayBase))return false;
+  if(isTrackOnlyLimit(h))return false;
   const days = daysSince(h.lastLog);
   if(days !== null && days < 0)return false;
   const offsetDays = Math.round((dayBase - dayStart(Date.now())) / 86400000);
@@ -1157,7 +1161,7 @@ function weekPreferencePenalty(h,fit,day,registry){
   if(fit.preferredHit)penalty -= 40;
   else{
     const loc = fit.locId ? registry.find(l=>l.id === fit.locId) : null;
-    const locPref = loc && Number.isFinite(loc.preferredTimeStart) ? day.dayBase + loc.preferredTimeStart * 60000 : null;
+    const locPref = loc && Number.isFinite(loc.preferredTimeStart) ? dayClock(day.dayBase,loc.preferredTimeStart) : null;
     // Only score a habit preferred-time miss when the habit actually has one.
     // fillPreferredStart used to return midnight for unset preferences
     // (Number(null)===0), which falsely penalised any later placement.
@@ -1251,7 +1255,7 @@ function placeAdditionalSameDayOccurrences(candidates,dayStates,settings,opts){
   const horizonStart = Number.isFinite(options.horizonStart)
     ? options.horizonStart : dayStates[0].dayBase;
   const horizonEnd = Number.isFinite(options.horizonEnd)
-    ? options.horizonEnd : dayStates[dayStates.length - 1].dayBase + 86400000;
+    ? options.horizonEnd : dayEndOf(dayStates[dayStates.length - 1].dayBase);
   for(const c of candidates){
     if(!c || !c.h || c.h.type === 'task' || c.h.breakable)continue;
     const allOptions = normalizeHabitScheduleOptions(c.h.scheduleOptions);
@@ -3110,7 +3114,7 @@ function mandatoryRouteCostLowerBound(state){
   const ids = new Set();
   if(state.seedLocId)ids.add(state.seedLocId);
   for(const row of state.rows || [])if(row.kind === 'scheduled' && row.end>state.startClock && row.locationId)ids.add(row.locationId);
-  for(const block of agendaBlockedIntervals(dateKey(state.dayBase),state.settings,state.dayBase,state.dayBase+86400000)){
+  for(const block of agendaBlockedIntervals(dateKey(state.dayBase),state.settings,state.dayBase,dayEndOf(state.dayBase))){
     if(block.end>state.startClock && block.locationId)ids.add(block.locationId);
   }
   for(const entry of state.fills || []){

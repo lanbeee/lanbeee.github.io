@@ -37,7 +37,7 @@ const HABITS_URL = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       allowedTimeStartAnchor: null, allowedTimeEndAnchor: null,
       lastLog: null, logs: [], emoji: '', pinned: false, sample: false, snoozedUntil: null,
       topics: [], allowedWeekdays: [], allowedMonthDays: [], preferredWeekdays: [], preferredMonthDays: [],
-      dueDate: null, eventTime: null, hardDue: false, createdAt: Date.now(),
+      dueDate: null, eventTime: null, hardDue: false, createdAt: Date.now() - 86400000,
       breakable: false, minChunkMinutes: 30, planByDate: null, anywhereAllowed: true, locationIds: []
     }, props);
     save([

@@ -10,13 +10,17 @@
 }
 .sheet-wrap.open{opacity:1;pointer-events:auto;}
 .sheet-wrap:not(.open){contain:layout style paint;}
+/* Transparent is not hidden: keep every closed sheet away from VoiceOver and
+   the Tab key. Not `visibility`: Reduce Motion transitions it on every nested
+   element, which blocks focus while a sheet opens. */
+.sheet-wrap:not(.open):not(.sheet-exiting){
+  content-visibility:hidden;
+  /* Keep the contents painted until the wide-screen fade ends. Opening has no
+     such transition, so a field can take focus at once. */
+  transition:opacity 220ms ease-out,content-visibility 220ms allow-discrete;
+}
 body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-sheet,#overview-sheet,#week-sheet,#settings-sheet,#sample-habits-sheet,#assistant-sheet,#feedback-sheet,#home-filter-sheet,#calendar-filter-sheet,#locations-manager-sheet,#weather-manager-sheet,#busy-manager-sheet,#bulk-edit-sheet,#bulk-batch-sheet){
   transition:none;
-}
-/* Keep closed phone sheets out of layout while another sheet is active,
-   except while a closing sheet is sliding off screen. */
-body[data-pane-count="1"] :is(#add-sheet,#about-sheet,#privacy-sheet,#detail-sheet,#overview-sheet,#week-sheet,#settings-sheet,#sample-habits-sheet,#assistant-sheet,#feedback-sheet,#home-filter-sheet,#calendar-filter-sheet,#locations-manager-sheet,#weather-manager-sheet,#busy-manager-sheet,#bulk-edit-sheet,#bulk-batch-sheet,#slipped-sheet,#weather-context-sheet,#weather-metric-sheet,#weather-agenda-sheet,#free-time-sheet,#presence-picker-sheet):not(.open):not(.sheet-exiting){
-  content-visibility:hidden;
 }
 body[data-pane-count="1"] .sheet-wrap.sheet-exiting{
   content-visibility:visible !important;

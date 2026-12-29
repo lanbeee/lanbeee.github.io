@@ -12,7 +12,8 @@ function renderStats(h){
   const gapLabel = days < 0 ? 'until next' : 'since last';
   const target = h.target || 7;
   const recent = recentWindowStats(h,30);
-  const score = progressScore(h);
+  const score = habitHealth(h);
+  const behind = h.type === 'keepup' && score > progressScore(h);
   const scoreLabel = score === null ? '-' : `${score}%`;
   const scoreCls = scoreTone(score);
   const monthValue = h.type === 'keepup' ? `${recent.good}/${recent.expected}` : recent.count;
@@ -23,11 +24,11 @@ function renderStats(h){
   const intervalSummary = intervalToneSummary(h);
   const avgTone = avg === null ? 'empty' : intervalTone(h,avg);
   const gapTone = days === null || days < 0 ? 'empty' : intervalTone(h,days);
-  const scoreName = scoreTitle(h,score);
+  const scoreName = behind && score >= 55 && score < 80 ? 'a bit behind' : scoreTitle(h,score);
   const timed = h.type === 'task' && h.eventTime !== null;
   const targetLine = h.type === 'zero' ? 'avoid'
     : h.type === 'task' ? (timed ? 'appointment' : (h.dueDate ? 'due task' : 'someday'))
-    : isOpportunityHabit(h) ? `at most once every ${opportunityGapDays(h)} days` : `${formatRhythmLabel(target)} rhythm`;
+    : isOpportunityHabit(h) ? `at most once ${everyDays(opportunityGapDays(h))}` : `${formatRhythmLabel(target)} rhythm`;
   const rhythmIcon = h.type === 'zero' ? 'ti-ban'
     : h.type === 'task' ? (timed ? 'ti-calendar-time' : 'ti-checkbox')
     : 'ti-repeat';
@@ -42,7 +43,7 @@ function renderStats(h){
       <div class="score-ring ${scoreCls}" style="--score:${score ?? 0};--score-color:${visualClassColor(scoreCls)};"><span>${scoreLabel}</span></div>
       <div class="score-copy">
         <div class="score-title">${escapeHtml(scoreName)}</div>
-        <div class="score-sub">${escapeHtml(progressCopy(h,score))}</div>
+        <div class="score-sub">${escapeHtml(behind ? `${recent.good} of ${recent.expected} in 30 days, due now` : progressCopy(h,score))}</div>
         <div class="score-facts">
           <span><i class="ti ${rhythmIcon}" aria-hidden="true"></i>${escapeHtml(targetLine)}</span>
           <span><i class="ti ${planIcon}" aria-hidden="true"></i>${escapeHtml(planFact)}</span>
@@ -142,9 +143,9 @@ function progressCopy(h,score){
 function aboutText(h){
   if(isLocalAppointment(h))return 'Other plans fit around this event. It leaves the agenda when it ends.';
   if(isOpportunityHabit(h)){
-    const gap = `At most once every ${opportunityGapDays(h)} days`;
+    const gap = `At most once ${everyDays(opportunityGapDays(h))}`;
     return opportunityTrigger(h) === 'location'
-      ? `${gap}, within ${opportunityRadius(h)} m of a chosen place.`
+      ? `${gap}, within ${nearbyText(opportunityRadius(h))} of a chosen place.`
       : `${gap}, when the weather matches.`;
   }
   const days = daysSince(h.lastLog);
@@ -156,15 +157,15 @@ function aboutText(h){
     if(h.dueDate === null)return 'A someday task. Pin it or add a due date to bring it forward.';
     const left = daysUntil(h.dueDate);
     if(left === null)return 'A task with a due date.';
-    if(left < 0)return `${Math.abs(left)} days overdue${h.hardDue ? ' (hard deadline)' : ''}.`;
+    if(left < 0)return `${dayCount(Math.abs(left))} overdue${h.hardDue ? ' (hard deadline)' : ''}.`;
     if(left === 0)return `Due today${h.hardDue ? ' — hard deadline' : ''}.`;
-    return `Due in ${left} days${h.hardDue ? ' (hard deadline)' : ''}.`;
+    return `Due in ${dayCount(left)}${h.hardDue ? ' (hard deadline)' : ''}.`;
   }
   if(h.type === 'zero'){
     if(days === null)return 'You are keeping this off the board.';
     if(days < 0)return `Next entry is ${entryWhen(h.lastLog)}.`;
     if(days === 0)return 'Entry today. Reset, then keep moving.';
-    return `${days} clean days since the last entry.`;
+    return `${days} clean day${days === 1 ? '' : 's'} since the last entry.`;
   }
   const target = effectiveTarget(h);
   // Fractional rhythms (e.g. 7/3) must not print float tails like
@@ -177,11 +178,11 @@ function aboutText(h){
     const planLabel = left === null
       ? 'Plan by date set'
       : left < 0
-        ? `Plan-by was ${Math.abs(left)} days ago`
+        ? `Plan-by was ${dayCount(Math.abs(left))} ago`
         : left === 0
           ? 'Plan by today'
-          : `Plan by in ${left} days`;
-    if(days === null)return `${planLabel}. Aim for about every ${rhythm} days.`;
+          : `Plan by in ${dayCount(left)}`;
+    if(days === null)return `${planLabel}. Aim for about ${everyDays(rhythm)}.`;
     if(days < 0)return `${planLabel}. Next entry is ${entryWhen(h.lastLog)}.`;
     const when = entryWhen(h.lastLog);
     // Whole-day boundary (see cueDayBoundary): fractional rhythms must not
@@ -190,23 +191,23 @@ function aboutText(h){
     if(h.type === 'keepup'){
       if(days < due)return `${planLabel}. Last entry was ${when}.`;
       if(days === due)return `${planLabel}. Last entry was ${when}. Rhythm is also due today.`;
-      return `${planLabel}. Last entry was ${when}. Rhythm is ${days - due} days overdue.`;
+      return `${planLabel}. Last entry was ${when}. Rhythm is ${dayCount(days - due)} overdue.`;
     }
     return days >= due
-      ? `${planLabel}. ${days} days since the last entry.`
+      ? `${planLabel}. ${dayCount(days)} since the last entry.`
       : `${planLabel}. Entry was ${when}.`;
   }
-  if(days === null)return `Aim for about every ${rhythm} days.`;
+  if(days === null)return `Aim for about ${everyDays(rhythm)}.`;
   if(days < 0)return `Next entry is ${entryWhen(h.lastLog)}.`;
   const when = entryWhen(h.lastLog);
   // Same whole-day boundary as above — no float day counts in copy.
   const due = typeof cueDayBoundary === 'function' ? cueDayBoundary(target) : Math.ceil(target);
   if(h.type === 'keepup'){
-    if(days < due)return `Last entry was ${when}. ${due - days} days left in this rhythm.`;
+    if(days < due)return `Last entry was ${when}. ${dayCount(due - days)} left in this rhythm.`;
     if(days === due)return `Last entry was ${when}. This is due today.`;
-    return `Last entry was ${when}. This is ${days - due} days overdue.`;
+    return `Last entry was ${when}. This is ${dayCount(days - due)} overdue.`;
   }
-  return days >= due ? `${days} days since the last entry. Good gap.` : `Entry was ${when}. Try to increase the gap.`;
+  return days >= due ? `${dayCount(days)} since the last entry. Good gap.` : `Entry was ${when}. Try to increase the gap.`;
 }
 
 // PURE: builds the short trend label
@@ -295,7 +296,7 @@ function graphRule(h){
 
 // PURE: builds the graph caption string
 function graphCaption(h,intervals){
-  if(isOpportunityHabit(h))return `At most once every ${opportunityGapDays(h)} days. Longer gaps are fine.`;
+  if(isOpportunityHabit(h))return `At most once ${everyDays(opportunityGapDays(h))}. Longer gaps are fine.`;
   const last = intervals[intervals.length - 1];
   const tone = intervalTone(h,last);
   const label = tone === 'hit' ? 'good' : tone === 'warn' ? 'close' : 'needs care';
@@ -312,8 +313,8 @@ function detailStripWindow(){
   const days = typeof OVERVIEW_RECENT_DAYS === 'number' ? OVERVIEW_RECENT_DAYS : 14;
   const past = typeof OVERVIEW_RECENT_PAST === 'number' ? OVERVIEW_RECENT_PAST : 7;
   const today = dayStart(Date.now());
-  const start = today - past * 86400000 + detailStripOffset * days * 86400000;
-  return {start,days,end:start + days * 86400000};
+  const start = offsetCalendarDay(today,detailStripOffset * days - past);
+  return {start,days,end:offsetCalendarDay(start,days)};
 }
 
 // PURE: this habit's agenda placements by day from the cached week (today →
@@ -360,7 +361,7 @@ function renderCalendar(h,items = null){
   if(typeof hasDaySchedule === 'function' && hasDaySchedule(h)
     && typeof isDateEligibleForHabit === 'function'){
     for(let i = 0;i < days;i++){
-      const ts = start + i * 86400000;
+      const ts = offsetCalendarDay(start,i);
       if(isDateEligibleForHabit(h,ts))eligibleKeys.add(dateKey(ts));
     }
   }
@@ -379,7 +380,7 @@ function renderCalendar(h,items = null){
     planned += entries.filter(e=>e.planned && e.tone !== 'agenda').length;
   });
   $('detail-calendar-summary').innerHTML = `
-    <span class="overview-stat"><i class="ti ti-calendar-check" aria-hidden="true"></i>${tally.map.size} days</span>
-    <span class="overview-stat"><i class="ti ti-list-check" aria-hidden="true"></i>${tally.actual} entries</span>
+    <span class="overview-stat"><i class="ti ti-calendar-check" aria-hidden="true"></i>${dayCount(tally.map.size)}</span>
+    <span class="overview-stat"><i class="ti ti-list-check" aria-hidden="true"></i>${tally.actual} ${tally.actual === 1 ? 'entry' : 'entries'}</span>
     <span class="overview-stat"><i class="ti ti-calendar-event" aria-hidden="true"></i>${planned} planned</span>`;
 }

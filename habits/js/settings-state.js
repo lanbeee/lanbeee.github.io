@@ -46,7 +46,8 @@ function applyRetentionCleanup(options = {}){
     const cur = load()[detailIdx];
     openHid = cur ? cleanHabitId(cur.hid) : null;
   }
-  const result = runRetentionCleanup(load(),settings,now);
+  const before = load();
+  const result = runRetentionCleanup(before,settings,now);
   if(result.changed && typeof save === 'function'){
     const removedHids = new Set((result.removedTasks || []).map(h=>cleanHabitId(h.hid)));
     (result.removedTasks || []).forEach(removed=>{
@@ -80,10 +81,31 @@ function applyRetentionCleanup(options = {}){
   const summary = retentionCleanupSummary(result,{automatic});
   const status = $('retention-cleanup-status');
   if(status)status.textContent = summary || (force ? 'nothing to clean' : '');
-  if(summary && typeof showToast === 'function')showToast(summary,5200);
+  if(result.changed && typeof showActionToast === 'function'){
+    showActionToast(summary,{type:'retention-cleanup',before,openAction:false,toastOnlyUndo:true});
+  }else if(summary && typeof showToast === 'function')showToast(summary,5200);
   else if(force && !result.changed && typeof showToast === 'function')showToast('nothing to clean',1800);
   if(result.changed && typeof render === 'function')render();
   return {ran:true,changed:result.changed,result,summary};
+}
+
+/** HYBRID: put back what a cleanup removed, keeping anything changed since. */
+function undoRetentionCleanup(before){
+  const data = load();
+  const byHid = new Map(data.map(h=>[h.hid,h]));
+  for(const old of before || []){
+    const h = byHid.get(old.hid);
+    if(!h){data.push(old);continue;}
+    const logs = normalizeLogs(h.logs);
+    const key = log=>JSON.stringify([logTime(log),isPlanLog(log)]);
+    const have = new Set(logs.map(key));
+    // Only the older entries were trimmed; one deleted by hand since stays gone.
+    const oldest = Math.min(...logs.filter(log=>!isPlanLog(log)).map(logTime),Infinity);
+    h.logs = normalizeLogs([...normalizeLogs(old.logs).filter(log=>!isPlanLog(log)
+      && logTime(log) < oldest && !have.has(key(log))),...logs]);
+    h.lastLog = latestActualLog(h.logs);
+  }
+  return save(data);
 }
 
 /** Schedule the monthly retention pass after first paint (near-zero cost when gated). */
@@ -201,7 +223,7 @@ async function toggleReminders(){
     try{
       const permission = await window.TingsNative.notifications.requestPermissions();
       if(permission.display !== 'granted'){
-        showToast('Notifications were not allowed. You can turn them on in Android settings if you change your mind.', 5000);
+        showToast(`Notifications were not allowed. You can turn them on in ${phoneSettingsName()} if you change your mind.`, 5000);
         return;
       }
       if(typeof nativeReminderPreferences === 'function'){

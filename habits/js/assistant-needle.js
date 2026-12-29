@@ -1,10 +1,11 @@
 // Optional on-device Needle 3. Only an explicit download action fetches weights.
+// The WASM runtime ships with the app (executable code is never downloaded).
 // Assets have an immutable revision, exact size and SHA-256; app updates keep
 // this separate cache. Requests and habit data never leave the device.
 const ASSISTANT_NEEDLE_CACHE = 'tings-needle-v1';
 const ASSISTANT_NEEDLE_BASE = 'https://huggingface.co/Cactus-Compute/needle3/resolve/d6c7d6a2e9655505e0f8e23339356dd1705900eb/';
 const ASSISTANT_NEEDLE_ASSETS = [
-  {path:'wasm/needle.wasm', size:930545, sha:'7b73d09c17923bf81d6bdb82e19b3c343b8994f83d512ddec52eec9f6b029802'},
+  {path:'wasm/needle.wasm', bundled:'./lib/needle/needle.wasm', size:930545, sha:'7b73d09c17923bf81d6bdb82e19b3c343b8994f83d512ddec52eec9f6b029802'},
   {path:'needle3.cact', size:35335380, sha:'c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38'}
 ];
 let _assistantNeedleState = {phase:'missing', progress:0, error:''};
@@ -157,7 +158,7 @@ function assistantNeedleDownload(){
     for(const asset of ASSISTANT_NEEDLE_ASSETS){
       const url = ASSISTANT_NEEDLE_BASE + asset.path;
       if(await cache.match(url)){ done += asset.size; continue; }
-      const res = await fetch(url, {signal:controller.signal, credentials:'omit', cache:'no-store'});
+      const res = await fetch(asset.bundled || url, {signal:controller.signal, credentials:'omit', cache:'no-store'});
       if(!res.ok)throw new Error(`Assistant download failed (${res.status}). Try again when online.`);
       const chunks = [];
       let size = 0;

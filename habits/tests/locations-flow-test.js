@@ -221,6 +221,8 @@ async function openSettings(page){
   await page.locator('#ting-tag-chips [data-location-id="sample-home"]').click();
   await page.locator('#ting-tag-chips [data-location-id="sample-gym"]').click();
   await page.waitForTimeout(150);
+  assert(await page.locator('#ting-tag-chips [data-anywhere].on').count() === 0, 'picking a place turns anywhere off');
+  await page.locator('#ting-tag-chips [data-anywhere]').click();
   const chipOrder = await page.evaluate(()=>
     [...document.querySelectorAll('#ting-tag-chips .location-chip[data-location-id]')].map(el=>el.dataset.locationId)
   );

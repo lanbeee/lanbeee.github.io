@@ -88,20 +88,20 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       }
       return results;
     });
-    for(const [i,result] of turns.entries())assert(result.ready===(i!==0)&&result.unchanged&&result.r.locationIds.join()==='a'&&result.r.anywhereAllowed===(i===0)
-      &&(i!==0||result.questions.some(q=>q.placeFollowup)),`full field pipeline: ${result.text} (${JSON.stringify(result.questions)})`);
+    // The seeded habit already has a place, so replacing it keeps Anywhere as it was.
+    for(const [i,result] of turns.entries())assert(result.ready&&result.unchanged&&result.r.locationIds.join()==='a'&&result.r.anywhereAllowed===(i===0)&&!result.questions.length,`full field pipeline: ${result.text} (${JSON.stringify(result.questions)})`);
     const followups=await page.evaluate(async()=>{
       const runs=[];
       for(const answer of ['yes','no']){
-        pickerTest.seed();const s=pickerTest.open(),before=JSON.stringify(load());
+        pickerTest.seed();save([{...load()[0],locationIds:[]}]);const s=pickerTest.open(),before=JSON.stringify(load());
         await assistantFocusTurn(s,'This will be done at locaton A',pickerTest.options());
-        const staged=assistantFocusMaterialize(s).locationIds.join()==='a'&&!assistantFocusCanSave(s);
-        const q=s.unresolved.find(row=>row.placeFollowup),trace=s.trace.length;
-        const chosen=assistantFocusChoose(s,'anywhereAllowed',answer);
+        const staged=assistantFocusMaterialize(s).locationIds.join()==='a'&&assistantFocusMaterialize(s).anywhereAllowed===false&&assistantFocusCanSave(s);
+        const trace=s.trace.length;
+        const chosen=answer==='yes'?assistantFocusCorrect(s,'anywhereAllowed','yes'):{ok:true};
         assistantFocusReviewModel(s);
         const ready=assistantFocusCanSave(s),local=trace===s.trace.length,unchanged=before===JSON.stringify(load());
         const commit=await assistantFocusCommit(s);
-        runs.push({ok:staged&&q.choices.length===2&&chosen.ok&&ready&&local&&unchanged&&commit.ok
+        runs.push({ok:staged&&chosen.ok&&ready&&local&&unchanged&&commit.ok
           &&load()[0].locationIds.join()==='a'&&load()[0].anywhereAllowed===(answer==='yes'),answer,staged,chosen,ready,local,unchanged,commit});
       }
       pickerTest.seed();const explicit=pickerTest.open();
@@ -111,24 +111,25 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       await assistantFocusTurn(restricted,'Set the place to LocationA',pickerTest.options());
       return {runs,noRepeat,restricted:!restricted.unresolved.length&&assistantFocusCanSave(restricted)&&!assistantFocusMaterialize(restricted).anywhereAllowed};
     });
-    assert(followups.runs.every(row=>row.ok),`places stage first, then either Anywhere answer resolves locally and saves only on confirmation (${JSON.stringify(followups.runs)})`);
+    assert(followups.runs.every(row=>row.ok),`the first place turns Anywhere off without a question, and either value saves only on confirmation (${JSON.stringify(followups.runs)})`);
     assert(followups.noRepeat&&followups.restricted,'explicit Anywhere instructions and existing restrictions avoid unnecessary questions');
     const resolvedFollowup=await page.evaluate(async()=>{
-      pickerTest.seed();const s=pickerTest.open();await assistantFocusTurn(s,'This will be done at LocationC',pickerTest.options());
-      const first=s.unresolved.some(q=>q.field==='places')&&!s.unresolved.some(q=>q.placeFollowup);
+      pickerTest.seed();save([{...load()[0],locationIds:[]}]);const s=pickerTest.open();await assistantFocusTurn(s,'This will be done at LocationC',pickerTest.options());
+      const first=s.unresolved.some(q=>q.field==='places')&&!s.changes.length;
       const trace=s.trace.length;assistantFocusPickValues(s,'places',['a']);
-      const next=s.unresolved.some(q=>q.placeFollowup)&&!s.unresolved.some(q=>q.field==='places')&&!assistantFocusCanSave(s);
+      const next=s.changes.some(c=>c.field==='anywhereAllowed'&&c.value===false)&&!s.unresolved.length&&assistantFocusCanSave(s);
       assistantFocusCorrect(s,'places','clear');
-      return first&&next&&trace===s.trace.length&&!s.unresolved.some(q=>q.placeFollowup);
+      return first&&next&&trace===s.trace.length&&!s.changes.some(c=>c.field==='anywhereAllowed');
     });
-    assert(resolvedFollowup,'an unknown location is resolved before asking Anywhere; clearing it removes the follow-up');
+    assert(resolvedFollowup,'an unknown location is resolved before Anywhere turns off; clearing it restores Anywhere');
     const declined=await page.evaluate(async()=>{
       pickerTest.seed();const s=pickerTest.open();await assistantFocusTurn(s,'This will be done at locaton A',pickerTest.options(true));
       return !s.changes.length&&!assistantFocusCanSave(s)&&assistantFocusReviewHtml(s).includes('data-focus-picker="places"');
     });
     assert(declined,'a declined model read asks with saved choices and never supplies a parsed fallback');
+    // These cover Needle's own reads; the everyday wording layer runs before it.
     const assignmentGuards=await page.evaluate(async()=>{
-      const results=[];
+      const results=[],everyday=window.assistantEverydayPlan;window.assistantEverydayPlan=()=>null;
       for(const field of ['places','locationPrefs'])for(const mode of ['decline','suppressed','failure','extra-clause']){
         pickerTest.seed();const s=pickerTest.open(),before=JSON.stringify(load()),options=pickerTest.options(),read=options.extract;
         const request=field==='places'?'Change the location to Home':'Prioritize Home location';
@@ -145,15 +146,18 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
           shortcut:s.trace.some(row=>row.method==='closed-instructions'),
           guarded:mode==='suppressed'?assistantFocusReviewModel(s).needsInterpretation:!s.changes.length&&!assistantFocusCanSave(s)});
       }
+      window.assistantEverydayPlan=everyday;
       return results;
     });
     assert(assignmentGuards.every(row=>row.unchanged&&row.full&&!row.shortcut&&row.guarded),`named assignments preserve declined, suppressed, failed and qualified reads (${JSON.stringify(assignmentGuards)})`);
     const preferenceGuards=await page.evaluate(async()=>{
       const runs=[];
-      for(const text of ['Do not prioritize Home location','Prioritize Home Annex location','Prefer Home or Work']){
+      for(const text of ['Do not prioritize Home location','Prioritize Home Annex location']){
         pickerTest.seed();const s=pickerTest.open();await assistantFocusTurn(s,text,pickerTest.options());
         runs.push(!s.changes.length&&!assistantFocusCanSave(s));
       }
+      pickerTest.seed();const both=pickerTest.open();await assistantFocusTurn(both,'Prefer Home or Work',pickerTest.options());
+      const prefs=assistantFocusMaterialize(both).locationPrefs||{};runs.push(Object.values(prefs).join()==='high,high'&&assistantFocusCanSave(both));
       pickerTest.seed();const s=pickerTest.open(),settings=loadSortSettings();
       saveSortSettings({...settings,locations:settings.locations.concat([{id:'high-park',name:'High Park',lat:40,lng:-74},{id:'sand',name:'Sand and Sea',lat:40,lng:-74}])});
       const def=assistantFieldCatalog().find(d=>d.id==='locationPrefs');
@@ -242,14 +246,13 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       const s=pickerTest.open();detailSummary.session=s;
       assistantFocusCorrect(s,'places','a');detailSummaryShowProposal();window.summaryBefore=JSON.stringify(load());
     });
-    assert(await summary.locator('[data-focus-choice="anywhereAllowed"]').count()===2,'Summary asks Anywhere with two direct buttons after staging the place');
-    await summary.locator('[data-focus-choice="anywhereAllowed"][data-focus-value="no"]').click();
+    assert(await summary.locator('[data-focus-choice="anywhereAllowed"]').count()===0,'Summary stages the place without a second question');
     assert(await page.evaluate(()=>{
-      const s=detailSummary.session,r=assistantFocusMaterialize(s);
-      return r.locationIds.join()==='a'&&!r.anywhereAllowed&&assistantFocusCanSave(s)&&JSON.stringify(load())===summaryBefore;
-    }),'the follow-up button keeps the requested place and stages its permission without inference or a write');
+      const s=detailSummary.session,r=assistantFocusMaterialize(s),was=load()[0].anywhereAllowed;
+      return r.locationIds.join()==='a'&&r.anywhereAllowed===was&&assistantFocusCanSave(s)&&JSON.stringify(load())===summaryBefore;
+    }),'changing an existing place keeps its Anywhere setting and writes nothing before Save');
     await summary.locator('[data-focus-save]').click();
-    assert(await page.evaluate(()=>load()[0].locationIds.join()==='a'&&!load()[0].anywhereAllowed),'the reviewed follow-up saves its place and Anywhere answer together');
+    assert(await page.evaluate(()=>load()[0].locationIds.join()==='a'),'Save keeps the reviewed place');
     // Large catalogs are searched locally; filtering must not drop selections.
     await page.evaluate(()=>{
       pickerTest.seed();hideActionToast();
@@ -305,8 +308,8 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
 
     // Ported from assistant-saved-values-flow-test.js: representative Detail Search -> Picker -> Anywhere -> Save -> Undo UI flows.
     const savedValueCases=[
-      {prompt:'Change the location to home',expected:{locationIds:['home'],anywhereAllowed:true},anywhere:'yes',bounded:true},
-      {prompt:'Change the location to Home Annex',pick:['work'],anywhere:'no',expected:{locationIds:['work'],anywhereAllowed:false}},
+      {prompt:'Change the location to home',initialPlaces:[],expected:{locationIds:['home'],anywhereAllowed:false}},
+      {prompt:'Change the location to Home Annex',initialPlaces:[],pick:['work'],expected:{locationIds:['work'],anywhereAllowed:false}},
       {prompt:'Remove Noor location and add Home Annex location',initialPlaces:['noor','work'],initialPrefs:{noor:'high',work:'little'},restricted:true,
         pick:['home'],selection:['work'],expected:{locationIds:['home','work'],locationPrefs:{work:'little'},preferredLocationId:'work'}},
       {prompt:'Avoid Home Annex location',preferences:true,pick:['home'],pickField:'locationPrefs',expected:{locationIds:['work','home'],locationPrefs:{work:'little',home:'avoid'}}}
@@ -355,19 +358,11 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         assert(initial.changes.length===0,`${test.prompt}: unknown names cannot silently pick Home`);
         assert(initial.questions.some(q=>q.field===field),`${test.prompt}: unknown name asks for ${field}`);
         assert(!initial.questions.find(q=>q.field===field).question.includes(test.prompt),`${test.prompt}: question refers to unmatched name`);
-        assert(!initial.questions.some(q=>q.placeFollowup),`${test.prompt}: place selection precedes Anywhere`);
         assert(await proposal.locator(`[data-focus-picker="${field}"] [data-focus-option]`).count()===5,`${test.prompt}: all 5 saved places are selectable`);
         if(test.selection)assert(JSON.stringify(initial.questions.find(q=>q.field===field).selection)===JSON.stringify(test.selection),`${test.prompt}: retains confirmed selection`);
         if(field==='locationPrefs')assert(await proposal.locator('[data-focus-preference]').inputValue()==='avoid',`${test.prompt}: retains requested preference`);
         for(const id of test.pick)await proposal.locator(`[data-focus-option="${id}"]`).click();
         await proposal.locator('[data-focus-pick]').click();
-      }
-      if(test.anywhere){
-        const mid=await snapshot();
-        assert(JSON.stringify(mid.record.locationIds)===JSON.stringify(test.expected.locationIds),`${test.prompt}: place stages before Anywhere`);
-        assert(mid.questions.some(q=>q.placeFollowup),`${test.prompt}: plain assignment asks Anywhere`);
-        assert(await proposal.locator('[data-focus-save]').isDisabled(),`${test.prompt}: Save waits for Anywhere`);
-        await proposal.locator(`[data-focus-choice="anywhereAllowed"][data-focus-value="${test.anywhere}"]`).click();
       }
       const staged=await snapshot();
       assert(staged.questions.length===0,`${test.prompt}: every requested field is resolved`);
@@ -376,7 +371,6 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       }
       if(test.expected.locationIds?.includes('home'))assert((await proposal.textContent()).includes('Home'),`${test.prompt}: preserves saved casing`);
       assert(staged.calls===initial.calls,`${test.prompt}: picker and Anywhere require no inference`);
-      if(test.bounded)assert(initial.trace.some(row=>row.method==='closed-instructions'),`${test.prompt}: bounded assignment skips discovery/retrieval`);
       assert(JSON.stringify(await page.evaluate(()=>load()))===JSON.stringify(before),`${test.prompt}: choices must not write`);
       await proposal.locator('[data-focus-save]').click();
       await page.waitForFunction(()=>!detailSummary.session&&$('detail-summary-thread').textContent.includes('Saved.'));

@@ -104,11 +104,8 @@
   let lastAutoRevealed = '';
   let nudgeTimer = 0;
   let spotlightPulseTimer = 0;
-  let summaryCountdown = 0;
-  let summaryCountdownTimer = 0;
   let summaryCheckToken = 0;
   let summaryChecking = false;
-  let summaryAutoDownloadOffered = false;
   let summaryDownloadDeclined = false;
   let summaryAssistantSaved = false;
   let lastNeedlePhase = '';
@@ -365,46 +362,8 @@
     }
     return {phase:'loading',progress:0,error:''};
   }
-  function clearSummaryCountdown(){
-    clearInterval(summaryCountdownTimer);
-    summaryCountdownTimer = 0;
-    summaryCountdown = 0;
-  }
-  function startSummaryCountdown(){
-    clearSummaryCountdown();
-    if(!active || exitPrompt || stage !== 'eDetailSummary' || summaryDownloadDeclined)return;
-    if(!summaryAssistantUsesNeedle() || needleStateInfo().phase !== 'missing')return;
-    summaryCountdown = 3;
-    render();
-    summaryCountdownTimer = setInterval(()=>{
-      if(!active || exitPrompt || stage !== 'eDetailSummary' || summaryDownloadDeclined){
-        clearSummaryCountdown();
-        return;
-      }
-      if(needleStateInfo().phase !== 'missing'){
-        clearSummaryCountdown();
-        render();
-        return;
-      }
-      summaryCountdown -= 1;
-      if(summaryCountdown > 0){
-        const numEl = bubble?.querySelector('[data-coach-countdown-num]');
-        const barEl = bubble?.querySelector('[data-coach-countdown-bar]');
-        if(numEl)numEl.textContent = String(summaryCountdown);
-        if(barEl)barEl.style.width = `${Math.round((summaryCountdown / 3) * 100)}%`;
-        if(!numEl)render();
-        return;
-      }
-      clearSummaryCountdown();
-      if(typeof assistantNeedleDownload === 'function'){
-        void assistantNeedleDownload();
-      }
-      render();
-    },1000);
-  }
   function initSummaryAssistant(){
     const token = ++summaryCheckToken;
-    clearSummaryCountdown();
     if(!summaryAssistantUsesNeedle()){
       summaryChecking = false;
       return;
@@ -428,13 +387,8 @@
       if(exitPrompt)return;
       const info = needleStateInfo();
       lastNeedlePhase = info.phase;
-      if(info.phase === 'missing' && !summaryAutoDownloadOffered && !summaryDownloadDeclined){
-        summaryAutoDownloadOffered = true;
-        startSummaryCountdown();
-      }else{
-        render();
-        revealTarget();
-      }
+      render();
+      revealTarget();
     };
     void proceed();
   }
@@ -443,12 +397,10 @@
     const info = needleStateInfo();
     const prevPhase = lastNeedlePhase;
     lastNeedlePhase = info.phase;
-    if(info.phase === 'downloading' || info.phase === 'downloaded'){
-      clearSummaryCountdown();
-      if(info.phase === 'downloaded')summaryDownloadDeclined = false;
+    if(info.phase === 'downloaded'){
+      summaryDownloadDeclined = false;
     }else if(prevPhase === 'downloading' && info.phase === 'missing'){
       summaryDownloadDeclined = true;
-      clearSummaryCountdown();
     }
     if(exitPrompt)return;
     if(info.phase === 'downloading' && prevPhase === 'downloading'){
@@ -706,13 +658,13 @@
           action:'Continue to home',command:'essentialsHome'
         };
       }
-      if(summaryCountdown > 0){
+      // The download starts only from the user's own tap.
+      if(!summaryDownloadDeclined){
         return {
           progress:p,title:'Meet your private assistant',
-          copy:'Instead of hunting through settings, just tell Tings what you want — like “30 minutes on weekday mornings.” One-time 36.3 MB download so it stays private and works offline.',
-          countdown:summaryCountdown,
+          copy:'Instead of hunting through settings, just tell Tings what you want — like “30 minutes on weekday mornings.” It needs a one-time 36.3 MB download from Hugging Face, then works privately offline.',
           target:['#detail-summary-setup','.detail-summary-page'],allowSurface:detailSurface,interactiveTarget:true,
-          later:'Not now',laterCommand:'stopAutoDownload',
+          later:'Download assistant',laterCommand:'downloadAssistant',
           action:'Continue to home',command:'essentialsHome'
         };
       }
@@ -1023,7 +975,7 @@
       aAppearance:{title:'Make it comfortable to read',copy:'Pick a color palette, toggle gentle sounds or compact mode, and choose font size and light, dark, or system theme. These change presentation only — never the plan.',target:['#settings-appearance-head'],action:'Next',next:hasReminders ? 'aReminders' : 'aOptimizer',back:'aDefaults'},
       aReminders:{title:'Reminders are only for commitments',copy:'Turn them on for dated tasks and fixed appointments. Tings does not nag about rhythm habits. Alerts can stay generic, or you can opt in to names, topics, and places in notification text.',target:['#settings-reminders-head'],action:'Next',next:'aOptimizer',back:'aAppearance'},
       aBackup:{title:'Your data lives on this device',copy:'No account, no cloud — backups are the safety net. Export one now; importing replaces everything, and only after you confirm.',target:['#backup-export'],hint:'Tap export',locked:true,back:'aIntro'},
-      aCalendarImport:{title:'Import your calendar',copy:'Import .ics files from Google, Apple, or Outlook, a calendar PDF, or sync phone calendars on Android. Everything stays on this device as timed meetings the planner works around; meeting minutes can count toward a habit and all-day events can become tasks.',target:['#settings-calendar-head'],action:'Next',next:'aShare',back:'aBackup'},
+      aCalendarImport:{title:'Import your calendar',copy:'Import .ics files from Google, Apple, or Outlook, a calendar PDF, or sync phone calendars in the phone app. Everything stays on this device as timed meetings the planner works around; meeting minutes can count toward a habit and all-day events can become tasks.',target:['#settings-calendar-head'],action:'Next',next:'aShare',back:'aBackup'},
       aShare:{title:'Share a screen, or share one Ting',copy:'Pair a second device by QR as a personal clone (two-way sync), shared items only, or a glance display for a fridge or tablet, and revoke anytime. Or invite one person to track a single Ting separately. Both are encrypted before leaving this device.',target:['#settings-agenda-head'],action:'Next',next:'aCleanup',back:'aCalendarImport'},
       aCleanup:{title:'Keep only what stays useful',copy:'Choose how long completed tasks and habit history remain, or clean now. Reset app settings restores defaults without deleting Tings or entries, and Find in settings searches any option. About → Privacy explains every cloud-up mark; Help and samples are always there too.',target:['#settings-cleanup-head'],action:'Finish chapter',command:'chapterDone',back:'aShare'},
       aOptimizer:{title:'Choose speed or tighter packing',copy:'Open the Advanced section and try the optimizer toggle — Smarter packing fits more into tight days; Fast answers instantly.',target:['#settings-advanced-head'],hint:'Open Advanced',locked:true,back:hasReminders ? 'aReminders' : 'aAppearance'},
@@ -1086,7 +1038,6 @@
     active = false;
     summaryCheckToken += 1;
     summaryChecking = false;
-    clearSummaryCountdown();
     swipedLeft = false;
     swipedRight = false;
     swipePreviewNote = '';
@@ -1157,13 +1108,6 @@
           ${compact && index < m.steps.length - 1 ? '<i class="tings-step-arrow ti ti-arrow-narrow-right" aria-hidden="true"></i>' : ''}
         </li>`).join('')}</ol>` : '';
     const copyHtml = `<p class="tings-coach-copy" id="tings-coach-copy">${m.copy}</p>`;
-    const countdownHtml = m.countdown > 0 ? `
-      <div class="tings-coach-meter" role="status" aria-live="polite" data-coach-countdown>
-        <div class="tings-coach-meter-row">
-          <span class="tings-coach-meter-label"><i class="ti ti-download" aria-hidden="true"></i>Starting download in <strong data-coach-countdown-num>${m.countdown}</strong>…</span>
-        </div>
-        <span class="tings-coach-meter-track" aria-hidden="true"><i data-coach-countdown-bar style="width:${Math.round((m.countdown / 3) * 100)}%"></i></span>
-      </div>` : '';
     const downloadHtml = Number.isFinite(m.downloadProgress) ? `
       <div class="tings-coach-meter is-downloading" role="status" aria-live="polite" data-coach-download>
         <div class="tings-coach-meter-row">
@@ -1203,7 +1147,7 @@
         </figure>
       </div>` : ''}
       ${m.overlayHint ? `<p class="tings-coach-overlay-hint" role="status">${m.overlayHint}</p>` : ''}
-      ${compact ? `${stepsHtml}${copyHtml}` : `${copyHtml}${countdownHtml}${downloadHtml}${chaptersHtml}${noteHtml}${stepsHtml}`}
+      ${compact ? `${stepsHtml}${copyHtml}` : `${copyHtml}${downloadHtml}${chaptersHtml}${noteHtml}${stepsHtml}`}
       ${m.hint ? `<p class="tings-coach-hint">${m.hint}</p>` : ''}
       ${(m.back || m.action || m.later) ? `<div class="tings-coach-actions">
         ${m.back ? `<button type="button" class="tings-coach-action secondary" data-coach-back>${exitPrompt ? 'Keep going' : 'Back'}</button>` : ''}
@@ -1220,7 +1164,6 @@
     if(stage === 'eDetailSummary'){
       summaryCheckToken += 1;
       summaryChecking = false;
-      clearSummaryCountdown();
     }
     if(stage === 'eLog' && sheetOpen('value-log-sheet'))discardValueLogSheet();
     // A field edited on the previous step must not carry its keyboard into
@@ -1760,7 +1703,6 @@
 
   function showExitPrompt(show){
     exitPrompt = show;
-    if(show)clearSummaryCountdown();
     document.activeElement?.blur();
     render();
     if(show)bubble?.querySelector('[data-coach-back]')?.focus({preventScroll:true});
@@ -1804,9 +1746,8 @@
     if(chapterBtn){startChapter(chapterBtn.dataset.coachChapter);return;}
     if(event.target.closest('[data-coach-later]')){
       const laterModel = model();
-      if(laterModel.laterCommand === 'stopAutoDownload'){
-        summaryDownloadDeclined = true;
-        clearSummaryCountdown();
+      if(laterModel.laterCommand === 'downloadAssistant'){
+        if(typeof assistantNeedleDownload === 'function')void assistantNeedleDownload();
         render();
         return;
       }
@@ -1877,7 +1818,6 @@
       return;
     }
     if(m.command === 'essentialsHome'){
-      clearSummaryCountdown();
       // Preserve any manual detail adjustment if the user visited another tab.
       const saveBtn = $('detail-save');
       if(saveBtn && !saveBtn.disabled){
@@ -2431,7 +2371,6 @@
     }
     if(stage === 'eDetailSummary'){
       if(!sheetOpen('detail-sheet')){
-        clearSummaryCountdown();
         if(interactive && !trackedItem()){
           if(habits().length){trackedHid = habits()[0].hid;setStage('eHomeCard');}
           else{trackedHid = '';setStage('eAdd');}
@@ -2447,7 +2386,7 @@
         || Boolean($('detail-ask-guides')?.contains(document.activeElement));
       const savedNow = Boolean($('detail-summary-thread')?.querySelector('[data-detail-proposal].is-retired .focus-kicker')?.textContent?.trim() === 'Saved');
       if(savedNow)summaryAssistantSaved = true;
-      const key = `${nav}|${info.phase}|${chatOpen ? 1 : 0}|${busy ? 1 : 0}|${askFocused ? 1 : 0}|${summaryAssistantSaved ? 1 : 0}|${summaryCountdown > 0 ? 1 : 0}|${summaryChecking ? 1 : 0}`;
+      const key = `${nav}|${info.phase}|${chatOpen ? 1 : 0}|${busy ? 1 : 0}|${askFocused ? 1 : 0}|${summaryAssistantSaved ? 1 : 0}|${summaryChecking ? 1 : 0}`;
       if(key !== summaryRenderKey){
         summaryRenderKey = key;
         render();
@@ -2895,10 +2834,8 @@
     optionCountAtStep = 0;
     breakableAtStep = null;
     lastAutoRevealed = '';
-    summaryCountdown = 0;
     summaryCheckToken += 1;
     summaryChecking = false;
-    summaryAutoDownloadOffered = false;
     summaryDownloadDeclined = false;
     summaryAssistantSaved = false;
     lastNeedlePhase = '';

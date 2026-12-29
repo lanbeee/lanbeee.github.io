@@ -445,7 +445,7 @@ function commitSampleHabits(samples,{setPresence = true, closeSheets = false, to
     refreshSampleHabitsSheet();
     return false;
   }
-  if(data.length + fresh.length > MAX_TINGS){
+  if(activeItemCount(data) + fresh.length > MAX_TINGS){
     alert(`${MAX_TINGS} habits max`);
     return false;
   }

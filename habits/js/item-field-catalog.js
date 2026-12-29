@@ -47,6 +47,7 @@ const ITEM_DETAIL_SEARCH_FIELDS = [
   ['detail-export','Export to calendar','download appointment phone alert'],
   ['detail-share-item','Share item','invite sharing'],
   ['detail-ask-ai','Change with AI','assistant edit artificial intelligence'],
+  ['detail-limit-planned','Put a limit on my agenda','limit reduce plan agenda count only'],
   ['detail-tap-session','Start with a tap','tap starts session timer tap to start tapping'],
   ['detail-snooze','Snooze or show','hide unhide hidden pause hours days weeks date dates calendar until skip multiple'],
   ['detail-delete','Remove item','delete undo'],

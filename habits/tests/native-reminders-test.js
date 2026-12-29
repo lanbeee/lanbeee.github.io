@@ -613,7 +613,7 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         });
         await page.evaluate(()=>document.getElementById('location-access-enable')?.click());
         await page.waitForFunction(()=>document.getElementById('location-permission-sheet')?.classList.contains('open'));
-        assert.match(await page.evaluate(()=>document.getElementById('location-permission-copy')?.textContent || ''),/Android will ask for permission next/);
+        assert.match(await page.evaluate(()=>document.getElementById('location-permission-copy')?.textContent || ''),/Your phone will ask for permission next/);
         await page.evaluate(()=>document.getElementById('location-permission-allow')?.click());
         await page.waitForFunction(()=>!document.getElementById('location-permission-sheet')?.classList.contains('open'));
         assert.equal(await page.evaluate(()=>window.__tingsFineRequests || 0),1);

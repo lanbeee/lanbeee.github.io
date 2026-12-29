@@ -344,7 +344,10 @@ function assert(cond,msg){
     assert(allItems.some(i => i.includes('Yoga')), 'Yoga (overdue, window closed) shown');
     assert(!allItems.some(i => i.includes('Run')), 'Run (in today section) NOT shown as missed');
     const tags = await page.$$eval('#slipped-sheet .dropped-tag', els => els.map(el => el.textContent.trim()));
-    assert(tags.some(t => t.includes('today')), 'missed occurrence keeps its expected-day tag');
+    assert(!tags.includes('today'), 'rows do not repeat the day already named in the title');
+    assert(allItems.some(i => i.includes('Yoga') && i.includes('time has passed')), 'a row says why it is here');
+    const eyebrow = (await page.textContent('#slipped-sheet .sheet-eyebrow')).trim();
+    assert(/^\d+ missed/.test(eyebrow), `the heading count matches the pill when every row has passed (${eyebrow})`);
     await page.click('#slipped-close');
     await page.waitForTimeout(300);
   } else {
@@ -660,7 +663,7 @@ function assert(cond,msg){
   pill = await page.$('.dropped-pill');
   assert(Boolean(pill),'previously displayed anytime row appears as missed after a cold-plan drop');
   if(pill){
-    assert((await pill.textContent()).trim() === '1 missed','cold-plan drop adds exactly one missed item');
+    assert((await pill.textContent()).trim() === '1 to review','a dropped item that can still be done today is not called missed');
     await pill.click();
     await page.waitForSelector('#slipped-sheet.open .dropped-item');
     const names = await page.$$eval('#slipped-sheet .dropped-name',els=>els.map(el=>el.textContent.trim()));

@@ -28,6 +28,8 @@ function assert(ok, message){
       await route.fulfill({status:failModel && model ? 503 : 200,
         body:Buffer.from(model ? 'model-fixture' : 'wasm-fixture')}).catch(()=>{});
     });
+    // The runtime ships with the app; only the model comes from the network.
+    await page.route('**/lib/needle/needle.wasm',route=>route.fulfill({status:200,body:Buffer.from('wasm-fixture')}));
     await page.goto(BASE,{waitUntil:'load'});
     await waitForAssistant(page);
     assert(downloads === 0,'normal boot does not fetch model assets');
@@ -690,7 +692,8 @@ function assert(ok, message){
         return {name:record.name, passes:(session.timing.passes || []).map(pass => pass.family), changes:session.changes.map(change => change.field)};
       });
       assert(/mom/i.test(offline.name) && offline.passes.length > 0, `real Needle still reads one new task offline (${JSON.stringify(offline)})`);
-      assert(fetches === 2,'real model is downloaded once and reused after reload');
+      // The WASM runtime ships with the app, so only the weights are downloaded.
+      assert(fetches === 1,`real model is downloaded once and reused after reload (${fetches})`);
       await live.close();
     }else console.log('  skip: real Needle checks (set NEEDLE_MODEL_PATH and NEEDLE_WASM_PATH)');
     console.log(`\n${passed} passed`);

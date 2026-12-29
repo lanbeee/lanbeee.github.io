@@ -1085,6 +1085,38 @@ function assert(value,message){
       };
       const capturedLocks = weatherPlannerLocks(now).map(l => l.hid);
 
+      // The item already up slides with the clock and carries the packed rows
+      // behind it; fixed events and rows with room to spare keep their times.
+      const upNow = normalize([
+        {hid:'up',name:'Up now',type:'keepup',target:1,durationMinutes:5,priority:0,anywhereAllowed:true,createdAt:day-86400000},
+        {hid:'behind',name:'Behind',type:'keepup',target:1,durationMinutes:10,priority:2,anywhereAllowed:true,createdAt:day-86400000},
+        {hid:'roomy',name:'Roomy',type:'keepup',target:1,durationMinutes:10,priority:2,anywhereAllowed:true,createdAt:day-86400000}
+      ]);
+      save(upNow);
+      const upStart = now - 40 * 1000;
+      _homeRenderedWeek = {days:[{dayBase:day,timeline:[
+        {kind:'fill',i:0,start:upStart,end:upStart+5*60000},
+        {kind:'fill',i:1,start:upStart+5*60000,end:upStart+15*60000}
+      ]}]};
+      const slid = weatherPlannerLocks(now);
+      _homeRenderedWeek.days[0].timeline[1] = {kind:'fill',i:2,start:now+12*60000,end:now+22*60000};
+      const roomy = weatherPlannerLocks(now).find(lock=>lock.hid==='roomy');
+      const slidSettings = {...DEFAULT_SORT_SETTINGS,preset:'todayFirst',showWeekOnHome:true,agendaOptimizer:true,
+        showDueTasksInAgenda:true,showDueHabitsInAgenda:true,availabilityMinutes:[900,900,900,900,900,900,900],
+        blockedTimes:[{label:'work',days:[],start:Math.ceil((now-day)/60000)+25,end:1439}],
+        _weatherContext:{profiles:[],timezone:'America/New_York',samples:[],days:[],places:{},locks:slid,revision:'up-now-lock-test'}};
+      const pair = upNow.slice(0,2);
+      const placed = week=>(week.days?.[0]?.timeline || []).filter(row=>row.kind==='fill').map(row=>pair[row.i]?.hid).join();
+      const upNowLock = {
+        order:slid.map(lock=>lock.hid).join(),
+        startsNow:slid[0]?.start>=now && slid[0]?.start<now+60000,
+        packed:slid[1]?.start===slid[0]?.end,
+        roomyKept:roomy?.start===now+12*60000,
+        fast:placed(buildWeekAgenda(pair,{...slidSettings,agendaOptimizer:false},1)),
+        glpk:fastOnly ? null : placed(await buildWeekAgendaAsync(pair,slidSettings,1,{nativeLimitSeconds:4}))
+      };
+      save(items);
+
       // 2) Even if a breakable lock is injected, neither GLPK nor Fast drops Work or Prayer.
       const lockSettings = {
         ...DEFAULT_SORT_SETTINGS,
@@ -1173,12 +1205,17 @@ function assert(value,message){
         ? yardMin(await buildWeekAgendaAsync(outdoorItems, outdoorSettings, 1, { nativeLimitSeconds: 4 }))
         : null;
 
-      return { capturedLocks, fastLocked, glpkLocked, stalePlaced: Boolean(staleFit), fastYard, glpkYard };
+      return { capturedLocks, upNowLock, fastLocked, glpkLocked, stalePlaced: Boolean(staleFit), fastYard, glpkYard };
     } finally {
       _homeRenderedWeek = prevWeek;
       globalThis.Date = RealDate;
     }
   }, FAST_ONLY);
+  const {upNowLock} = breakableWeatherLock;
+  assert(upNowLock.order === 'up,behind' && upNowLock.startsNow && upNowLock.packed && upNowLock.roomyKept,
+    `the item already up slides with the clock and carries the packed rows behind it (${JSON.stringify(upNowLock)})`);
+  assert(upNowLock.fast === 'up,behind' && (FAST_ONLY || upNowLock.glpk === 'up,behind'),
+    `new weather keeps the item already up in both planners (${JSON.stringify(upNowLock)})`);
   assert(!breakableWeatherLock.capturedLocks.includes('work-lock') && breakableWeatherLock.capturedLocks.includes('call-lock'),
     'weatherPlannerLocks skips breakable rows while keeping imminent fixed-row locks');
   assert(breakableWeatherLock.fastLocked.workMin >= 250 && breakableWeatherLock.fastLocked.prayerPlaced,

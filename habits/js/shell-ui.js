@@ -535,7 +535,7 @@ function activityNextMoment(h,future){
   if(future.length)return {icon:'ti-calendar-event',label:entryWhen(future[0].ts)};
   if(h.type === 'zero')return {icon:'ti-shield-check',label:h.lastLog ? 'rebuilding' : 'clear'};
   if(!h.lastLog)return {icon:'ti-player-play',label:'ready'};
-  const due = dayStart(h.lastLog) + Math.max(1,effectiveTarget(h)) * 86400000;
+  const due = offsetCalendarDay(h.lastLog,Math.floor(Math.max(1,effectiveTarget(h)))) + (Math.max(1,effectiveTarget(h)) % 1) * 86400000;
   return {icon:'ti-calendar-time',label:entryWhen(due)};
 }
 

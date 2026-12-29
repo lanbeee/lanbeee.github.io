@@ -118,6 +118,16 @@ function toggleAnywhereChip(containerId){
     optional ? [] : selectedLocationTypesFrom(containerId));
 }
 
+function placeChipsChosen(containerId){
+  return selectedLocationIdsFrom(containerId).length > 0 || selectedLocationTypesFrom(containerId).length > 0;
+}
+
+// Picking the first place means "there", so it replaces anywhere; removing the
+// last one goes back to anywhere. Anywhere can still be turned on beside places.
+function anywhereAfterPlaceChange(containerId,hadPlace,hasPlace){
+  return hadPlace === hasPlace ? selectedAnywhereFrom(containerId) : !hasPlace;
+}
+
 function toggleLocationTypeChip(e){
   const btn = e.target.closest('.location-type-chip-btn[data-location-type]');
   if(!btn)return;
@@ -125,12 +135,14 @@ function toggleLocationTypeChip(e){
   if(!wrap)return;
   const key = btn.dataset.locationType;
   const current = new Set(selectedLocationTypesFrom(wrap.id));
+  const hadPlace = placeChipsChosen(wrap.id);
   if(current.has(key))current.delete(key);
   else current.add(key);
   const selectedIds = selectedLocationIdsFrom(wrap.id);
+  const hasPlace = selectedIds.length > 0 || current.size > 0;
   const anywhere = isLocationConditionControl(wrap)
-    ? (selectedIds.length === 0 && current.size === 0)
-    : selectedAnywhereFrom(wrap.id);
+    ? !hasPlace
+    : anywhereAfterPlaceChange(wrap.id,hadPlace,hasPlace);
   renderTagChips(wrap.id,selectedTopicsFrom(wrap.id),selectedIds,null,
     selectedLocationPrefsFrom(wrap.id),anywhere,[...current]);
   if(wrap.id === 'detail-place-chips')setDetailDirty();
@@ -494,6 +506,7 @@ function toggleLocationChip(e){
   if(!wrap)return;
   const level = btn.dataset.pref || '';
   const isOn = btn.classList.contains('on');
+  const hadPlace = placeChipsChosen(wrap.id);
   const preferenceOnly = wrap.dataset.locationChoiceMode === 'preference';
   // For regular habits, Preferred only ranks places already allowed. Other
   // regular views, including Allowed, cycle
@@ -527,7 +540,8 @@ function toggleLocationChip(e){
   }
   const selected = selectedLocationIdsFrom(wrap.id);
   const prefs = selectedLocationPrefsFrom(wrap.id);
-  renderTagChips(wrap.id,selectedTopicsFrom(wrap.id),selected,null,prefs,selectedAnywhereFrom(wrap.id));
+  renderTagChips(wrap.id,selectedTopicsFrom(wrap.id),selected,null,prefs,
+    anywhereAfterPlaceChange(wrap.id,hadPlace,placeChipsChosen(wrap.id)));
   if(wrap.id === 'detail-place-chips')setDetailDirty();
 }
 
@@ -2307,6 +2321,7 @@ function homeSearchAvailable(dataOverride = null){
   return data.some(h=>h.type === 'task' && isTaskDone(h));
 }
 
+let dockSettledWithoutSearch = false; // Home has shown a dock without Search this visit
 // RENDER: toggle overview and Search from the settled Home presentation.
 // Search results never overwrite the cached unsearched count, so narrowing a
 // query cannot make its own control disappear.
@@ -2319,6 +2334,16 @@ function updateSortButton(settled = false,dataOverride = null){
   const canSearch = homeSearchAvailable(data);
   $('open-overview').classList.toggle('is-hidden',count < 1);
   $('open-overview').disabled = count < 1;
+  // `settled` is false while booting, so a list that starts out searchable
+  // keeps the dock centered; only a mid-visit arrival holds its neighbors still.
+  const dock = $('open-search').closest('.bottom-nav');
+  if(!canSearch){
+    dock?.classList.remove('search-arrived');
+    if(settled && count)dockSettledWithoutSearch = true;
+  }else if(dockSettledWithoutSearch){
+    dock?.classList.add('search-arrived');
+    dockSettledWithoutSearch = false;
+  }
   $('open-search').classList.toggle('is-hidden',!canSearch);
   $('open-search').disabled = !canSearch;
   const barOverview = $('bar-open-overview');
@@ -2960,7 +2985,7 @@ function pendingAutoMarkWindow(h,now = Date.now()){
     : (h.eventTime != null
       ? h.eventTime
       : (h.dueDate !== null
-        ? dayStart(h.dueDate) - habitEarlyWindowDays(h) * 86400000
+        ? offsetCalendarDay(h.dueDate,-habitEarlyWindowDays(h))
         : null));
   if(trigger == null)return null;
   const delayMs = Math.max(0,Number(h.autoMarkMinutes) || 0) * 60000;
@@ -3147,7 +3172,7 @@ function appointmentStatusPill(row){
   const text = [row.appointmentConflict,
     row.appointmentUnplacedMinutes > 0 ? `${compactHomeDuration(row.appointmentUnplacedMinutes)} still not scheduled` : '']
     .filter(Boolean).join(' · ');
-  return text ? `<span class="context-pill" title="${escapeHtml(text)}"><i class="ti ti-alert-triangle" aria-hidden="true"></i>${escapeHtml(text)}</span>` : '';
+  return text ? `<span class="context-pill" title="${escapeHtml(text)}"><i class="ti ti-alert-triangle" aria-hidden="true"></i><span class="context-pill-text">${escapeHtml(text)}</span></span>` : '';
 }
 
 function agendaCardPill(row,h = null,now = Date.now(),modeOverride = null){
@@ -3181,12 +3206,13 @@ function weatherCardPill(row,h = null){
   const status = assessment?.status || 'unknown';
   const minimal = typeof isMinimalMode === 'function' ? isMinimalMode() : Boolean(sortSettings?.minimalMode);
   if(!minimal){
-    const show=typeof weatherItemShowsAmbient === 'function' ? weatherItemShowsAmbient(h) : Boolean(h.showWeather);
-    if(show && typeof weatherPeriodPillHtml==='function'){
-      const period=weatherPeriodPillHtml(row.start,row.end,settings,{
-        locationId:typeof weatherDisplayLocationId === 'function' ? weatherDisplayLocationId(h,row) : null,
-        assessment,interactive:true,hid:h.hid || ''
-      });
+    const show=weatherItemShowsAmbient(h);
+    const warns=!show && weatherEventWarns(h,row,settings);
+    if(show || warns){
+      const at=warns ? row.locationId : weatherDisplayLocationId(h,row);
+      const options={assessment,interactive:true,hid:h.hid || ''};
+      const period=weatherPeriodPillHtml(row.start,row.end,settings,{...options,locationId:at})
+        || (warns ? weatherPeriodPillHtml(row.start,row.end,settings,options) : '');
       if(period)return period;
     }
   }
@@ -3212,14 +3238,14 @@ function targetDayForEarly(h){
   if(plan)return dayStart(plan);
   if(h.lastLog === null)return nextEligibleDate(h,Date.now());
   const target = Math.max(MIN_RHYTHM_DAYS,Number(h.target) || 7);
-  const rawTarget = dayStart(h.lastLog) + target * 86400000;
+  const rawTarget = offsetCalendarDay(h.lastLog,Math.floor(target)) + (target % 1) * 86400000;
   if(!hasDaySchedule(h))return rawTarget;
   return nextEligibleDate(h,rawTarget) || rawTarget;
 }
 
 function nextPreferredOnOrAfter(h,fromTs,limitTs){
   if(!hasPreferredDays(h))return null;
-  for(let ts = dayStart(fromTs);ts <= limitTs;ts += 86400000){
+  for(let ts = dayStart(fromTs);ts <= limitTs;ts = offsetCalendarDay(ts,1)){
     if((!hasDaySchedule(h) || isDateEligibleForHabit(h,ts)) && isPreferredDay(h,ts))return ts;
   }
   return null;
@@ -3257,7 +3283,7 @@ function canDoEarlyToday(h,targetTs){
   if(h.lastLog === null)return true;
   const flex = habitEarlyWindowDays(h);
   if(flex <= 0)return false;
-  return today >= dayStart(targetTs) - flex * 86400000;
+  return today >= offsetCalendarDay(targetTs,-flex);
 }
 
 function earlyReason(data,i,settings){
@@ -3363,7 +3389,7 @@ function earlyCardPill(reason){
 // opens directions from "here" in maps. Native legs also expose the destination's
 // reminders in the editor, with duration editing disabled. Saved-place legs keep
 // tap-to-edit; directions are available in the travel editor.
-function appendHomeTravelCard(list,fromId,toId,startTs,destination=null,dayKey=null){
+function appendHomeTravelCard(list,fromId,toId,startTs,destination=null,dayKey=null,lateMinutes=0){
   if(!list || !fromId || !toId || fromId === toId)return;
   const fromCurrent = fromId === CURRENT_COORD_ID;
   const to = typeof locationById === 'function' ? locationById(toId) : null;
@@ -3386,19 +3412,21 @@ function appendHomeTravelCard(list,fromId,toId,startTs,destination=null,dayKey=n
   }
   const mins = Math.max(1,Math.round((edge.seconds || 0) / 60));
   const toName = to ? to.name : 'next';
-  const depart = startTs ? `leave by ${compactHomeTime(startTs)} · ` : '';
+  const late = lateMinutes > 0;
+  const lateText = late ? `Arrives ${compactHomeDuration(lateMinutes)} late` : '';
+  const depart = late ? `${lateText} · ` : startTs ? `leave by ${compactHomeTime(startTs)} · ` : '';
   const weather = sortSettings?.showWeatherOnTravel && typeof weatherPeriodPillHtml==='function'
     ? weatherPeriodPillHtml(startTs,startTs+mins*60000,sortSettings,{locationId:toId,className:'travel-weather-pill'}) : '';
   const travelEl = document.createElement('button');
   travelEl.type = 'button';
-  travelEl.className = `travel-card${edited ? ' is-edited' : ''}${fromCurrent ? ' is-from-current' : ''}`;
+  travelEl.className = `travel-card${edited ? ' is-edited' : ''}${fromCurrent ? ' is-from-current' : ''}${late ? ' is-late' : ''}`;
   travelEl.dataset.travelFrom = fromId;
   travelEl.dataset.travelTo = toId;
   if(Number.isFinite(startTs))travelEl.dataset.agendaStart = String(Math.round(startTs / 60000));
-  travelEl.setAttribute('aria-label',`travel time ${fromName} to ${toName}`);
-  travelEl.innerHTML = `<span class="timeline-card-icon"><i class="ti ti-route" aria-hidden="true"></i></span>${timelineCardCopyHtml(`${compactHomeDuration(mins)} travel`,`${depart}${escapeHtml(fromName)} → ${escapeHtml(toName)}`,weather)}${edited ? '<i class="ti ti-pencil travel-edit-mark" aria-label="custom time"></i>' : ''}${fromCurrent ? '' : '<i class="ti ti-chevron-right timeline-card-chevron" aria-hidden="true"></i>'}`;
+  travelEl.setAttribute('aria-label',`travel time ${fromName} to ${toName}${late ? `, ${lateText}` : ''}`);
+  travelEl.innerHTML = `<span class="timeline-card-icon"><i class="ti ${late ? 'ti-alert-triangle' : 'ti-route'}" aria-hidden="true"></i></span>${timelineCardCopyHtml(`${compactHomeDuration(mins)} travel`,`${depart}${escapeHtml(fromName)} → ${escapeHtml(toName)}`,weather)}${edited ? '<i class="ti ti-pencil travel-edit-mark" aria-label="custom time"></i>' : ''}${fromCurrent ? '' : '<i class="ti ti-chevron-right timeline-card-chevron" aria-hidden="true"></i>'}`;
   const weatherLabel=travelEl.querySelector('.weather-period-pill')?.getAttribute('aria-label');
-  if(weatherLabel)travelEl.setAttribute('aria-label',`travel time ${fromName} to ${toName}, ${weatherLabel}`);
+  if(weatherLabel)travelEl.setAttribute('aria-label',`travel time ${fromName} to ${toName}${late ? `, ${lateText}` : ''}, ${weatherLabel}`);
   list.appendChild(travelEl);
   const go = ()=>openTravelLegInMaps(toId);
   // Saved-place legs open the editor immediately. A live-GPS leg has an
@@ -3419,8 +3447,8 @@ function homeExtraRowVisible(){
 }
 
 // RENDER: a travel leg always uses the card surface.
-function appendHomeExtraTravel(list,fromId,toId,startTs,destination=null,dayKey=null){
-  appendHomeTravelCard(list,fromId,toId,startTs,destination,dayKey);
+function appendHomeExtraTravel(list,fromId,toId,startTs,destination=null,dayKey=null,lateMinutes=0){
+  appendHomeTravelCard(list,fromId,toId,startTs,destination,dayKey,lateMinutes);
 }
 
 // PURE: leave-by for a saved→saved (or here→saved) home travel card.
@@ -3497,8 +3525,8 @@ function cancelHomeBlockedRow(row){
   if(!row)return;
   lockBlockedCardActivation();
   const dayKey = dateKey(row.start);
-  const startMin = row.blockStartMin != null ? row.blockStartMin : (row.startMin != null ? row.startMin : Math.round((row.start - dayStart(row.start)) / 60000));
-  const endMin = row.blockEndMin != null ? row.blockEndMin : (row.endMin != null ? row.endMin : Math.round((row.end - dayStart(row.start)) / 60000));
+  const startMin = row.blockStartMin != null ? row.blockStartMin : (row.startMin != null ? row.startMin : Math.round(dayMinute(dayStart(row.start),row.start)));
+  const endMin = row.blockEndMin != null ? row.blockEndMin : (row.endMin != null ? row.endMin : Math.round(dayMinute(dayStart(row.start),row.end)));
   cancelBlockedInstance(dayKey,row.label,startMin,endMin);
   // Overnight blocks (end <= start) wrap past midnight: their full minute span
   // is (1440 − start + end), and cancelling the signature frees BOTH halves of

@@ -64,6 +64,10 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     assert(/mobile app/.test(everyday.browser.answer)&&!Object.keys(everyday.browser.patch).length,'browser explains native alarm support');
     assert(everyday.clock.answer&&!Object.keys(everyday.clock.patch).length,'a clock alarm never moves the task');
     assert(everyday.invalid.questions&&!Object.keys(everyday.invalid.patch).length,'negative resulting duration asks for clarification');
+    // Everything below covers the Needle job pipeline itself: routing, failures,
+    // retries and evidence. Everyday wordings are read before Needle, and have
+    // their own tests, so they are switched off here.
+    await page.evaluate(()=>{window.assistantEverydayPlan=()=>null;});
     const compound=await page.evaluate(async()=>{
       const t=fieldTest;t.seed();const s=t.open('create');let active=0,max=0;const completed=[];
       const extract=async spec=>{active++;max=Math.max(max,active);await new Promise(r=>setTimeout(r,spec.jobId==='name'?20:2));active--;completed.push(spec.jobId||spec.family);return t.reply(spec);};

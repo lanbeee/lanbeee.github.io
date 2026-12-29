@@ -1053,7 +1053,8 @@ document.addEventListener('visibilitychange',()=>{
   // A quick app switch cannot make a schedule materially stale. Replanning on
   // every brief foreground transition blocked touch scrolling for the entire
   // Fast solve. Longer absences still get the normal freshness check.
-  const hiddenFor = _homeHiddenAt ? Date.now() - _homeHiddenAt : Infinity;
+  const movedZone = followTimeZone();
+  const hiddenFor = _homeHiddenAt && !movedZone ? Date.now() - _homeHiddenAt : Infinity;
   syncHeaderBrand();
   scheduleReopenRefresh(hiddenFor >= HOME_AGENDA_REFRESH_MS);
   if(typeof scheduleHouseholdAgendaPublish === 'function') scheduleHouseholdAgendaPublish(undefined,{ forceCompletionSync:true });

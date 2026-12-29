@@ -65,6 +65,7 @@ const ASSISTANT_FOCUS_FIELDS = [
   {id:'topics', label:'Topics', family:'organization', kinds:['habit','task','event'], persist:'topics', clear:true},
   {id:'pinned', label:'Pinned', family:'organization', kinds:['habit','task','event'], persist:'pinned', clear:false},
   {id:'snoozedUntil', label:'Snooze', family:'organization', kinds:['habit','task'], persist:'snoozedUntil', clear:true},
+  {id:'snoozedDates', label:'Skipped days', family:'organization', kinds:['habit','task'], persist:'snoozedDates', clear:true},
   {id:'sharedDisplay', label:'Shared display', family:'organization', kinds:['habit','task','event'], persist:'showOnSharedDisplay', clear:false},
   {id:'links', label:'Links', family:'organization', kinds:['habit','task','event'], persist:'links', clear:true},
 

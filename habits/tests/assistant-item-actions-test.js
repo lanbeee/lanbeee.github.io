@@ -400,11 +400,11 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     assert(counted.beforeSame&&!counted.action&&!counted.changes.length&&guidanceIds(counted)==='action:log,field:autoMarkMinutes',
       `count this as done asks for a log or automatic completion (${JSON.stringify(counted)})`);
     const countedDay=await turn('Count this as done yesterday');
-    assert(countedDay.beforeSame&&!countedDay.action&&guidanceIds(countedDay)==='action:log,field:autoMarkMinutes',
-      `count this as done yesterday asks before logging (${JSON.stringify(countedDay)})`);
-    const countedLog=await choose('Count this as done yesterday','action:log');
-    assert(countedLog.ok&&countedLog.action&&countedLog.action.ready&&countedLog.action.complete&&countedLog.action.complete.day==='2026-11-07',
-      `choosing the log uses yesterday (${JSON.stringify(countedLog)})`);
+    assert(countedDay.beforeSame&&countedDay.action&&countedDay.action.ready&&countedDay.button&&!countedDay.changes.length&&countedDay.action.complete.day==='2026-11-07',
+      `count this as done yesterday can only be a log, so it waits for the log button (${JSON.stringify(countedDay)})`);
+    const countedLog=await choose('Count this as done','action:log');
+    assert(countedLog.ok&&countedLog.action&&countedLog.action.ready&&countedLog.action.complete&&countedLog.action.complete.day==='2026-11-08',
+      `choosing the log uses today (${JSON.stringify(countedLog)})`);
     const countedMark=await choose('Count this as done','field:autoMarkMinutes');
     assert(!countedMark.action&&!countedMark.changes.length&&countedMark.asked.includes('autoMarkMinutes'),
       `choosing automatic completion asks for a length (${JSON.stringify(countedMark)})`);
@@ -418,23 +418,18 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
     assert(!earlyAsk.changes.length&&earlyAsk.asked.includes('earlyWindowDays'),
       `choosing early allowance does not set the duration (${JSON.stringify(earlyAsk)})`);
     const late=await turn('Make it 30 minutes so I am not late');
-    assert(late.beforeSame&&!late.changes.length&&guidanceIds(late)==='field:durationMinutes,field:delayAllowanceDays',
-      `a length beside late asks which one (${JSON.stringify(late)})`);
+    assert(late.beforeSame&&late.changes.length===1&&late.changes[0].field==='durationMinutes'&&late.changes[0].value===30&&!late.questions.length,
+      `a reason after a length is left out of the change (${JSON.stringify(late)})`);
     const eitherDays=await turn('Do it on either Monday or Wednesday');
-    assert(eitherDays.beforeSame&&!eitherDays.changes.length&&guidanceIds(eitherDays)==='field:allowedWeekdays,field:scheduleOptions',
-      `either weekday asks for days or alternatives (${JSON.stringify(eitherDays)})`);
-    const pickedDays=await choose('Do it on either Monday or Wednesday','field:allowedWeekdays');
-    assert(pickedDays.ok&&pickedDays.changes.length===1&&JSON.stringify(pickedDays.changes[0].value)==='[1,3]',
-      `choosing weekdays sets Monday and Wednesday (${JSON.stringify(pickedDays)})`);
+    assert(eitherDays.beforeSame&&eitherDays.changes.length===1&&JSON.stringify(eitherDays.changes[0].value)==='[1,3]'&&!eitherDays.questions.length,
+      `either weekday allows both days without a question (${JSON.stringify(eitherDays)})`);
     const alternate=await turn('Do this on alternate Mondays');
     assert(alternate.beforeSame&&!alternate.changes.length&&guidanceIds(alternate)==='field:allowedWeekdays,field:scheduleOptions',
       `alternate Mondays asks instead of failing (${JSON.stringify(alternate)})`);
     const eitherPlace=await turn('Do this at Home or at Work',{settings:{locations:places}});
-    assert(eitherPlace.beforeSame&&!eitherPlace.changes.length&&guidanceIds(eitherPlace)==='field:places,field:scheduleOptions',
-      `Home or Work asks for places or alternatives (${JSON.stringify(eitherPlace)})`);
-    const pickedPlaces=await choose('Do this at Home or at Work','field:places',{settings:{locations:places}});
-    assert(pickedPlaces.ok&&pickedPlaces.changes.length===1&&JSON.stringify([].concat(pickedPlaces.changes[0].value).sort())==='["home","work"]',
-      `choosing places assigns Home and Work (${JSON.stringify(pickedPlaces)})`);
+    const eitherPlaceIds=eitherPlace.changes.find(change=>change.field==='places');
+    assert(eitherPlace.beforeSame&&JSON.stringify([].concat(eitherPlaceIds?.value).sort())==='["home","work"]'&&!eitherPlace.questions.length,
+      `Home or Work allows both places without a question (${JSON.stringify(eitherPlace)})`);
     const distance=await turn('Walk 30 minutes within 2 kilometers of Home',{settings:{locations:places}});
     assert(distance.beforeSame&&!distance.changes.length&&guidanceIds(distance)==='field:durationMinutes,field:places',
       `a walk near Home asks for the length or the place (${JSON.stringify(distance)})`);

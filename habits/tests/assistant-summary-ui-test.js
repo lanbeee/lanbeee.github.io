@@ -511,7 +511,7 @@ async function runSummaryEditFlow(browser){
         const session = detailSummaryEnsureSession();
         const gate = new Promise(resolve => window.summaryRelease = resolve);
         assistantFocusTurn = summaryRealTurn;
-        window.summaryPending = detailSummaryRead(session, 'make it 25 minutes', {
+        window.summaryPending = detailSummaryRead(session, 'set the duration of each outing to 25 minutes', {
           rank:async () => ({ rankings:[] }), extract:async spec => {
             window.summaryReading = true; await gate;
             const [key, property] = Object.entries(spec.tool.parameters.properties)[0];

@@ -8,6 +8,16 @@ function escapeHtml(value){
   return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 }
 
+// PURE: "1 day", "3 days"
+function dayCount(n){
+  return `${n} day${Number(n) === 1 ? '' : 's'}`;
+}
+
+// PURE: "every day", "every 3 days"
+function everyDays(n){
+  return Number(n) === 1 ? 'every day' : `every ${n} days`;
+}
+
 function markSegments(value){
   const text = value.trim();
   if(Intl.Segmenter){

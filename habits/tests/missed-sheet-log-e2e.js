@@ -18,7 +18,7 @@ function base(props){
     allowedTimeStart:null, allowedTimeEnd:null, preferredTimeStart:null, preferredTimeEnd:null,
     lastLog:null, logs:[], emoji:'', pinned:false, sample:false, snoozedUntil:null,
     topics:[], allowedWeekdays:[], allowedMonthDays:[], preferredWeekdays:[], preferredMonthDays:[],
-    dueDate:at(0, 0), eventTime:null, hardDue:false, markDone:true, createdAt:Date.now(),
+    dueDate:at(0, 0), eventTime:null, hardDue:false, markDone:true, createdAt:Date.now() - 7 * 86400000,
     locationIds:[], priority:1
   }, props);
 }

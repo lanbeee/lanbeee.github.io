@@ -836,6 +836,7 @@ body.compact-mode .ting-card:has(.ting-info.no-trail) .pulse-btn .ti{font-size:2
   flex:0 1 auto;
 }
 .context-pill i{flex:0 0 auto;}
+.context-pill-text{min-width:0;overflow:hidden;text-overflow:ellipsis;}
 .context-pill i{font-size:10.5px;color:var(--text3);}
 .context-pill.plan{color:var(--purple-text);background:var(--purple-bg);border-color:transparent;}
 .context-pill.plan i{color:var(--purple-icon);}

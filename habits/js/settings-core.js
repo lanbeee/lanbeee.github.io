@@ -163,7 +163,8 @@ function captureAddDraftEdits(){
         weekdays:appt.weekdays,
         weekdaysEdited:appt.weekdaysEdited,
         ordinalWeekdays:appt.ordinalWeekdays,
-        until:appt.until
+        until:appt.until,
+        placeId:appt.placeId
       };
     }
     return;
@@ -223,10 +224,12 @@ function applyResolvedAddProfile(kind,type){
   const profile = resolveAddProfile(kind,type);
   addActiveBaseline = cloneAddValue(profile);
   if(kind === 'event' && typeof applyAddAppointmentDraft === 'function'){
-    const startDate = Object.prototype.hasOwnProperty.call(addSharedEdits,'date') && addSharedEdits.date
-      ? addSharedEdits.date : todayIso();
-    const startTime = Object.prototype.hasOwnProperty.call(addSharedEdits,'startTime') && addSharedEdits.startTime
-      ? addSharedEdits.startTime : minutesToTimeInput(540);
+    const chosenTime = Object.prototype.hasOwnProperty.call(addSharedEdits,'startTime') && addSharedEdits.startTime || '';
+    const chosenDate = Object.prototype.hasOwnProperty.call(addSharedEdits,'date') && addSharedEdits.date || '';
+    // A typed time without a date still means today, as it does for tasks.
+    const fallback = defaultEventStart(chosenDate || (chosenTime ? todayIso() : ''));
+    const startDate = fallback.startDate;
+    const startTime = chosenTime || fallback.startTime;
     applyAddAppointmentDraft({...(addEventDraft || {}),startDate,startTime});
     addEventBaseline = {startDate,startTime};
   }
@@ -261,7 +264,7 @@ function readAddProfile(){
   return {
     repeatMode:$('ting-repeat-mode').value,
     conditionTrigger:$('ting-condition-trigger').value,
-    conditionRadiusM:opportunityRadius({conditionRadiusM:$('ting-condition-radius').value}),
+    conditionRadiusM:readNearbyInput('ting-condition-radius'),
     weatherProfileValue:deferred ? (deferred.weatherProfileValue || '') : $('ting-weather-profile').value,
     weatherLocationId:deferred ? (deferred.weatherLocationId || '') : $('ting-weather-location').value,
     showWeather:deferred ? Boolean(deferred.showWeather) : $('ting-show-weather').getAttribute('aria-pressed') === 'true',
@@ -298,7 +301,7 @@ function syncAddEffortUi(){
 function applyAddProfile(profile){
   $('ting-repeat-mode').value = profile.repeatMode || 'routine';
   $('ting-condition-trigger').value = profile.conditionTrigger || 'weather';
-  $('ting-condition-radius').value = opportunityRadius(profile);
+  setNearbyInput('ting-condition-radius',opportunityRadius(profile));
   const moreHidden = Boolean($('add-more-options')?.hidden) && (profile.repeatMode || 'routine') !== 'opportunity';
   if(moreHidden){
     _addDeferredOptions = {

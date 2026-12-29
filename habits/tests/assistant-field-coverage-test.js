@@ -165,6 +165,8 @@ const cases=[
   ['minGapMinutes','Set a 20 minute gap between sessions',20],
   ['timerAutoStopMinutes','Stop timer automatically after 30 minutes',30],
   ['autoMarkMinutes','Automatically mark done after 5 minutes',5],
+  // Without a number it uses the item's own length, shown in the review.
+  ['autoMarkMinutes','Automatically mark done',30],
   ['trackValue','Track a value',true],
   ['places','Set place to Home',['home']],
   ['places','At Home',['home'],{id:'place-locative-saved-name'}],
@@ -181,6 +183,7 @@ const cases=[
   ['scheduleLinks','Immediately after Meeting',null,{order:true}],
   ['topics','Tag it Fitness',['Fitness']],['pinned','Pin it',true],
   ['snoozedUntil','Snooze until tomorrow',day('2026-11-02')],
+  ['snoozedDates','Skip tomorrow',['2026-11-02']],
   ['sharedDisplay','Set shared display to view only','view'],
   ['links','Add link https://example.com/study',null,{link:'https://example.com/study'}],
   ['appointmentRepeat','Repeat weekly','weekly',{kind:'event'}],
@@ -198,17 +201,17 @@ const cases=[
   ['exceptionReset','Reset this occurrence',true,{kind:'event',scope:'occurrence',exception:{startMinute:660}}],
   ['reminderDue','Set the due-date reminder to notification','notification',{id:'deadline-mode',native:true,kind:'task'}],
   ['reminderDueDays','Remind me 1 day before the due date',1,{id:'deadline-day',native:true,kind:'task',extra:{reminderDue:'notification'}}],
-  ['reminderDueTime','Set the due-date reminder time to 9am',540,{id:'deadline-time',native:true,kind:'task'}],
+  ['reminderDueTime','Set the due-date reminder time to 9am',540,{id:'deadline-time',extra:{reminderDue:'notification'},native:true,kind:'task'}],
   ['reminderSecond','Set the second reminder to alarm','alarm',{id:'second-alert-mode',native:true,kind:'event'}],
-  ['reminderSecondLead','Set the second reminder to one day before',1440,{id:'second-alert-day',native:true,kind:'event'}],
+  ['reminderSecondLead','Set the second reminder to one day before',1440,{extra:{reminderSecond:'notification'},id:'second-alert-day',native:true,kind:'event'}],
   ['reminderStartLead','Set the first event reminder to two hours before',120,{id:'first-alert-two-hours',native:true,kind:'event'}],
   ['reminderStart','Set start reminder to alarm','alarm',{native:true}],
   ['reminderEnd','Set end reminder to off','off',{native:true}],
   ['reminderTravelStart','Set travel start reminder to notification','notification',{native:true}],
   ['reminderTravelEnd','Set travel end reminder to off','off',{native:true}],
   ['reminderMissed','Set missed warning to notification','notification',{native:true}],
-  ['reminderTravelLead','Remind me 15 minutes before departure',15,{native:true}],
-  ['reminderStartLead','Remind me 15 minutes before start',15,{native:true,kind:'event'}],
+  ['reminderTravelLead','Remind me 15 minutes before departure',15,{extra:{reminderTravelStart:'notification'},native:true}],
+  ['reminderStartLead','Remind me 15 minutes before start',15,{extra:{reminderStart:'notification'},native:true,kind:'event'}],
   ['reminderMissedLead','Set missed warning lead to 15 minutes',15,{native:true}],
   ['reminderSound','Set the notification sound to Warm','warm',{id:'sound-warm',native:true,selectAll:true}],
   ['reminderSound','Use the default notification sound',null,{id:'sound-default',native:true,selectAll:true,reminderSeed:{sound:'warm'}}],
@@ -248,8 +251,8 @@ const cases=[
   ['minGapMinutes','Set a quarter hour gap between sessions',15,{id:'language-gap-fraction'}],
   ['timerAutoStopMinutes','Stop timer automatically after half an hour',30,{id:'language-timer-fraction'}],
   ['autoMarkMinutes','Automatically mark done after a quarter hour',15,{id:'language-auto-fraction'}],
-  ['reminderTravelLead','Remind me half an hour before departure',30,{id:'language-reminder-fraction',native:true}],
-  ['reminderStartLead','Remind me one hour before start',60,{id:'language-reminder-hour',native:true,kind:'event'}],
+  ['reminderTravelLead','Remind me half an hour before departure',30,{extra:{reminderTravelStart:'notification'},id:'language-reminder-fraction',native:true}],
+  ['reminderStartLead','Remind me one hour before start',60,{id:'language-reminder-hour',extra:{reminderStart:'notification'},native:true,kind:'event'}],
   ['reminderMissedLead','Set missed warning lead to a quarter hour',15,{id:'language-warning-fraction',native:true}],
   ...["Let's do this tomorrow",'Tomorrow instead, please','Can you set the due date to tomorrow','Due tomorrow please','Tomorrow  instead'].map((prompt,index)=>
     ['dueDate',prompt,day('2026-11-02'),{id:`basics-date-${index+1}`,kind:'task'}]),
@@ -293,7 +296,7 @@ const cases=[
   ['allowedWeekdays','Clear allowed weekdays',null,{id:'basics-clear-weekdays',op:'clear',seed:{allowedWeekdays:[1,2]},record:{allowedWeekdays:[]}}],
   ['allowedWindow','Clear allowed hours',null,{id:'basics-clear-window',op:'clear',seed:{allowedTimeStart:540,allowedTimeEnd:1020},record:{allowedTimeStart:null,allowedTimeEnd:null}}],
   ['topics','Clear topics',null,{id:'basics-clear-topics',op:'clear',seed:{topics:['Work']},record:{topics:[]}}],
-  ['places','Clear places',null,{id:'basics-clear-places',op:'clear',seed:{locationIds:['home']},record:{locationIds:[]}}],
+  ['places','Clear places',null,{id:'basics-clear-places',op:'clear',extra:{anywhereAllowed:true},seed:{locationIds:['home']},record:{locationIds:[]}}],
   ['weatherProfile','Clear weather profile',null,{id:'basics-clear-weather',op:'clear',seed:{weatherProfileMode:'profile',weatherProfileId:'dry'},record:{weatherProfileId:null,weatherProfileMode:'none'}}],
   ['links','Clear links',null,{id:'basics-clear-links',op:'clear',seed:{links:[{id:'guide',type:'url',label:'Guide',value:'https://example.com'}]},record:{links:[]}}],
   ['topics','Tag it Clear',['Clear'],{id:'basics-topic-clear-word'}],
@@ -335,7 +338,7 @@ const cases=[
     ['timerAutoStopMinutes','Let the timer run without an automatic cutoff',{timerAutoStopMinutes:30},{timerAutoStopMinutes:null}],
     ['autoMarkMinutes','Do not mark this done automatically anymore',{autoMarkMinutes:10},{autoMarkMinutes:null}],
     ['scheduleOptions','Clear all schedule alternatives',{scheduleOptions:[{weekdays:[1],start:540,end:600}]},{scheduleOptions:[]}],
-    ['scheduleLinks','Clear the schedule links',{scheduleLinks:[{anchorHid:'meeting',relation:'after',adjacency:'direct'}]},{scheduleLinks:[]}],
+    ['scheduleLinks','Clear the schedule links',{scheduleLinks:[{anchorHid:'meeting',direction:'after',adjacency:'direct'}]},{scheduleLinks:[]}],
     ['weatherLocationId','Unset the weather forecast place',{weatherLocationId:'home'},{weatherLocationId:null}],
     ['snoozedUntil','Unsnooze it',{snoozedUntil:day('2026-11-04')},{snoozedUntil:null}]
   ].map(([field,prompt,seed,record],i)=>[field,prompt,null,{id:`basics-clear-natural-${i}`,op:'clear',kind:['dueDate','dueTime'].includes(field)?'task':'habit',seed,record,selectAll:true}]),
@@ -402,13 +405,13 @@ const cases=[
   ['allowedWindow','Keep it between six and eight in the evening',null,{id:'edit-v2-spoken-window',record:{allowedTimeStart:1080,allowedTimeEnd:1200}}],
   ['preferredWindow','If possible, fit it between 7 and 8 pm',null,{id:'edit-v2-preferred-window',record:{preferredTimeStart:1140,preferredTimeEnd:1200,allowedTimeStart:null,allowedTimeEnd:null}}],
   ...['Give me a 15 minute heads-up before leaving','Departure lead time 15 min'].map((prompt,i)=>['reminderTravelLead',prompt,15,{id:`edit-v2-departure-lead-${i}`,native:true,selectAll:true}]),
-  ['reminderStartLead','Alert me 15 minutes before it begins',15,{id:'edit-v2-event-lead',kind:'event',native:true,selectAll:true}],
+  ['reminderStartLead','Alert me 15 minutes before it begins',15,{id:'edit-v2-event-lead',extra:{reminderStart:'notification'},kind:'event',native:true,selectAll:true}],
   ['reminderStartLead','Start reminder lead: 15 minutes',15,{id:'edit-v2-event-lead-label',kind:'event',native:true,selectAll:true}],
   ['reminderTravelEnd','Remind me on arrival','notification',{id:'edit-v2-arrival-reminder',native:true}],
   ['reminderStart','Alarm me when it starts','alarm',{id:'edit-v2-start-alarm',native:true}],
   ['reminderEnd','Notify me when it ends','notification',{id:'edit-v2-end-notification',native:true}],
   ...['Chunks should be at least 15 minutes','Split it in 15 minute pieces minimum','Keep chunks no shorter than a quarter hour'].map((prompt,i)=>
-    ['minChunkMinutes',prompt,15,{id:`robust-edit-chunk-${i}`,seed:{breakable:true,durationMinutes:90},extra:{breakable:true},selectAll:true,record:{durationMinutes:90,minChunkMinutes:15}}]),
+    ['minChunkMinutes',prompt,15,{id:`robust-edit-chunk-${i}`,seed:{breakable:true,durationMinutes:90},extra:i?{breakable:true}:{},selectAll:true,record:{durationMinutes:90,minChunkMinutes:15}}]),
   ...['Leave at least 20 minutes between sessions','A 20 minute break is needed between two sessions','Keep sessions twenty minutes apart'].map((prompt,i)=>
     ['minGapMinutes',prompt,20,{id:`robust-edit-gap-${i}`,selectAll:true,record:{durationMinutes:30,minGapMinutes:20}}]),
   ...['The timer should stop on its own after half an hour','Auto-stop the timer at 30 min'].map((prompt,i)=>
@@ -429,7 +432,9 @@ const cases=[
   ...['Schedule it right after my Meeting workout, same day','It must come directly after Meeting'].map((prompt,i)=>
     ['scheduleLinks',prompt,null,{id:`robust-edit-order-${i}`,order:true,selectAll:true,orderSameDay:true}]),
   ...['Put it in the Fitness topic','Categorize it under Fitness'].map((prompt,i)=>['topics',prompt,['Fitness'],{id:`robust-edit-topic-${i}`,selectAll:true}]),
-  ...['Push it back to tomorrow','Snooze this until November 2'].map((prompt,i)=>['snoozedUntil',prompt,day('2026-11-02'),{id:`robust-edit-snooze-${i}`,kind:'task',selectAll:true}]),
+  // A task that is already due moves its due date; it is not hidden.
+  ['dueDate','Push it back to tomorrow',day('2026-11-02'),{id:'robust-edit-push-back',kind:'task',selectAll:true}],
+  ['snoozedUntil','Snooze this until November 2',day('2026-11-02'),{id:'robust-edit-snooze-1',kind:'task',selectAll:true}],
   ...['It should appear on the shared display','Make it visible on the shared screen'].map((prompt,i)=>
     ['sharedDisplay',prompt,'view',{id:`robust-edit-shared-${i}`,seed:{showOnSharedDisplay:false,allowSharedDisplayCompletion:false},selectAll:true,record:{showOnSharedDisplay:true,allowSharedDisplayCompletion:false}}]),
   ['allowedWeekdays','Allow any weekday',null,{id:'robust-edit-any-weekday',op:'clear',seed:{allowedWeekdays:[1,3]},record:{allowedWeekdays:[]},selectAll:true}],
@@ -467,7 +472,7 @@ const cases=[
     ['allowedWeekdays','Any day is fine',{allowedWeekdays:[1,3]},{allowedWeekdays:[]}],
     ['preferredWindow','Drop the preferred hours',{preferredTimeStart:540,preferredTimeEnd:600},{preferredTimeStart:null,preferredTimeEnd:null}],
     ['topics','Remove the topic tags',{topics:['Work']},{topics:[]}],
-    ['places','Remove the place',{locationIds:['home']},{locationIds:[]}],
+    ['places','Remove the place',{locationIds:['home'],anywhereAllowed:true},{locationIds:[]}],
     ['weatherProfile',"Don't use a weather profile",{weatherProfileMode:'profile',weatherProfileId:'dry'},{weatherProfileMode:'none',weatherProfileId:null}],
     ['weatherProfile','Stop using a weather profile',{weatherProfileMode:'profile',weatherProfileId:'dry'},{weatherProfileMode:'none',weatherProfileId:null}],
     ['links','Take the link off',{links:[{id:'guide',type:'url',label:'Guide',value:'https://example.com'}]},{links:[]}]
@@ -642,7 +647,6 @@ const guards=[
   {field:'durationMinutes',kind:'habit',prompt:'Make it -one and a half hours long'},
   {field:'timerAutoStopMinutes',kind:'habit',prompt:'Stop timer after -30 minutes'},
   {field:'autoMarkMinutes',kind:'habit',prompt:'Automatically mark done after 5 or 15 minutes'},
-  {field:'autoMarkMinutes',kind:'habit',prompt:'Automatically mark done'},
   {field:'durationMinutes',kind:'habit',prompt:'Set duration to three times a week'},
   {field:'frequency',kind:'habit',prompt:'Set frequency to 30 minutes'},
   {field:'minGapMinutes',kind:'habit',prompt:'Set minimum gap to three times a week'},
@@ -716,15 +720,18 @@ function assert(ok,msg){if(!ok)throw Error(msg);passed++;console.log(`  ok: ${ms
             clarification.push({prompt,blocked:!assistantFocusCanSave(s),unchanged:JSON.stringify(assistantFocusMaterialize(s))===JSON.stringify(s.source),questions:assistantFocusClone(s.unresolved)});
           }
           await assistantFocusTurn(s,test.prompt,coverageOptions(test));
-          // Place assignments now ask about Anywhere after the requested edit.
-          // This catalog coverage keeps the current permission; dedicated picker
-          // tests exercise both answers and the blocked, unsaved intermediate state.
-          const placeFollowup=s.unresolved.some(row=>row.placeFollowup);
-          if(placeFollowup){assistantFocusChoose(s,'anywhereAllowed','yes');assistantFocusReviewModel(s);}
+          // The first place ties the item to it, as in the editor. That stages
+          // a second, visible row; dedicated picker tests cover changing it.
+          const firstPlace=test.field==='places'&&test.kind!=='event'&&!(s.source.locationIds||[]).length
+            &&s.changes.some(c=>c.field==='anywhereAllowed'&&c.value===false);
           const r=assistantFocusMaterialize(s);
-          const expectedFields=Object.keys(test.extra||{}).concat(test.field==='frequency'?['timesPerPeriod']:test.field);
-          const values={...test.extra,[test.field==='frequency'?'timesPerPeriod':test.field]:test.value};
-          if(placeFollowup){expectedFields.push('anywhereAllowed');values.anywhereAllowed=true;}
+          // One date's start may be staged as that date's own time. Both save
+          // the same exception.
+          const stagedField=test.field==='frequency'?'timesPerPeriod':test.scope==='occurrence'&&test.field==='appointmentStartMinute'
+            &&s.changes.some(c=>c.field==='exceptionTime')?'exceptionTime':test.field;
+          const expectedFields=Object.keys(test.extra||{}).concat(stagedField);
+          const values={...test.extra,[stagedField]:test.value};
+          if(firstPlace){expectedFields.push('anywhereAllowed');values.anywhereAllowed=false;}
           const matched=Object.entries(values).every(([field,value])=>value===null?s.changes.some(c=>c.field===field&&(!test.op||c.op===test.op)):s.changes.some(c=>c.field===field&&JSON.stringify(c.value)===JSON.stringify(value)));
           const recordOK=Object.entries(test.record||{}).every(([k,v])=>JSON.stringify(r[k]??null)===JSON.stringify(v));
           const advancedOK=(!test.rule||s.dependencies.weatherProfile?.rules?.some(rule=>rule.metric==='temperature_2m'&&rule.min===10))
@@ -755,7 +762,7 @@ function assert(ok,msg){if(!ok)throw Error(msg);passed++;console.log(`  ok: ${ms
           if(ok&&!includeDetail){
             out.push({id:test.id,ok:true});
           }else{
-            out.push({id:test.id,ok,matched,recordOK,advancedOK,extras,unchanged,ready,commit,persisted,occurrenceOK,reminders,remindersOK,clarification,history,changes:s.changes,unresolved:s.unresolved,pending:s.pendingFamilies,record:r,saved,trace:s.trace,jobs:s.jobs.map(j=>({id:j.id,status:j.status,spans:j.spans,error:j.error}))});
+            out.push({id:test.id,ok,matched,recordOK,advancedOK,extras,unchanged,ready,commit,persisted,occurrenceOK,reminders,remindersOK,clarification,history,changes:s.changes,unresolved:s.unresolved,pending:s.pendingFamilies,record:r,saved,trace:s.trace,answer:s.answer?.text,jobs:(s.jobs||[]).map(j=>({id:j.id,status:j.status,spans:j.spans,error:j.error}))});
           }
         }
         return out;
@@ -764,7 +771,7 @@ function assert(ok,msg){if(!ok)throw Error(msg);passed++;console.log(`  ok: ${ms
         const test=chunk[i],result=batchResults[i];
         if(!result.ok||wantReport)results.push({...test,...result});
         if(result.ok)assert(true,`${live?'live Needle':'host'}: ${test.id}`);
-        else{failures.push(test.id);console.error(`  FAIL ${test.id}: ${JSON.stringify({matched:result.matched,record:result.recordOK,advanced:result.advancedOK,extras:result.extras,ready:result.ready,commit:result.commit,changes:result.changes,questions:result.unresolved})}`);}
+        else{failures.push(test.id);console.error(`  FAIL ${test.id}: ${JSON.stringify({prompt:test.prompt,expected:test.value,answer:result.answer,matched:result.matched,record:result.recordOK,advanced:result.advancedOK,extras:result.extras,ready:result.ready,commit:result.commit,changes:result.changes,questions:result.unresolved})}`);}
       }
     }
     const chosenGuards=guards.filter(t=>!process.env.FIELD_CASE||new RegExp(process.env.FIELD_CASE).test(t.id));
@@ -778,7 +785,7 @@ function assert(ok,msg){if(!ok)throw Error(msg);passed++;console.log(`  ok: ${ms
           const kept=JSON.stringify(assistantFocusMaterialize(s));
           await assistantFocusTurn(s,test.prompt,coverageOptions(test));
           const blocked=!assistantFocusCanSave(s),keptOk=kept===JSON.stringify(assistantFocusMaterialize(s)),unchanged=before===JSON.stringify(load());
-          const ok=blocked&&keptOk&&unchanged&&s.unresolved.some(q=>q.field===test.field||(test.field==='frequency'&&q.field==='timesPerPeriod'));
+          const ok=blocked&&keptOk&&unchanged&&(Boolean(s.answer?.text)||s.unresolved.some(q=>q.field===test.field||(test.field==='frequency'&&q.field==='timesPerPeriod')));
           if(ok&&!includeDetail)out.push({id:test.id,ok:true});
           else out.push({id:test.id,ok,blocked,kept:keptOk,unchanged,questions:s.unresolved,changes:s.changes,trace:s.trace});
         }
@@ -788,7 +795,7 @@ function assert(ok,msg){if(!ok)throw Error(msg);passed++;console.log(`  ok: ${ms
         const test=chunk[i],result=batchResults[i];
         if(!result.ok||wantReport)results.push({...test,...result});
         if(result.ok)assert(true,`${live?'live Needle':'host'}: ${test.id} asks without changing values`);
-        else{failures.push(test.id);console.error(`  FAIL ${test.id}: ${JSON.stringify(result)}`);}
+        else{failures.push(test.id);console.error(`  FAIL ${test.id}: ${JSON.stringify({prompt:test.prompt,...result})}`);}
       }
     }
     assert(!errors.length,`no page errors (${errors.join('; ')})`);

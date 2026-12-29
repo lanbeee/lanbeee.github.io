@@ -404,7 +404,8 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       // Without Tier 2 ready, a Needle runtime crash keeps the Continue retry path.
       assistantLocalLlmState({phase:'missing'});
       const offlineRetry=llmTest.open('walk1');
-      await assistantFocusTurn(offlineRetry,'Make this 20 minutes long',llmTest.throwingOptions());
+      // Wording the everyday reader leaves to Needle, so the crash is reached.
+      await assistantFocusTurn(offlineRetry,'Set the duration of each outing to 20 minutes',llmTest.throwingOptions());
       const offlineCalls=window.__llmCalls.length;
       const offlineFieldJobs=(offlineRetry.jobs||[]).some(job=>job.status==='retryable_failed');
       const offlineContinuation=offlineRetry.continuationError;
@@ -415,7 +416,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         {text:'',toolCalls:[{id:'crash1',name:'patch_open_item',arguments:{edits:[{field:'durationMinutes',spanIndex:0}]}}]}
       ]);
       const rescuedRetry=llmTest.open('walk1');
-      await assistantFocusTurn(rescuedRetry,'Make this 20 minutes long',llmTest.throwingOptions());
+      await assistantFocusTurn(rescuedRetry,'Set the duration of each outing to 20 minutes',llmTest.throwingOptions());
       const rescuedCalls=window.__llmCalls.length;
       const rescuedStaged=rescuedRetry.changes.some(c=>c.field==='durationMinutes'&&c.value===20);
       const rescuedContinuation=rescuedRetry.continuationError;
@@ -504,7 +505,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
       window.TingsNative.localLlm.complete=async()=>{throw new Error('not enough memory');};
       const session=llmTest.open('walk1');
       session.changes.push({field:'durationMinutes',op:'set',value:40,source:'kept'});
-      const out=await assistantFocusTurn(session,'Why is this at 6pm?',llmTest.decliningOptions());
+      const out=await assistantFocusTurn(session,'Why is this habit so hard for me?',llmTest.decliningOptions());
       window.TingsNative.localLlm.complete=originalComplete;
       return {
         type:out&&out.type,
@@ -613,7 +614,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         &&!sParse.unresolved.length;
       const parsePromptHasHint=String(window.__llmCalls[0]?.messages?.[1]?.content||'').includes('Needs rescue:');
 
-      // 2. Partial Needle success ("Pin it, and snooze until the start of next month") keeps pinned and rescues snoozedUntil.
+      // 2. Partial Needle success ("Set pinned to on, and snooze until the start of next month") keeps pinned and rescues snoozedUntil.
       llmTest.reset();
       llmTest.script([
         {text:'',toolCalls:[{id:'pr2',name:'patch_open_item',arguments:{edits:[
@@ -621,7 +622,7 @@ function assert(ok,message){if(!ok)throw new Error(message);passed++;console.log
         ]}}]}
       ]);
       const sPartial=llmTest.open('walk1');
-      await assistantFocusTurn(sPartial,'Pin it, and snooze until the start of next month',needleAccept());
+      await assistantFocusTurn(sPartial,'Set pinned to on, and snooze until the start of next month',needleAccept());
       const partialMat=assistantFocusMaterialize(sPartial);
       const partialRescued=window.__llmCalls.length===1&&partialMat.pinned===true
         &&partialMat.snoozedUntil!=null&&!sPartial.unresolved.length;

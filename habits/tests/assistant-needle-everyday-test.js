@@ -53,7 +53,7 @@ const CASES = [
   { id: 'R08-silent-clarify', kind: 'habit', native: true, reminderSeed: { start: 'notification', end: 'alarm' }, prompt: 'Silent', check: r => r.unresolved.length === 1 && /turn off all reminders.*Silent/i.test(r.unresolved[0]) },
   { id: 'R09-stop-notifs-and-alarm', kind: 'habit', native: true, reminderSeed: { start: 'notification', end: 'alarm', missed: 'alarm' }, prompt: 'Stop notifications and alarm', check: r => r.changes.reminderStart === 'off' && r.changes.reminderEnd === 'off' && r.changes.reminderMissed === 'off' && !r.unresolved.length },
   { id: 'R10-remove-notif-and-alarm', kind: 'habit', native: true, reminderSeed: { start: 'notification', end: 'alarm' }, prompt: 'Remove notification and alarm', check: r => r.changes.reminderStart === 'off' && r.changes.reminderEnd === 'off' && r.changes.reminderMissed === 'off' && !r.unresolved.length },
-  { id: 'R11-when-next', kind: 'habit', prompt: 'When next ?', check: r => /Next on the schedule:/i.test(r.answer) && !r.unresolved.length },
+  { id: 'R11-when-next', kind: 'habit', prompt: 'When next ?', check: r => /Next on your agenda:/i.test(r.answer) && !r.unresolved.length },
 
   // Voice typing & item actions
   { id: 'A01-lock-done', kind: 'habit', prompt: 'Lock this as done', check: r => r.actions.length === 1 && r.actions[0].kind === 'log' && r.actions[0].ready && !r.unresolved.length },
@@ -136,16 +136,16 @@ const CASES = [
   { id: 'S07-not-urgent-guard', kind: 'task', prompt: 'Not urgent', check: r => r.changes.priority !== 0 },
 
   // Everyday questions
-  { id: 'Q01-when-next', kind: 'habit', prompt: 'When next?', check: r => /Next on the schedule:/i.test(r.answer) },
-  { id: 'Q02-next-time', kind: 'habit', prompt: 'Next time?', check: r => /Next on the schedule:/i.test(r.answer) },
-  { id: 'Q03-is-it-today', kind: 'habit', prompt: 'Is it today?', check: r => /Not scheduled for today|Yes — scheduled today/i.test(r.answer) },
-  { id: 'Q04-what-time-today', kind: 'habit', prompt: 'What time is it today?', check: r => /Not scheduled for today|Yes — scheduled today/i.test(r.answer) },
+  { id: 'Q01-when-next', kind: 'habit', prompt: 'When next?', check: r => /Next on your agenda:/i.test(r.answer) },
+  { id: 'Q02-next-time', kind: 'habit', prompt: 'Next time?', check: r => /Next on your agenda:/i.test(r.answer) },
+  { id: 'Q03-is-it-today', kind: 'habit', prompt: 'Is it today?', check: r => /^No, it isn’t on your agenda today\.|^(?:Yes, t|T)oday at /.test(r.answer) },
+  { id: 'Q04-what-time-today', kind: 'habit', prompt: 'What time is it today?', check: r => /^No, it isn’t on your agenda today\.|^(?:Yes, t|T)oday at /.test(r.answer) },
   { id: 'Q05-is-it-overdue', kind: 'task', seed: { dueDate: day('2026-12-10'), logs: [] }, prompt: 'Is it overdue?', check: r => /overdue by 2 days/i.test(r.answer) },
   { id: 'Q06-what-reminders', kind: 'habit', native: true, reminderSeed: { start: 'notification', missed: 'alarm', missedLeadMinutes: 5 }, prompt: 'What reminders are set?', check: r => /Start:.*Drop warning:/i.test(r.answer) },
   { id: 'Q07-is-breakable', kind: 'habit', seed: { breakable: true }, prompt: 'Is it breakable?', check: r => /split/i.test(r.answer) },
   { id: 'Q08-whats-schedule', kind: 'habit', prompt: "What's the schedule?", check: r => /Walk:/i.test(r.answer) },
   { id: 'Q09-done-today', kind: 'habit', prompt: 'Done today?', check: r => /Not yet today/i.test(r.answer) },
-  { id: 'Q10-last-time', kind: 'habit', prompt: 'Last time?', check: r => /Last completed/i.test(r.answer) },
+  { id: 'Q10-last-time', kind: 'habit', prompt: 'Last time?', check: r => /^Last done .+ at 10am/i.test(r.answer) },
 ];
 
 (async () => {

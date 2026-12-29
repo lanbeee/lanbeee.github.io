@@ -1669,10 +1669,10 @@ function assert(cond,msg){
   assert(/<script src="\.\/lib\/js\/leaflet\.js" defer><\/script>/.test(ownerHtml),'Leaflet JS is vendored from lib/js');
   assert(fs.existsSync(path.join(__dirname,'../css/vendor/tabler-icons.min.css')) && fs.existsSync(path.join(__dirname,'../lib/js/leaflet.js')),'vendored third-party assets exist in the repo');
   const calendarImport = fs.readFileSync(path.join(__dirname,'../js/calendar-import.js'),'utf8');
-  assert(/CALENDAR_PDF_JS_SRI = 'sha256-/.test(calendarImport),'pdf.js script is SRI-pinned');
-  assert(/CALENDAR_PDF_WORKER_SRI = 'sha256-/.test(calendarImport),'pdf.js worker is SRI-pinned');
-  assert(/script\.integrity = integrity/.test(calendarImport),'pdf.js loader applies the integrity hash');
-  assert(/sriMatches\(buf, integrity\)/.test(calendarImport),'pdf.js worker bytes are integrity-checked before the blob URL');
+  assert(/CALENDAR_PDF_JS = '\.\/lib\/js\/pdf\.min\.js'/.test(calendarImport) && /CALENDAR_PDF_WORKER = '\.\/lib\/js\/pdf\.worker\.min\.js'/.test(calendarImport),'pdf.js and its worker load from the bundle');
+  const vendoredSha = file => require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname,'../lib/js',file))).digest('base64');
+  assert(vendoredSha('pdf.min.js') === 'W1eZ5vjGgGYyB6xbQu4U7tKkBvp69I9QwVTwwLFWaUY=','bundled pdf.js matches the reviewed release');
+  assert(vendoredSha('pdf.worker.min.js') === '/qvfMJdw7SS7oxpUZ4Ns3Iz2OccFryfVK1hbBBu4Uns=','bundled pdf.js worker matches the reviewed release');
   assert(/isEvalSupported\s*:\s*false/.test(calendarImport),'pdf.js parsing disables its vulnerable dynamic-code path');
 
   const guardContext = await browser.newContext({ serviceWorkers:'block' });

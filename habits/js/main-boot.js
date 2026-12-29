@@ -297,6 +297,7 @@ function syncDetailConditionsLayout(optional){
 function syncDetailRepeatModeUi(type){
   const optional = type === 'keepup' && $('detail-repeat-mode').value === 'opportunity';
   $('detail-repeat-mode-row').hidden = !['keepup','reduce'].includes(type);
+  $('detail-limit-planned-row').hidden = type !== 'reduce';
   document.querySelector('[data-detail-repeat]').hidden = opportunityChoiceHidden(type === 'keepup');
   if(optional)$('detail-times').value = 1;
   $('detail-times').closest('label').hidden = optional;
@@ -350,6 +351,7 @@ document.querySelectorAll('[data-add-due]').forEach(button=>button.addEventListe
   const day = new Date();
   if(button.dataset.addDue === 'tomorrow')day.setDate(day.getDate() + 1);
   $('ting-due-date').value = button.dataset.addDue === 'none' ? '' : dateInputValue(day.getTime());
+  if(button.dataset.addDue === 'none')$('ting-due-time').value = '';
   syncTaskDueUi();
   if(typeof refreshAddAvailability === 'function')refreshAddAvailability();
 }));
@@ -541,7 +543,7 @@ function readAddRecord(){
     target,
     repeatMode:normalizeRepeatMode($('ting-repeat-mode').value,type),
     conditionTrigger:$('ting-condition-trigger').value,
-    conditionRadiusM:opportunityRadius({conditionRadiusM:$('ting-condition-radius').value}),
+    conditionRadiusM:readNearbyInput('ting-condition-radius'),
     lastLog:null,
     logs:[],
     emoji:cleanMark($('ting-emoji').value),
@@ -601,7 +603,7 @@ $('do-save').addEventListener('click',()=>{
   }
   if(typeof applyAutoEmoji === 'function')applyAutoEmoji({immediate:true});
   const data = load();
-  if(data.length >= MAX_TINGS){alert(`${MAX_TINGS} habits max`);return;}
+  if(activeItemCount(data) >= MAX_TINGS){alert(`${MAX_TINGS} habits max`);return;}
   if(addAppointmentMode && !validateAppointmentFields('add-appt'))return;
   const record = readAddRecord();
   if(isOpportunityHabit(record) && !record.locationIds.length && !(record.locationTypes && record.locationTypes.length)
@@ -652,12 +654,10 @@ function syncTaskDueUi(){
   const timeInput = $('ting-due-time');
   const clearTimeBtn = $('ting-due-time-clear');
   const hasDate = Boolean(dueInput.value);
-  if(!hasDate)timeInput.value = '';
-  timeInput.disabled = !hasDate;
   if(clearTimeBtn)clearTimeBtn.hidden = !timeInput.value;
   const hint = $('task-due-hint');
   hint.textContent = !hasDate
-    ? 'Stays in your list until you choose a date or finish it. Choose a date to set a start time.'
+    ? 'Stays in your list until you choose a date or finish it.'
     : timeInput.value
       ? $('ting-breakable').getAttribute('aria-pressed') === 'true'
         ? 'The first session starts at this time. Split sessions can pause and resume; time needed is the total.'
@@ -671,8 +671,15 @@ function syncTaskDueUi(){
   });
 }
 
-$('ting-due-date').addEventListener('input',syncTaskDueUi);
-$('ting-due-time')?.addEventListener('input',syncTaskDueUi);
+$('ting-due-date').addEventListener('input',()=>{
+  if(!$('ting-due-date').value)$('ting-due-time').value = '';
+  syncTaskDueUi();
+});
+$('ting-due-time')?.addEventListener('input',()=>{
+  // A start time without a date means today.
+  if($('ting-due-time').value && !$('ting-due-date').value)$('ting-due-date').value = dateInputValue(Date.now());
+  syncTaskDueUi();
+});
 $('ting-due-time-clear')?.addEventListener('click',()=>{
   $('ting-due-time').value = '';
   syncTaskDueUi();
@@ -1598,12 +1605,20 @@ $('detail-type-seg').addEventListener('click',e=>{
 $('detail-mode-seg').addEventListener('click',e=>{
   const opt = e.target.closest('[data-mode]');
   if(!opt)return;
-  setDetailTypeUi(modeToType(opt.dataset.mode));
+  const type = modeToType(opt.dataset.mode);
+  // Turning a habit into a limit usually means having less of it, so it starts
+  // off the agenda. The switch under the limit puts it back.
+  if(type === 'reduce' && detailTuneType() !== 'reduce')$('detail-limit-planned').setAttribute('aria-pressed','false');
+  setDetailTypeUi(type);
   setDetailDirty();
 });
 $('detail-pinned').addEventListener('click',function(){
   const pressed = this.getAttribute('aria-pressed') === 'true';
   this.setAttribute('aria-pressed',String(!pressed));
+  setDetailDirty();
+});
+$('detail-limit-planned').addEventListener('click',function(){
+  this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed') !== 'true'));
   setDetailDirty();
 });
 $('detail-tap-session').addEventListener('click',function(){
@@ -1991,6 +2006,7 @@ function applyDetailTuneToRecord(h,data){
   h.name = current.name.slice(0,60);
   h.type = current.type;
   h.repeatMode = normalizeRepeatMode(current.repeatMode,current.type);
+  h.trackOnly = Boolean(current.trackOnly);
   h.conditionTrigger = opportunityTrigger(current);
   h.conditionRadiusM = opportunityRadius(current);
   h.emoji = current.emoji;
@@ -2165,7 +2181,7 @@ $('detail-save').addEventListener('click',()=>{
     cancelPush(reminderSignature(h));
   }
   if(creating){
-    if(data.length >= (typeof MAX_TINGS === 'number' ? MAX_TINGS : 300)){
+    if(activeItemCount(data) >= (typeof MAX_TINGS === 'number' ? MAX_TINGS : 300)){
       if(typeof showToast === 'function')showToast(`${typeof MAX_TINGS === 'number' ? MAX_TINGS : 300} habits max`);
       return;
     }

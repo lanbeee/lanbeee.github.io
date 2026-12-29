@@ -422,7 +422,6 @@ async function eventAndOffPathQuickStart(browser){
   await primary(page,'eDetailSummary','eHomeCard');
   await page.locator('[data-coach-back]').click();
   await stage(page,'eDetailSummary');
-  assert(await page.locator('[data-coach-countdown]').count() === 0,'Back from Home reopens Summary without re-triggering the 3-2-1 download countdown');
   await primary(page,'eDetailSummary','eHomeCard');
   // Off-path tap on showcase step must be shielded, never flash detail open,
   // and gently nudge the primary button.
@@ -522,20 +521,21 @@ async function summaryAssistantAutoDownloadQuickStart(browser){
   await primary(page,'eRhythm','eSave');
   await page.locator('#do-save').click();
   await stage(page,'eDetailSummary',5000);
-  await page.waitForSelector('[data-coach-countdown]',{timeout:3000});
-  assert((await page.locator('[data-coach-countdown-num]').textContent()).trim() === '3','Summary assistant countdown starts at 3');
-  assert((await page.locator('[data-coach-later]').textContent()).trim() === 'Not now','user has a one-tap Not now button during the 3-2-1 countdown');
-  // Let the 3 -> 2 -> 1 countdown complete automatically (~3.1s).
-  await page.waitForFunction(()=>window.__coachDownloadCalls === 1,null,{timeout:4800});
+  await page.waitForSelector('[data-coach-later]',{timeout:3000});
+  assert((await page.locator('[data-coach-later]').textContent()).trim() === 'Download assistant' && /36\.3 MB/.test(await page.locator('#tings-coach-copy').textContent()),'Summary offers the assistant download and states its size');
+  await page.waitForTimeout(3300);
+  assert(await page.evaluate(()=>window.__coachDownloadCalls === 0),'the tour never starts a download by itself');
+  await page.locator('[data-coach-later]').click();
+  await page.waitForFunction(()=>window.__coachDownloadCalls === 1,null,{timeout:2000});
   await page.waitForSelector('[data-coach-download]',{timeout:2000});
-  assert((await page.locator('[data-coach-dl-pct]').textContent()).trim() === '15%','auto-download transitions cleanly into live progress');
+  assert((await page.locator('[data-coach-dl-pct]').textContent()).trim() === '15%','a tapped download transitions cleanly into live progress');
   await page.evaluate(()=>assistantNeedleState({phase:'downloading',progress:68,error:''}));
   assert((await page.locator('[data-coach-dl-pct]').textContent()).trim() === '68%','download progress updates live in place');
-  // Cancelling an in-progress download must NOT restart the 3-2-1 loop.
+  // Cancelling an in-progress download must not start another.
   await page.locator('#detail-summary-setup [data-needle-cancel]').click();
   await page.waitForSelector('[data-coach-download]',{state:'hidden',timeout:2000});
   await page.waitForTimeout(400);
-  assert(await page.locator('[data-coach-countdown]').count() === 0 && await page.evaluate(()=>window.__coachDownloadCalls === 1),'cancelling download does not restart the auto-download countdown');
+  assert(await page.evaluate(()=>window.__coachDownloadCalls === 1),'cancelling download does not restart it');
   // Finishing download switches the spotlight to the Summary assistant composer.
   await page.evaluate(()=>assistantNeedleState({phase:'downloaded',progress:100,error:''}));
   await page.waitForSelector('#detail-ask',{state:'visible',timeout:3000});
@@ -637,8 +637,7 @@ async function summaryAssistantAutoDownloadQuickStart(browser){
   await page.evaluate(()=>window.TingsCoach.stop());
   await page.close();
 
-  // 2. Stopping auto-download with "Not now" during the 3-2-1 countdown prevents
-  //    any download from starting.
+  // 2. Ignoring the offer never downloads anything.
   const page2 = await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
   await page2.addInitScript(()=>{localStorage.setItem('tings_coach_install_v2','done');});
   await page2.goto(coachUrl,{waitUntil:'load'});
@@ -658,12 +657,9 @@ async function summaryAssistantAutoDownloadQuickStart(browser){
   await primary(page2,'eRhythm','eSave');
   await page2.locator('#do-save').click();
   await stage(page2,'eDetailSummary',5000);
-  await page2.waitForSelector('[data-coach-countdown]',{timeout:3000});
-  await page2.locator('[data-coach-later]').click();
-  await page2.waitForSelector('[data-coach-countdown]',{state:'hidden',timeout:2000});
-  await page2.waitForTimeout(3300);
-  assert(await page2.evaluate(()=>window.__coachDownloadCalls === 0),'tapping Not now during 3-2-1 prevents automatic assistant download');
-  // Even after declining the assistant download, summary pills above #detail-summary-setup
+  await page2.waitForSelector('[data-coach-later]',{timeout:3000});
+  assert(await page2.evaluate(()=>window.__coachDownloadCalls === 0),'no download starts without a tap');
+  // While the download is only offered, summary pills above #detail-summary-setup
   // must stay directly clickable (matching the copy "tap any summary pill above").
   const declinedPillHit = await page2.evaluate(()=>{
     const pill = document.querySelector('#detail-summary [data-summary-field]');
@@ -673,7 +669,7 @@ async function summaryAssistantAutoDownloadQuickStart(browser){
     const hit = document.elementFromPoint(r.left + r.width / 2,r.top + r.height / 2);
     return hit === pill || pill.contains(hit);
   });
-  assert(declinedPillHit,'Summary pills stay directly clickable after declining assistant download');
+  assert(declinedPillHit,'Summary pills stay directly clickable while the download is offered');
   await page2.evaluate(()=>window.TingsCoach.stop());
   await page2.close();
 }

@@ -536,7 +536,7 @@ const FREEZE = `(() => {
             }
             if(ctx.name === 'habit'){
               const actions = {
-                'detail-app-add':'action-add-app', 'detail-timer-toggle':'action-timer',
+                'detail-app-add':'action-add-app', 'detail-limit-planned':'action-limit-planned', 'detail-timer-toggle':'action-timer',
                 'detail-export':'action-export', 'detail-share-item':'action-share', 'detail-ask-ai':'action-ask-ai',
                 'detail-delete':'action-delete', 'detail-calendar':'computed-calendar-history',
                 'detail-viz-seg':'computed-gap-history', 'detail-stats':'computed-progress-stats',

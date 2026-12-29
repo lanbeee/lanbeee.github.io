@@ -1490,7 +1490,7 @@ function openLocationPermissionSheet(){
   const copy = $('location-permission-copy');
   if(copy){
     copy.textContent = window.TingsNative?.isNative
-      ? 'Tings uses your location to mark where you are and shape today’s plan. GPS is used on this phone for presence. Driving route estimates send GPS coordinates to OSRM, an open routing service, including from here. Filling city the first time sends a coarse location to Photon or Nominatim — not your habit list. Android will ask for permission next.'
+      ? 'Tings uses your location to mark where you are and shape today’s plan. GPS is used on this phone for presence. Driving route estimates send GPS coordinates to OSRM, an open routing service, including from here. Filling city the first time sends a coarse location to Photon or Nominatim — not your habit list. Your phone will ask for permission next.'
       : isStandalonePwa()
       ? 'Tings uses your location to mark where you are and shape today’s plan. GPS is used on this phone for presence. Driving route estimates send GPS coordinates to OSRM, an open routing service, including from here. Filling city the first time sends a coarse location to Photon or Nominatim — not your habit list.'
       : 'Tings uses your location to mark where you are and shape today’s plan. Your browser will ask for permission next. GPS is used on this phone for presence. Driving route estimates send GPS coordinates to OSRM, an open routing service, including from here. Filling city the first time sends a coarse location to Photon or Nominatim — not your habit list.';

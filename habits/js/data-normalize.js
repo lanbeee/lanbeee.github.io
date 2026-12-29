@@ -357,6 +357,7 @@ function normalize(items){
       name: raw.name || '',
       type,
       repeatMode:normalizeRepeatMode(raw.repeatMode,type),
+      trackOnly:type === 'reduce' && raw.trackOnly === true,
       conditionTrigger:opportunityTrigger(raw),
       conditionRadiusM:opportunityRadius(raw),
       target: (type === 'zero' || type === 'task')
@@ -554,7 +555,7 @@ function endOfWeekDate(now = Date.now()){
   const base = dayStart(now);
   const weekday = new Date(base).getDay();
   const add = weekday === 0 ? 0 : 7 - weekday;
-  return base + add * 86400000;
+  return offsetCalendarDay(base,add);
 }
 // HYBRID-safe: clear a habit's one-off plan-by after an actual log fulfills it.
 function clearPlanByDateOnLog(h){
@@ -697,7 +698,7 @@ function appointmentOccurrence(h,key){
     const resolved = resolveAppointmentStartMinute(h, key, patch);
     if(!resolved)return null;
     if(resolved.dynamic){
-      start = dayStart(new Date(`${key}T12:00:00`).getTime()) + resolved.minute * 60000;
+      start = dayClock(dayStart(new Date(`${key}T12:00:00`).getTime()),resolved.minute);
     }else{
       const clock=new Date(`${key}T00:00:00`);clock.setHours(Math.floor(resolved.minute/60),resolved.minute%60,0,0);
       start = clock.getTime();

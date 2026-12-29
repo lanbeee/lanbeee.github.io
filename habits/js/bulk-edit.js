@@ -1115,7 +1115,7 @@ function bulkReminderNeeds(review){
 
 async function bulkEnsureReminderPermission(needs){
   const native = window.TingsNative;
-  if(!native?.isNative)return {ok:false,error:'Phone reminders are available in the Android app. Nothing was saved.'};
+  if(!native?.isNative)return {ok:false,error:'Phone reminders are available in the phone app. Nothing was saved.'};
   if(needs.dnd){
     const quiet = native.quiet;
     if(!quiet || typeof quiet.status !== 'function')return {ok:false,error:'Do Not Disturb is not available on this device. Nothing was saved.'};
@@ -1125,7 +1125,7 @@ async function bulkEnsureReminderPermission(needs){
     }
   }
   const api = native.notifications;
-  if((needs.display || needs.exact) && !api)return {ok:false,error:'Phone reminders are available in the Android app. Nothing was saved.'};
+  if((needs.display || needs.exact) && !api)return {ok:false,error:'Phone reminders are available in the phone app. Nothing was saved.'};
   if(needs.display){
     let permission = typeof api.permissions === 'function' ? await api.permissions() : null;
     if(permission?.display !== 'granted' && typeof api.requestPermissions === 'function')permission = await api.requestPermissions();

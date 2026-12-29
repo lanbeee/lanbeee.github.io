@@ -183,6 +183,13 @@ function weatherMetricValueToStored(metric,value){
   return n;
 }
 
+//PURE: a temperature range without the degree sign's unit. A dash next to a
+// minus sign is unreadable ("-6–-1°"), so ranges below zero use "to".
+function weatherTempRangeText(low,high){
+  if(low===high)return `${low}°`;
+  return low<0 || high<0 ? `${low}° to ${high}°` : `${low}–${high}°`;
+}
+
 //PURE: stored metric number → the display-unit number shown in rule fields
 // (rounded to a typable precision; storage keeps full precision).
 function weatherMetricDisplayValue(metric,value){
@@ -732,17 +739,45 @@ function weatherSamplesForDisplayInterval(context,start,end){
   return nearest && Math.abs(nearest.ts-start)<=90*60*1000 ? [nearest] : [];
 }
 
+// Keep what is up now and next in place while new weather re-plans the day.
+// The item already up slides with the clock, so rows packed behind it (and the
+// trips between them) slide too. Pinning only the later rows would leave a gap
+// too short for the current item and drop it.
 function weatherPlannerLocks(now = Date.now()){
   const data=typeof load==='function'?load():[];
   const limit=now+15*60*1000;
-  return weatherAgendaRows().filter(row=>{
-    const h=row && row.i!=null?data[row.i]:null;
+  const doing=typeof activeDoingNowHid==='function' ? activeDoingNowHid() : null;
+  const locks=[];
+  let free=now+15*1000;
+  for(const row of weatherLockRows()){
+    const h=row.i!=null?data[row.i]:null;
+    const start=Number(row.start),end=Number(row.end);
+    if(!(end>start) || end<=now || start>limit)continue;
+    const occurrence=row.kind==='fill' || row.kind==='scheduled';
+    if(row.kind!=='travel' && !(occurrence && h))continue;
     // Breakables are multi-chunk resources placed after fixed items in GLPK and
     // split across gaps in both engines; locking one by hid cannot protect a
     // single chunk without blocking or reordering other work.
-    return h && !h.breakable && (row.kind==='fill' || row.kind==='scheduled')
-      && Number(row.start)>=now && Number(row.start)<=limit && Number(row.end)>Number(row.start);
-  }).map(row=>({hid:data[row.i].hid,start:Number(row.start),end:Number(row.end)})).slice(0,24);
+    if(h?.breakable)continue;
+    if(row.kind==='scheduled' || (h && (agendaRowHasFixedStart({...row,h}) || h.hid===doing))){
+      free=Math.max(free,end);
+      if(start>=now)locks.push({hid:h.hid,start,end});
+      continue;
+    }
+    const from=Math.max(start,free);
+    free=from+end-start;
+    if(h)locks.push({hid:h.hid,start:from,end:free});
+  }
+  return locks.slice(0,24);
+}
+
+// Each day once: Home's sequence repeats the planner's own trips.
+function weatherLockRows(){
+  const days=typeof _homeRenderedWeek!=='undefined' && _homeRenderedWeek?.days;
+  const rows=Array.isArray(days)
+    ? days.flatMap(day=>day.homeDisplayedTimeline?.length ? day.homeDisplayedTimeline : (day.timeline || []))
+    : weatherAgendaRows();
+  return rows.filter(Boolean).sort((a,b)=>Number(a.start)-Number(b.start));
 }
 
 function weatherAgendaRows(){
@@ -764,7 +799,7 @@ function weatherLockedPlacement(fill,state,settings){
   const locks=settings?._weatherContext?.locks;
   if(!fill?.h?.hid || fill.h.breakable || !Array.isArray(locks))return null;
   return locks.find(lock=>lock.hid===fill.h.hid
-    && (!state?.dayBase || (lock.start>=state.dayBase && lock.start<state.dayBase+86400000))) || null;
+    && (!state?.dayBase || (lock.start>=state.dayBase && lock.start<dayEndOf(state.dayBase)))) || null;
 }
 
 const _weatherDayFormatters = new Map();
@@ -1005,7 +1040,7 @@ function weatherRollingRhythmQuotaSatisfied(candidate,state,dayStates=[]){
   const parts=typeof rhythmParts==='function' ? rhythmParts(h.target) : null;
   if(!parts || parts.times<=1 || parts.days<=1)return false;
   const end=dayStart(state.dayBase);
-  const start=end-(parts.days-1)*86400000;
+  const start=offsetCalendarDay(end,1-parts.days);
   const completionDays=new Set();
   if(typeof actualLogs==='function'){
     for(const ts of actualLogs(h.logs || [])){
@@ -1447,7 +1482,7 @@ function weatherTemperatureRange(summary){
   if(!bounds)return '';
   const low=weatherTempDisplay(bounds.low);
   const high=weatherTempDisplay(bounds.high);
-  return low===high ? `${low}°` : `${low}–${high}°`;
+  return weatherTempRangeText(low,high);
 }
 
 function weatherPeriodTemperatureRange(summary){
@@ -1461,7 +1496,7 @@ function weatherPeriodTemperatureRange(summary){
   if(longEnough && varied){
     const low=weatherTempDisplay(bounds.low);
     const high=weatherTempDisplay(bounds.high);
-    return low===high ? `${low}°` : `${low}–${high}°`;
+    return weatherTempRangeText(low,high);
   }
   if(Number.isFinite(Number(summary.apparentMean)))return `${weatherTempDisplay(Number(summary.apparentMean))}°`;
   return `${weatherTempDisplay(bounds.low)}°`;
@@ -1540,6 +1575,17 @@ function weatherPeriodPillHtml(start,end,settings,options={}){
     return `<button type="button" class="${escapeHtml(cls)}" data-weather-info="${escapeHtml(detail)}" data-weather-day="${dayBase}"${options.hid?` data-weather-hid="${escapeHtml(options.hid)}"`:''} title="${escapeHtml(detail)}" aria-label="${escapeHtml(detail)}">${inside}</button>`;
   }
   return `<span class="${escapeHtml(cls)}" title="${escapeHtml(detail)}" role="img" aria-label="${escapeHtml(detail)}">${inside}</span>`;
+}
+
+// PURE: an event away from home cannot move, so say when it will be wet there.
+function weatherEventWarns(h,row,settings,now=Date.now()){
+  if(!isEventItem(h) || !row?.locationId || Number(row.end)<=now)return false;
+  const place=weatherLocationById(row.locationId,settings);
+  if(!place || locationMatchesTypeKey(place,'home'))return false;
+  const summary=weatherPeriodSummary(row.start,row.end,settings,row.locationId,now)
+    || weatherPeriodSummary(row.start,row.end,settings,null,now);
+  return Boolean(summary && ['rain','ice','snow','storm'].includes(summary.condition.tone)
+    && (summary.precipitationChance==null || summary.precipitationChance>=40));
 }
 
 function weatherDayPresentation(dayBase,dayContext,settings,data=null,{homeHeader=false}={}){
@@ -2032,8 +2078,7 @@ function weatherAgendaMetricSummary(row,metricKey,weatherRows){
   if(!primary.length)return 'forecast unavailable in this window';
   const low=Math.min(...primary),high=Math.max(...primary);
   if(metricKey==='temp'){
-    const range=weatherTempDisplay(low)===weatherTempDisplay(high)
-      ? `${weatherTempDisplay(low)}°` : `${weatherTempDisplay(low)}–${weatherTempDisplay(high)}°`;
+    const range=weatherTempRangeText(weatherTempDisplay(low),weatherTempDisplay(high));
     return `feels ${range}${weatherUsesFahrenheit()?'F':'C'}`;
   }
   if(metricKey==='precip'){
@@ -3428,7 +3473,7 @@ function weatherFreeTimeMetricSummary(metricKey,rows){
   const low=Math.min(...values),high=Math.max(...values);
   if(metricKey==='temp'){
     const a=weatherTempDisplay(low),b=weatherTempDisplay(high);
-    return `${a===b?a:`${a}–${b}`}°${weatherUsesFahrenheit()?'F':'C'}`;
+    return `${weatherTempRangeText(a,b)}${weatherUsesFahrenheit()?'F':'C'}`;
   }
   if(metricKey==='precip')return `up to ${Math.round(high)}%`;
   if(metricKey==='wind')return `up to ${Math.round(weatherWindConverted(high))} ${weatherWindUnitLabel()}`;

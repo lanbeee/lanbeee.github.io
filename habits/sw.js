@@ -1,10 +1,8 @@
-const CACHE = 'tings-v1192';
+const CACHE = 'tings-v1197';
 const MAPS_CACHE = 'tings-maps-v3';
 // Map tiles accumulate forever in a cache-first cache; this is the ceiling
 // where the oldest tiles get dropped (bounded, insertion-order eviction).
 const MAPS_CACHE_TILE_LIMIT = 900;
-const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
-const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 const MAPS_ORIGINS = [
   'https://router.project-osrm.org',
   'https://nominatim.openstreetmap.org',
@@ -14,9 +12,7 @@ const MAPS_ORIGINS = [
   'https://a.tile.openstreetmap.org',
   'https://b.tile.openstreetmap.org',
   'https://c.tile.openstreetmap.org',
-  'https://server.arcgisonline.com',
-  'https://unpkg.com',
-  'https://cdn.jsdelivr.net'
+  'https://server.arcgisonline.com'
 ];
 const GEOCODE_ORIGINS = [
   'https://nominatim.openstreetmap.org',
@@ -189,6 +185,8 @@ const PRECACHE = [
   './js/assistant-focus-answers.js',
   './js/assistant-focus-needle.js',
   './js/assistant-focus-fields.js',
+  './js/assistant-focus-everyday.js',
+  './js/assistant-focus-timeline.js',
   './js/assistant-workflow.js',
   './js/assistant-needle-worker.js',
   './lib/needle/needle.js',
@@ -221,7 +219,8 @@ const PRECACHE = [
   './manifest.json'
 ];
 
-const PRECACHE_CDN = [PDFJS, PDFJS_WORKER];
+// Large and rarely used: cache for offline PDF import, but never block install.
+const PRECACHE_OPTIONAL = ['./lib/js/pdf.min.js', './lib/js/pdf.worker.min.js'];
 
 function isScriptAsset(url){
   return /\.(m?js)(\?|$)/i.test(url || '');
@@ -265,7 +264,7 @@ self.addEventListener('install', event => {
     // unavailable during a deploy, keep the previous complete worker/cache
     // instead of activating a partial shell that can strand startup.
     await Promise.all(PRECACHE.map(url=>cacheRequiredResponse(cache,url)));
-    await Promise.all(PRECACHE_CDN.map(url => cachePutOk(cache, url)));
+    await Promise.all(PRECACHE_OPTIONAL.map(url => cachePutOk(cache, url)));
     await self.skipWaiting();
   })());
 });

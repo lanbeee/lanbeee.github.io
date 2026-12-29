@@ -782,8 +782,9 @@ defaultMinChunkMinutes:30,          // Default minimum chunk for breakables
 
 #### 4.3.11 Retention & Cleanup 👤
 ```js
-completedTaskRetentionDays: 2|3|7,  // Auto-delete completed tasks
-habitLogKeepCount: 0|12|30|60,      // Keep N logs per habit
+completedTaskRetentionDays: 0|2|3|7, // Auto-delete completed tasks (0 = never, default)
+habitLogKeepCount: 0|12|30|60,      // Keep N logs per habit (0 = all, default)
+retentionVersion: 2,                // Old automatic 7/30 defaults became 0
 lastRetentionCleanupAt: number,     // Timestamp of last cleanup
 ```
 
@@ -1017,6 +1018,8 @@ and small sideways drift still activate.
 - Proof comes from a row the planner actually showed, a dated expectation saved from an earlier app visit, or a day-start planner reconstruction when the app is first opened after the item's window closed
 - It never sweeps the whole overdue list: work disallowed on that calendar day, work with no feasible slot, snoozed work, merely upcoming work, still-doable work that was never shown, and yesterday's dated row for an item whose usable window is still open today are excluded. Calendar midnight is not an opportunity ending.
 - Dated expectations are retained across skipped app days. Once-a-day items show only their newest unresolved miss, and a later completion resolves earlier expectations. Items with several sessions a day show today's unfinished sessions separately; completing a later session leaves earlier misses from today unresolved. Their missed count resets at midnight, excluding past-day sessions.
+- Everything due today is in exactly one place: on today's agenda, or in this sheet (missed, hidden until tonight, or not placed)
+- The pill says **N missed** when every listed item's time has passed, and **N to review** while any of them can still be done today. Each row says which, and names the later day the plan moved it to
 - Tap to open the **Slipped Sheet** (see §X.1)
 - Shows items in expected-day, then first-suggested order
 - Each item can be tapped to review → opens detail
@@ -2203,7 +2206,7 @@ Settings sections (actual order):
 │   ├── export backup
 │   └── import backup
 ├── cleanup
-│   ├── completed task retention (2/3/7 days)
+│   ├── completed task retention (never/2/3/7 days)
 │   ├── habit history (keep N logs: 12/30/60/off)
 │   └── clean now button
 ├── schedule & places (group)
@@ -3208,8 +3211,8 @@ While the app stays open, home refreshes every 60 seconds. Most ticks only slide
 #### Retention 👤
 | Field | Type | Default | Purpose |
 |-------|------|---------|---------|
-| `completedTaskRetentionDays` | number | 7 | Days to keep done tasks |
-| `habitLogKeepCount` | number | 30 | Max logs per habit (0=unlimited) |
+| `completedTaskRetentionDays` | number | 0 | Days to keep done tasks (0=keep) |
+| `habitLogKeepCount` | number | 0 | Max logs per habit (0=unlimited) |
 | `lastRetentionCleanupAt` | number | 0 | Timestamp of last cleanup |
 
 #### Local assistant 👤👨‍💻
@@ -3260,7 +3263,7 @@ Busy times reserve time for commitments such as sleep or work and use the existi
 | `defaultAllowedTimeStart` / `defaultAllowedTimeEnd` | number\|null | null | Allowed time window in clock minutes |
 | `defaultLocationIds` | string[] | [] | Preselected allowed places |
 | `defaultAnywhereAllowed` | boolean | true | Allow any place |
-| `taskDefaults` | object | migrated profile | Independent task defaults; `dueDateMode` starts as `today` |
+| `taskDefaults` | object | migrated profile | Independent task defaults; `dueDateMode` starts as `none` |
 
 #### Internal/Caching 👨‍💻
 | Field | Type | Default | Purpose |

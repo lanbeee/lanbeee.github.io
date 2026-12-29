@@ -14,6 +14,8 @@
     './js/assistant-focus-answers.js',
     './js/assistant-focus-needle.js',
     './js/assistant-focus-fields.js',
+    './js/assistant-focus-everyday.js',
+    './js/assistant-focus-timeline.js',
     './js/assistant-workflow.js',
     './js/assistant-client.js',
     './js/assistant-feedback.js',

@@ -89,7 +89,7 @@ function nativeReminderDeliveryPreferences(data,prefs,now=Date.now()){
     const resolvedDays=[];
     const separate=!isOpportunityHabit(h) && normalizeHabitScheduleOptions(h.scheduleOptions).some(o=>habitScheduleOptionSameDayMode(o)==='separate');
     for(let offset=-7;offset<=7;offset++){
-      const day=dayStart(now)+offset*86400000;
+      const day=offsetCalendarDay(now,offset);
       if(!separate && completedOnDay(h,day))resolvedDays.push(dateKey(day));
     }
     const actualLogs=normalizeLogs(h.logs).filter(log=>!isPlanLog(log));
@@ -664,7 +664,7 @@ function nativeReminderAllowedWarningAt(h,row,day,settings,now){
   const subject=option ? habitBoundToScheduleOption(h,option) : h;
   const loc=(settings.locations || []).find(place=>place.id===row.locationId) || null;
   const intervals=effectiveLocationWindow(subject,loc,new Date(day.dayBase).getDay(),day.dayBase);
-  const relevant=intervals.map(w=>({start:day.dayBase+w.start*60000,end:day.dayBase+w.end*60000}))
+  const relevant=intervals.map(w=>({start:dayClock(day.dayBase,w.start),end:dayClock(day.dayBase,w.end)}))
     .filter(w=>w.end>now);
   const opening=relevant.length ? Math.min(...relevant.map(w=>w.start)) : Infinity;
   const fixed=h.type==='task' && !h.breakable && Number.isFinite(h.eventTime) ? h.eventTime : null;
@@ -700,7 +700,7 @@ function nativeReminderProvisionalDropAt(h,row,day,settings,data,dataById){
     rows:[],fills:blockers.map(r=>({fit:{placeStart:r.start,placeEnd:r.end}}))};
   let latest=null;
   for(const window of windows){
-    const segments=freeSegmentsInWindow(state,base+window.start*60000,base+window.end*60000);
+    const segments=freeSegmentsInWindow(state,dayClock(base,window.start),dayClock(base,window.end));
     for(const segment of segments){
       if(segment.end-segment.start<cost)continue;
       const start=Math.floor((segment.end-cost)/(5*60000))*(5*60000);
@@ -740,10 +740,10 @@ function nativeUnplacedDropWarning(h,day,settings,choices,now,session){
     if(window.end-window.start<minutes)continue;
     const latest=h.allowedTimeFixedStart ? window.start : window.end-minutes;
     // Use the planner's five-minute boundary unless the window opens later.
-    const cutoff=base+Math.max(window.start,Math.floor(latest/5)*5)*60000+1;
+    const cutoff=dayClock(base,Math.max(window.start,Math.floor(latest/5)*5))+1;
     if(cutoff<=agendaAt)continue;
     agendaAt=cutoff;
-    at=Math.max(now+2000,cutoff-leadMinutes*60000,base+(window.start-60)*60000);
+    at=Math.max(now+2000,cutoff-leadMinutes*60000,dayClock(base,window.start-60));
   }
   if(!agendaAt || at>=agendaAt || at>now+7*86400000)return null;
   const occurrenceKey=session.occurrenceKey || h.hid+':'+dayKey+':general';
@@ -1145,7 +1145,7 @@ async function refreshNativeBackgroundStatus(force=false){
   if(detail)detail.textContent=state.enabled
     ? `Closed refresh:${refreshCadence}${refreshPlace}${focusNote}${state.plannedAt ? ` Last background update: ${new Date(state.plannedAt).toLocaleString()}.` : ''}${state.dropEstimated ? ` ${state.dropEstimated} estimated drop warnings.` : ''}${state.dropConfirmed ? ` ${state.dropConfirmed} confirmed drop warnings.` : ''}${state.exact===false && state.dropEstimated+state.dropConfirmed>0 ? ' Exact timing access is off: ringing drops cannot fire and drop notifications may arrive late.' : ''}${state.error ? ` ${state.error}` : ''}`
     : 'Background planning is off. The phone follows its last saved agenda.';
-  if(detail && state.completionSyncEnabled)detail.textContent+=` Paired-device sync checks about every 15 minutes, independently of background planning. Android may delay it.${state.completionSyncAt ? ` Last paired-device sync: ${new Date(state.completionSyncAt).toLocaleString()}.` : ' Waiting for the first background sync.'}${state.completionSyncError ? ` ${state.completionSyncError}` : ''}`;
+  if(detail && state.completionSyncEnabled)detail.textContent+=` Paired-device sync checks about every 15 minutes, independently of background planning. ${window.TingsNative.platform === 'ios' ? 'iOS' : 'Android'} may delay it.${state.completionSyncAt ? ` Last paired-device sync: ${new Date(state.completionSyncAt).toLocaleString()}.` : ' Waiting for the first background sync.'}${state.completionSyncError ? ` ${state.completionSyncError}` : ''}`;
   if(node)node.textContent=state.error ? `Refresh needs attention: ${state.error}` : state.enabled
     ? (window.TingsNative.platform === 'ios'
       ? `iOS schedules refreshes · ${state.background && sortSettings?.locationOptIn ? 'place detection on' : 'uses saved place'}${state.plannedAt ? ' · updated '+new Date(state.plannedAt).toLocaleString() : ''}`
@@ -1310,7 +1310,7 @@ async function reconcileNativeRemindersNow(){
       // Ringing alarms require exact access. Do not silently downgrade them.
       const alarms = window.TingsNative.alarms;
       const ringing = events.filter(e=>e.delivery === 'alarm');
-      if(ringing.length && !alarms)throw new Error('Update the Android app to use ringing alarms.');
+      if(ringing.length && !alarms)throw new Error('Update the app to use ringing alarms.');
       if(window.TingsNative.background)await window.TingsNative.background.publish(nativeBackgroundSnapshot(),events);
       else{
         if(alarms)await alarms.replaceAgenda(ringing,prefs.enabled,prefs.items);
@@ -1360,7 +1360,7 @@ async function renderNativeReminderStatus(){
   const alarms = window.TingsNative.alarms ? await window.TingsNative.alarms.status() : null;
   const detail=document.getElementById('native-reminder-detail');
   if(detail)detail.textContent = `${exact.exact_alarm === 'granted' ? 'Exact timing allowed' : 'Timing may be delayed'}${updated ? ` · updated ${new Date(updated).toLocaleString()}` : ''}. Reminders follow the latest saved agenda.`;
-  node.textContent = `${permission.display === 'granted' ? `${count} notifications${alarms ? ` · ${alarms.pending} alarms` : ''} scheduled` : 'Notification permission needed'}${exact.exact_alarm !== 'granted' ? ' · allow exact timing' : ''}${alarms && !alarms.fullScreen ? ' · allow full-screen alarms for lock-screen controls' : ''}${alarms && alarms.channelEnabled === false ? ' · ringing alarms are off in Android settings' : ''}${window.TingsNative.background && nativeAgendaChannelEnabled===false ? ' · agenda notifications are off in Android settings' : ''}`;
+  node.textContent = `${permission.display === 'granted' ? `${count} notifications${alarms ? ` · ${alarms.pending} alarms` : ''} scheduled` : 'Notification permission needed'}${exact.exact_alarm !== 'granted' ? ' · allow exact timing' : ''}${alarms && !alarms.fullScreen ? (window.TingsNative.platform === 'ios' ? ' · ringing alarms use notifications' : ' · allow full-screen alarms for lock-screen controls') : ''}${alarms && alarms.channelEnabled === false ? ' · ringing alarms are off in '+phoneSettingsName() : ''}${window.TingsNative.background && nativeAgendaChannelEnabled===false ? ' · agenda notifications are off in '+phoneSettingsName() : ''}`;
 }
 function openBackgroundLocationDisclosure(){
   const copy = document.getElementById('background-location-disclosure-copy');
@@ -1439,7 +1439,7 @@ function nativeNotificationSoundControls(){
     }));
     select.value=current;select.disabled=busy;
     preview.disabled=busy || state.silent || (window.TingsNative.platform==='ios' && state.selected==='default');
-    status.textContent=`Current sound: ${state.effectiveName}.${state.enabled ? '' : ' Notifications are off in Android settings.'}`;
+    status.textContent=`Current sound: ${state.effectiveName}.${state.enabled ? '' : ` Notifications are off in ${phoneSettingsName()}.`}`;
   }
   async function refresh(){
     if(busy || !host.isConnected)return;
@@ -1614,7 +1614,7 @@ function initNativeReminders(){
       if(enabled){
         const permission = await window.TingsNative.notifications.requestPermissions();
         if(permission.display !== 'granted'){
-          showToast('Notifications were not allowed. You can turn them on in Android settings if you change your mind.',5000);
+          showToast(`Notifications were not allowed. You can turn them on in ${phoneSettingsName()} if you change your mind.`,5000);
           return;
         }
       }
@@ -1674,9 +1674,12 @@ function initNativeReminders(){
   });
   const policy = document.createElement('p');policy.textContent='When a flexible start or departure stays within 5 minutes, its notification keeps the earlier reminder time and shows the latest agenda time. Each occurrence alerts once; repeat notifications for the same item and reminder type are quiet for 30 minutes. Remind in 5 min is your explicit exception.';help.append(policy);
   const status = document.createElement('p');status.id = 'native-reminder-status';status.className = 'field-hint';
-  const actions = document.createElement('div');actions.className = 'settings-actions';actions.append(exact,test);
+  const actions = document.createElement('div');actions.className = 'settings-actions';
+  // iOS always delivers at the exact time, so it has nothing to allow.
+  if(window.TingsNative.platform !== 'ios')actions.append(exact);
+  actions.append(test);
   if(window.TingsNative.notifications.openSettings){
-    const settings=document.createElement('button');settings.type='button';settings.className='mini-text-btn';settings.textContent='Android notification settings';
+    const settings=document.createElement('button');settings.type='button';settings.className='mini-text-btn';settings.textContent=window.TingsNative.platform === 'ios' ? 'Notification settings' : 'Android notification settings';
     settings.addEventListener('click',()=>window.TingsNative.notifications.openSettings().catch(error=>showToast(error.message)));actions.append(settings);
   }
   const tools = document.createElement('details');tools.className = 'settings-disclosure';
@@ -1685,7 +1688,7 @@ function initNativeReminders(){
   if(window.TingsNative.alarms){
     const hint = document.createElement('p');hint.className = 'field-hint';
     hint.textContent = 'Ringing alarms use your phone’s alarm volume and continue until you act. Snooze rings again in 5 minutes. Notifications have Remind in 5 minutes, Dismiss for today, and Mark done. Stop/Dismiss for today silences this item’s reminders today, even if its schedule moves. Mark done works without unlocking or opening Tings: it saves the completion and silences today’s reminders. Completions sync in the background when online; split habits log only this session. Events, travel and busy time have no completion action.';
-    const fullScreen = document.createElement('button');fullScreen.type = 'button';fullScreen.className = 'mini-text-btn';fullScreen.textContent = 'Allow full-screen alarms';
+    const fullScreen = document.createElement('button');fullScreen.type = 'button';fullScreen.className = 'mini-text-btn';fullScreen.textContent = window.TingsNative.platform === 'ios' ? 'Allow ringing alarms' : 'Allow full-screen alarms';
     fullScreen.addEventListener('click',async ()=>{try{await window.TingsNative.alarms.requestFullScreen();}catch(error){showToast(error.message);}});
     const alarmTest = document.createElement('button');alarmTest.type = 'button';alarmTest.className = 'mini-text-btn';alarmTest.textContent = 'Test ringing alarm · 10s';
     alarmTest.addEventListener('click',async ()=>{

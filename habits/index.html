@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Tings" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta http-equiv="Permissions-Policy" content="geolocation=(self), camera=(self), microphone=()" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.10.0/dist/tabler-icons.min.css; font-src 'self' data: https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.10.0/dist/fonts/tabler-icons.woff2 https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.10.0/dist/fonts/tabler-icons.woff https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.10.0/dist/fonts/tabler-icons.ttf; img-src 'self' data: blob: https://tile.openstreetmap.org https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://server.arcgisonline.com https://unpkg.com/leaflet@1.9.4/dist/images/ https://maps.googleapis.com https://maps.gstatic.com; connect-src 'self' blob: https://docs.google.com https://huggingface.co https://*.hf.co http://127.0.0.1:* http://localhost:* https://*.ts.net https://api.open-meteo.com https://air-quality-api.open-meteo.com https://habits-share.contactnabilkhan.workers.dev https://habits-share-staging.contactnabilkhan.workers.dev https://habits-push.YOUR-ACCOUNT.workers.dev https://itunes.apple.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://maps.googleapis.com https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js; worker-src 'self' blob:; child-src 'self' blob:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://server.arcgisonline.com https://maps.googleapis.com https://maps.gstatic.com; connect-src 'self' blob: https://docs.google.com https://huggingface.co https://*.hf.co http://127.0.0.1:* http://localhost:* https://*.ts.net https://api.open-meteo.com https://air-quality-api.open-meteo.com https://habits-share.contactnabilkhan.workers.dev https://habits-share-staging.contactnabilkhan.workers.dev https://habits-push.YOUR-ACCOUNT.workers.dev https://itunes.apple.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://maps.googleapis.com; worker-src 'self' blob:; child-src 'self' blob:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'" />
 <script src="./js/agenda-display-boot.js"></script>
 <link rel="manifest" href="./manifest.json" />
 <title>Tings</title>
@@ -542,6 +542,7 @@
             </label>
           </div>
           <p class="field-hint" id="detail-target-help">How often — times in N days.</p>
+          <label class="setting-toggle habit-toggle" id="detail-limit-planned-row" hidden><span><b>put on my agenda</b><small>Off only counts it.</small></span><button class="setting-switch" id="detail-limit-planned" type="button" aria-pressed="true"><span class="switch-ui" aria-hidden="true"></span></button></label>
           <div class="plan-field-row" id="detail-due-row" hidden>
             <div class="plan-field-main">
               <div class="detail-task-field">
@@ -1157,7 +1158,7 @@
       </div>
       <p class="privacy-legend"><i class="ti ti-cloud-up privacy-legend-icon" aria-hidden="true"></i> This mark is on anything that can leave this device, and only for a stated job. Tap it for the short note.</p>
       <div class="about-stack" data-ui-privacy-stack></div>
-      <p class="privacy-policy-web"><a id="privacy-policy-url" href="https://aretefoundry.github.io/tings/privacy" target="_blank" rel="noopener">Full privacy policy</a> — the public page the Play listing uses.</p>
+      <p class="privacy-policy-web"><a id="privacy-policy-url" href="https://aretefoundry.github.io/tings/privacy" target="_blank" rel="noopener">Full privacy policy</a></p>
       <div class="btn-row about-actions">
         <button class="btn primary" id="privacy-close"><i class="ti ti-check" aria-hidden="true"></i> done</button>
       </div>
@@ -1765,7 +1766,7 @@
         </section>
         <h2 class="settings-group-head">Data &amp; backup</h2>
         <section class="settings-block">
-          <div data-settings-help-title="backup" data-settings-help-id="settings-backup-help" data-settings-help-label="settings-label"><p>Export a backup before clearing browser data or moving to a new phone. After restoring, reconnect phone calendar sync to get today’s and upcoming phone events. Earlier phone calendar history and events imported from files are included in the backup.</p><p>In the Android app, exports save to Downloads and open a share sheet.</p></div>
+          <div data-settings-help-title="backup" data-settings-help-id="settings-backup-help" data-settings-help-label="settings-label"><p>Export a backup before clearing app or browser data, or moving to a new phone. After restoring, reconnect phone calendar sync to get today’s and upcoming phone events. Earlier phone calendar history and events imported from files are included in the backup.</p><p>In the phone app, exports open a share sheet so you can choose where to save them. Some phones also save a copy to Downloads.</p></div>
           <p class="field-hint">Keep a backup to restore or move your data. <button type="button" class="mini-text-btn" id="open-privacy-from-settings">privacy</button></p>
           <div class="btn-row">
             <button class="btn primary" id="backup-export" type="button">export backup</button>
@@ -1789,21 +1790,21 @@
             <i class="ti ti-chevron-down" aria-hidden="true"></i>
           </button>
           <div class="settings-collapse-body" id="settings-cleanup-body" hidden>
-            <div data-settings-help-title="automatic cleanup" data-settings-help-id="settings-cleanup-help"><p class="field-hint">About once a month when you open the app, old completed tasks and extra habit history are removed automatically. You will see a notice when that runs.</p></div>
+            <div data-settings-help-title="automatic cleanup" data-settings-help-id="settings-cleanup-help"><p class="field-hint">Everything is kept unless you choose a limit here. With a limit, Tings removes the extra about once a month when you open it, and shows a notice with undo.</p></div>
             <span class="settings-sublabel">delete completed tasks after</span>
             <div class="seg compact-seg" id="completed-task-retention-seg" role="group" aria-label="completed task retention">
-              <button type="button" class="seg-opt" data-seg-value="2">2 days</button>
-              <button type="button" class="seg-opt" data-seg-value="3">3 days</button>
+              <button type="button" class="seg-opt" data-seg-value="0">never</button>
               <button type="button" class="seg-opt" data-seg-value="7">7 days</button>
+              <button type="button" class="seg-opt" data-seg-value="3">3 days</button>
+              <button type="button" class="seg-opt" data-seg-value="2">2 days</button>
             </div>
-            <span class="settings-sublabel">habit history</span>
+            <span class="settings-sublabel">entries kept per habit</span>
             <div class="seg compact-seg" id="habit-log-keep-seg" role="group" aria-label="habit log keep count">
-              <button type="button" class="seg-opt" data-seg-value="12">12</button>
-              <button type="button" class="seg-opt" data-seg-value="30">30</button>
+              <button type="button" class="seg-opt" data-seg-value="0">all</button>
               <button type="button" class="seg-opt" data-seg-value="60">60</button>
-              <button type="button" class="seg-opt" data-seg-value="0">off</button>
+              <button type="button" class="seg-opt" data-seg-value="30">30</button>
+              <button type="button" class="seg-opt" data-seg-value="12">12</button>
             </div>
-            <p class="field-hint">Per habit; off keeps all.</p>
             <div class="btn-row">
               <button class="btn" id="retention-clean-now" type="button">clean now</button>
             </div>
@@ -1821,10 +1822,10 @@
               <button class="btn" id="settings-reset-no">keep settings</button>
             </div>
           </div>
-          <p class="field-hint">Remove every habit, sample, setting, and paired display saved in this browser. Export a backup first if you still need it.</p>
+          <p class="field-hint">Remove every habit, sample, setting, and paired display saved on this device. Export a backup first if you still need it.</p>
           <button class="btn danger-soft" id="settings-clear-data">clear all data</button>
           <div class="reset-confirm" id="settings-clear-data-confirm" hidden>
-            <p>This cannot be undone. This browser’s Tings list, settings, and display pairing will be deleted.</p>
+            <p>This cannot be undone. The Tings list, settings, and display pairing on this device will be deleted.</p>
             <div class="btn-row">
               <button class="btn primary" id="settings-clear-data-yes">delete everything</button>
               <button class="btn" id="settings-clear-data-no">keep data</button>

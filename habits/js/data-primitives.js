@@ -14,6 +14,12 @@ function clampRhythmValue(value){
 function isOpportunityHabit(h){
   return Boolean(h && h.type === 'keepup' && h.repeatMode === 'opportunity');
 }
+// A limit can be work with a minimum gap (a haircut, the trash) or something to
+// have less of (soda). Only the first belongs on the agenda. The second is
+// counted, never planned, unless the user picks a day for it.
+function isTrackOnlyLimit(h){
+  return Boolean(h && h.type === 'reduce' && h.trackOnly === true);
+}
 function normalizeRepeatMode(mode,type){
   return type === 'keepup' && mode === 'opportunity' ? 'opportunity' : 'routine';
 }
@@ -204,7 +210,7 @@ function loggedChunkMinutes(h){
 function loggedChunkMinutesOnDay(h,dayBase){
   if(!h)return 0;
   const start = dayStart(dayBase != null ? dayBase : Date.now());
-  const end = start + 86400000;
+  const end = dayEndOf(start);
   return normalizeLogs(h.logs).reduce((sum,log)=>{
     if(isPlanLog(log))return sum;
     const ts = logTime(log);
@@ -314,7 +320,7 @@ function breakableProgressBreakdown(h,dayBase){
   if(!h || !h.breakable || total <= 0)return {manual:0,calendar:0,total:0};
   const base = dayBase != null ? dayBase : dayStart(Date.now());
   const start = h.type === 'task' ? 0 : dayStart(base);
-  const end = h.type === 'task' ? Infinity : start + 86400000;
+  const end = h.type === 'task' ? Infinity : dayEndOf(start);
   let calendar = 0;
   normalizeLogs(h.logs).forEach(log=>{
     if(isPlanLog(log))return;
@@ -353,7 +359,7 @@ function rewriteBreakableProgress(h,targetMinutes,dayBase){
   const logs = normalizeLogs(h.logs);
   const base = dayBase != null ? dayBase : dayStart(Date.now());
   const start = dayStart(base);
-  const end = start + 86400000;
+  const end = dayEndOf(start);
   const kept = logs.filter(log=>{
     if(isPlanLog(log))return true;
     if(logMinutes(log) === null)return true;

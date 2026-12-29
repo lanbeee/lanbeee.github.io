@@ -466,6 +466,7 @@
   grid-template-columns:44px minmax(0,1fr) auto 44px;padding:11px 0 11px 3px;
   background:none;border:0;border-radius:0;gap:10px;
 }
+.slipped-sheet .dropped-item:not(:has(.dropped-tag)){grid-template-columns:44px minmax(0,1fr) auto;}
 .slipped-sheet .dropped-item.no-hide{grid-template-columns:44px minmax(0,1fr);}
 .slipped-sheet .dropped-item + .dropped-item{border-top:1px solid var(--border);}
 .slipped-sheet .dropped-item:active,.free-time-sheet .free-gap-row:active{background:var(--bg2);}

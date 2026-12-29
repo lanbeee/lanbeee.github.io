@@ -31,7 +31,7 @@ const ASSISTANT_FIELD_ASSIGNMENT_ALIASES = {
   minChunkMinutes:'minimum chunk|chunk length', minGapMinutes:'minimum gap|gap',
   timerAutoStopMinutes:'timer target|timer auto stop', autoMarkMinutes:'automatic completion|auto.?mark'
 };
-const ASSISTANT_FIELD_ASSIGNMENTS = [...ASSISTANT_FOCUS_FIELDS.filter(field=>!['timesPerPeriod','periodDays','exceptionCancelled'].includes(field.id)),{id:'frequency',label:'Frequency'}]
+const ASSISTANT_FIELD_ASSIGNMENTS = [...ASSISTANT_FOCUS_FIELDS.filter(field=>!['timesPerPeriod','periodDays','exceptionCancelled','snoozedDates'].includes(field.id)),{id:'frequency',label:'Frequency'}]
   .filter(field=>!ASSISTANT_FIELD_LITERAL_VALUES.has(field.id))
   .map(field=>({...field,pattern:new RegExp(`\\b(?:${ASSISTANT_FIELD_ASSIGNMENT_ALIASES[field.id]||field.label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})\\s*(?:(?:to|is|of)\\b\\s*|[:=]\\s*|(?=\\d))`,'i')}));
 const ASSISTANT_FIELD_CLOCK_VALUE = /^(?:(?:at|start(?:s|ing)?(?: at)?|time)\s+)?(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\d{1,2}:\d{2}\b|noon\b|midnight\b)/i;
@@ -193,7 +193,7 @@ function assistantFieldCatalogEntry(){
   if(_assistantFieldCatalogCache && _assistantFieldCatalogCache.key===key){
     return _assistantFieldCatalogCache;
   }
-  const defs = ASSISTANT_FOCUS_FIELDS.filter(f=>!['timesPerPeriod','periodDays'].includes(f.id)).map(f=>({...f, fields:[f.id]}));
+  const defs = ASSISTANT_FOCUS_FIELDS.filter(f=>!['timesPerPeriod','periodDays','snoozedDates'].includes(f.id)).map(f=>({...f, fields:[f.id]}));
   defs.splice(6,0,{id:'frequency',label:'Frequency',family:'recurrence',kinds:['habit'],fields:['timesPerPeriod','periodDays']});
   const namesUnion=names.join('|');
   const catalog=defs.map(f=>{
@@ -1675,7 +1675,7 @@ const ASSISTANT_GUIDE_HELP={
   appointmentUntil:['When this repeating event ends.','November 30, 2026','Blank means it repeats indefinitely.'],
   exceptionCancelled:['Skip or restore this occurrence of the event.','Skip this date','Per date of a repeating event: skipped removes just that date; the series keeps its other dates.'],
   exceptionReset:['Remove this date’s overrides and use the series settings.','Use the usual values for this date','Only applies to a date that has its own overrides.'],
-  reminderDnd:['Silence the phone during this item’s session or event. Requires Android access.','Stop silencing my phone','Off leaves the phone’s sound as-is. Needs Android permissions, so the browser view cannot set it.'],
+  reminderDnd:['Silence the phone during this item’s session or event. Requires Do Not Disturb access.','Stop silencing my phone','Off leaves the phone’s sound as-is. Needs phone permissions, so the browser view cannot set it.'],
   reminderSound:['Tone for this item’s notifications. The default follows Settings. Saved phone sounds can be named too.','Use Warm','Default follows the app’s sound setting; Silent mutes this item’s notifications. Ringing alarms keep the phone alarm tone.'],
   reminderDue:['How to be reminded about this task’s deadline.','Set the due-date reminder to notification','Off means no deadline alert. Applies to tasks with a due date.'],
   reminderDueDays:['Which day to send the deadline alert.','Remind me 1 day before the due date','0 reminds on the due date itself; 1 or more reminds that many days before it.'],
@@ -2354,6 +2354,8 @@ function assistantFocusOtherTarget(session, request){
   if(session.operation!=='edit')return null;
   const current=assistantFocusFound(session);
   const selectedIds=session.bulk && Array.isArray(session.targetIds) ? new Set(session.targetIds) : null;
+  // "Make Gym the next item" sets this item's order.
+  if(/\b(?:previous|preceding|prior|next|following) (?:item|one|thing|step|habit|task)\b/i.test(request))return null;
   const clauses=assistantFieldSpans(request).flatMap(span=>span.text.split(/\s+and\s+(?=(?:log|plan|schedule|mark|make|set|change|edit|update|switch|open|rename)\b)/i));
   for(const item of load()){
     if(!item?.name||item.hid===session.targetId||(selectedIds&&selectedIds.has(item.hid))||assistantFocusNorm(item.name)===assistantFocusNorm(current?.name))continue;
@@ -3275,11 +3277,17 @@ function assistantFieldNormalize(def,text,session){
     // Preserve saved names that themselves begin with "Location" or "Place".
     if(!assistantFocusMatchCatalog(assistantFocusSettings().locations||[],value).ok)value=assistantFieldStripPrefix(value,/^(?:(?:restrict|limit)(?:\s+(?:it|this|that))?\s+to\s+(?:the\s+)?|(?:(?:use|add|set|at|in|place|location|venue)(?: (?:the|to))?\s+)+)/i).replace(/\s+(?:as )?(?:the )?(?:place|location)$/i,'').trim();
   }
+  // The model often quotes the whole instruction. One saved name among plain
+  // framing words is that place; anything else is still asked about.
+  if(def.id==='places'&&!assistantFocusMatchCatalog(assistantFocusSettings().locations||[],value).ok)
+    value=assistantEverydayFramed(assistantNormText(value).replace(/[.!?]+$/,''),assistantFocusSettings().locations||[],/./,'restrict|limit|keep|allowed|allow|list|only|spot|where|happens?|done|do|always')?.name||value;
   if(def.id==='weatherLocationId'&&/\b(?:show|display)\b[^,;]*\b(?:forecast|weather)\b[^,;]*\bplace\b/i.test(instructionSource))return {ok:false,error:'Should the forecast follow this item’s place, or use a separate weather location?'};
   if(def.id==='weatherProfile')value=assistantFieldStripPrefix(value,/^(?:(?:use|apply|pick|assign)\s+(?:the\s+)?|weather profile\s+|profile\s+)/i)
     .replace(/\s+for this item's weather profile$/i,'').replace(/\s+(?:weather profile|weather|profile)(?: to it)?$/i,'').trim();
   if(def.id==='weatherProfile'&&!assistantFocusMatchCatalog(assistantFocusSettings().weatherProfiles||[],value).ok)value=assistantFieldStripPrefix(value,/^(?:(?:use|apply|pick|assign|set|change)\s+(?:the\s+)?)?(?:weather\s+)?profile\s+(?:(?:to|is|should be)\s+)?/i);
   if(def.id==='weatherProfile'&&!assistantFocusMatchCatalog(assistantFocusSettings().weatherProfiles||[],value).ok)value=assistantFieldNamedOperand(def.id,text)??value;
+  if(def.id==='weatherProfile'&&!assistantFocusMatchCatalog(assistantFocusSettings().weatherProfiles||[],value).ok)
+    value=assistantEverydayFramed(assistantNormText(value).replace(/[.!?]+$/,''),assistantFocusSettings().weatherProfiles||[],/./,'weather|profile|preset|rules?|conditions')?.name||value;
   if(def.id==='weatherLocationId'){
     value=assistantFieldStripPrefix(text,/^(?:(?:show|use|set)\s+(?:the\s+)?)?(?:weather\s+)?(?:forecast|weather)\s+(?:for|at|in)\s+/i);
     value=assistantFieldStripPrefix(value,/^use\s+(?:the\s+)?/i).replace(/\s+for\s+(?:the\s+)?(?:forecast|weather)$/i,'');
@@ -3797,10 +3805,9 @@ function assistantFocusLocalReply(session,request){
   }
   if(/^(?:show me |what was |when was )?(?:my |the )?last (?:log|completion)$/.test(text))
     return answer(assistantFocusHistoryAnswer({which:'last'},session));
-  if(/^(?:what day|when) is (?:it|this) planned(?: for)?$/.test(text)){
-    const plan=pending.find(a=>a.kind==='plan');
-    return answer((plan?'Pending confirmation — '+plan.summary+' ':'')+assistantFocusPlanAnswer({which:'next'},session,request));
-  }
+  // With no plan waiting, assistantTimelineAsk answers from the agenda.
+  const waiting=/^(?:what day|when) is (?:it|this) planned(?: for)?$/.test(text)&&pending.find(a=>a.kind==='plan');
+  if(waiting)return answer('Pending confirmation — '+waiting.summary+' '+assistantFocusPlanAnswer({which:'next'},session,request));
   if(/^(?:can|could) i split (?:it|this)(?: up)?$/.test(text))
     return answer(assistantFocusSavedValueAnswer('breakable',session)+' To allow shorter sessions, say “turn on splitting”.',{field:'breakable'});
   if(/^what can i (?:edit|change)(?: here)?$/.test(text))return answer(ASSISTANT_FOCUS_CAPABILITY_INTRO+' '+ASSISTANT_FOCUS_EXAMPLES);
@@ -3891,7 +3898,7 @@ function assistantFieldDirectEdit(state){
 async function assistantFocusRunFieldTurn(session,text,opts){
   opts=opts||{};
   const extract=opts.extract||assistantFocusLiveExtract;
-  let state=session._fieldState,other;
+  let state=session._fieldState,other,everyday=null;
   if(!opts.resume){
     const raw=String(text||'').trim();if(!raw)return {type:'focus',empty:true};
     const offer=session.localLlmOffer;
@@ -3904,19 +3911,39 @@ async function assistantFocusRunFieldTurn(session,text,opts){
       return assistantLocalLlmRunFocusedTurn(session,offer.request,{...opts,mode:offer.mode,
         needleState:offer.afterNeedle ? state : null,retryPending:offer.retryPending});
     }
-    const request=assistantFocusResolveReply(session,raw);
+    let request=assistantFocusResolveReply(session,raw);
     const handled=assistantFocusLocalReply(session,request);
     if(handled)return handled;
-    const guide=assistantGuideParse(request,session);
+    let guide=assistantGuideParse(request,session);
     const availability=session.operation==='edit'&&assistantFocusAvailability(request,session);
     if(availability)return assistantFocusAnswerAvailability(session,availability);
     other=assistantFocusOtherTarget(session,request);
     const revisionBeforeProbe=session.requestRevision;
+    // Short everyday requests that are understood word for word are staged
+    // here. A partial reading returns null and takes the normal path below.
+    session._everydayAsks=false;
+    if(!guide && !other)everyday=assistantEverydayPlan(session,request);
+    else if(guide?.rest && !other){
+      everyday=assistantEverydayGuided(session,guide);
+      if(everyday)guide=null;
+    }
+    // "should this be in the morning" asks; it must not be staged as an edit.
+    if(!everyday && session._everydayAsks && !/\?\s*$/.test(request))request+='?';
+    if(everyday?.agenda)return assistantFocusAnswerTimeline(session,everyday.agenda);
+    if(everyday?.schedule)return assistantFocusAnswerAvailability(session,everyday.schedule);
+    if(everyday && (everyday.revise || !everyday.edits?.length && !everyday.actions?.length && !everyday.asks?.length)){
+      if(everyday.revise)assistantEverydayRevise(session);
+      session.stopped=null;
+      session.thinkingSteps=[];
+      session.answer={kind:'help',text:everyday.revise?'OK, I took back the last change.':everyday.answers?everyday.answers.join(' '):everyday.answer,
+        ...(everyday.timeline?{timeline:everyday.timeline}:{})};
+      return {type:'focus',session,html:assistantFocusReviewHtml(session)};
+    }
     // Answer before starting an edit revision. A read must leave pending
     // confirmations, clarifications, and the last editable request intact.
     // A recognized question naming another saved item answers through the
     // open-item guard instead of reaching the edit pipeline below.
-    if(session.operation==='edit' && !guide?.rest && typeof assistantFocusQuestionIntent === 'function'){
+    if(!everyday && session.operation==='edit' && !guide?.rest && typeof assistantFocusQuestionIntent === 'function'){
       const intent=assistantFocusQuestionIntent(request,session);
       const hasEdit=intent && assistantActionClauses(request, true).some((clause, index)=>{
         if(assistantFocusEditSignal(clause.text))return true;
@@ -4002,7 +4029,8 @@ async function assistantFocusRunFieldTurn(session,text,opts){
     assistantFocusUnresolve(session,{field:'request',family:'request',notice:'other',openItem:{hid:other.hid,name:other.name},question:`This chat only changes ${session.source.name}. Open ${other.name} to edit or log that item.`});
     return {type:'focus',session,html:assistantFocusReviewHtml(session)};
   }
-  if(state.needsCandidates && assistantFieldDirectEdit(state)){
+  if(everyday)assistantEverydayApply(state,everyday);
+  if(everyday || state.needsCandidates && assistantFieldDirectEdit(state)){
     return {type:'focus',session,html:assistantFocusReviewHtml(session)};
   }
   if(state.needsCandidates){
@@ -4156,7 +4184,7 @@ async function assistantFocusRunFieldTurn(session,text,opts){
         question:`I mainly help edit this item. You can also ask about its saved settings or open History to see your logs.`});
     }
     if(!handled&&!acted&&!session.unresolved.length)assistantFocusUnresolve(session,{field:'request',family:'request',question:'Which setting should change?'});
-    assistantFocusAskAnywhere(session);
+    assistantFocusFirstPlace(session);
   }catch(error){
     if(error.name==='AbortError'||session.requestRevision!==state.revision)return {type:'focus',cancelled:true,session};
     session.continuationError='Your draft is kept. Continue to retry the unfinished settings.';

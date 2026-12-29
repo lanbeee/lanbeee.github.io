@@ -93,6 +93,8 @@ function seedScript(){
 
   await page.addInitScript(seedScript());
   await page.goto(baseUrl, { waitUntil:'load' });
+  // This test reads rendered text from the day sheet without opening it.
+  await page.addStyleTag({content:'#day-logs-sheet{content-visibility:visible !important}'});
   await page.waitForFunction(() => typeof load === 'function' && typeof buildDayTally === 'function');
 
   // ── A. Shared markers / tally kinds ─────────────────────────────────────
@@ -784,7 +786,8 @@ function seedScript(){
 
     // Check Month view shows local appointments and coming up section
     overviewRangeFilter = 'month';
-    overviewMonthOffset = 0;
+    // Three days ahead can fall in the next month.
+    overviewMonthOffset = keyAt(3).slice(0,7) === keyAt(0).slice(0,7) ? 0 : 1;
     renderOverview();
     const monthEventCell = document.querySelector(`#overview-calendar [data-log-day="${keyAt(3)}"]`);
     const monthListText = document.getElementById('overview-list')?.textContent || '';

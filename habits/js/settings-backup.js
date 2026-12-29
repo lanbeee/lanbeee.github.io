@@ -7,10 +7,13 @@ async function downloadOrShareTextFile(filename,text,mimeType,successMessage){
   if(window.TingsNative?.files?.shareTextFile){
     try{
       const result = await window.TingsNative.files.shareTextFile({filename:name,text,mimeType:mime});
+      // iOS answers after the share sheet closes; `completed` is false when the
+      // user dismissed it, so nothing was saved.
+      if(result && result.completed === false)return {native:true,cancelled:true};
       const saved = result && result.downloads;
-      const msg = saved ? `saved to Downloads as ${saved}` : (successMessage || 'pick where to save');
+      const msg = saved ? `saved to Downloads as ${saved}` : (result && result.completed ? (successMessage || 'file exported') : 'pick where to save');
       if(typeof showToast === 'function')showToast(msg,5000);
-      return {native:true,downloads:saved || ''};
+      return {native:true,downloads:saved || '',completed:Boolean(result && result.completed)};
     }catch(error){
       if(typeof showToast === 'function')showToast((error && error.message) || 'could not save file',5000);
       return {native:true,error:true};
@@ -41,7 +44,8 @@ async function exportBackupFile(){
   if(status){
     if(result && result.error)status.textContent = 'Backup could not be saved.';
     else if(result && result.downloads)status.textContent = `Backup saved to Downloads as ${result.downloads}.`;
-    else if(result && result.native)status.textContent = 'Backup ready — pick an app or Files to save it.';
+    else if(result && result.cancelled)status.textContent = 'Backup not saved.';
+    else if(result && result.native && !result.completed)status.textContent = 'Backup ready — pick an app or Files to save it.';
     else status.textContent = 'Backup exported.';
   }
 }
@@ -108,6 +112,7 @@ function confirmBackupImport(){
     if(status)status.textContent = `Imported ${result.count} habit${result.count === 1 ? '' : 's'}.`;
     if(typeof showToast === 'function')showToast('backup imported');
     if(typeof refreshDeviceCalendars==='function')void refreshDeviceCalendars();
+    if(typeof refreshWeatherForecast==='function')void refreshWeatherForecast();
   }else if(status){
     status.textContent = result.reason;
   }

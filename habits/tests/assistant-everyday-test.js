@@ -169,7 +169,7 @@ const conversations=[
   ],
   ['habit',
     ["What places do I have?",{patch:{},answer:"Park"}],
-    ["Set the location to Park",{patch:{places:["park"]},ask:"anywhere"}]
+    ["Set the location to Park",{patch:{places:["park"],anywhereAllowed:false}}]
   ],
   ['habit',
     ["Change the topic to Health",{patch:{topics:["Health"]}}],

@@ -1014,19 +1014,19 @@ function normalizeCalendarAllDayMode(value){
 function normalizeAgendaTimeMode(value){
   return value === 'icon' ? 'icon' : (value === 'hide' ? 'hide' : 'time');
 }
-/** PURE: completed-task auto-delete window in days (2 | 3 | 7). */
+/** PURE: completed-task auto-delete window in days (2 | 3 | 7); 0 keeps them. */
 function normalizeCompletedTaskRetentionDays(value){
   const n = parseInt(value,10);
   return (typeof COMPLETED_TASK_RETENTION_DAYS !== 'undefined' && COMPLETED_TASK_RETENTION_DAYS.includes(n))
     ? n
-    : 7;
+    : 0;
 }
 /** PURE: keep newest N actual logs per non-task habit; 0 disables trimming. */
 function normalizeHabitLogKeepCount(value){
   const n = parseInt(value,10);
   return (typeof HABIT_LOG_KEEP_COUNTS !== 'undefined' && HABIT_LOG_KEEP_COUNTS.includes(n))
     ? n
-    : 30;
+    : 0;
 }
 /** PURE: last auto-cleanup timestamp (ms), or 0. */
 function normalizeRetentionCleanupAt(value){

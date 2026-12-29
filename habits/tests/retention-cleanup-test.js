@@ -45,10 +45,10 @@ function assert(cond, msg){
     };
   });
   assert(norms.days2 === 2, 'retention days accepts 2');
-  assert(norms.daysBad === 7, 'invalid retention days → 7');
+  assert(norms.daysBad === 0, 'invalid retention days keeps finished tasks');
   assert(norms.keep12 === 12, 'keep count accepts 12');
   assert(norms.keepOff === 0, 'keep count accepts off/0');
-  assert(norms.keepBad === 30, 'invalid keep count → 30');
+  assert(norms.keepBad === 0, 'invalid keep count keeps every entry');
   assert(norms.gateNever === true, 'never-run gate is due');
   assert(norms.gateRecent === false, 'recent cleanup skips monthly gate');
   assert(norms.gateOld === true, 'month-old cleanup is due again');

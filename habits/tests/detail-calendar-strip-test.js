@@ -99,7 +99,7 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
   if(!strip.outsideWindowAbsent) throw new Error('10-days-ago log must fall outside the default window');
   if(!strip.pastCell || !strip.pastCell.hasEntry || !strip.pastCell.hitDot) throw new Error('3-days-ago log should render a hit dot');
   if(!strip.planCell || !strip.planCell.planDot || !strip.planCell.agendaDot) throw new Error('planned day should show both plan and agenda dots');
-  if(!strip.summary.includes('2 days') || !strip.summary.includes('1 entries') || !strip.summary.includes('1 planned')) throw new Error(`window chips wrong: '${strip.summary}'`);
+  if(!strip.summary.includes('2 days') || !strip.summary.includes('1 entry') || !strip.summary.includes('1 planned')) throw new Error(`window chips wrong: '${strip.summary}'`);
   if(!strip.legendHasAgenda) throw new Error('detail legend should key the agenda dot');
 
   // ── Compact stats block (all old insight numbers, denser layout) ─────────

@@ -251,11 +251,13 @@ function bulkTopicsLabel(record){
 
 function bulkRhythmLabel(record){
   if(record.type === 'task')return 'one-off';
+  if(isLocalAppointment(record))return appointmentSummary(record);
+  if(record.type === 'zero')return 'avoid';
   if(isOpportunityHabit(record))return `at most once every ${opportunityGapDays(record)} day${opportunityGapDays(record) === 1 ? '' : 's'}`;
   const parts = rhythmParts(record.target);
   if(parts.times === 1 && parts.days === 1)return 'daily';
   if(parts.times === 1)return `every ${parts.days} days`;
-  return `${parts.times}× every ${parts.days} days`;
+  return `${parts.times}× ${everyDays(parts.days)}`;
 }
 
 function bulkOpportunityTrigger(record){
@@ -1026,14 +1028,14 @@ const BULK_FIELD_OPS = [
     numberMin:0,numberMax:60,numberUnit:'days',
     applies:h=>!bulkAppointmentOwned(h),
     blockedReason:()=>'owned by its event schedule',
-    current:h=>bulkMinutesLabel(h.earlyWindowDays).replace(' min',' days'),
+    current:h=>h.earlyWindowDays == null ? 'not set' : dayCount(h.earlyWindowDays),
     plan:(h,op,value)=>{
       const days = Number(value);
       if(value == null || !Number.isFinite(days) || days < 0 || days > 60)return {ok:false,error:'early window must be 0–60 days'};
       return {ok:true};
     },
     apply:(h,op,value)=>{h.earlyWindowDays = clampFlexibility(value);h.flexibilityDays = h.earlyWindowDays;return ['earlyWindowDays','flexibilityDays'];},
-    changeLabel:(h,op,value)=>`Early window → ${clampFlexibility(value)} days`
+    changeLabel:(h,op,value)=>`Early window → ${dayCount(clampFlexibility(value))}`
   },
   {
     id:'delayAllowance',group:'Repeat and dates',label:'Delay allowance',
@@ -1043,7 +1045,7 @@ const BULK_FIELD_OPS = [
     numberMin:0,numberMax:60,numberUnit:'days',
     applies:h=>h.type === 'task' && !bulkAppointmentOwned(h),
     blockedReason:h=>'tasks only',
-    current:h=>(h.delayAllowanceDays || 0) + ' days',
+    current:h=>dayCount(h.delayAllowanceDays || 0),
     plan:(h,op,value)=>{
       const days = Number(value);
       if(value == null || !Number.isFinite(days) || days < 0 || days > 60)return {ok:false,error:'delay allowance must be 0–60 days'};
@@ -1054,7 +1056,7 @@ const BULK_FIELD_OPS = [
       h.hardDue = h.type === 'task' && h.dueDate != null && h.delayAllowanceDays === 0;
       return ['delayAllowanceDays','hardDue'];
     },
-    changeLabel:(h,op,value)=>`Delay allowance → ${clampDelayAllowance(value)} days`
+    changeLabel:(h,op,value)=>`Delay allowance → ${dayCount(clampDelayAllowance(value))}`
   },
   {
     id:'planBy',group:'Repeat and dates',label:'Plan-by date',

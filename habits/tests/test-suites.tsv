@@ -110,6 +110,8 @@ native-widgets-test.js	ui	once
 assistant-needle-workflow-test.js	assistant	once
 assistant-focus-regressions-test.js	assistant	once
 assistant-field-jobs-test.js	assistant	once
+assistant-everyday-language-test.js	assistant	once
+assistant-timeline-questions-test.js	assistant	once
 assistant-everyday-test.js	assistant	once
 assistant-needle-everyday-test.js	assistant	once
 assistant-value-picker-test.js	assistant	once
@@ -174,3 +176,6 @@ font-stack-test.js	ui	once
 week-reopen-test.js	ui	once
 search-and-context-cache-test.js	ui	once
 bottom-sheet-drag-test.js	ui	once
+app-store-readiness-test.js	ui	once
+clock-change-and-limits-test.js	planner	once
+everyday-clarity-test.js	ui	once

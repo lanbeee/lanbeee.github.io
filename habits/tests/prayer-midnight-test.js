@@ -24,7 +24,7 @@ const {openEveningSettings,runPlannerPair,glpkAvailable} = require('./helpers/pl
           const end=resolveHabitTimeField(h,'allowedTimeEnd',base);
           const next=new Date(base);next.setDate(next.getDate()+1);
           const tomorrow=prayerTimesFor({latitude:coords[0],longitude:coords[1]},next,prayerParams(sortSettings));
-          const expected=Math.round((midnight.getTime()-base)/60000);
+          const expected=(midnight.getDate()===new Date(base).getDate()?0:1440)+midnight.getHours()*60+Math.round(midnight.getMinutes()+midnight.getSeconds()/60);
           save([h]);openDetail(0);
           const roundtrip=currentDetailTune();
           closeDetail();

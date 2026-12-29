@@ -1072,6 +1072,12 @@ function executeUndo(){
     showToast(res && res.ok === false && res.error ? res.error : 'undone');
     return;
   }
+  if(pendingAction.type === 'retention-cleanup'){
+    const before = pendingAction.before;
+    hideActionToast();
+    if(undoRetentionCleanup(before)){render();refreshOpenViews();showToast('undone');}
+    return;
+  }
   if(pendingAction.type === 'missed-hide'){
     const {id, previousUntil} = pendingAction;
     if(typeof setMissedHideUntil === 'function')setMissedHideUntil(id, previousUntil);

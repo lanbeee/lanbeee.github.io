@@ -289,6 +289,9 @@ const {BASE,baseHabit} = require('./helpers/planner-test-helpers');
         if(width===390 && process.env.SAVE_UI_SCREENSHOTS === '1'){
           await page.screenshot({path:`test-results/mode-flow-task-${minimal?'minimal':'regular'}.png`,animations:'disabled'});
         }
+        // Resizing from phone to desktop can finish a pending Back after the pane
+        // mounts. Reopen it: a closed detail is not editable.
+        await page.evaluate(()=>{if(!$('detail-due-date').checkVisibility({contentVisibilityAuto:true}) || $('detail-due-date').closest('.sheet-wrap:not(.open)')){openDetail(0);scrollDetailToNav('schedule');}});
         await page.locator('#detail-due-date').fill('2026-10-14');
         assert.ok(await page.locator('#detail-due-time').isEnabled());
         await page.locator('#detail-due-time').fill('10:30');

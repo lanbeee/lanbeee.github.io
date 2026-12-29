@@ -142,7 +142,7 @@ function snapLogTimestamp(h,ts){
       ? resolveHabitTimeField(h,'allowedTimeStart',dayBase)
       : h.allowedTimeStart;
     if(startMin != null && Number.isFinite(startMin)){
-      const snapped = dayBase + startMin * 60000;
+      const snapped = dayClock(dayBase,startMin);
       // Only snap when the window start is on/before the log ts — never push
       // a log into the future (would be hidden by actualLogs) or backwards
       // to yesterday.
@@ -360,7 +360,7 @@ function dayDistance(ts){
   if(!ts)return null;
   return Math.round((dayStart(Date.now()) - dayStart(ts)) / 86400000);
 }
-function daysUntil(ts){return ts ? Math.floor((dayStart(ts) - dayStart(Date.now())) / 86400000) : null;}
+function daysUntil(ts){return ts ? Math.round((dayStart(ts) - dayStart(Date.now())) / 86400000) : null;}
 // Local calendar arithmetic keeps day-based flexibility at midnight across DST.
 function offsetCalendarDay(ts,offset){
   const date = new Date(dayStart(ts));
@@ -370,6 +370,54 @@ function offsetCalendarDay(ts,offset){
 function dayStart(ts){
   const d = new Date(ts);
   return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();
+}
+// Local days are 23 or 25 hours long when the clocks change, so "midnight plus
+// N minutes" is not the same as the clock reading N minutes past midnight.
+// Anything that turns a clock setting (a window, a busy time, a prayer) into a
+// timestamp, or back, goes through dayClock / dayMinute / dayEndOf.
+const _clockDays = new Map();
+function clockDay(dayBase){
+  let day = _clockDays.get(dayBase);
+  if(day)return day;
+  const d = new Date(dayBase);
+  const firstMinute = d.getHours() * 60 + d.getMinutes();
+  const end = new Date(d.getFullYear(),d.getMonth(),d.getDate() + 1).getTime();
+  day = {end,shiftAt:null,shift:0,firstMinute};
+  const shift = d.getTimezoneOffset() - new Date(end).getTimezoneOffset();
+  if(shift && Number.isFinite(end)){
+    let low = dayBase,high = end;
+    while(high - low > 60000){
+      const mid = low + Math.floor((high - low) / 120000) * 60000;
+      if(new Date(mid).getTimezoneOffset() === d.getTimezoneOffset())low = mid;else high = mid;
+    }
+    day.shiftAt = high;
+    day.shift = shift;
+  }
+  if(_clockDays.size > 400)_clockDays.clear();
+  _clockDays.set(dayBase,day);
+  return day;
+}
+// PURE: the next local midnight.
+function dayEndOf(dayBase){return clockDay(dayBase).end;}
+// PURE: timestamp when the clock reads `minutes` past midnight on that day.
+// Minutes past 1440 continue into the next day. A reading skipped in spring
+// becomes the moment the clocks change.
+function dayClock(dayBase,minutes){
+  const day = clockDay(dayBase);
+  const minute = Number(minutes);
+  if(minute < 0)return dayBase + minute * 60000;
+  if(minute >= 1440)return minute === 1440 ? day.end : dayClock(day.end,minute - 1440);
+  const plain = dayBase + Math.max(0,minute - day.firstMinute) * 60000;
+  if(!day.shift || plain < day.shiftAt)return plain;
+  return Math.max(day.shiftAt,plain - day.shift * 60000);
+}
+// PURE: the clock reading, in minutes past that day's midnight, at `ts`.
+function dayMinute(dayBase,ts){
+  const day = clockDay(dayBase);
+  if(ts >= day.end)return 1440 + (ts - day.end) / 60000;
+  const minutes = (ts - dayBase) / 60000;
+  if(ts < dayBase)return minutes;
+  return minutes + day.firstMinute + (day.shift && ts >= day.shiftAt ? day.shift : 0);
 }
 /** PURE: sorted YYYY-MM-DD dates marked as snoozed on a habit. */
 function habitSnoozedDates(h){

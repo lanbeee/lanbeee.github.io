@@ -28,7 +28,63 @@ so a follow-up can replace an earlier value. A completeness pass can recover
 another field in a family already processed. A bounded model menu handles
 unlabeled groups; routing text cannot itself
 supply an executable value. Invalid or missing values stay unresolved. Clarification
-choices stage real values. Known field questions offer saved-place, topic and weather-profile pickers, or finite choices such as priority and yes/no. Places and topics support multiple selections; complete saved catalogs remain available. Choices validate locally and stage for Save without inference. Typing and new topics remain available. Complete catalog names tolerate spacing and small spelling errors when there is one closest match; tied matches ask. An explicit “only at” place instruction also disables Anywhere, including when the place is chosen from a clarification. After a plain place assignment, an unresolved Anywhere permission asks “Allow this anywhere too?” with direct Yes/No buttons. The place is already staged; the answer stays local and Save waits for that choice. Explicit policies and existing place restrictions avoid the follow-up.
+choices stage real values. Known field questions offer saved-place, topic and weather-profile pickers, or finite choices such as priority and yes/no. Places and topics support multiple selections; complete saved catalogs remain available. Choices validate locally and stage for Save without inference. Typing and new topics remain available. Complete catalog names tolerate spacing and small spelling errors when there is one closest match; tied matches ask. An explicit “only at” place instruction also disables Anywhere, including when the place is chosen from a clarification. The first place on a habit or task also turns Anywhere off, shown as its own change in the review; there is no follow-up question. Explicit policies and existing place restrictions are kept.
+
+### Everyday wording (`js/assistant-focus-everyday.js`)
+
+Short, ordinary requests on the open item are read here first, without the
+model. `assistantEverydayPlan(session, request)` returns edits, actions, an
+answer, or one question. It returns null unless every word is accounted for,
+and null hands the message to the model path unchanged. Order inside one
+clause: outside requests, fixed rules, actions (log, undo, plan), exclusions,
+value tokens, then `assistantEverydayRephrase`, which restates a looser wording
+in a form the rules know and never adds a value. `assistantEverydaySplit` reads
+up to four joined instructions; if one is not understood, none are staged.
+A plain reason (“skip it tomorrow, I have a flight”) is set aside and named in
+the review. Suggestion chips (“Duration: 45 minutes”) use
+`assistantEverydayGuided`.
+
+Choices this layer makes, each visible in the review before Save:
+
+- The first place on a habit or task turns Anywhere off, with no question.
+  “Only at X” does the same. Otherwise the saved Anywhere value stays.
+- “Skip tomorrow”, “skip Friday” and “can’t do it Tuesday” skip only that date
+  (`snoozedDates`). “No Fridays” removes the weekday. If the day has a plan,
+  the plan is removed instead.
+- “Make it 3pm on Monday” on an event already held on Mondays changes the coming
+  Monday only. Time, length, emoji and color edits with no scope words still ask
+  “this date or all dates?”; settings that only exist on the series do not.
+- A range uses its lower end (“2–3 times a week” is 2). A limit uses the higher.
+- “Tag it X” adds a topic. “Prefer”, “ideally” and “mostly” set a preference.
+- A second event reminder with no lead time uses the app default, 1 day before.
+- Different hours per group of days keep the first as the schedule and add the
+  rest as schedule alternatives.
+
+Add a wording to `tests/assistant-everyday-language-test.js` with the value it
+must store. That test fails if a listed wording reaches the model.
+
+### Agenda, plan and history questions (`js/assistant-focus-timeline.js`)
+
+“When is this on my agenda in the next 2 weeks”, “next plan”, “last activity”
+and “what days did I do it last week” are read by `assistantTimelineAsk`, called
+from `assistantEverydayPlan` before the other question rules. It returns an
+answer, an agenda lookup, or null. Every word must be in its small word list,
+and it only accepts questions and labels (“next session”, “history”), so
+“do it next week” stays an edit. It never stages or writes anything.
+
+- Days ahead: the mounted home week while its dirty key still matches the saved
+  items, otherwise the week view's 14-day preview, built off the main thread. A
+  day the preview does not cover is planned locally, never reported as empty.
+  Answers past the first 7 days say later days may still move.
+- “Plan” means a one-day plan the person set. With none, the answer says so and
+  gives the next agenda slot.
+- Days behind: the item's logs. Events are not logged, so they use their dates.
+- Missed days are only listed for a daily rhythm or one that uses every allowed
+  day, and only from the first log on.
+- A follow-up (“and next week?”, “after that?”) reuses the last question.
+
+Wordings live in `tests/assistant-timeline-questions-test.js`, which also checks
+the listed days against the planner's own week.
 
 Pure questions about the open item answer locally with zero model calls. Each
 editable setting answers what it means (one help entry per field id in

@@ -85,7 +85,7 @@ function assert(ok, message){
             durationMinutes:'30 minutes',breakable:'yes',minChunkMinutes:'15 minutes',minGapMinutes:'20 minutes',
             timerAutoStopMinutes:'30 minutes',autoMarkMinutes:'5 minutes',tapStartsSession:'yes',trackValue:'yes',places:'Home',anywhereAllowed:'no',autoCompleteOnVisit:'yes',locationPrefs:'prefer Home',
             weatherProfile:'Dry',weatherRules:'temperature above 10 C',showWeather:'yes',showWeatherAtLocation:'yes',weatherLocationId:'Home',
-            scheduleOptions:'Monday from 6pm to 8pm',scheduleLinks:'after Meeting',topics:'Fitness',pinned:'yes',snoozedUntil:'tomorrow',sharedDisplay:'view',links:'https://example.com',
+            scheduleOptions:'Monday from 6pm to 8pm',scheduleLinks:'after Meeting',topics:'Fitness',pinned:'yes',snoozedUntil:'tomorrow',snoozedDates:'2026-11-09',sharedDisplay:'view',links:'https://example.com',
             appointmentRepeat:'weekly',appointmentStartDate:'2026-11-09',appointmentWeekdays:'Monday',appointmentOrdinalWeekdays:'first Monday of every month',appointmentUntil:'2026-12-01',appointmentStartMinute:'9am',
             exceptionTime:'10am',exceptionDuration:'30 minutes',exceptionEmoji:'🌟',exceptionColor:'blue',exceptionCancelled:'cancel',exceptionReset:'reset',
             reminderDue:'notification',reminderDueDays:'1',reminderDueTime:'9am',reminderSecond:'alarm',reminderSecondLead:'1440',reminderDnd:'yes',reminderStart:'alarm',reminderEnd:'off',reminderTravelStart:'notification',reminderTravelEnd:'off',reminderMissed:'notification',
@@ -218,7 +218,6 @@ function assert(ok, message){
           const chips=[...picker.querySelectorAll('[data-focus-option]')].map(chip=>chip.dataset.focusOption);
           if(chips.slice(0,2).sort().join()!=='gym-east,gym-west')return false;
           await assistantHandleFocusClick(picker.querySelector('[data-focus-option="gym-west"]'));
-          if(s.unresolved.some(row=>row.placeFollowup))assistantFocusChoose(s,'anywhereAllowed','yes');
           await t.commit(s);
           return load()[0].locationIds.join()==='gym-west';
         })],

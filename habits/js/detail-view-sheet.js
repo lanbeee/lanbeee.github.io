@@ -83,8 +83,9 @@ function paintDetailEditorFields(h,items = null){
   renderEmojiBgSwatches('detail-emoji-bg',h.emojiBgColor || '');
   $('detail-days').value = h.target || '';
   $('detail-repeat-mode').value = normalizeRepeatMode(h.repeatMode,h.type);
+  $('detail-limit-planned').setAttribute('aria-pressed',h.trackOnly ? 'false' : 'true');
   $('detail-condition-trigger').value = opportunityTrigger(h);
-  $('detail-condition-radius').value = opportunityRadius(h);
+  setNearbyInput('detail-condition-radius',opportunityRadius(h));
   if($('detail-times'))$('detail-times').value = rhythmParts(h.target || 7).times;
   $('detail-pinned').setAttribute('aria-pressed',h.pinned ? 'true' : 'false');
   $('detail-tap-session').setAttribute('aria-pressed',h.tapStartsSession ? 'true' : 'false');
@@ -262,6 +263,7 @@ function detailTuneSnapshot(h){
     name:h.name || '',
     type:h.type || 'keepup',
     repeatMode:normalizeRepeatMode(h.repeatMode,h.type),
+    trackOnly:isTrackOnlyLimit(h),
     conditionTrigger:opportunityTrigger(h),
     conditionRadiusM:opportunityRadius(h),
     emoji:h.emoji || '',
@@ -333,12 +335,23 @@ function detailTuneSnapshot(h){
 }
 
 // HYBRID: opens sheet, syncs DOM and detail state
+// On wide screens the list stays clickable beside the editor. Another item must
+// not replace changes that were neither saved nor cancelled.
+function detailDraftBlocksOpen(i){
+  if(detailIdx === null || detailIdx === i)return false;
+  if(getPane()?.dataset.activeSheet !== 'detail-sheet')return false;
+  if(!getSheetInner('detail-sheet')?.classList.contains('tune-dirty'))return false;
+  showToast('save or cancel your changes first');
+  return true;
+}
+
 function openDetail(i){
   // One saved-list read feeds the whole paint; detail readers below take it
   // instead of each paying another load().
   const items = typeof loadReadonly === 'function' ? loadReadonly() : load();
   const h = items[i];
   if(!h)return;
+  if(detailDraftBlocksOpen(i))return;
   invalidateDetailHydration();
   const openToken = _detailOpenToken;
   const inner = getSheetInner('detail-sheet');
