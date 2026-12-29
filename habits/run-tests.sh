@@ -305,7 +305,7 @@ cleanup(){
 }
 trap cleanup EXIT INT TERM
 
-npx serve -l "$PORT" -s . &>/dev/null &
+npx serve --symlinks -l "$PORT" -s . &>/dev/null &
 server_pid=$!
 
 ready=0
