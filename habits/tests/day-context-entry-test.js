@@ -45,7 +45,11 @@ const {BASE} = require('./helpers/planner-test-helpers');
             closeSheet(id);
             calls.length = 0;
             open();
-            const left = ()=>getSheetInner(id).getBoundingClientRect().left;
+            // Pages slide in from the right; drawers rise from the bottom edge.
+            const left = ()=>{
+              const box = getSheetInner(id).getBoundingClientRect();
+              return isBottomSheet(id) ? Math.round(box.bottom - innerHeight) : box.left;
+            };
             const start = left();
             await new Promise(requestAnimationFrame);
             const until = performance.now()+250;

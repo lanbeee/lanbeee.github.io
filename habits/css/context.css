@@ -1,5 +1,5 @@
 .context-sheet{padding:18px 16px calc(22px + var(--content-safe-bottom));}
-.context-sheet::before{content:"";display:block;width:38px;height:4px;margin:-7px auto 15px;border-radius:999px;background:var(--bg3);}
+.slipped-sheet{max-height:min(88dvh,760px);}
 .context-sheet-head{display:grid;grid-template-columns:44px minmax(0,1fr) 36px;align-items:center;gap:11px;margin-bottom:16px;}
 .context-sheet-icon{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;font-size:20px;}
 .context-sheet-icon.open{background:var(--teal-bg);color:var(--teal-icon);}

@@ -173,3 +173,4 @@ home-log-hint-test.js	ui	once
 font-stack-test.js	ui	once
 week-reopen-test.js	ui	once
 search-and-context-cache-test.js	ui	once
+bottom-sheet-drag-test.js	ui	once

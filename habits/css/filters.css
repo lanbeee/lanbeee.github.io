@@ -329,6 +329,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .home-filter-sheet .home-fi
 .range-filter{font-weight:700;}
 .range-filter.on{background:var(--purple-icon);color:var(--purple-bg);border-color:var(--purple-icon);}
 .activity-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;}
+.activity-head > div{flex:1 1 auto;min-width:0;}
 .activity-head .sheet-sub{margin-bottom:0;}
 .activity-calendar-btn{width:36px;height:36px;flex-shrink:0;background:var(--bg2);}
 .activity-summary{

@@ -862,7 +862,6 @@ body[data-pane-count] .sheet-wrap.home-page > .sheet{
   border-radius:0;box-shadow:none;transform:none;transition:none;
 }
 body[data-pane-count] .home-page > :is(.home-filter-sheet,.about-sheet){padding-top:16px;}
-.home-page .context-sheet::before{display:none;}
 .home-page :is(.presence-live-card,.presence-row,.dropped-item,.free-gap-row,.free-day-strip,
   .free-fit-checker,.free-fit-result,.free-panel-metric,.weather-context-item:not(.focused),
   .weather-context-actions,.weather-metric-chart,.weather-metric-stat,.home-filter-option,

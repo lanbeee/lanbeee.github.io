@@ -1333,7 +1333,18 @@ async function nativeRemindersChapterCheck(browser){
   await primary(desk,'eHomeCard','eSwipes');
   await desk.evaluate(()=>waitForHomeAgendaRender());
   // Desktop mouse-drag swipe preview lets non-touch users drag-swipe the highlighted card too.
-  const deskRowBox = await desk.locator('#list .swipe-row').first().boundingBox();
+  // That is the tracked habit's card, which is not always the first row. Wait
+  // for the spotlight to settle on it before measuring.
+  await desk.waitForFunction(()=>{
+    const spot = document.querySelector('.tings-coach-spotlight').getBoundingClientRect();
+    const row = document.elementFromPoint(spot.left + spot.width / 2,spot.top + spot.height / 2)?.closest('#list .swipe-row');
+    const top = row && Math.round(row.getBoundingClientRect().top);
+    const still = row && window.__deskRow === row && window.__deskRowTop === top;
+    window.__deskRow = row;
+    window.__deskRowTop = top;
+    return Boolean(still);
+  },null,{polling:100,timeout:10000});
+  const deskRowBox = await desk.evaluate(()=>window.__deskRow.getBoundingClientRect().toJSON());
   const deskHit = await desk.evaluate(({x,y})=>{
     const el = document.elementFromPoint(x,y);
     return {tag:el?.tagName,cls:el?.className,inCard:Boolean(el?.closest('.ting-card')),inRow:Boolean(el?.closest('.swipe-row')),holeShield:document.getElementById('tings-coach')?.dataset.holeShielded};
@@ -1343,7 +1354,7 @@ async function nativeRemindersChapterCheck(browser){
   await desk.mouse.move(deskRowBox.x + deskRowBox.width / 2 + 110,deskRowBox.y + deskRowBox.height / 2,{steps:8});
   await desk.mouse.up();
   const deskSwipeState = await desk.evaluate(()=>{
-    const r = document.querySelector('#list .swipe-row');
+    const r = window.__deskRow;
     return {open:r?.getAttribute('data-swipe-open'),transform:r?.querySelector('.ting-card')?.style.transform,leftCount:r?.querySelectorAll('.swipe-actions-left .swipe-action').length,rowW:r?.clientWidth};
   });
   assert(deskSwipeState.open === '1',`desktop mouse drag opens the swipe preview cleanly on eSwipes (hit=${JSON.stringify(deskHit)}, state=${JSON.stringify(deskSwipeState)})`);

@@ -1152,7 +1152,7 @@ function ensureSheetExit(id){
     const row = button.parentElement;
     if(row.classList.contains('btn-row') && [...row.children].every(child=>child.classList.contains('sheet-exit-redundant')))row.hidden = true;
   });
-  const head = target.closest('.about-hero,.overview-page-head,.context-sheet-head,.capacity-sheet-head,.day-logs-head,.assistant-head,.home-filter-sheet-head,.utility-sheet-head,.sample-habits-head,.feedback-head,.wv-head,.manager-head');
+  const head = target.closest('.about-hero,.overview-page-head,.context-sheet-head,.capacity-sheet-head,.day-logs-head,.activity-head,.assistant-head,.home-filter-sheet-head,.utility-sheet-head,.sample-habits-head,.feedback-head,.wv-head,.manager-head');
   if(head){
     head.classList.add('sheet-exit-head');
     return;
@@ -1169,7 +1169,10 @@ function ensureSheetExit(id){
   if(footerRow && !target.classList.contains('primary') && footerRow.querySelector('.btn.primary'))return;
   const bar = document.createElement('div');bar.className = 'sheet-exit';
   target.classList.add('sheet-exit-button');
-  bar.append(target);inner.prepend(bar);
+  bar.append(target);
+  const grab = inner.querySelector(':scope > .sheet-grab');
+  if(grab)grab.after(bar);
+  else inner.prepend(bar);
 }
 
 // System Back reuses the visible screen's dismissal control, including its
@@ -1759,8 +1762,13 @@ const SHEET_POP_DURATION = 270;
 const SHEET_MODAL_RISE_DURATION = 360;
 const SHEET_MODAL_DROP_DURATION = 280;
 const SHEET_IOS_EASE = 'cubic-bezier(0.32,0.72,0,1)';
+// Partial-height drawers. They leave the page visible, so it dims in place
+// instead of receding, and on phones they can be dragged down to dismiss.
+function isBottomSheet(id){
+  return Boolean($(id)?.classList.contains('bottom-sheet'));
+}
 function isModalRiseSheet(id){
-  return id === 'add-sheet' || id === 'assistant-sheet' || id === 'feedback-sheet' || id === 'bulk-edit-sheet';
+  return id === 'add-sheet' || id === 'assistant-sheet' || id === 'feedback-sheet' || isBottomSheet(id);
 }
 const sheetEnterMotions = new WeakMap();
 const sheetEnterCallbacks = new WeakMap();
@@ -1971,7 +1979,8 @@ function openSheet(id,opts = {}){
     && (isModalRiseSheet(id) || isFullPageSheet(id))
     && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const inner = enter && getSheetInner(id);
-  const underlying = inner ? sheetUnderlyingSurface(id) : null;
+  const bottom = isBottomSheet(id);
+  const underlying = inner && !bottom ? sheetUnderlyingSurface(id) : null;
   if(inner){
     cancelSheetEntry(wrap);
     // Hide inactive detail panels before keyboard/viewport sync can force layout.
@@ -2002,7 +2011,7 @@ function openSheet(id,opts = {}){
     const anim = inner.animate([
       {transform:modalRise ? 'translate3d(0,100%,0)' : 'translate3d(100%,0,0)'},{transform:'translate3d(0,0,0)'}
     ],{duration:dur,easing:SHEET_IOS_EASE});
-    const scrimAnim = wrap.animate([
+    const scrimAnim = bottom ? sheetScrim(wrap).animate([{opacity:0},{opacity:1}],{duration:dur,easing:SHEET_IOS_EASE}) : wrap.animate([
       {backgroundColor:'rgba(0,0,0,0)'},{backgroundColor:modalRise ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.16)'}
     ],{duration:dur,easing:SHEET_IOS_EASE});
     const bgAnim = modalRise
@@ -2049,7 +2058,8 @@ function openSheet(id,opts = {}){
       if(bgAnim && bgAnim.playState === 'running')bgAnim.cancel();
       if(sheetEnterMotions.get(wrap) === anim){
         if(modalRise)setIosKeyboardTransition(0);
-        inner.style.willChange = '';
+        // A drag that caught the sheet mid-rise still needs its layer.
+        if(sheetDrag?.inner !== inner)inner.style.willChange = '';
         wrap.classList.remove('sheet-entering');
         if(id === 'detail-sheet')document.body.classList.remove('detail-entering');
         if(id === 'assistant-sheet')document.body.classList.remove('assistant-entering');
@@ -2113,13 +2123,16 @@ function closeSheet(id){
     && !window.TingsCoach?.state().active
     && (isModalRiseSheet(id) || isFullPageSheet(id))
     && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const bottom = isBottomSheet(id);
+  if(sheetDrag?.wrap === wrap)abortSheetDrag();
+  const dragged = sheetDragExit?.wrap === wrap ? sheetDragExit : null;
   cancelIosKeyboardGlide(wrap);
   let sheetExitPad = null;
   if(id === 'add-sheet' && addActionsFallback)revealAddActions();
   if(shouldExit){
     const currentInner = getSheetInner(id);
     if(currentInner){
-      sheetExitPad = Math.max(0,Math.round(document.documentElement.clientHeight - currentInner.getBoundingClientRect().bottom));
+      sheetExitPad = Math.max(0,Math.round(document.documentElement.clientHeight - currentInner.getBoundingClientRect().bottom + (dragged?.y || 0)));
     }
   }
   if(wrap?.contains(document.activeElement) && typeof document.activeElement.blur === 'function'){
@@ -2192,13 +2205,14 @@ function closeSheet(id){
   if(id === 'presence-picker-sheet' || id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')syncSheetKeyboardLift();
   if(exitInner){
     const modalRise = isModalRiseSheet(id);
-    const dur = modalRise ? SHEET_MODAL_DROP_DURATION : SHEET_POP_DURATION;
-    const underlying = sheetUnderlyingSurface(id);
+    const dur = dragged?.duration || (modalRise ? SHEET_MODAL_DROP_DURATION : SHEET_POP_DURATION);
+    const underlying = bottom ? null : sheetUnderlyingSurface(id);
+    const dropTo = bottom ? `translate3d(0,calc(100% + ${sheetExitPad || 0}px),0)` : 'translate3d(0,100%,0)';
     exitInner.style.willChange = 'transform';
     const anim = exitInner.animate([
-      {transform:'translate3d(0,0,0)'},{transform:modalRise ? 'translate3d(0,100%,0)' : 'translate3d(100%,0,0)'}
+      {transform:`translate3d(0,${dragged?.y || 0}px,0)`},{transform:modalRise ? dropTo : 'translate3d(100%,0,0)'}
     ],{duration:dur,easing:SHEET_IOS_EASE});
-    const scrimAnim = wrap.animate([
+    const scrimAnim = bottom ? sheetScrim(wrap).animate([{opacity:dragged?.opacity ?? 1},{opacity:0}],{duration:dur,easing:SHEET_IOS_EASE}) : wrap.animate([
       {backgroundColor:modalRise ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.16)'},{backgroundColor:'rgba(0,0,0,0)'}
     ],{duration:dur,easing:SHEET_IOS_EASE});
     const bgAnim = modalRise
@@ -2226,6 +2240,130 @@ function closeSheet(id){
   }
 }
 
+// Drag a bottom sheet down by its handle or header. The sheet follows the
+// finger through its transform alone; release hands the same offset to the
+// shared exit motion, or springs it back.
+const SHEET_DRAG_ZONE = '.sheet-grab,.sheet-grab + :not(.value-log-stack,.picker-content,.page-head)';
+const SHEET_DRAG_SETTLE_DURATION = 240;
+const sheetSettleMotions = new WeakMap();
+let sheetDrag = null;
+let sheetDragExit = null;
+function sheetScrim(wrap){
+  return wrap.querySelector(':scope > .sheet-scrim');
+}
+function clearSheetDragStyles(drag){
+  drag.inner.style.transform = '';
+  drag.scrim.style.opacity = '';
+}
+function stopSheetDragTracking(){
+  window.removeEventListener('pointermove',trackSheetDrag);
+  window.removeEventListener('pointerup',releaseSheetDrag);
+  window.removeEventListener('pointercancel',releaseSheetDrag);
+  sheetDrag = null;
+}
+function abortSheetDrag(){
+  const drag = sheetDrag;
+  stopSheetDragTracking();
+  if(!drag?.claimed)return;
+  clearSheetDragStyles(drag);
+  drag.inner.style.willChange = '';
+}
+function startSheetDrag(event){
+  if(!event.isPrimary || event.button !== 0 || sheetDrag || paneTierActive())return;
+  const zone = event.target.closest(SHEET_DRAG_ZONE);
+  const wrap = zone?.closest('.bottom-sheet.open');
+  if(!wrap || event.target.closest(EDGE_BACK_IGNORE))return;
+  sheetDrag = {
+    id:event.pointerId,wrap,inner:getSheetInner(wrap.id),scrim:sheetScrim(wrap),
+    startX:event.clientX,startY:event.clientY,lastY:event.clientY,lastT:event.timeStamp,
+    velocity:0,y:0,base:0,height:0,claimed:false
+  };
+  window.addEventListener('pointermove',trackSheetDrag,{passive:true});
+  window.addEventListener('pointerup',releaseSheetDrag,{passive:true});
+  window.addEventListener('pointercancel',releaseSheetDrag,{passive:true});
+}
+function trackSheetDrag(event){
+  const drag = sheetDrag;
+  if(!drag || event.pointerId !== drag.id)return;
+  const dy = event.clientY - drag.startY;
+  if(!drag.claimed){
+    const dx = Math.abs(event.clientX - drag.startX);
+    if(Math.max(dx,Math.abs(dy)) < EDGE_BACK_SLOP)return;
+    if(dy <= dx){stopSheetDragTracking();return;}
+    // Pick up a sheet that is still rising or springing back where it is.
+    const moving = getComputedStyle(drag.inner).transform;
+    drag.base = (moving === 'none' ? 0 : new DOMMatrixReadOnly(moving).m42) - dy;
+    drag.height = drag.inner.offsetHeight;
+    drag.claimed = true;
+    cancelSheetEntry(drag.wrap);
+    sheetSettleMotions.get(drag.inner)?.forEach(anim=>anim.cancel());
+    drag.inner.style.willChange = 'transform';
+    try{drag.inner.setPointerCapture(drag.id);}catch(_){}
+  }
+  const dt = event.timeStamp - drag.lastT;
+  if(dt >= 8){
+    drag.velocity = (event.clientY - drag.lastY) / dt;
+    drag.lastY = event.clientY;
+    drag.lastT = event.timeStamp;
+  }
+  drag.y = Math.max(0,drag.base + dy);
+  drag.opacity = Math.max(0,1 - drag.y / drag.height);
+  drag.inner.style.transform = `translate3d(0,${drag.y}px,0)`;
+  drag.scrim.style.opacity = String(drag.opacity);
+}
+function releaseSheetDrag(event){
+  const drag = sheetDrag;
+  if(!drag || event.pointerId !== drag.id)return;
+  stopSheetDragTracking();
+  if(!drag.claimed)return;
+  // A finger that paused before lifting is no longer a flick.
+  const velocity = event.timeStamp - drag.lastT > 80 ? 0 : drag.velocity;
+  const commit = event.type === 'pointerup' && velocity > -0.2
+    && (drag.y > Math.min(160,drag.height * 0.35) || (drag.y > 24 && velocity > 0.5));
+  if(commit){
+    sheetDragExit = {
+      wrap:drag.wrap,y:drag.y,opacity:drag.opacity,
+      duration:Math.max(140,Math.min(SHEET_MODAL_DROP_DURATION,(drag.height - drag.y) / Math.max(velocity,1)))
+    };
+    try{
+      // Same path as tapping outside, so each sheet keeps its own cleanup.
+      // Sheets that ignore outside taps name their cancel control instead.
+      delete drag.wrap.dataset.ignoreBackdropUntil;
+      ($(drag.wrap.dataset.dragClose) || drag.wrap).click();
+    }finally{ sheetDragExit = null; }
+  }
+  clearSheetDragStyles(drag);
+  // A sheet with unsaved work may ask first and stay open.
+  if(!drag.wrap.classList.contains('open')){
+    if(!drag.wrap.classList.contains('sheet-exiting'))drag.inner.style.willChange = '';
+    return;
+  }
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+    drag.inner.style.willChange = '';
+    return;
+  }
+  const timing = {duration:SHEET_DRAG_SETTLE_DURATION,easing:SHEET_IOS_EASE};
+  const settle = [
+    drag.inner.animate([{transform:`translate3d(0,${drag.y}px,0)`},{transform:'translate3d(0,0,0)'}],timing),
+    drag.scrim.animate([{opacity:drag.opacity},{opacity:1}],timing)
+  ];
+  sheetSettleMotions.set(drag.inner,settle);
+  settle[0].finished.then(()=>{
+    if(sheetSettleMotions.get(drag.inner) === settle && sheetDrag?.inner !== drag.inner)drag.inner.style.willChange = '';
+  },()=>{});
+}
+document.querySelectorAll('.bottom-sheet').forEach(wrap=>{
+  const scrim = document.createElement('div');
+  const grab = document.createElement('div');
+  scrim.className = 'sheet-scrim';
+  grab.className = 'sheet-grab';
+  scrim.setAttribute('aria-hidden','true');
+  grab.setAttribute('aria-hidden','true');
+  wrap.prepend(scrim);
+  getSheetInner(wrap.id).prepend(grab);
+  wrap.addEventListener('pointerdown',startSheetDrag,{passive:true});
+});
+
 // HYBRID: opens a day drill-down item in detail without leaving the day sheet
 // covering it on phone layouts. Wide layouts keep the day sheet open because
 // detail mounts into the side pane.
@@ -2235,7 +2373,7 @@ function openDetailFromDayLogs(idx){
     dayLogsKey = null;
     if(typeof resetDayLogsStep === 'function')resetDayLogsStep();
     // Open detail first (it renders behind day-logs due to z-index 110 < 120),
-    // then close day-logs so the detail sheet is revealed as day-logs fades out.
+    // then close day-logs so the detail sheet is revealed as day-logs drops away.
     openDetail(idx);
     closeSheet('day-logs-sheet');
     return;

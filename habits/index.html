@@ -1854,7 +1854,7 @@
   </div>
 
   <!-- snooze sheet: one-tap returns first, calendar as a second step -->
-  <div class="sheet-wrap" id="snooze-sheet">
+  <div class="sheet-wrap bottom-sheet" id="snooze-sheet">
     <div class="sheet snooze-sheet" role="dialog" aria-modal="true" aria-labelledby="snooze-title">
       <div class="utility-sheet-head">
         <span class="utility-sheet-icon teal" id="snooze-icon"><i class="ti ti-moon" aria-hidden="true"></i></span>
@@ -1901,7 +1901,7 @@
   </div>
 
   <!-- quick reminder sheet (swipe remind shortcut) -->
-  <div class="sheet-wrap" id="reminder-quick-sheet">
+  <div class="sheet-wrap bottom-sheet" id="reminder-quick-sheet" data-drag-close="reminder-quick-close">
     <div class="sheet reminder-quick-sheet">
       <div class="utility-sheet-head">
         <span class="utility-sheet-icon amber"><i class="ti ti-bell" aria-hidden="true"></i></span>
@@ -1916,7 +1916,7 @@
   </div>
 
   <!-- activity sheet -->
-  <div class="sheet-wrap" id="activity-sheet">
+  <div class="sheet-wrap bottom-sheet" id="activity-sheet">
     <div class="sheet activity-sheet">
       <div class="activity-head">
         <div>
@@ -1926,17 +1926,15 @@
         <button class="mini-nav activity-calendar-btn" id="activity-calendar" type="button" aria-label="open calendar">
           <i class="ti ti-calendar-month" aria-hidden="true"></i>
         </button>
+        <button class="mini-nav activity-calendar-btn" id="activity-close" type="button" aria-label="close activity"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
       <div class="activity-summary" id="activity-summary"></div>
       <div class="activity-list" id="activity-list"></div>
-      <div class="btn-row">
-        <button class="btn primary" id="activity-close">done</button>
-      </div>
     </div>
   </div>
 
   <!-- hidden day agenda diagnostics (triple-tap a day section header) -->
-  <div class="sheet-wrap" id="day-capacity-sheet" role="dialog" aria-modal="true" aria-labelledby="day-capacity-title">
+  <div class="sheet-wrap bottom-sheet" id="day-capacity-sheet" role="dialog" aria-modal="true" aria-labelledby="day-capacity-title">
     <div class="sheet day-capacity-sheet">
       <div class="capacity-sheet-head">
         <div>
@@ -1963,7 +1961,7 @@
   </div>
 
   <!-- slipped habits sheet -->
-  <div class="sheet-wrap home-page" id="slipped-sheet" role="dialog" aria-modal="true" aria-labelledby="slipped-title">
+  <div class="sheet-wrap bottom-sheet" id="slipped-sheet" role="dialog" aria-modal="true" aria-labelledby="slipped-title">
     <div class="sheet context-sheet slipped-sheet">
       <div class="context-sheet-head">
         <span class="context-sheet-icon missed"><i class="ti ti-arrow-back-up" aria-hidden="true"></i></span>
@@ -2068,7 +2066,7 @@
   </div>
 
   <!-- day logs sheet (multi-step: list → item / add plan / availability) -->
-  <div class="sheet-wrap" id="day-logs-sheet">
+  <div class="sheet-wrap bottom-sheet" id="day-logs-sheet">
     <div class="sheet day-logs-sheet">
       <div class="day-logs-head">
         <button type="button" class="mini-nav" id="day-logs-back" hidden aria-label="back"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
@@ -2088,7 +2086,7 @@
   </div>
 
   <!-- temporary agenda order / doing-now -->
-  <div class="sheet-wrap" id="order-link-sheet" role="dialog" aria-modal="true" aria-labelledby="order-link-title">
+  <div class="sheet-wrap bottom-sheet" id="order-link-sheet" data-drag-close="order-link-cancel" role="dialog" aria-modal="true" aria-labelledby="order-link-title">
     <div class="sheet order-link-sheet">
       <div class="settings-help">
         <div class="settings-help-head">
@@ -2112,7 +2110,7 @@
     </div>
   </div>
 
-  <div class="sheet-wrap" id="doing-now-sheet" role="dialog" aria-modal="true" aria-labelledby="doing-now-title">
+  <div class="sheet-wrap bottom-sheet" id="doing-now-sheet" data-drag-close="doing-now-cancel" role="dialog" aria-modal="true" aria-labelledby="doing-now-title">
     <div class="sheet">
       <p class="sheet-name" id="doing-now-title">Do this now?</p>
       <p class="sheet-sub" id="doing-now-sub">Keeps this on top and logs it automatically after its duration.</p>
@@ -2126,7 +2124,7 @@
   </div>
 
   <!-- location permission rationale (iOS / PWA / Android: keep gesture → Allow → OS prompt) -->
-  <div class="sheet-wrap" id="location-permission-sheet">
+  <div class="sheet-wrap bottom-sheet" id="location-permission-sheet">
     <div class="sheet location-permission-sheet" role="dialog" aria-modal="true" aria-labelledby="location-permission-title">
       <div class="page-head">
         <div>
@@ -2142,7 +2140,7 @@
   </div>
 
   <!-- Play background-location disclosure (Android). Shown before the OS prompt. -->
-  <div class="sheet-wrap" id="background-location-disclosure-sheet">
+  <div class="sheet-wrap bottom-sheet" id="background-location-disclosure-sheet">
     <div class="sheet location-permission-sheet" role="dialog" aria-modal="true" aria-labelledby="background-location-disclosure-title">
       <div class="page-head">
         <div>
@@ -2158,7 +2156,7 @@
   </div>
 
   <!-- location map picker (map-first: search + controls float on the map) -->
-  <div class="sheet-wrap" id="location-picker-sheet" inert>
+  <div class="sheet-wrap bottom-sheet" id="location-picker-sheet" inert>
     <div class="sheet location-picker-sheet" role="dialog" aria-modal="true" aria-labelledby="location-picker-title">
       <div class="picker-content" id="picker-content">
         <div class="picker-map-wrap">
@@ -2451,7 +2449,7 @@
   </div>
 
   <!-- travel time editor -->
-  <div class="sheet-wrap" id="travel-edit-sheet">
+  <div class="sheet-wrap bottom-sheet" id="travel-edit-sheet">
     <div class="sheet travel-edit-sheet">
       <div class="utility-sheet-head">
         <span class="utility-sheet-icon teal"><i class="ti ti-route" aria-hidden="true"></i></span>
@@ -2488,7 +2486,7 @@
   </div>
 
   <!-- blocked-time editor -->
-  <div class="sheet-wrap" id="block-edit-sheet">
+  <div class="sheet-wrap bottom-sheet" id="block-edit-sheet">
     <div class="sheet block-edit-sheet">
       <div class="utility-sheet-head">
         <span class="utility-sheet-icon amber"><i class="ti ti-lock" aria-hidden="true"></i></span>
@@ -2516,7 +2514,7 @@
   </div>
 
   <!-- optional numeric log -->
-  <div class="sheet-wrap" id="value-log-sheet">
+  <div class="sheet-wrap bottom-sheet" id="value-log-sheet">
     <div class="sheet value-log-sheet">
       <div class="value-log-stack">
         <div class="page-head">
@@ -2541,7 +2539,7 @@
   </div>
 
   <!-- bulk add: review queued items before one save -->
-  <div class="sheet-wrap" id="bulk-batch-sheet">
+  <div class="sheet-wrap bottom-sheet" id="bulk-batch-sheet">
     <div class="sheet bulk-batch-sheet" role="dialog" aria-modal="true" aria-labelledby="bulk-batch-title">
       <div class="home-filter-sheet-head">
         <div>
@@ -2569,7 +2567,7 @@
   </div>
 
   <!-- bulk edit: pick items, choose changes, review, apply -->
-  <div class="sheet-wrap" id="bulk-edit-sheet">
+  <div class="sheet-wrap bottom-sheet" id="bulk-edit-sheet">
     <div class="sheet bulk-edit-sheet" role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title">
       <div class="home-filter-sheet-head">
         <div class="bulk-edit-head-nav">

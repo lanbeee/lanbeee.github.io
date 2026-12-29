@@ -33,7 +33,7 @@ body[data-pane-count="1"] .sheet-wrap:is(.sheet-entering,.sheet-exiting){
 body[data-pane-count="1"] .sheet-wrap:is(.sheet-entering,.sheet-exiting) > .sheet{
   box-shadow:-12px 0 32px rgba(0,0,0,0.14);
 }
-body[data-pane-count="1"] :is(#add-sheet,#assistant-sheet,#feedback-sheet,#bulk-edit-sheet):is(.sheet-entering,.sheet-exiting) > .sheet{
+body[data-pane-count="1"] :is(#add-sheet,#assistant-sheet,#feedback-sheet,.bottom-sheet):is(.sheet-entering,.sheet-exiting) > .sheet{
   border-radius:20px 20px 0 0;
   box-shadow:0 -8px 28px rgba(0,0,0,0.12);
 }
@@ -83,6 +83,41 @@ body[data-pane-count="1"]:not(.modal-open) :is(#overview-sheet,#detail-sheet,#ad
 body.assistant-on[data-pane-count="1"] #assistant-sheet:not(.open):not(.sheet-exiting){
   visibility:hidden;
   content-visibility:visible;
+}
+/* Phone bottom sheets: partial-height drawers over a dimmed page. The entry,
+   exit and finger drag only touch the sheet's transform and the scrim's
+   opacity, so every frame stays on the compositor. */
+.sheet-scrim,.sheet-grab{display:none;}
+body[data-pane-count="1"] .bottom-sheet{background:transparent;transition:none;}
+body[data-pane-count="1"] .bottom-sheet > .sheet{
+  transform:none;opacity:1;transition:none;padding-top:0 !important;
+}
+body[data-pane-count="1"] .bottom-sheet > .sheet-scrim{
+  display:block;position:absolute;inset:0;z-index:-1;
+  background:rgba(0,0,0,0.42);opacity:0;pointer-events:none;
+}
+body[data-pane-count="1"] .bottom-sheet.open > .sheet-scrim{opacity:1;}
+body[data-pane-count="1"] .bottom-sheet > .sheet > .sheet-grab{
+  display:block;position:sticky;top:0;z-index:66;flex:0 0 28px;height:28px;
+  background:var(--bg);cursor:grab;
+}
+.sheet-grab::before{
+  content:'';position:absolute;left:50%;top:9px;width:38px;height:5px;margin-left:-19px;
+  border-radius:999px;background:var(--text3);opacity:.55;
+}
+/* The pinned header stays below the pinned handle. */
+body[data-pane-count="1"] .bottom-sheet > .sheet > :is(.sheet-exit-head,.sheet-exit){top:28px;}
+/* Give the rows back their space while the keyboard is up. */
+body.keyboard-visible[data-pane-count="1"] .bottom-sheet > .sheet > .sheet-grab{flex-basis:16px;height:16px;}
+body.keyboard-visible .sheet-grab::before{top:6px;}
+body.keyboard-visible[data-pane-count="1"] .bottom-sheet > .sheet > :is(.sheet-exit-head,.sheet-exit){top:16px;}
+body[data-pane-count="1"] .bottom-sheet > .sheet > :is(.sheet-grab,.sheet-grab + :not(.value-log-stack,.picker-content,.page-head)){
+  touch-action:none;-webkit-user-select:none;user-select:none;
+}
+/* Hold a closing sheet where the keyboard left it while it drops. */
+body[data-pane-count="1"] .bottom-sheet.sheet-exiting{
+  inset:0 !important;height:100% !important;
+  padding-bottom:var(--sheet-exit-pad,0px) !important;
 }
 /* Desktop modals cover the columns, not the wordmark / search / add bar. */
 body:is([data-pane-count="2"],[data-pane-count="3"]) .sheet-wrap{

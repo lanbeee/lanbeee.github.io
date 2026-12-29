@@ -153,9 +153,6 @@
   max-height:min(88dvh,760px);display:flex;flex-direction:column;overflow:hidden;
   padding:20px 18px calc(18px + var(--content-safe-bottom));
 }
-.day-logs-sheet::before{
-  content:"";display:block;width:38px;height:4px;flex:0 0 4px;border-radius:999px;background:var(--bg3);margin:-8px auto 16px;
-}
 .day-logs-head{flex:0 0 auto;align-items:center;margin-bottom:14px;gap:8px;}
 .day-logs-head .mini-nav{margin-top:0;}
 .day-logs-head-text{min-width:0;flex:1 1 auto;}
