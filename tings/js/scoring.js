@@ -233,6 +233,26 @@ function progressScore(h){
   return Math.max(0,Math.round((days / 4) * 44));
 }
 
+// PURE: the health figure people read. progressScore only knows the current
+// gap, so one missed day would read 0% after a month of keeping up. Frequent
+// habits also count the last 30 days, less a little for each missed turn now.
+function habitHealth(h){
+  const score = progressScore(h);
+  if(score === null || h.type !== 'keepup' || isOpportunityHabit(h))return score;
+  const logs = actualLogs(h.logs);
+  if(!logs.length)return score;
+  const target = effectiveTarget(h);
+  const span = Math.min(30,1 - calendarDayDiff(logs.reduce((min,ts)=>Math.min(min,ts),Infinity)));
+  const expected = Math.floor(span / target);
+  if(expected < 4)return score;
+  const since = offsetCalendarDay(Date.now(),1 - span);
+  const recent = logs.filter(ts=>ts >= since);
+  const kept = target >= 1 ? new Set(recent.map(dateKey)).size : recent.length;
+  const missedNow = Math.max(0,daysSince(h.lastLog) / target - 1);
+  const health = Math.round(Math.min(1,kept / expected) * 100 - missedNow * 8);
+  return Math.max(score,Math.min(100,health),0);
+}
+
 function calendarDayDiff(ts){
   return Math.round((dayStart(ts) - dayStart(Date.now())) / 86400000);
 }
@@ -782,6 +802,8 @@ function todayCategory(h,settings){
       if(daysLeft !== null && daysLeft <= 0)return isAvailableToday ? 0 : 1;
     }
   }
+
+  if(isTrackOnlyLimit(h))return 2;
 
   // Breakable with remaining today budget stays in the today section after a
   // partial pulse — otherwise leftover chunks jump to "upcoming" / vanish.

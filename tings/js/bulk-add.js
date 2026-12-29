@@ -86,7 +86,7 @@ function bulkQueueCurrent(){
   if(addAppointmentMode && !validateAppointmentFields('add-appt'))return false;
   const data = load();
   const capacity = typeof MAX_TINGS === 'number' ? MAX_TINGS : 300;
-  if(data.length + bulkBatchItems.length >= capacity){
+  if(activeItemCount(data) + bulkBatchItems.length >= capacity){
     showToast(`${capacity} habits max`);
     return false;
   }
@@ -150,7 +150,7 @@ function renderBulkBatchReview(){
   const error = $('bulk-batch-error');
   const capacity = typeof MAX_TINGS === 'number' ? MAX_TINGS : 300;
   let errorText = '';
-  if(load().length + count > capacity)errorText = `${capacity} habits max — remove items or queue fewer.`;
+  if(activeItemCount(load()) + count > capacity)errorText = `${capacity} habits max — remove items or queue fewer.`;
   if(error){
     error.hidden = !errorText;
     error.textContent = errorText;
@@ -239,7 +239,7 @@ function bulkCommitBatch(){
   }
   const data = load();
   const capacity = typeof MAX_TINGS === 'number' ? MAX_TINGS : 300;
-  if(data.length + items.length > capacity){
+  if(activeItemCount(data) + items.length > capacity){
     renderBulkBatchReview();
     return;
   }

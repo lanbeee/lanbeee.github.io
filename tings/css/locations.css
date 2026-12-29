@@ -350,7 +350,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) #location-picker-sheet{
   position:absolute;right:6px;top:50%;transform:translateY(-50%);
   opacity:0.7;font-size:14px;cursor:pointer;
   display:inline-flex;align-items:center;justify-content:center;
-  width:24px;height:24px;border-radius:8px;flex-shrink:0;
+  width:44px;height:44px;border-radius:14px;flex-shrink:0;
   border:0.5px solid transparent;background:transparent;
   -webkit-tap-highlight-color:transparent;
 }
@@ -693,6 +693,8 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .manager-head{padding-top:1
 }
 .appt-place-control{display:inline-flex;align-items:center;gap:6px;min-width:0;}
 .appt-place-control select{flex:1 1 auto;min-width:0;}
+.add-sheet .appt-place-control{width:100%;}
+.add-sheet .appt-place-control button{flex:none;min-height:44px;}
 
 /* Home place switcher */
 .presence-picker-sheet.sheet{padding-block:0 calc(18px + var(--content-safe-bottom));max-height:min(92dvh,100%);}

@@ -252,7 +252,7 @@ function syncHomeDayHeaderWeather(){
 
 function missedPlannerFingerprint(data,settings){
   const habits = (data || []).map(h=>[
-    h.hid,h.type,h.target,h.repeatMode,h.lastLog,h.createdAt,h.snoozedUntil,h.snoozedDates,h.dueDate,h.eventTime,h.planByDate,
+    h.hid,h.type,h.target,h.repeatMode,h.trackOnly ? 1 : 0,h.lastLog,h.createdAt,h.snoozedUntil,h.snoozedDates,h.dueDate,h.eventTime,h.planByDate,
     h.durationMinutes,h.breakable,h.minChunkMinutes,h.priority,
     habitEarlyWindowDays(h),habitDelayAllowanceDays(h),
     h.allowedTimeStart,h.allowedTimeEnd,h.allowedTimeStartAnchor,h.allowedTimeEndAnchor,
@@ -438,7 +438,7 @@ function ensurePlannerProjectionAsync(data,settings,fingerprint,todayHids){
       // full render() here would re-plan with different opts and destructively
       // rebuild home behind an identical background solve.
       if(typeof recordTodaySuggested === 'function'){
-        const tomorrow = dateKey(now + 86400000);
+        const tomorrow = dateKey(offsetCalendarDay(now,1));
         recordTodaySuggested(live,todayHids || [],now,map[tomorrow]?.hids || [],fingerprint,map);
       }
       repaintDroppedPillAfterProjection();
@@ -564,7 +564,7 @@ function collectDroppedItems(data, settings, todayHids, now = Date.now(), opts =
     _droppedDayBaselineDay = today;
   }
   const fingerprint = missedPlannerFingerprint(data, settings);
-  const tomorrow = dateKey(now + 86400000);
+  const tomorrow = dateKey(offsetCalendarDay(now,1));
   const currentExpectation = snap.expectations && snap.expectations[today];
   const tomorrowExpectation = snap.expectations && snap.expectations[tomorrow];
   const needsProjection = !currentExpectation
@@ -809,7 +809,7 @@ function attachDroppedIndicator(header,list,todayHids,data){
   pill.className = 'dropped-pill';
   if(visible.length){
     pill.dataset.kind = 'missed';
-    pill.textContent = `${visible.length} missed`;
+    pill.textContent = `${visible.length} ${visible.every(item=>item.passed) ? 'missed' : 'to review'}`;
   }else if(unplaced.some(item=>item.priority===0 || data[item.idx]?.target>1)){
     // Keep urgent and infrequent work visible even when other misses are hidden.
     pill.dataset.kind = 'unplaced';
@@ -852,12 +852,13 @@ function renderDroppedPanel(items,opts = {},data = load()){
     row.dataset.hid = item.hid || '';
     if(unplaced)row.dataset.unplaced = '1';
     if(item.occurrenceKey)row.dataset.occurrenceKey = item.occurrenceKey;
-    const tagHtml = showDayTag && item.dayLabel ? `<span class="dropped-tag">${escapeHtml(item.dayLabel)}</span>` : '';
+    const tagHtml = showDayTag && item.dayLabel && item.dayLabel !== _slippedSheetDayLabel ? `<span class="dropped-tag">${escapeHtml(item.dayLabel)}</span>` : '';
     const hideLabel = hidden ? 'show on missed' : 'hide until tonight';
     const hideClass = hidden ? 'dropped-show' : 'dropped-hide';
     const hideIcon = hidden ? 'ti-eye' : 'ti-eye-off';
     const cue = hidden ? 'Hidden until tonight'
-      : (unplaced ? (item.reason || 'No room on the agenda') : (h?.durationMinutes ? preciseOpenDuration(h.durationMinutes) : h?.type === 'task' ? 'Task' : 'Habit'));
+      : (unplaced ? [item.reason || 'No room on the agenda',!opts.future && missedMovedText(h,_homeRenderedWeek)].filter(Boolean).join(' · ')
+        : [h?.durationMinutes && preciseOpenDuration(h.durationMinutes),missedStatusText(item,h,_homeRenderedWeek)].filter(Boolean).join(' · '));
     const timeCue = item.occurrenceKey && Number.isFinite(item.start)
       ? `${escapeHtml(compactHomeTime(item.start))} · `
       : '';
@@ -950,13 +951,14 @@ function fillSlippedSheet(){
   const title = document.getElementById('slipped-title');
   const sub = document.querySelector('#slipped-sheet .sheet-sub');
   const hasMissed = visible.length || hidden.length;
+  const allPassed = visible.every(item=>item.passed);
   const count = document.querySelector('#slipped-sheet .sheet-eyebrow');
   if(count)count.textContent = [
-    visible.length && `${visible.length} to review`,
+    visible.length && `${visible.length} ${allPassed ? 'missed' : 'to review'}`,
     hidden.length && `${hidden.length} hidden`,
-    unplaced.length && `${unplaced.length} ${isFuture ? 'not placed' : 'unplaced'}`
+    unplaced.length && `${unplaced.length} not placed`
   ].filter(Boolean).join(' · ');
-  if(title)title.textContent = hasMissed ? `missed · ${dayLabel}` : `not placed · ${dayLabel}`;
+  if(title)title.textContent = !hasMissed ? `not placed · ${dayLabel}` : allPassed ? `missed · ${dayLabel}` : `off the agenda · ${dayLabel}`;
   const headIcon = document.querySelector('#slipped-sheet .context-sheet-icon i');
   if(headIcon)headIcon.className = `ti ${hasMissed ? 'ti-arrow-back-up' : 'ti-calendar-off'}`;
   if(sub){
@@ -1371,15 +1373,15 @@ function renderFreeDayStrip(info,onPick){
 
 function attachFreeTimeIndicator(header,day){
   if(typeof computeDayFreeGaps !== 'function')return;
-  const info = computeDayFreeGaps(day,sortSettings);
-  if(info.totalFreeMinutes < 10)return;
+  const openMinutes = dayOpenMinutes(day,sortSettings);
+  if(openMinutes < 10)return;
   header.classList.add('has-pill');
   const pill = document.createElement('button');
   pill.type = 'button';
   pill.className = 'free-pill';
-  pill.textContent = `${formatOpenHours(info.totalFreeMinutes)} open`;
+  pill.textContent = `${formatOpenHours(openMinutes)} open`;
   pill.insertAdjacentHTML('afterbegin','<i class="ti ti-clock" aria-hidden="true"></i>');
-  pill.setAttribute('aria-label',`${preciseOpenDuration(info.totalFreeMinutes)} open, view open time`);
+  pill.setAttribute('aria-label',`${preciseOpenDuration(openMinutes)} open, view open time`);
   bindDayHeaderPill(pill,()=>openFreeTimeForDay(dateKey(day.dayBase)));
   dayHeaderContextHost(header)?.appendChild(pill);
 }
@@ -1417,12 +1419,12 @@ function freeWindowTimestamp(info,value){
 function freeWindowDefault(info){
   const base = new Date(info.windowStart);
   const dayBase = dayStart(base.getTime());
-  let start = dayBase + 17 * 3600000;
+  let start = dayClock(dayBase,17 * 60);
   if(info.windowStart > start){
     start = Math.ceil(info.windowStart / 1800000) * 1800000;
   }
-  start = Math.min(start,dayBase + 22.5 * 3600000);
-  return {start,end:Math.min(dayBase + 24 * 3600000 - 60000,start + 90 * 60000)};
+  start = Math.min(start,dayClock(dayBase,22.5 * 60));
+  return {start,end:Math.min(dayEndOf(dayBase) - 60000,start + 90 * 60000)};
 }
 
 function freeWindowOverlapMinutes(gaps,start,end){
@@ -1449,7 +1451,7 @@ function weekPlacementDayForIndex(week,index,exceptDay){
 
 function fixedConflictForWindow(dayBase,start,end,settings,baselineDay){
   const blocks = typeof agendaBlockedIntervals === 'function'
-    ? agendaBlockedIntervals(dateKey(dayBase),settings,dayBase,dayBase + 86400000)
+    ? agendaBlockedIntervals(dateKey(dayBase),settings,dayBase,dayEndOf(dayBase))
     : [];
   const fixed = blocks.map(block=>({start:block.start,end:block.end,name:block.label || 'busy time'}));
   for(const row of baselineDay && baselineDay.timeline || []){
@@ -1900,7 +1902,7 @@ function fillFreeTimeForDay(key,view,openOpts = {}){
   const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
   const info = typeof computeDayFreeGaps === 'function'
     ? computeDayFreeGaps(day,settings)
-    : {gaps:[],busy:[],totalFreeMinutes:0,largestGapMinutes:0,windowStart:day.dayBase,windowEnd:day.dayBase + 86400000};
+    : {gaps:[],busy:[],totalFreeMinutes:0,largestGapMinutes:0,windowStart:day.dayBase,windowEnd:dayEndOf(day.dayBase)};
   const pendingWeek = !(day.timeline && day.timeline.length)
     && (typeof dayLogsCanPlan !== 'function' || dayLogsCanPlan(key));
   openFreeTimeSheet(info,freeTimeDayLabel(day),{...(view || {}),dayKey:key,pendingWeek},openOpts);
@@ -2254,6 +2256,7 @@ function render(opts){
   if(typeof syncAppBarChrome === 'function')syncAppBarChrome(data);
   if(!indices.length){
     empty.style.display = 'block';
+    renderTodayStats({week:o.__optimizedWeek});
     if(!searching && typeof renderWeekOnHome === 'function')renderWeekOnHome();
     if(!searching && typeof queueNativeReminders === 'function')queueNativeReminders();
     const hasSearch = searching;
@@ -2396,7 +2399,7 @@ function render(opts){
       ? `<span class="context-pill schedule-link-blocked-pill" title="${escapeHtml(scheduleLinkReason)}"><i class="ti ti-link-off" aria-hidden="true"></i>linked</span>`
       : '';
     const accent = visualClassColor(cardScoreTone);
-    const statusPill = (!event && !minimal && sortSettings.showStatusOnCards) ? cardStatusPill(cardScore,cardScoreTone,cue,accent) : '';
+    const statusPill = (!event && !minimal && sortSettings.showStatusOnCards) ? cardStatusPill(habitHealth(h),cardScoreTone,cue,accent) : '';
     const gatedEarlyPill = (!minimal && sortSettings.showEarlyOnCards) ? earlyPill : '';
     const agendaTimeHidden = agendaPill === '';
     const reminderPill = (!minimal && typeof nativeReminderCardPill === 'function') ? nativeReminderCardPill(h) : '';
@@ -2705,7 +2708,7 @@ function render(opts){
         if(row.kind === 'travel'){
           if(homeExtraRowVisible(row.start)){
             const destination=seq.slice(i+1).find(next=>next.kind!=='travel' && next.start===row.end && next.locationId===row.to);
-            appendHomeExtraTravel(list,row.from,row.to,row.start,destination,day.dayKey);
+            appendHomeExtraTravel(list,row.from,row.to,row.start,destination,day.dayKey,row.lateMinutes || 0);
           }
           i += 1;
           continue;
@@ -2984,6 +2987,7 @@ function render(opts){
     updateStuckSectionHeaders();
   }
 
+  renderTodayStats({week:o.__optimizedWeek});
   if(!searching && typeof renderWeekOnHome === 'function')renderWeekOnHome();
   if(typeof renderOverview === 'function' && _homeRenderedWeek && Array.isArray(_homeRenderedWeek.days)
     && _homeRenderedWeek !== _overviewSyncedWeekRef){

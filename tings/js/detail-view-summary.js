@@ -246,7 +246,7 @@ function detailSummaryActivitySpan(cadence){
   if(cadence.mode === 'day')return 'last 8 days';
   if(cadence.mode === 'week')return 'last 8 weeks';
   if(cadence.mode === 'month')return 'last 8 months';
-  return `every ${Math.max(1,Math.round(cadence.gap))} days`;
+  return everyDays(Math.max(1,Math.round(cadence.gap)));
 }
 
 // Neutral density preview — counts entries, never grades them. Plans stay
@@ -289,10 +289,10 @@ function detailSummaryActivityRow(item,facts){
     if(cadence.mode === 'month'){
       return `${monthLabel(bucket.startMs)}: ${count}${sofar}.`;
     }
-    return `${period} days from ${dayLabel(bucket.startMs)}: ${count}${sofar}.`;
+    return `${dayCount(period)} from ${dayLabel(bucket.startMs)}: ${count}${sofar}.`;
   }).filter(Boolean).join(' ');
   const opening = cadence.mode === 'period'
-    ? `Recent activity, 8 windows of ${period} days each`
+    ? `Recent activity, 8 windows of ${dayCount(period)} each`
     : `Recent activity, ${span}`;
   const aria = `${opening} ${range}. ${bucketFacts}`
     + `${gapCaption ? ` Recent gaps: ${gapCaption}, judged against the current rhythm settings.` : ''} Opens ${typeof detailPageLabel === 'function' ? detailPageLabel('calendar') : 'history'}.`;
@@ -377,7 +377,7 @@ function detailSummaryWakingIntervals(facts){
   if(typeof agendaBlockedIntervals === 'function' && typeof mergeMinuteIntervals === 'function'){
     const settings = facts.settings;
     if(settings && Array.isArray(settings.blockedTimes) && settings.blockedTimes.length){
-      const rows = agendaBlockedIntervals(facts.todayKey,settings,facts.dayBase,facts.dayBase + 24 * 3600000);
+      const rows = agendaBlockedIntervals(facts.todayKey,settings,facts.dayBase,dayEndOf(facts.dayBase));
       const seen = new Map();
       for(const row of rows){
         // Overnight blocks arrive as two day-pieces sharing one signature; the
@@ -467,7 +467,7 @@ function detailSummaryWindowStrip(item,facts,items,session){
     ? detailSummaryResolvedWindows(item,'preferredTimeStart','preferredTimeEnd',false,facts.dayBase,items)
     : null;
   if(preferred && (!detailSummaryInDayMinutes(preferred.rawStart) || !detailSummaryInDayMinutes(preferred.rawEnd)))preferred = null;
-  const fullDay = wins=>wins.length === 1 && wins[0].start === facts.dayBase && wins[0].end - wins[0].start >= 24 * 3600000;
+  const fullDay = wins=>wins.length === 1 && wins[0].start === facts.dayBase && wins[0].end >= dayEndOf(facts.dayBase);
   if(allowed && fullDay(allowed.wins) && !preferred)return null; // nothing to draw
   // No time fields of the item's own: the allowed places still impose one.
   // The strip draws that effective window instead of staying silent.
@@ -480,11 +480,11 @@ function detailSummaryWindowStrip(item,facts,items,session){
   // (sleep-like night blocks removed) but always expands back out to cover
   // any band that reaches past it, so no drawn window is ever clipped.
   const spans = [];
-  for(const win of (allowed ? allowed.wins : []))spans.push({start:(win.start - facts.dayBase) / 60000,end:(win.end - facts.dayBase) / 60000,kind:'allowed'});
+  for(const win of (allowed ? allowed.wins : []))spans.push({start:dayMinute(facts.dayBase,win.start),end:dayMinute(facts.dayBase,win.end),kind:'allowed'});
   for(const win of (locationWins ? locationWins.wins : []))spans.push({start:win.start,end:win.end,kind:'allowed'});
-  for(const win of (preferred ? preferred.windows : []))spans.push({start:(win.start - facts.dayBase) / 60000,end:(win.end - facts.dayBase) / 60000,kind:'preferred'});
+  for(const win of (preferred ? preferred.windows : []))spans.push({start:dayMinute(facts.dayBase,win.start),end:dayMinute(facts.dayBase,win.end),kind:'preferred'});
   for(const ts of facts.timedPlansToday){
-    const startMin = (ts - facts.dayBase) / 60000;
+    const startMin = dayMinute(facts.dayBase,ts);
     if(startMin < 0 || startMin >= 1440)continue;
     const widthMin = Math.max(8,clampDuration(item.durationMinutes) || 15);
     spans.push({start:startMin,end:Math.min(startMin + widthMin,1440),kind:'plan'});
@@ -546,7 +546,7 @@ function detailSummaryWindowStrip(item,facts,items,session){
   }
   if(facts.timedPlansToday.length){
     const next = facts.timedPlansToday.find(ts=>ts >= facts.now) ?? facts.timedPlansToday[0];
-    const planMin = (next - facts.dayBase) / 60000;
+    const planMin = dayMinute(facts.dayBase,next);
     lines.push(`<button type="button" class="detail-window-line" data-summary-history><i class="detail-swatch plan" aria-hidden="true"></i>planned ${escapeHtml(detailSummaryTimeLabel(planMin))}${facts.timedPlansToday.length > 1 ? ` +${facts.timedPlansToday.length - 1} more` : ''}</button>`);
   }
   const ariaBits = [];
@@ -562,7 +562,7 @@ function detailSummaryWindowStrip(item,facts,items,session){
   if(allowed && allowedClocks)ariaBits.push(`Allowed today ${detailSummaryTimeLabel(allowedClocks.rawStart)} to ${detailSummaryTimeLabel(allowedClocks.rawEnd)}${fixedStart ? ', fixed start' : ''}`);
   else if(allowed)ariaBits.push('Allowed window open today');
   if(preferred)ariaBits.push(`Preferred today ${detailSummaryTimeLabel(preferred.rawStart)} to ${detailSummaryTimeLabel(preferred.rawEnd)}`);
-  if(facts.timedPlansToday.length)ariaBits.push(`planned today ${detailSummaryTimeLabel((facts.timedPlansToday[0] - facts.dayBase) / 60000)}`);
+  if(facts.timedPlansToday.length)ariaBits.push(`planned today ${detailSummaryTimeLabel(dayMinute(facts.dayBase,facts.timedPlansToday[0]))}`);
   if(waking && (viewStart > 0 || viewEnd < 1440))ariaBits.push(`Timeline ${scaleLabel(viewStart)} to ${scaleLabel(viewEnd)}`);
   const field = locationWins ? 'places' : allowed ? 'allowedWindow' : 'preferredWindow';
   const openText = locationWins ? 'Opens the places editor.' : 'Opens the time window editor.';
@@ -651,7 +651,7 @@ function detailSummaryPlaceChips(item,facts,session){
       ? `<button type="button" class="assistant-chip focus-field detail-place-chip" data-summary-field="places" aria-label="${escapeHtml(text)}">${body}</button>`
       : `<span class="assistant-chip detail-place-chip">${body}</span>`);
   }
-  if(allIds.length || typeKeys.length || optionsAnywhere){
+  if(!isLocalAppointment(item) && (allIds.length || typeKeys.length || optionsAnywhere)){
     const text = anywhere ? 'or anywhere' : 'only the saved places';
     const body = `<span class="focus-field-text">${escapeHtml(text)}</span>`;
     chips.push(canOpen('anywhereAllowed')
@@ -1460,7 +1460,7 @@ function detailSummaryReveal(field,session,focus = true){
     const date = item && habitPlanByDate(item);
     if(Number.isFinite(date)){
       const {start,days} = detailStripWindow();
-      detailStripOffset += Math.floor((date - start) / (days * 86400000));
+      detailStripOffset += Math.floor(Math.round((date - start) / 86400000) / days);
       renderCalendar(item);
     }
   }
@@ -1551,7 +1551,7 @@ async function detailSummaryHandleProposal(target){
     const fields = drop.dataset.focusDrop === 'rhythm' ? ['timesPerPeriod','periodDays','repeatMode'] : [drop.dataset.focusDrop];
     session.changes = session.changes.filter(change=>!fields.includes(change.field));
     session.unresolved = session.unresolved.filter(issue=>!fields.includes(issue.field));
-    if(fields.includes('places'))assistantFocusAskAnywhere(session);
+    if(fields.includes('places'))assistantFocusFirstPlace(session);
     if(fields.includes('topics'))session.dependencies.topics = [];
     if(fields.includes('weatherRules'))session.dependencies.weatherProfile = null;
     session.savedFingerprint = '';session.interpretationApproved = null;

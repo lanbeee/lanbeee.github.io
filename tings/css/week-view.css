@@ -707,14 +707,16 @@ body[data-pane-count="2"] .week-view-sheet,body[data-pane-count="3"] .week-view-
 .wv-body.is-flat .wv-list .wv-event-meta{display:block;font-size:11px;}
 .wv-body.is-flat[data-days="2"] .wv-event-main,
 .wv-body.is-flat[data-days="3"] .wv-event-main{
-  align-items:flex-start;justify-content:center;padding:2px 5px 2px 3px;gap:0;
+  align-items:flex-start;justify-content:center;padding:2px 5px 2px 3px;gap:0 40px;
+  /* The title comes first: a clock that no longer fits wraps out of view. */
+  flex-wrap:wrap;align-content:flex-start;overflow:hidden;
 }
 .wv-body.is-flat[data-days="2"] .wv-event-name,
 .wv-body.is-flat[data-days="3"] .wv-event-name{
   flex:0 1 auto;min-width:0;width:100%;
-  font-size:12px;line-height:1.2;
+  font-size:12px;line-height:1.15;
   white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;
-  -webkit-line-clamp:2;line-clamp:2;overflow:hidden;
+  -webkit-line-clamp:3;line-clamp:3;overflow:hidden;
 }
 .wv-body.is-flat .wv-event.is-brief .wv-event-name{-webkit-line-clamp:1;line-clamp:1;}
 .wv-body.is-flat .wv-event.is-narrow .wv-event-mark,
@@ -753,7 +755,7 @@ body[data-pane-count="2"] .week-view-sheet,body[data-pane-count="3"] .week-view-
 @media (min-width:600px){.wv-month{top:68px;left:22px;}}
 @media (min-width:600px){
   .wv-body.is-flat[data-days="2"] .wv-event-name,
-  .wv-body.is-flat[data-days="3"] .wv-event-name{font-size:14px;line-height:1.1;}
+  .wv-body.is-flat[data-days="3"] .wv-event-name{font-size:14px;line-height:1.1;-webkit-line-clamp:2;line-clamp:2;}
   .wv-body.is-flat[data-days="2"] .wv-event-clock,
   .wv-body.is-flat[data-days="3"] .wv-event-clock{font-size:12px;}
 }
@@ -856,11 +858,13 @@ body[data-pane-count="2"] .week-view-sheet,body[data-pane-count="3"] .week-view-
   .wv-body:not(.is-flat) .wv-event-main .wv-event-line{flex:none;max-width:100%;}
   .wv-body:not(.is-flat) .wv-event-main .wv-event-name{display:block;font-size:10px;white-space:nowrap;}
 }
-@container wv (max-width:62px) and (min-height:48px){
+@container wv (max-width:62px) and (min-height:44px){
+  .wv-body:not(.is-flat) .wv-event-main{padding:1px 1px 1px 4px;}
   .wv-body:not(.is-flat) .wv-event-main .wv-event-name{
-    white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;
-    line-height:1.15;text-align:center;
+    white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;
+    line-height:1.15;letter-spacing:-0.02em;text-align:center;
   }
+  .wv-body:not(.is-flat) .wv-event-main:has(.wv-event-emoji) .wv-event-name{-webkit-line-clamp:2;line-clamp:2;}
 }
 @container wv (max-width:62px) and (max-height:34px){
   .wv-body:not(.is-flat) .wv-event-main:has(.wv-event-emoji) :is(.wv-event-line,.wv-event-title){display:none;}

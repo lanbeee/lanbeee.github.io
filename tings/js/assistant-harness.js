@@ -90,7 +90,7 @@ function assistantNeedleProposalQuestion(proposal){
     const args=call.args || {},name=args.name ? `“${args.name}”` : 'the current item';
     if(call.name === 'answer_schedule')return `Show ${args.query === 'week' ? 'this week’s agenda' : args.query === 'missed' ? 'missed items' : args.query === 'free' ? 'free time' : 'the agenda'}${args.date ? ' for '+args.date : ''}.`;
     if(call.name === 'answer_items')return `${args.aggregate === 'count' ? 'Count' : 'Show'} your ${args.kind === 'habit' ? 'habits' : args.kind === 'task' ? 'tasks' : args.kind === 'event' ? 'events' : 'saved items'}${args.search ? ' matching “'+args.search+'”' : ''}.`;
-    if(call.name === 'answer_settings')return `Explain ${({calendar:'calendar import',reminders:'phone notifications',sharing:'display pairing',widgets:'Android widgets',places:'saved places',weather:'weather profiles',topics:'topics',busy:'busy times'})[args.kind] || 'Tings capabilities'}.`;
+    if(call.name === 'answer_settings')return `Explain ${({calendar:'calendar import',reminders:'phone notifications',sharing:'display pairing',widgets:'home-screen widgets',places:'saved places',weather:'weather profiles',topics:'topics',busy:'busy times'})[args.kind] || 'Tings capabilities'}.`;
     if(call.name === 'complete_item')return args.latest ? 'Undo the most recent completion from today.'
       : args.action === 'undo_today' ? `Undo today’s latest completion of ${name}.` : `Log ${name}${args.minutes ? ' for '+args.minutes+' minutes' : ' as done'}.`;
     if(call.name === 'delete_item')return `Remove ${name}.`;

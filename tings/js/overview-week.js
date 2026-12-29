@@ -602,7 +602,7 @@ function weekViewAlignedColumnHtml(day,rows,axis,todayKey,visibleCount){
       showMeta:wide && height >= 48,
       showDur:wide && height >= 36,
       showClock:!wide && height >= 28,
-      wide,flat,narrow:shared,brief:height < 40
+      wide,flat,narrow:shared,brief:height < 38
     };
     const html = weekViewListHabitHtml(ev,box,false);
     const lanes = ev.lanes || 1;
@@ -614,9 +614,9 @@ function weekViewAlignedColumnHtml(day,rows,axis,todayKey,visibleCount){
   }).join('');
   const travel = rows.travel.map(leg=>{
     _weekViewCtx.set(leg.id,leg);
-    const route = `${leg.mins}m · ${leg.toName || 'travel'}`;
+    const route = leg.lateMinutes ? `${leg.mins}m · ${leg.lateMinutes}m late` : `${leg.mins}m · ${leg.toName || 'travel'}`;
     const travelText = flat && !wide ? `${leg.mins}m` : route;
-    return `<button type="button" class="wv-travel" data-wv-travel="${escapeHtml(leg.id)}" style="${pos(leg)}left:3px;right:3px;" aria-label="${escapeHtml(`${leg.mins} minutes, ${leg.fromName} to ${leg.toName}`)}"><i class="ti ti-route" aria-hidden="true"></i><span>${escapeHtml(travelText)}</span></button>`;
+    return `<button type="button" class="wv-travel" data-wv-travel="${escapeHtml(leg.id)}" style="${pos(leg)}left:3px;right:3px;" aria-label="${escapeHtml(`${leg.mins} minutes, ${leg.fromName} to ${leg.toName}${leg.lateMinutes ? `, arrives ${leg.lateMinutes} minutes late` : ''}`)}"><i class="ti ti-route" aria-hidden="true"></i><span>${escapeHtml(travelText)}</span></button>`;
   }).join('');
   const now = day.dayKey === todayKey ? `<div class="wv-nowline" data-wv-elastic-now="${day.dayKey}" style="top:${axis.timeToY(weekViewMinuteOfDay(Date.now()))}px"><i></i></div>` : '';
   return `<div class="wv-col is-aligned${day.dayKey === todayKey ? ' is-today' : ''}" data-wv-daycol="${day.dayKey}"><div class="wv-list" style="height:${axis.height}px">${busy}${travel}${events}${now}</div></div>`;
@@ -704,7 +704,8 @@ function weekCalendarRows(day,data,settings,topicMap,visibleHids,precomputed = n
   const pushLeg = raw=>{
     if(!raw)return;
     const id = `tr|${raw.from || ''}|${raw.to || ''}|${raw.start}|${raw.end}`;
-    if(legs.some(leg=>leg.id === id))return;
+    // The planner's leg and the displayed one can differ in start only.
+    if(legs.some(leg=>leg.id === id || (leg.fromId === (raw.from || '') && leg.toId === (raw.to || '') && leg.arriveAt === raw.end)))return;
     // Show a leg only when the habit row it leads into survives filtering.
     // Today's home sequence clamps a past leave-by up to "now", which puts
     // start after end. The arrival (`end`) is still the real destination, so
@@ -735,6 +736,8 @@ function weekCalendarRows(day,data,settings,topicMap,visibleHids,precomputed = n
       fromName:raw.fromName || '',
       toName:raw.toName || '',
       seconds:raw.seconds || 0,
+      arriveAt:raw.end,
+      lateMinutes:Number(raw.lateMinutes) || 0,
       start:bounds.start,
       end:bounds.end,
       fromCurrent:Boolean(raw.fromCurrentCoord),
@@ -782,7 +785,7 @@ function weekCalendarRows(day,data,settings,topicMap,visibleHids,precomputed = n
         live.status = 'active';
         live.start = bounds.start;
         live.end = bounds.end;
-        live.spansNext = end > day.dayBase + 86400000;
+        live.spansNext = end > dayEndOf(day.dayBase);
         live.rawEnd = end;
         live.topMin = bounds.topMin;
         live.botMin = bounds.botMin;
@@ -804,7 +807,7 @@ function weekCalendarRows(day,data,settings,topicMap,visibleHids,precomputed = n
           status:'active',
           chunkMinutes:null,
           place:'',
-          spansNext:end > day.dayBase + 86400000,
+          spansNext:end > dayEndOf(day.dayBase),
           rawEnd:end,
           topMin:bounds.topMin,
           botMin:bounds.botMin
@@ -1563,7 +1566,7 @@ function weekViewBusyHtml(b){
 
 function weekViewTravelHtml(tr){
   _weekViewCtx.set(tr.id,tr);
-  const label = `${tr.mins}m travel, ${tr.fromName || 'here'} to ${tr.toName || 'destination'}`;
+  const label = `${tr.mins}m travel, ${tr.fromName || 'here'} to ${tr.toName || 'destination'}${tr.lateMinutes ? `, arrives ${tr.lateMinutes}m late` : ''}`;
   const density = weekViewDensityClass(tr.topMin,tr.botMin);
   return `<button type="button" class="wv-travel ${density}" data-wv-travel="${escapeHtml(tr.id)}" style="${weekViewBandStyle(tr.topMin,tr.botMin)}left:4px;width:calc(100% - 8px);" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><i class="ti ti-route" aria-hidden="true"></i><span>${tr.mins}m</span></button>`;
 }

@@ -102,19 +102,19 @@
 .graph-bars{
   height:108px;display:flex;align-items:flex-end;gap:5px;position:relative;
 }
-.bar{
+.graph-bars .bar{
   flex:1;min-width:0;border-radius:999px 999px 4px 4px;
   background:var(--bg3);height:10%;
   transition:height var(--dur-slow) var(--ease-snappy),background var(--dur-fast) ease;
   position:relative;z-index:1;
 }
-.bar.latest{box-shadow:0 0 0 1.5px var(--bg),0 0 0 3px currentColor;}
-.bar span{
+.graph-bars .bar.latest{box-shadow:0 0 0 1.5px var(--bg),0 0 0 3px currentColor;}
+.graph-bars .bar span{
   position:absolute;left:50%;bottom:100%;transform:translate(-50%,-3px);
   color:var(--text3);font-size:9px;font-weight:600;
   opacity:0;
 }
-.bar:nth-last-child(-n+3) span,.bar.latest span{opacity:1;}
+.graph-bars .bar:nth-last-child(-n+3) span,.graph-bars .bar.latest span{opacity:1;}
 .target-line{
   position:absolute;left:0;right:0;height:1px;border-top:1px dashed var(--text3);
   opacity:0.72;z-index:2;pointer-events:none;

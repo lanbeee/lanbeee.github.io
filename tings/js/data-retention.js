@@ -83,7 +83,7 @@ function runRetentionCleanup(data,settings,now = Date.now()){
   const survivors = [];
   items.forEach(h=>{
     if(!h)return;
-    if(h.type === 'task' && typeof isTaskDone === 'function' && isTaskDone(h)){
+    if(retentionDays > 0 && h.type === 'task' && typeof isTaskDone === 'function' && isTaskDone(h)){
       const doneAt = Number(h.lastLog) || 0;
       const hid = cleanHabitId(h.hid);
       if(doneAt > 0 && doneAt <= cutoff && hid && !protectedIds.has(hid)){
@@ -135,6 +135,10 @@ function retentionWeight(h,log){
   const densePenalty = Math.max(0,actualCount - 36) * 7;
   return rareBonus - densePenalty - ageDays;
 }
+/** PURE: items that count toward MAX_TINGS. Finished tasks are history. */
+function activeItemCount(data){
+  return (data || []).filter(h=>h && !(h.type === 'task' && isTaskDone(h))).length;
+}
 function pruneForStorage(items,targetKb){
   const next = normalize(items).map(h=>({...h,logs:normalizeLogs(h.logs)}));
   let guard = 0;
@@ -153,7 +157,20 @@ function pruneForStorage(items,targetKb){
         }
       });
     });
-    if(!candidate)break;
+    if(!candidate){
+      // Only when the device is truly full and no dense history is left to
+      // thin out: let go of the oldest finished tasks, never recent ones.
+      const doneBefore = Date.now() - 120 * 86400000;
+      let oldest = -1;
+      const anchors = collectReferencedHabitIds(next);
+      next.forEach((h,index)=>{
+        if(h.type !== 'task' || !isTaskDone(h) || !(h.lastLog > 0 && h.lastLog < doneBefore) || anchors.has(h.hid))return;
+        if(oldest < 0 || h.lastLog < next[oldest].lastLog)oldest = index;
+      });
+      if(oldest < 0)break;
+      next.splice(oldest,1);
+      continue;
+    }
     next[candidate.habitIndex].logs.splice(candidate.logIndex,1);
     next[candidate.habitIndex].lastLog = latestActualLog(next[candidate.habitIndex].logs);
   }

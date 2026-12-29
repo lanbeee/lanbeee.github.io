@@ -687,7 +687,7 @@ function assistantLocalLlmStageChanges(session, request, def, changes, spanText,
     session.interpretationApproved = null;
     session.savedFingerprint = '';
   }
-  if(typeof assistantFocusAskAnywhere === 'function')assistantFocusAskAnywhere(session);
+  if(typeof assistantFocusFirstPlace === 'function')assistantFocusFirstPlace(session);
   return {ok:true, staged};
 }
 

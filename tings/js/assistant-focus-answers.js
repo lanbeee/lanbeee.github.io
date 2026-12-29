@@ -640,6 +640,7 @@ function assistantFocusHistoryAnswer(intent, session){
   if(!record)return 'Open the item to see its history.';
   const logs = typeof actualLogs === 'function' ? actualLogs(record.logs || []) : [];
   if(intent.which === 'today'){
+    if(record.type === 'task' && typeof isTaskDone === 'function')return isTaskDone(record) ? `Yes, done ${new Date(record.lastLog || logs[logs.length - 1]).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'})}.` : 'Not done yet.';
     const today = typeof dateKey === 'function' ? dateKey(Date.now()) : '';
     const todays = logs.filter(ts => dateKey(ts) === today);
     if(!todays.length)return 'Not yet today.';
@@ -666,7 +667,7 @@ function assistantFocusHistoryAnswer(intent, session){
     }else if(intent.window > 0){
       const start = offsetCalendarDay(now, 1 - intent.window);
       count = logs.filter(ts => ts >= start).length;
-      label = `in the last ${intent.window} days`;
+      label = `in the last ${dayCount(intent.window)}`;
     }
     return count ? `${count} completion${count === 1 ? '' : 's'} ${label}.` : `No completions ${label}.`;
   }
@@ -723,6 +724,7 @@ function assistantFocusPlannerWhyAnswer(session){
     const until = new Date(record.snoozedUntil).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'});
     return `It's snoozed until ${until}, so it stays off the plan. Swipe left on its card and tap show to bring it back.`;
   }
+  if(habitHasSnoozedDate(record, now))return 'Today is skipped for this item, so it stays off the plan until tomorrow. Say “unsnooze it” to bring it back.';
   const dow = new Date(now).getDay();
   if((record.allowedWeekdays || []).length && !record.allowedWeekdays.includes(dow)){
     return `Today isn't one of its allowed days (${assistantFocusFormatValue('allowedWeekdays', record, session)}).`;
@@ -948,6 +950,7 @@ function assistantFocusScheduleAnswer(intent, session, request){
         ? ` at ${new Date(logTime(plan)).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})}` : '';
       return `Yes — planned for ${label}${clock}.`;
     }
+    if(habitHasSnoozedDate(record, target))return `No — ${label} is skipped. Say “don’t skip ${label}” to bring it back.`;
     if(record.snoozedUntil && target < record.snoozedUntil){
       return `No — it’s snoozed until ${formatDay(record.snoozedUntil)}.`;
     }
@@ -968,7 +971,7 @@ function assistantFocusScheduleAnswer(intent, session, request){
   if(upcoming.length){
     const first = upcoming[0];
     const dayText = formatDay(first.dayBase);
-    return first.clock ? `Next on the schedule: ${dayText} at ${first.clock}.` : `Next on the schedule: ${dayText}.`;
+    return first.clock ? `Next on your agenda: ${dayText} at ${first.clock}.` : `Next on your agenda: ${dayText}.`;
   }
   if(nextPlan){
     const dayText = formatDay(nextPlan);
@@ -1001,7 +1004,7 @@ function assistantFocusStatusAnswer(session){
     if(diffDays === 0)return 'Not overdue — it’s due today.';
     return `Not overdue — due in ${diffDays} day${diffDays === 1 ? '' : 's'}.`;
   }
-  const score = typeof progressScore === 'function' ? progressScore(record) : null;
+  const score = typeof habitHealth === 'function' ? habitHealth(record) : null;
   const logs = typeof actualLogs === 'function' ? actualLogs(record.logs || []) : [];
   if(!logs.length)return 'You haven’t logged this yet.';
   const days = typeof daysSince === 'function' ? daysSince(logs[logs.length - 1]) : null;
@@ -1104,6 +1107,9 @@ const ASSISTANT_FOCUS_EXTRAS = [
   {id:'computed-progress-stats', label:'Progress statistics', kinds:['habit','task'], q:'What do Progress statistics show?', probe:/score|entries/i,
     re:/\bprogress statistics\b/i,
     text:()=>'Progress statistics summarizes this item’s activity. It shows the score when available, and for habits it can include total entries, usual gap, and recent progress.'},
+  {id:'action-limit-planned', label:'Put a limit on my agenda', kinds:['habit'], q:'What does Put a limit on my agenda do?', probe:/counts/i,
+    re:/\blimits? on (?:my|the) agenda\b/i,
+    text:()=>'Put a limit on my agenda gives a limit its own time when it comes up. Off only counts it: you log it when it happens, and it never appears as due or missed.'},
   {id:'action-add-app', label:'Add app', kinds:['habit','task','event'], q:'What does Add app do?', probe:/shortcut/i,
     re:/\badd (?:an )?app\b|\bapp shortcuts?\b/i,
     text:()=>'Add app puts a shortcut in this item’s Links. In the Actions editor, choose a suggested app or add a custom app with its name and link, then save the item.'},
@@ -1111,8 +1117,8 @@ const ASSISTANT_FOCUS_EXTRAS = [
     re:/\b(?:progress |status |on[- ]track )?score\b|\bwhat(?:'s| is) my (?:score|percent)/i,
     text:session=>{
       const record = assistantFocusQuestionRecord(session);
-      const n = record && typeof progressScore === 'function' ? progressScore(record) : null;
-      return `Score is a percentage. A routine habit’s score reflects the time since its last completion and its rhythm or stop goal. A task’s score reflects deadline timing or completed work${Number.isFinite(n) ? `. This item’s score is ${n}%` : ''}. Opportunity habits and events have no score.`;
+      const n = record && typeof habitHealth === 'function' ? habitHealth(record) : null;
+      return `Score is a percentage. A routine habit’s score reflects the last 30 days, the time since its last completion, and its rhythm or stop goal. A task’s score reflects deadline timing or completed work${Number.isFinite(n) ? `. This item’s score is ${n}%` : ''}. Opportunity habits and events have no score.`;
     }},
   {id:'computed-streak', label:'Streak', kinds:['habit','task'], q:'What does the streak show?', probe:/usual gap|clear|in a row|done/i,
     re:/\bstreak\b|\bclear (?:days|stretch)\b|\bin a row\b/i,
@@ -1126,7 +1132,7 @@ const ASSISTANT_FOCUS_EXTRAS = [
     text:session=>{
       const record = assistantFocusQuestionRecord(session);
       const gap = record ? avgInterval(record.logs) : null;
-      return `Usual gap is the average number of days between this item’s completions, computed from its logs${Number.isFinite(gap) ? ` — it is ${gap} days right now` : ''}. Blank until there are at least two completions.`;
+      return `Usual gap is the average number of days between this item’s completions, computed from its logs${Number.isFinite(gap) ? ` — it is ${dayCount(gap)} right now` : ''}. Blank until there are at least two completions.`;
     }},
   {id:'computed-since-last', label:'Since last', kinds:['habit','task'], q:'What does since last mean?', probe:/most recent|never/i,
     re:/\bsince (?:the |my )?last\b|\bdays since\b/i,

@@ -218,7 +218,7 @@ function collectAppointmentMarkersInRange(h,startTs,endTs){
   const markers = [];
   const maxDays = Math.min(62,Math.ceil((endTs - startTs) / 86400000));
   for(let i = 0;i < maxDays;i += 1){
-    const dayTs = startTs + i * 86400000;
+    const dayTs = offsetCalendarDay(startTs,i);
     if(dayTs >= endTs)break;
     const key = dateKey(dayTs);
     const occ = appointmentOccurrence(h,key);
@@ -378,11 +378,11 @@ function mergeAgendaIntoTally(tally,agendaByDay,startTs,endTs){
 
 // PURE: build an N-day strip's tally + cell HTML starting at startTs.
 function dayStripMarkup(data,startTs,days,{agendaByDay = null,entryDay = false,eligible = null} = {}){
-  const end = startTs + days * 86400000;
+  const end = offsetCalendarDay(startTs,days);
   const tally = buildDayTally(data,ts=>ts >= startTs && ts < end,{startTs,endTs:end});
   mergeAgendaIntoTally(tally,agendaByDay,startTs,end);
   const html = Array.from({length:days},(_,i)=>{
-    const ts = startTs + i * 86400000;
+    const ts = offsetCalendarDay(startTs,i);
     const date = new Date(ts);
     const key = dateKey(ts);
     const entries = tally.map.get(key) || [];
@@ -534,8 +534,8 @@ function overviewRowDayLabel(key){
   const today = todayIso();
   if(key === today)return 'Today';
   const base = dayStart(Date.now());
-  if(key === dateKey(base + 86400000))return 'Tomorrow';
-  if(key === dateKey(base - 86400000))return 'Yesterday';
+  if(key === dateKey(dayEndOf(base)))return 'Tomorrow';
+  if(key === dateKey(offsetCalendarDay(base,-1)))return 'Yesterday';
   return new Date(`${key}T12:00:00`).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
 }
 
@@ -632,7 +632,7 @@ function overviewMinutesLabel(minutes){
 function overviewDayChipLabel(key,compact=false){
   const today = todayIso();
   if(key === today)return 'today';
-  const tomorrow = dateKey(dayStart(Date.now()) + 86400000);
+  const tomorrow = dateKey(offsetCalendarDay(Date.now(),1));
   if(key === tomorrow)return compact ? 'tmrw' : 'tomorrow';
   return new Date(`${key}T12:00:00`).toLocaleDateString(undefined,{weekday:'short'});
 }
@@ -645,7 +645,7 @@ function overviewWeekCapacity(data){
     const days = [];
     let openTotal = 0;
     for(let i = 0;i < 7;i += 1){
-      const base = dayStart(Date.now()) + i * 86400000;
+      const base = offsetCalendarDay(Date.now(),i);
       const key = dateKey(base);
       const open = typeof effectiveAvailabilityMinutes === 'function'
         ? effectiveAvailabilityMinutes(key,sortSettings)
@@ -674,15 +674,13 @@ function overviewWeekCapacity(data){
     const load = seenLoad.size;
     const total = Math.max(0,Math.round(Number(day.totalMinutes) || 0));
     const used = Math.max(0,Math.round(Number(day.usedMinutes) || 0));
-    const open = day.remainingMinutes != null
-      ? Math.max(0,Math.round(Number(day.remainingMinutes) || 0))
-      : Math.max(0,total - used);
+    const open = dayOpenMinutes(day,sortSettings);
     return {key,open,used,total,load,isToday:!!day.isToday};
   });
   const openTotal = days.reduce((sum,d)=>sum + d.open,0);
   const lightest = days.slice().sort((a,b)=>b.open - a.open || a.load - b.load)[0] || null;
   const busiest = days.slice().sort((a,b)=>a.open - b.open || b.load - a.load)[0] || null;
-  const tomorrowKey = dateKey(dayStart(Date.now()) + 86400000);
+  const tomorrowKey = dateKey(offsetCalendarDay(Date.now(),1));
   const tomorrow = days.find(d=>d.key === tomorrowKey) || null;
   return {openTotal,days,lightest,busiest,tomorrow};
 }
@@ -1026,6 +1024,7 @@ function renderOverview(){
   const data = allData.filter(h=>matchesFilterSelection(h,selection));
   if(overviewRangeFilter === 'recent')renderOverviewRecent(data,library);
   else renderOverviewMonth(data,overviewRangeFilter === 'all',library);
+  renderTodayStats({overview:true});
   _overviewLastRenderKey = renderKey;
   _overviewLastRenderRaw = raw;
   _overviewLastSortRaw = sortRaw;
@@ -1045,9 +1044,8 @@ function renderOverview(){
 // RENDER: 14-day strip centered on today (past 7 · today · next 6)
 function renderOverviewRecent(data,library = null){
   const today = dayStart(Date.now());
-  const shift = overviewRecentOffset * 86400000;
-  const start = today - OVERVIEW_RECENT_PAST * 86400000 + shift;
-  const end = today + (OVERVIEW_RECENT_AHEAD + 1) * 86400000 + shift;
+  const start = offsetCalendarDay(today,overviewRecentOffset - OVERVIEW_RECENT_PAST);
+  const end = offsetCalendarDay(today,overviewRecentOffset + OVERVIEW_RECENT_AHEAD + 1);
   const agendaByDay = overviewAgendaByDay(data);
   const {tally,html:cells} = dayStripMarkup(data,start,OVERVIEW_RECENT_DAYS,{agendaByDay});
   setOverviewMonthNav(true,recentRangeLabel(start,end));
@@ -1068,7 +1066,7 @@ function renderOverviewRecent(data,library = null){
 function recentRangeLabel(start,end,aroundToday = overviewRecentOffset === 0){
   if(aroundToday)return 'around today';
   const first = new Date(start);
-  const last = new Date(end - 86400000);
+  const last = new Date(offsetCalendarDay(end,-1));
   const fmt = d => _overviewShortDateFmt ? _overviewShortDateFmt.format(d) : d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
   return `${fmt(first)} – ${fmt(last)}`;
 }
@@ -1272,7 +1270,8 @@ function overviewDayAgendaTravelHtml(row){
   const dur = typeof compactHomeDuration === 'function' ? compactHomeDuration(mins) : `${mins}m`;
   const from = row.fromName || 'here';
   const to = row.toName || 'next';
-  const label = start ? `${start} · ${dur} · ${from} → ${to}` : `${dur} · ${from} → ${to}`;
+  const late = Number(row.lateMinutes) > 0 ? ` · arrives ${compactHomeDuration(row.lateMinutes)} late` : '';
+  const label = `${start ? `${start} · ` : ''}${dur} · ${from} → ${to}${late}`;
   return `<div class="extra-text-line travel-text day-agenda-travel">${escapeHtml(label)}</div>`;
 }
 
@@ -1545,8 +1544,8 @@ function renderDayLogsListStep(key){
   const agendaHidden = $('day-logs-sheet').dataset.hideAgenda === '1';
   $('day-logs-title').textContent = new Date(ts).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
   const openMins = showAgenda && !overviewIsMinimal()
-    ? (weatherDay && weatherDay.remainingMinutes != null
-      ? Math.max(0,Math.round(Number(weatherDay.remainingMinutes) || 0))
+    ? (weatherDay && weatherDay.timeline
+      ? dayOpenMinutes(weatherDay,sortSettings)
       : (typeof effectiveAvailabilityMinutes === 'function' ? effectiveAvailabilityMinutes(key,sortSettings) : null))
     : null;
   const openCue = openMins != null ? `${overviewMinutesLabel(openMins)} open` : '';
@@ -1966,10 +1965,11 @@ function closeDayLogsSheet({refreshOverview = false} = {}){
   resetDayLogsStep();
   closeSheet('day-logs-sheet');
   const rev = typeof plannerDataRevision === 'function' ? plannerDataRevision() : -2;
+  // Rebuild once the sheet has dropped, so the work cannot stall its motion.
   if(refreshOverview){
     if(rev === _dayLogsOpenedRev && syncOverviewSelectedDay(null))return;
-    if(typeof renderOverview === 'function')renderOverview();
+    if(typeof renderOverview === 'function')afterSheetExit('day-logs-sheet',renderOverview);
   }else if(rev !== _dayLogsOpenedRev && typeof refreshOpenViews === 'function'){
-    refreshOpenViews();
+    afterSheetExit('day-logs-sheet',()=>refreshOpenViews());
   }
 }

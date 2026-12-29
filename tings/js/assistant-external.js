@@ -124,7 +124,8 @@ const ASSISTANT_EXTERNAL_TOOLS = Object.freeze([
   }
   async function initialize(){
     const section = $('settings-android-assistant');
-    if(section)section.hidden = false;
+    // iOS shares this launch bridge but has no Android assistant to authorize.
+    if(section)section.hidden = window.TingsNative?.platform === 'ios';
     const toggle = $('setting-android-assistant');
     await allowed();
     toggle?.setAttribute('aria-pressed',String(enabled));

@@ -51,9 +51,10 @@ function uiFilterSheetHtml({wrapId, extraClass, titleId, title, summaryId, close
   // The Home filters sheet carries the bulk-edit entry; the calendar twin does not.
   // Both links share one centered row so bulk edit costs no extra vertical space.
   const bulkBtn = bulkEdit ? `<button type="button" class="filter-settings-link bulk-edit-link" data-open-bulk-edit><i class="ti ti-checks" aria-hidden="true"></i><span>bulk edit</span></button>` : '';
+  const quick = prefix === 'home-filter' ? '<div class="quick-filters" id="home-filter-quick" role="group" aria-label="quick filters" hidden><div class="quick-filter-list" id="home-filter-quick-list"></div><button type="button" class="quick-filter-save" id="home-filter-quick-save" hidden></button></div>' : '';
   return `<div class="sheet-wrap home-page" id="${wrapId}"><div class="sheet home-filter-sheet${sheetCls}" role="dialog" aria-modal="true" aria-labelledby="${titleId}"><div class="home-filter-sheet-head">${filterGlyphSvg()}<div><p class="sheet-title" id="${titleId}">${title}</p><p class="about-copy" id="${summaryId}" aria-live="polite"></p></div>
     <select class="filter-jump" id="${prefix}-jump" aria-label="Jump to filter group" hidden></select>
-    <button type="button" class="icon-btn home-filter-close" id="${closeId}" aria-label="${closeAria}"><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="home-filter-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" id="${prefix}-search" placeholder="Search filters, topics, places…" autocomplete="off" spellcheck="false" aria-label="search filters" /><button type="button" class="home-filter-search-clear" id="${prefix}-search-clear" aria-label="clear filter search" hidden><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="home-filter-sheet-active" id="${prefix}-active" aria-label="active filters" hidden></div><div class="home-filter-groups" id="${groupsId}"></div><div class="btn-row home-filter-sheet-actions"><button class="btn" type="button" id="${resetId}">Reset</button><button class="btn primary" type="button" id="${doneId}">Show results</button></div><div class="filter-links-row">${bulkBtn}<button type="button" class="filter-settings-link" data-filter-settings><i class="ti ti-settings" aria-hidden="true"></i><span>app settings</span></button></div></div></div>`;
+    <button type="button" class="icon-btn home-filter-close" id="${closeId}" aria-label="${closeAria}"><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="home-filter-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" id="${prefix}-search" placeholder="Search filters, topics, places…" autocomplete="off" spellcheck="false" aria-label="search filters" /><button type="button" class="home-filter-search-clear" id="${prefix}-search-clear" aria-label="clear filter search" hidden><i class="ti ti-x" aria-hidden="true"></i></button></div>${quick}<div class="home-filter-sheet-active" id="${prefix}-active" aria-label="active filters" hidden></div><div class="home-filter-groups" id="${groupsId}"></div><div class="btn-row home-filter-sheet-actions"><button class="btn" type="button" id="${resetId}">Reset</button><button class="btn primary" type="button" id="${doneId}">Show results</button></div><div class="filter-links-row">${bulkBtn}<button type="button" class="filter-settings-link" data-filter-settings><i class="ti ti-settings" aria-hidden="true"></i><span>app settings</span></button></div></div></div>`;
 }
 
 // PURE: plain-language word for an offset direction. The button keeps
@@ -216,7 +217,8 @@ function uiTimePairHtml(kind){
 
 const UI_SETTING_TOGGLES = {
   display:[
-    {key:'minimalMode', title:'minimal mode', hint:'Show just the essentials.', help:'Keep the name, frequency or deadline, duration, allowed days and hours. Turn off for all options. Saved settings still apply; the planner works the same way.'}
+    {key:'minimalMode', title:'minimal mode', hint:'Show just the essentials.', help:'Keep the name, frequency or deadline, duration, allowed days and hours. Turn off for all options. Saved settings still apply; the planner works the same way.'},
+    {key:'showTodayStats', title:'today’s progress', hint:'Keep what’s done and left at the top of Home.'}
   ],
   reminders:[
     {key:'reminders', title:'remind me about commitments', hint:'Dated tasks and fixed appointments.'},
@@ -271,16 +273,27 @@ const UI_SETTING_TOGGLES = {
   ]
 };
 
+// PURE: where this phone keeps app permissions, for permission messages.
+function phoneSettingsName(){
+  return window.TingsNative?.platform === 'ios' ? 'the Settings app' : 'Android settings';
+}
+
+// The website and the phone app store the list in different places, and the
+// privacy page must describe the copy the reader is actually using.
+const UI_NATIVE_APP = typeof window !== 'undefined' && Boolean(window.TingsNative?.isNative);
+const UI_NATIVE_IOS = UI_NATIVE_APP && window.TingsNative.platform === 'ios';
+
 const UI_PRIVACY_BLOCKS = [
-  {id:'privacy-here-body', label:'On this device', summary:'Habits, logs, places, and settings live in this browser. There is no Tings account.', body:[
-    'Tings is a set of files in your browser. Your list is saved in this browser’s own storage (localStorage) on this phone or computer — not in a Tings inbox.',
-    'The person who put this site online cannot see your habits, notes, addresses, or logs. Clearing this site’s data, switching browsers, or getting a new phone wipes the list unless you exported a backup (Settings → backup).',
+  {id:'privacy-here-body', label:'On this device', summary:UI_NATIVE_APP ? 'Habits, logs, places, and settings live on this phone. There is no Tings account.' : 'Habits, logs, places, and settings live in this browser. There is no Tings account.', body:[
+    UI_NATIVE_APP ? 'Your list is saved in the app’s own storage on this phone — not in a Tings inbox.' : 'Tings is a set of files in your browser. Your list is saved in this browser’s own storage (localStorage) on this phone or computer — not in a Tings inbox.',
+    UI_NATIVE_APP ? 'The people who make Tings cannot see your habits, notes, addresses, or logs. Deleting the app removes the list unless you exported a backup (Settings → backup). Your phone’s own device backup may include app data.' : 'The person who put this site online cannot see your habits, notes, addresses, or logs. Clearing this site’s data, switching browsers, or getting a new phone wipes the list unless you exported a backup (Settings → backup).',
     'Live GPS is used on this phone to match a saved place. Filling city the first time sends a coarse location to Photon or Nominatim. Driving estimates send coordinates to OSRM, an open routing service — saved-place pins, and the live GPS origin when estimating a drive from here.',
-    'On the Android app, optional closed-app refresh can save the latest location fix on this phone so reminders can follow you to a saved place even when the app is closed. That fix is never used after ten minutes. A driving estimate can send that origin to OSRM, same as when the app is open. Closed refresh also works from your last saved place without background location.',
-    'The Android app can also read events from the calendars already on this phone — only if you allow calendar access, to plan around busy times. Calendar events are used here and are never uploaded.'
+    'In the phone app, optional closed-app refresh can save the latest location fix on this phone so reminders can follow you to a saved place even when the app is closed. That fix is never used after ten minutes. A driving estimate can send that origin to OSRM, same as when the app is open. Closed refresh also works from your last saved place without background location.',
+    'The phone app can also read events from the calendars already on this phone — only if you allow calendar access, to plan around busy times. Calendar events are used here and are never uploaded.',
+    ...(UI_NATIVE_IOS ? ['Widgets, the Live Activity and the Apple Watch app show a short agenda sent straight from this iPhone. Item names and times can appear on the Lock Screen. If you ask Siri about Tings, Apple handles your spoken request; Tings answers it on this iPhone.'] : [])
   ]},
-  {id:'privacy-why-body', label:'Why a website can still be private', summary:'Tings is open source. The hosted files are the app; planning runs here.', body:[
-    'The site you open is the program. There is no Tings account and no hidden backend for your list. Anyone can read how it works.',
+  {id:'privacy-why-body', label:UI_NATIVE_APP ? 'Why it can stay private' : 'Why a website can still be private', summary:UI_NATIVE_APP ? 'Tings is open source. Planning runs on this phone.' : 'Tings is open source. The hosted files are the app; planning runs here.', body:[
+    `${UI_NATIVE_APP ? 'The app on this phone is the whole program.' : 'The site you open is the program.'} There is no Tings account and no hidden backend for your list. Anyone can read how it works.`,
     'A few features below contact an outside service, each for a stated job. Nothing else is uploaded.'
   ]},
   {id:'privacy-display-body', label:'Shared display', summary:'Opt-in fridge or tablet view. Encrypted on this phone, then relayed by Cloudflare.', body:[
@@ -304,14 +317,16 @@ const UI_PRIVACY_BLOCKS = [
     'The seven-day forecast is cached for six hours. A shorter 15-minute forecast refreshes only while Tings is visible, a weather-linked planned item is active or starts within 90 minutes, and the cached day is not already decisive (for example 0% rain and snow remaining). Air-quality rules use CAMS ENSEMBLE data through Open-Meteo.',
     'Forecasts are guidance and may be wrong. Missing data never blocks planning.'
   ]},
-  {id:'privacy-assistant-body', label:'Local assistant', summary:'Optional. Talks only to Ollama or LM Studio on this computer, or a laptop on your Wi-Fi or Tailscale. Off by default.', body:[
-    'Local assistant sends a short catalog (item names, place labels, weather profile names) plus what you type to a model running on this computer. It does not send notes, logs, addresses, or coordinates, and it does not use a Tings cloud model.',
-    'It talks only to Ollama or LM Studio on this computer, or on a laptop on this Wi-Fi or Tailscale, including from a personal clone on GitHub Pages. Clear requests (remind me, what is next, I already did it, change it, every Tuesday) are parsed here; Qwen calls tools to create or change an item with whatever details you said, including cadences like every two days or Tuesday, Wednesday and Friday. The top bar is the item you are changing. Nothing is saved until you confirm. Settings → local assistant has the first-time steps, including pasting the laptop URL on a phone.',
-    'A debug switch in Settings (and on the chat) prints parse, tool calls, thinking, and context use in the thread and this browser’s console. That stays on this device; it does not send extra data off this computer.',
+  {id:'privacy-assistant-body', label:'Assistant', summary:'Runs on this device after a download you start. There is no Tings cloud model.', body:[
+    'The assistant is available by default, but it does nothing until you tap download. That fetches a 36.3 MB model from Hugging Face, which sees a normal file download, not your list. After that your requests are read on this device and are not sent anywhere.',
+    'In Settings you can choose your own Ollama or LM Studio server instead, on this computer or a laptop on your Wi-Fi or Tailscale. Tings then sends that server what you type and a short catalog: item names and times, place labels, and weather profile names. It does not send notes, logs, addresses, or coordinates.',
+    'Nothing is saved until you confirm.',
+    ...(UI_NATIVE_APP ? [`Voice typing starts only when you tap the microphone. It uses your phone’s speech recognition, so ${UI_NATIVE_IOS ? 'Apple' : 'your phone’s speech service'} may process the audio.`] : []),
+    `A debug switch in Settings (and on the chat) prints parse, tool calls, thinking, and context use in the thread and ${UI_NATIVE_APP ? 'the app’s debug log' : 'this browser’s console'}. That stays on this device.`,
     'Turn it off anytime in Settings. The rest of Tings does not need it.'
   ]},
-  {id:'privacy-others-body', label:'Other services', summary:'Icons and map/PDF libraries load from public CDNs. They do not receive your list.', body:[
-    'Tabler icons (jsDelivr) and Leaflet (unpkg) draw buttons and the map. PDF import uses pdf.js in this browser; the file you pick is not uploaded.',
+  {id:'privacy-others-body', label:'Other services', summary:'App Store names for links you paste. Icons, maps and PDF code ship with Tings.', body:[
+    'The code that draws icons and maps and reads PDFs is part of Tings and is not loaded from another site. The PDF you pick is read here and is not uploaded.',
     'Naming a pasted App Store link asks Apple’s public listing for that app’s name. It receives only the numeric id already inside the link, and only when you paste one. Offline, you simply type the name yourself.',
     'Relative times such as sunrise and sunset are calculated on this device from your city. Calendar PDF import and backup files stay here unless you share the file yourself.'
   ]},

@@ -7,8 +7,9 @@ https://huggingface.co/Cactus-Compute/needle3/blob/d6c7d6a2e9655505e0f8e23339356
 
 Source and model documentation: https://github.com/cactus-compute/needle
 
-The WASM runtime and weights are downloaded only when the user presses download.
-Their revision, byte sizes and SHA-256 digests are pinned in
+`needle.wasm` is the unmodified runtime from the same revision and ships with the
+app, so no executable code is downloaded. The model weights are downloaded only
+when the user presses download. Their revision, byte sizes and SHA-256 digests are pinned in
 `js/assistant-needle.js`. No model weights are committed or precached. The
 dedicated `tings-needle-v1` cache survives app-shell updates. Browser storage
 eviction or the remove-download button can remove the assets.

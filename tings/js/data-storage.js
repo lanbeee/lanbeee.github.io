@@ -188,7 +188,7 @@ function normalizeNewItemDefaults(raw = {}){
     autoMarkMode:['manual','duration','minutes'].includes(raw.autoMarkMode)
       ? raw.autoMarkMode : (autoMarkMinutes !== null ? 'minutes' : 'manual'),
     autoMarkMinutes,
-    dueDateMode:['none','today','tomorrow'].includes(raw.dueDateMode) ? raw.dueDateMode : 'today',
+    dueDateMode:['none','today','tomorrow'].includes(raw.dueDateMode) ? raw.dueDateMode : 'none',
     allowedWeekdays:normalizeAllowedWeekdays(raw.allowedWeekdays),
     allowedTimeStart:normalizeTimeMinutes(raw.allowedTimeStart),
     allowedTimeEnd:normalizeTimeMinutes(raw.allowedTimeEnd),
@@ -334,6 +334,13 @@ function loadSortSettings(){
     merged.calendarCreditHabitId = (typeof cleanHabitId === 'function' ? cleanHabitId(merged.calendarCreditHabitId) : '') || null;
     merged.calendarIgnores = normalizeCalendarIgnores(merged.calendarIgnores);
     merged.calendarAllDayMode = normalizeCalendarAllDayMode(merged.calendarAllDayMode);
+    // Cleanup used to be on for everyone. A saved 7 or 30 is that old default,
+    // not a choice, and history cannot be brought back once it is trimmed.
+    if(Object.keys(saved).length && saved.retentionVersion !== 2){
+      if(Number(merged.completedTaskRetentionDays) === 7)merged.completedTaskRetentionDays = 0;
+      if(Number(merged.habitLogKeepCount) === 30)merged.habitLogKeepCount = 0;
+    }
+    merged.retentionVersion = 2;
     merged.completedTaskRetentionDays = normalizeCompletedTaskRetentionDays(merged.completedTaskRetentionDays);
     merged.habitLogKeepCount = normalizeHabitLogKeepCount(merged.habitLogKeepCount);
     merged.lastRetentionCleanupAt = normalizeRetentionCleanupAt(merged.lastRetentionCleanupAt);
@@ -364,6 +371,7 @@ function loadSortSettings(){
     // Minimal mode is opt-in: the default is the fuller surface, and a saved
     // explicit value always wins (see config.js minimalMode).
     merged.minimalMode = Boolean(merged.minimalMode);
+    merged.showTodayStats = Boolean(merged.showTodayStats);
     merged.colorPalette = ['default','neutral','sage','sky','lavender','sand'].includes(merged.colorPalette) ? merged.colorPalette : 'default';
     merged.soundEffects = merged.soundEffects !== false;
     merged.compactMode = legacyCalmDefault('compactMode') || Boolean(merged.compactMode);
@@ -472,6 +480,10 @@ function saveSortSettings(settings){
   next.calendarCreditHabitId = (typeof cleanHabitId === 'function' ? cleanHabitId(next.calendarCreditHabitId) : '') || null;
   next.calendarIgnores = normalizeCalendarIgnores(next.calendarIgnores);
   next.calendarAllDayMode = normalizeCalendarAllDayMode(next.calendarAllDayMode);
+  // Restoring an older backup must not switch cleanup back on.
+  if(settings.retentionVersion !== 2 && Number(next.completedTaskRetentionDays) === 7)next.completedTaskRetentionDays = 0;
+  if(settings.retentionVersion !== 2 && Number(next.habitLogKeepCount) === 30)next.habitLogKeepCount = 0;
+  next.retentionVersion = 2;
   next.completedTaskRetentionDays = normalizeCompletedTaskRetentionDays(next.completedTaskRetentionDays);
   next.habitLogKeepCount = normalizeHabitLogKeepCount(next.habitLogKeepCount);
   next.lastRetentionCleanupAt = normalizeRetentionCleanupAt(next.lastRetentionCleanupAt);
@@ -493,6 +505,7 @@ function saveSortSettings(settings){
   next.minimalShowAgendaTimeOnCards = Boolean(next.minimalShowAgendaTimeOnCards);
   next.minimalShowCueOnCards = next.minimalShowCueOnCards !== false;
   next.minimalMode = Boolean(next.minimalMode);
+  next.showTodayStats = Boolean(next.showTodayStats);
   next.colorPalette = ['default','neutral','sage','sky','lavender','sand'].includes(next.colorPalette) ? next.colorPalette : 'default';
   next.soundEffects = next.soundEffects !== false;
   next.compactMode = Boolean(next.compactMode);
@@ -554,3 +567,53 @@ function saveSortSettings(settings){
   }catch(_){}
   sortSettings = next;
 }
+
+// Repeating plans keep their wall-clock time in a new time zone. Dates and
+// timed tasks are saved as instants, so without this a task due Friday would
+// become Thursday night after flying west. Move them to the same local time.
+const TIME_ZONE_KEY = 'tings_time_zone_v1';
+
+// PURE: the instant that shows here the date and clock that `ts` showed in the
+// formatter's zone.
+function sameClockHere(ts,formatter){
+  const parts = {};
+  for(const part of formatter.formatToParts(ts))parts[part.type] = Number(part.value);
+  return new Date(parts.year,parts.month - 1,parts.day,parts.hour % 24,parts.minute,parts.second).getTime();
+}
+
+function followTimeZone(){
+  if(typeof document === 'undefined' || typeof localStorage === 'undefined')return false;
+  try{
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const last = localStorage.getItem(TIME_ZONE_KEY);
+    if(!zone || zone === last)return false;
+    if(!last){localStorage.setItem(TIME_ZONE_KEY,zone);return false;}
+    const formatter = new Intl.DateTimeFormat('en-US',{timeZone:last,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'});
+    const move = ts=>Number.isFinite(ts) && ts > 0 ? sameClockHere(ts,formatter) : ts;
+    let moved = false;
+    const items = (Storage.read(KEY) || []).map(h=>{
+      if(!h || typeof h !== 'object')return h;
+      const next = {...h};
+      // A calendar account's event is a real instant everywhere.
+      const instant = ['device','pdf','ics','gcal','msgraph'].includes(h.source) && Number.isFinite(h.eventTime);
+      if(instant)next.dueDate = new Date(h.eventTime).setHours(0,0,0,0);
+      else{
+        next.eventTime = move(h.eventTime);
+        next.dueDate = move(h.dueDate);
+        if(Array.isArray(h.logs))next.logs = h.logs.map(log=>log && log.plan ? {...log,ts:move(log.ts)} : log);
+      }
+      next.planByDate = move(h.planByDate);
+      for(const key of ['eventTime','dueDate','planByDate'])if(next[key] === undefined)delete next[key];
+      if(JSON.stringify(next) === JSON.stringify(h))return h;
+      moved = true;
+      return next;
+    });
+    if(moved){
+      Storage.write(KEY,items);
+      bumpPlannerDataRevision();
+    }
+    localStorage.setItem(TIME_ZONE_KEY,zone);
+    return moved;
+  }catch{ return false; }
+}
+followTimeZone();

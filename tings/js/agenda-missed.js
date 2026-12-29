@@ -63,6 +63,16 @@ function missedOpportunityPassedToday(h,dayBase,now){
   return !occurrenceStillDoableToday(h,now);
 }
 
+// TRUE: the item did not exist early enough to be missed on this day. A habit
+// added today owes nothing until tomorrow, unless the user planned a time for it.
+function missedBeforeItemExisted(h,dayBase){
+  if(h.createdAt == null)return false;
+  const created = Number(h.createdAt);
+  if(created >= dayEndOf(dayBase))return true;
+  if(h.type === 'task' || created < dayBase)return false;
+  return !(typeof hasPlannedEntryForDay === 'function' && hasPlannedEntryForDay(h,dateKey(dayBase)));
+}
+
 // TRUE only for a dated planner expectation whose usable opportunity passed
 // without a completion, including a row actually rendered today and later
 // dropped by replanning. This rejects the old broad "everything overdue"
@@ -74,13 +84,16 @@ function isMissedOccurrence(h,_laterPlanned,now,expectedDay = null,evidence = nu
   // Conditional items have no general overdue obligation. Only a row actually
   // shown on the agenda can turn into a missed notification.
   if(isOpportunityHabit(h) && !evidence?.rendered)return false;
+  // A limit that is only counted owes nothing unless a day was picked for it.
+  if(isTrackOnlyLimit(h) && habitPlanByDate(h) == null
+    && !hasPlannedEntryForDay(h,dateKey(missedOccurrenceDayBase(expectedDay,now))))return false;
   if(typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h,now) : (h.snoozedUntil && now < h.snoozedUntil))return false;
   const expectedDayBase = missedOccurrenceDayBase(expectedDay,now);
   const todayBase = dayStart(now);
   // Missed is today's notification list. Retain older expectations as planner
   // history, but never carry their unresolved notifications into another day.
   if(expectedDayBase !== todayBase)return false;
-  if(h.createdAt != null && Number(h.createdAt) >= expectedDayBase + 86400000)return false;
+  if(missedBeforeItemExisted(h,expectedDayBase))return false;
   if(typeof hasDaySchedule === 'function' && hasDaySchedule(h)
     && typeof isDateEligibleForHabit === 'function'
     && !isDateEligibleForHabit(h,expectedDayBase))return false;
@@ -119,6 +132,7 @@ function collectMissedFromSnapshot(data,todayHids,snap,renderedProjection = {},n
     if(prior && prior.expectedDay >= expectedDay)return;
     droppedMap.set(hid, {
       hid, name, emoji:emoji || h.emoji, idx, first, expectedDay,
+      passed:missedOpportunityPassedToday(h,missedOccurrenceDayBase(expectedDay,now),now),
       dayLabel:missedOccurrenceDayLabel(expectedDay, now)
     });
   };
@@ -132,7 +146,7 @@ function collectMissedFromSnapshot(data,todayHids,snap,renderedProjection = {},n
       if(!h || !habitHasMultipleDailyOccurrences(h)
         || (typeof habitIsSnoozed === 'function' ? habitIsSnoozed(h,now) : (h.snoozedUntil && now < h.snoozedUntil)))continue;
       const dayBase = missedOccurrenceDayBase(expectedDay,now);
-      if(h.createdAt != null && Number(h.createdAt) >= dayBase + 86400000)continue;
+      if(missedBeforeItemExisted(h,dayBase))continue;
       if(hasDaySchedule(h) && !isDateEligibleForHabit(h,dayBase))continue;
       const rows = entry.occurrences.filter(row=>row.hid === hid);
       const unresolved = agendaRowsAfterCompletions(h,rows,dayBase);
@@ -154,7 +168,7 @@ function collectMissedFromSnapshot(data,todayHids,snap,renderedProjection = {},n
         if(!expired && !dropped)continue;
         remaining -= 1;
         droppedMap.set(row.occurrenceKey,{hid,name:h.name,emoji:h.emoji,idx,
-          first:row.start || entry.recordedAt || now,expectedDay,
+          first:row.start || entry.recordedAt || now,expectedDay,passed:Boolean(expired),
           dayLabel:missedOccurrenceDayLabel(expectedDay,now),
           occurrenceKey:row.occurrenceKey,scheduleOptionId:row.scheduleOptionId,
           scheduledDay:expectedDay,start:row.start,end:row.end});
@@ -172,6 +186,27 @@ function collectMissedFromSnapshot(data,todayHids,snap,renderedProjection = {},n
 
   return [...droppedMap.values()].sort((a, b) =>
     a.expectedDay.localeCompare(b.expectedDay) || a.first - b.first);
+}
+
+// PURE: the later day this plan already gave a dropped item. Work due every
+// day has its own turn tomorrow, so that is not a move.
+function missedMovedToDay(h,week,now = Date.now()){
+  if(!h || (h.type !== 'task' && !(h.target > 1)))return null;
+  const today = dayStart(now);
+  const day = (week?.days || []).find(day=>day.dayBase > today && (day.homeDisplayedTimeline || day.timeline || [])
+    .some(row=>(row.kind === 'fill' || row.kind === 'scheduled') && row.h?.hid === h.hid));
+  return day ? day.dayBase : null;
+}
+
+function missedMovedText(h,week,now = Date.now()){
+  const moved = missedMovedToDay(h,week,now);
+  if(moved === null)return '';
+  return `moved to ${moved === offsetCalendarDay(now,1) ? 'tomorrow' : new Date(moved).toLocaleDateString(undefined,{weekday:'short'})}`;
+}
+
+// PURE: why a row is in Missed and what can still happen to it.
+function missedStatusText(item,h,week,now = Date.now()){
+  return [item.passed ? 'time has passed' : 'still time today',missedMovedText(h,week,now)].filter(Boolean).join(' · ');
 }
 
 function partitionDroppedItems(dropped, now = Date.now()){

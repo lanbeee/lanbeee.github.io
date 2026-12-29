@@ -865,6 +865,13 @@ function assistantFocusFinishScope(session){
     return;
   }
   if(session.unresolved.some(item => item.field === 'eventScope'))return;
+  // Only the time, length and look of one date can differ from the series.
+  if(session.changes.length && session.changes.every(change => !['appointmentStartMinute','durationMinutes','emoji','emojiBgColor'].includes(change.field)
+    && !change.field.startsWith('exception') && !change.field.startsWith('reminder')) && !session.unresolved.some(row => row.blocking !== false && !row.notice)){
+    session.eventScope = 'series';
+    session.scopeSource = 'only-series';
+    return;
+  }
   assistantFocusEventScope(session, {}, '');
 }
 

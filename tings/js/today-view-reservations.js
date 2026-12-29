@@ -45,7 +45,7 @@ function fixedAllowedStartForFill(state,fill,contextLocId){
     && (entry.fit?.scheduleOptionId || null) === optionId);
   if(fill.h.breakable && (started || fixedStartHasLoggedProgress(fill.h,state.dayBase,optionId)))return null;
   const start = resolveHabitTimeField(fill.h,'allowedTimeStart',state.dayBase,contextLocId);
-  return start == null ? null : state.dayBase + start * 60000;
+  return start == null ? null : dayClock(state.dayBase,start);
 }
 
 function tryPlaceOnDay(state,fill,opts = {}){
@@ -68,6 +68,7 @@ function tryPlaceOnDay(state,fill,opts = {}){
     const planLoc = dayPlanLocationId(fill.h,dateKey(dayBase));
     if(planLoc)fill.locationId = planLoc;
   }
+  if(opts.doingNowStart == null && breakableSessionTooShort(state,fill))return null;
   const registryLookup = id=>{
     if(!id)return null;
     if(state.registryById)return state.registryById.get(id) || null;
@@ -227,14 +228,14 @@ function tryPlaceOnDay(state,fill,opts = {}){
       if(locId || optionMode){
         const loc = locId ? registryLookup(locId) : null;
         const intervals = effectiveLocationWindow(fill.h,loc,weekday,dayBase);
-        const arriveMin = Math.floor((placeStart - dayBase) / 60000);
+        const arriveMin = Math.floor(dayMinute(dayBase,placeStart));
         let iv = intervals.find(x=>arriveMin >= x.start && arriveMin < x.end);
         if(!iv){
           iv = intervals.find(x=>x.start >= arriveMin) || intervals.find(x=>x.end > arriveMin);
           if(!iv)continue;
-          placeStart = Math.max(placeStart, dayBase + iv.start * 60000);
+          placeStart = Math.max(placeStart, dayClock(dayBase,iv.start));
         }
-        cap = Math.min(cap, dayBase + iv.end * 60000);
+        cap = Math.min(cap, dayClock(dayBase,iv.end));
       }else{
         const windows = fillDayWindows(fill.h,dayBase,anchor);
         const win = windows && (
@@ -303,7 +304,7 @@ function tryPlaceOnDay(state,fill,opts = {}){
         }
       }
       const loc = locId ? registry.find(l=>l.id === locId) : null;
-      const locPref = loc && Number.isFinite(loc.preferredTimeStart) ? dayBase + loc.preferredTimeStart * 60000 : null;
+      const locPref = loc && Number.isFinite(loc.preferredTimeStart) ? dayClock(dayBase,loc.preferredTimeStart) : null;
       const habitPref = fillPreferredStart(fill.h,dayBase,anchor);
       const prefTs = locPref || habitPref;
       if(prefTs !== null && prefTs > placeStart && prefTs + cost <= cap && prefTs + cost <= gap.end){
@@ -557,7 +558,7 @@ function placementHorizonEnd(state){
   const base = Number(state && state.dayBase) || 0;
   const mins = Number(state && state.totalMinutes);
   if(base && Number.isFinite(mins) && mins > 0)return base + mins * 60000;
-  return base + 86400000;
+  return dayEndOf(base);
 }
 
 function placementRangeFits(state,rangeStart,rangeEnd,durMin){
@@ -783,7 +784,7 @@ function dailyBreakableReservations(state,candidates){
     out.push({
       i:c.i,
       priority:c.priority != null ? c.priority : 2,
-      windows:windows || [{start:state.dayBase,end:state.dayBase + 86400000}],
+      windows:windows || [{start:state.dayBase,end:dayEndOf(state.dayBase)}],
       deficit,
       minChunk:typeof clampMinChunk === 'function'
         ? clampMinChunk(c.h.minChunkMinutes)
@@ -977,7 +978,7 @@ function movablePriorityBeatsReservations(c,reservations,fit){
 function placementFitsOutsideReservations(state,fill,reservationWindows){
   if(!state || !fill || !fill.h || !Array.isArray(reservationWindows) || !reservationWindows.length)return [];
   if(typeof freeSegmentsInWindow !== 'function' || typeof auditFillFitInGap !== 'function')return [];
-  const dayEnd = state.dayBase + 86400000;
+  const dayEnd = dayEndOf(state.dayBase);
   const gaps = freeSegmentsInWindow(state,state.dayBase,dayEnd);
   if(!gaps || !gaps.length)return [];
   const durMs = clampDuration(fill.h.durationMinutes) * 60000;
@@ -1127,6 +1128,16 @@ function breakableMinutesLeft(h,habitIndex,stateOrStates){
   return Math.max(0,totalLeft - placed);
 }
 
+// TRUE when a planned session is too short to be worth starting. The last
+// session may finish the work below the item's shortest session, but never
+// below the smallest one the editor offers, unless that is all that is left.
+function breakableSessionTooShort(state,fill){
+  const h = fill && fill.h;
+  if(!h || !h.breakable)return false;
+  const minutes = fillDurationMinutes(fill);
+  return minutes > 0 && minutes < Math.min(MIN_BREAKABLE_CHUNK_MINUTES,minViableSessionMinutes(h,state && state.dayBase));
+}
+
 // PURE: the first scheduled session of a timed breakable task must begin at
 // eventTime exactly. Once any session for this occurrence is committed, the
 // remaining work is flexible and may resume later around hard obligations.
@@ -1151,6 +1162,7 @@ function largestFeasibleBreakableFit(state,fill,remainingMinutes,minChunkMinutes
   const rem = Math.max(0,Math.round(Number(remainingMinutes) || 0));
   const min = typeof clampMinChunk === 'function' ? clampMinChunk(minChunkMinutes) : Math.max(15,minChunkMinutes || 30);
   if(rem <= 0)return null;
+  if(opts.doingNowStart == null && breakableSessionTooShort(state,{...fill,chunkMinutes:rem}))return null;
   const {dayBase,weekday,registry,mode,slots,startClock} = state;
   if(typeof habitIsSnoozedOnDay === 'function' && habitIsSnoozedOnDay(fill.h,dayBase))return null;
   if(!isDateEligibleForHabit(fill.h,dayBase))return null;
@@ -1251,14 +1263,14 @@ function largestFeasibleBreakableFit(state,fill,remainingMinutes,minChunkMinutes
       if(locId || optionMode){
         const loc = locId ? registry.find(l=>l.id === locId) : null;
         const intervals = effectiveLocationWindow(fill.h,loc,weekday,dayBase);
-        const arriveMin = Math.floor((placeStart - dayBase) / 60000);
+        const arriveMin = Math.floor(dayMinute(dayBase,placeStart));
         let iv = intervals.find(x=>arriveMin >= x.start && arriveMin < x.end);
         if(!iv){
           iv = intervals.find(x=>x.start >= arriveMin) || intervals.find(x=>x.end > arriveMin);
           if(!iv)continue;
-          placeStart = Math.max(placeStart, dayBase + iv.start * 60000);
+          placeStart = Math.max(placeStart, dayClock(dayBase,iv.start));
         }
-        cap = Math.min(cap, dayBase + iv.end * 60000);
+        cap = Math.min(cap, dayClock(dayBase,iv.end));
       }else{
         const windows = fillDayWindows(fill.h,dayBase,anchor);
         const win = windows && (
@@ -1291,6 +1303,10 @@ function largestFeasibleBreakableFit(state,fill,remainingMinutes,minChunkMinutes
         const budgetCap = Math.max(0,budgetLeft - travelMin);
         piece = Math.min(piece,budgetCap);
       }
+      // Leave a last session long enough to plan instead of a few loose minutes.
+      const loose = rem - piece;
+      if(loose > 0 && loose < MIN_BREAKABLE_CHUNK_MINUTES && piece - (MIN_BREAKABLE_CHUNK_MINUTES - loose) >= min)
+        piece -= MIN_BREAKABLE_CHUNK_MINUTES - loose;
       if(typeof isValidChunkMinutes === 'function'){
         if(!isValidChunkMinutes(piece,rem,min))continue;
       }else if(piece <= 0 || piece > rem || (rem >= min && piece < min)){
@@ -1438,8 +1454,8 @@ function committedFillLocationChoices(entry,state){
         : state.registry.find(item=>item.id === locId);
       if(!loc)return false;
       const intervals = effectiveLocationWindow(h,loc,state.weekday,state.dayBase);
-      const startMin = (fit.placeStart - state.dayBase) / 60000;
-      const endMin = (fit.placeEnd - state.dayBase) / 60000;
+      const startMin = dayMinute(state.dayBase,fit.placeStart);
+      const endMin = dayMinute(state.dayBase,fit.placeEnd);
       if(!intervals.some(iv=>startMin >= iv.start && endMin <= iv.end))return false;
     }
     const weather = typeof weatherFitAssessment === 'function'
@@ -1476,7 +1492,7 @@ function optimalCommittedLocationRoute(state,chron){
     });
   }
   if(typeof agendaBlockedIntervals === 'function' && typeof dateKey === 'function'){
-    const dayEnd = state.dayBase + 86400000;
+    const dayEnd = dayEndOf(state.dayBase);
     for(const block of agendaBlockedIntervals(
       dateKey(state.dayBase),state.settings,state.dayBase,dayEnd
     )){
@@ -1946,7 +1962,7 @@ function dayFirstBlockLocationId(blocks,weekday,dayBase){
 
 function buildOpenAgendaSlots(todayKey,scheduled,settings,{clipAfter} = {}){
   const start = dayStart(new Date(`${todayKey}T12:00:00`).getTime());
-  const end = start + 24 * 3600000;
+  const end = dayEndOf(start);
   const blocks = agendaBlockedIntervals(todayKey,settings,start,end);
   scheduled.forEach(ev=>{
     const start = scheduledEventStart(ev);
@@ -2010,8 +2026,8 @@ function agendaBlockedIntervalsUncached(todayKey,settings,start,end){
     const startMin = instance ? instance.start : originalStartMin;
     const endMin = instance ? instance.end : originalEndMin;
     const locationId = block.locationId || null;
-    const blockStart = start + startMin * 60000;
-    const blockEnd = start + endMin * 60000;
+    const blockStart = dayClock(start,startMin);
+    const blockEnd = dayClock(start,endMin);
     const shared = {label:block.label,locationId,startMin,endMin,blockStartMin:originalStartMin,blockEndMin:originalEndMin,
       effectiveBlockStartMin:startMin,effectiveBlockEndMin:endMin,blockIndex,blockSignature:signature};
     if(endMin > startMin)return [{start:blockStart,end:blockEnd,...shared}];
@@ -2026,7 +2042,7 @@ function agendaBlockedIntervalsUncached(todayKey,settings,start,end){
 // on today are clipped away so the list only shows what's still ahead.
 function blockedTimelineRows(dayKey,settings,dayBase,{clipAfter} = {}){
   const start = dayBase;
-  const end = dayBase + 24 * 3600000;
+  const end = dayEndOf(dayBase);
   const clip = clipAfter != null ? clipAfter : null;
   return agendaBlockedIntervals(dayKey,settings,start,end)
     .map(b=>({
@@ -2135,7 +2151,12 @@ function homeDaySequence(day,settings,{visibleSet} = {}){
     if(visibleSet && !visibleSet.has(r.i))return false;
     return true;
   });
-  const sequence = [...items,...blocks].sort((a,b)=>a.start - b.start || (a.kind === 'blocked' ? -1 : 1));
+  // An event elsewhere that starts together with a busy time comes first: you
+  // go straight there, not by way of the busy time's place.
+  const startRank = row=>row.kind !== 'blocked' ? 1
+    : items.some(item=>item.kind === 'scheduled' && item.start === row.start && item.end < row.end
+      && item.locationId && row.locationId && item.locationId !== row.locationId) ? 2 : 0;
+  const sequence = [...items,...blocks].sort((a,b)=>a.start - b.start || startRank(a) - startRank(b));
   let prevLocId = dayTimelineSeedLocation(day,settings);
   const out = [];
 
@@ -2153,14 +2174,36 @@ function homeDaySequence(day,settings,{visibleSet} = {}){
     prevLocId = currentLeg.toId; // chain continues from the leg's destination
   }
 
+  const passed = [];
+  let attending = null;
   for(const row of sequence){
     const locId = row.locationId || null;
+    // A busy time that starts during an event elsewhere is joined afterwards.
+    const joinAt = row.kind === 'blocked' && attending && attending.locationId !== locId
+      && attending.end > row.start ? attending.end : null;
+    if(joinAt !== null && joinAt >= row.end){
+      out.push(row);
+      passed.push(row);
+      continue;
+    }
     if(prevLocId && locId && prevLocId !== locId){
+      // Only what is over by the time this starts can hold the trip up;
+      // something still running overlaps, which is a different problem.
+      const freeFrom = passed.reduce((latest,prior)=>prior.end <= row.start
+        ? Math.max(latest,prior.end) : latest,0);
       const from = registry.find(l=>l.id === prevLocId);
       const to = registry.find(l=>l.id === locId);
       const edge = travelEdgeBetweenIds(prevLocId,locId,registry,mode);
+      // Two fixed commitments can be too close together for the trip between
+      // them. Leaving "in time" would mean walking out of the first one, so
+      // the leg starts when that one ends and carries how late it arrives.
+      const travelMs = (edge.seconds || 0) * 1000;
+      const lateMinutes = freeFrom > row.start - travelMs
+        ? Math.ceil((freeFrom + travelMs - row.start) / 60000) : 0;
+      const late = joinAt === null && lateMinutes >= 2;
       out.push({
         kind:'travel',
+        ...(late ? {lateMinutes} : {}),
         from:prevLocId,
         to:locId,
         fromName:from ? from.name : '',
@@ -2170,15 +2213,19 @@ function homeDaySequence(day,settings,{visibleSet} = {}){
         // Today: never show a leave-by in the past (matches buildCurrentCoordTravelLeg).
         // Future days: floor at midnight so overnight commute math stays on that day.
         start:Math.max(
-          row.start - (edge.seconds || 0) * 1000,
+          joinAt !== null ? joinAt : late ? freeFrom : row.start - travelMs,
           day.isToday ? Date.now() : day.dayBase
         ),
-        end:row.start,
+        end:joinAt !== null ? joinAt + travelMs : row.start,
         provider:edge.provider || mode
       });
     }
     out.push(row);
-    if(locId)prevLocId = locId;
+    if(locId){
+      prevLocId = locId;
+      attending = row.kind === 'scheduled' ? row : null;
+    }
+    passed.push(row);
   }
 
   // Doing-now: keep the active session card first in today's home list even if

@@ -313,6 +313,10 @@ const DEFAULT_SORT_SETTINGS = {
   // Settings — new users start on the full surface (see loadSortSettings).
   minimalMode:false,
 
+  // Today's progress card pinned to the top of Home. Off until someone asks:
+  // the card waits in Calendar, so a new user's Home stays just the agenda.
+  showTodayStats:false,
+
   soundEffects:true,
   compactMode:false,
   fontScale:'medium',
@@ -373,10 +377,12 @@ const DEFAULT_SORT_SETTINGS = {
   /** All-day calendar rows: 'skip' (default) or 'tasks' (dated untimed). */
   calendarAllDayMode:'skip',
 
-  /** Auto-delete completed tasks older than this many days (2 | 3 | 7). */
-  completedTaskRetentionDays:7,
-  /** Keep newest N actual logs per non-task habit; 0 = off (12 | 30 | 60 | 0). */
-  habitLogKeepCount:30,
+  /** Auto-delete completed tasks older than this many days (2 | 3 | 7); 0 = never. */
+  completedTaskRetentionDays:0,
+  /** Keep newest N actual logs per non-task habit; 0 = all (12 | 30 | 60 | 0). */
+  habitLogKeepCount:0,
+  /** 2 = cleanup is opt-in. Older saves carried 7 / 30 as defaults nobody chose. */
+  retentionVersion:2,
   /** Timestamp of last monthly auto retention cleanup (0 = never). */
   lastRetentionCleanupAt:0,
 
@@ -586,7 +592,7 @@ function assistantOllamaRestartHint(platform){
 }
 /** Minimum gap between automatic retention cleanup passes (≈1 month). */
 const RETENTION_CLEANUP_INTERVAL_MS = 30 * 86400000;
-const COMPLETED_TASK_RETENTION_DAYS = [2,3,7];
+const COMPLETED_TASK_RETENTION_DAYS = [2,3,7,0];
 const HABIT_LOG_KEEP_COUNTS = [12,30,60,0];
 const LIMIT_MODE_POLICY = {
   quiet:{readyAt:1.8,threshold:2.1,ceiling:54,base:8,earlyBase:0,earlyRise:1,progress:0.08,progressEarly:0.01,trend:0.08,trendEarly:0},
@@ -634,9 +640,10 @@ function isThreePaneTier() {
 let detailIdx = null;
 let snoozeIdx = null;
 let snoozeFromDetail = false;
-let snoozeCalMode = 'until';
+let snoozeStep = 'choices'; // choices | until | days
 let snoozeCalOffset = 0;
 let snoozeCalUntilKey = '';
+let snoozeTimeSuggested = false; // time filled for the user, not typed by them
 let snoozeCalSelectedDates = new Set();
 let activityIdx = null;
 let detailStripOffset = 0; // 14-day strip window shifts (see detailStripWindow)

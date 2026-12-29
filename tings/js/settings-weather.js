@@ -1,3 +1,25 @@
+// Nearby distances are stored in metres and shown in the person's own unit.
+function nearbyInFeet(){
+  return weatherUsesFahrenheit(sortSettings || loadSortSettings());
+}
+function nearbyText(metres){
+  if(!nearbyInFeet())return `${Math.round(metres)} m`;
+  const feet = metres / 0.3048;
+  return feet < 1000 ? `${Math.round(feet)} ft` : `${Math.round(feet / 528) / 10} mi`;
+}
+function setNearbyInput(id,metres){
+  const input = $(id);
+  const feet = nearbyInFeet();
+  input.max = feet ? 328084 : 100000;
+  input.nextElementSibling.textContent = feet ? 'ft' : 'm';
+  input.value = Math.round(feet ? metres / 0.3048 : metres);
+}
+function readNearbyInput(id){
+  const input = $(id);
+  const value = Number(input.value);
+  return opportunityRadius({conditionRadiusM:input.nextElementSibling.textContent === 'ft' ? Math.round(value * 0.3048) : value});
+}
+
 function isLocationConditionControl(node){
   const sheet = node?.closest('.opportunity-mode');
   return Boolean(sheet && $(sheet.id === 'add-sheet' ? 'ting-condition-trigger' : 'detail-condition-trigger')?.value === 'location');
@@ -28,6 +50,13 @@ function weatherMetricOptions(selected){
 // bands inline so min/max need no external lookup, and flag rules that do
 // nothing yet instead of letting them look configured but inert. Bands follow
 // the display unit (weatherMetricHintText) so they match what the user types.
+// A minimum above the maximum can never match, so the two trade places.
+function orderWeatherRuleBounds(rule){
+  if(rule.min == null || rule.max == null || rule.min <= rule.max)return;
+  [rule.min,rule.max] = [rule.max,rule.min];
+  showToast('min was above max, so they were swapped');
+}
+
 function weatherRuleHintText(rule){
   const scale=weatherMetricHintText(rule && rule.metric);
   if(rule && rule.boundMode==='percentile'){
@@ -401,11 +430,11 @@ const WEATHER_PROFILE_TEMPLATES = [
   ]},
   {key:'mild', label:'Mild & dry', icon:'🌤️', name:'Mild & Dry', rules:[
     {metric:'precipitation_probability',min:null,max:35,hard:false,relative:'low',importance:'high',boundMode:'absolute'},
-    {metric:'apparent_temperature',min:10,max:27,hard:false,relative:'none',importance:'medium',boundMode:'absolute'}
+    {metric:'apparent_temperature',min:10,max:27,hard:true,relative:'none',importance:'medium',boundMode:'absolute'}
   ]},
   {key:'sunny', label:'Warm & dry', icon:'☀️', name:'Warm & Dry', rules:[
     {metric:'precipitation_probability',min:null,max:20,hard:false,relative:'low',importance:'high',boundMode:'absolute'},
-    {metric:'temperature_2m',min:18,max:32,hard:false,relative:'high',importance:'medium',boundMode:'absolute'},
+    {metric:'temperature_2m',min:18,max:32,hard:true,relative:'high',importance:'medium',boundMode:'absolute'},
     {metric:'uv_index',min:null,max:7,hard:false,relative:'low',importance:'low',boundMode:'absolute'}
   ]},
   {key:'calm', label:'Calm wind', icon:'🍃', name:'Calm Wind', rules:[
@@ -1113,6 +1142,7 @@ document.addEventListener('change',event=>{
     }
     if(event.target.matches('[data-weather-rule-min]'))rule.min=rule.boundMode==='percentile'?(event.target.value===''?null:Number(event.target.value)):weatherMetricValueToStored(rule.metric,event.target.value);
     if(event.target.matches('[data-weather-rule-max]'))rule.max=rule.boundMode==='percentile'?(event.target.value===''?null:Number(event.target.value)):weatherMetricValueToStored(rule.metric,event.target.value);
+    if(event.target.matches('[data-weather-rule-min],[data-weather-rule-max]'))orderWeatherRuleBounds(rule);
     if(event.target.matches('[data-weather-rule-relative]'))rule.relative=event.target.value;
     if(event.target.matches('[data-weather-rule-importance]'))rule.importance=event.target.value;
     if(event.target.matches('[data-weather-rule-hard]'))rule.hard=event.target.checked;

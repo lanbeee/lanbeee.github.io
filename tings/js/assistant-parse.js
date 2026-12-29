@@ -1737,7 +1737,8 @@ function assistantWeatherStoreValue(metric, n, unitRaw){
   const unit = assistantNormText(unitRaw).replace(/[°\s]/g, '');
   if(metric === 'temperature_2m' || metric === 'apparent_temperature'){
     if(unit === 'f' || unit === 'fahrenheit')return (n - 32) * 5 / 9;
-    if(unit === 'c' || unit === 'celsius' || unit === 'deg' || unit === 'degree' || unit === 'degrees')return n;
+    // A bare “degrees” means the unit the app shows.
+    if(unit === 'c' || unit === 'celsius')return n;
   }
   if((metric === 'wind_speed_10m' || metric === 'wind_gusts_10m') && unit === 'mph'){
     return n / 0.621371;

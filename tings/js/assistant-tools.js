@@ -2109,8 +2109,8 @@ function assistantLookupStatsText(found){
     const run = currentRun(h);
     if(run && Number.isFinite(Number(run.num)))bits.push(`${run.num} ${run.label || (h.type === 'keepup' ? 'streak' : 'current run')}`);
   }
-  if(typeof progressScore === 'function'){
-    const score = progressScore(h);
+  if(typeof habitHealth === 'function'){
+    const score = habitHealth(h);
     if(score != null)bits.push(`${score}% progress score`);
   }
   if(typeof daysSince === 'function'){
@@ -2320,9 +2320,9 @@ function assistantAnswerSettings(args, context){
   }
   const capabilities = {
     calendar:{section:'settings-calendar-body',label:'calendar import',text:'Import meetings from an ICS calendar file or PDF in calendar settings. Review the import before saving. File selection stays on this device.'+(native ? ' Phone calendar sync is also available; choose calendars and allow access in the phone prompt.' : '')},
-    reminders:{section:'settings-reminders-body',label:'phone reminders',text:native ? 'Phone reminders support notifications or ringing alarms at the start, end, travel departure and arrival, plus drop warnings. Each item and date can have its own choices. Each item can also use its own notification sound, or follow the sound chosen in Settings. Android also lets you choose saved phone sounds and audio files by name. Ringing alarms keep the phone’s alarm tone. Tasks also have a due-date alert on the due date or 1 day, 2 days, or 1 week before, at a chosen local time. Events support two independent advance alerts, up to 2 days before. Calendar meetings support reminders for one date or the series. Notification and exact-alarm access must be allowed on this phone.' : 'Phone reminders require the Tings mobile app. They are unavailable in this browser.'},
+    reminders:{section:'settings-reminders-body',label:'phone reminders',text:native ? 'Phone reminders support notifications or ringing alarms at the start, end, travel departure and arrival, plus drop warnings. Each item and date can have its own choices. Each item can also use its own notification sound, or follow the sound chosen in Settings.'+(window.TingsNative?.platform === 'ios' ? '' : ' Android also lets you choose saved phone sounds and audio files by name.')+' Ringing alarms keep the phone’s alarm tone. Tasks also have a due-date alert on the due date or 1 day, 2 days, or 1 week before, at a chosen local time. Events support two independent advance alerts, up to 2 days before. Calendar meetings support reminders for one date or the series. Notification and exact-alarm access must be allowed on this phone.' : 'Phone reminders require the Tings mobile app. They are unavailable in this browser.'},
     sharing:{section:'settings-agenda-body',label:'pairing and displays',text:'Pair a full-app display and a glance display from pairing settings. Personal clone shares all items; shared mode uses each item’s shared-display and completion choices. Scan the display QR, enter its separate code and approve pairing.'},
-    widgets:{section:null,label:'Android widgets',text:native ? 'Add a Tings widget from your Android home-screen widget picker. Widgets use the same agenda and item state as Tings.' : 'Tings home-screen widgets require the Android app. They are unavailable in this browser.'}
+    widgets:{section:null,label:'home-screen widgets',text:native ? 'Add a Tings widget from your phone’s home-screen widget picker. Widgets use the same agenda and item state as Tings.' : 'Tings home-screen widgets require the phone app. They are unavailable in this browser.'}
   };
   if(capabilities[kind]){
     const feature=capabilities[kind];
@@ -2711,7 +2711,7 @@ function assistantQueryWindow(args, dayBase){
   if(startMin != null && endMin == null && hasDuration)endMin = startMin + Math.round(minutes);
   if(endMin != null && startMin == null && hasDuration)startMin = endMin - Math.round(minutes);
   if(startMin == null || endMin == null || startMin < 0 || endMin > 1440 || endMin <= startMin)return null;
-  return {start:dayBase + startMin * 60000, end:dayBase + endMin * 60000};
+  return {start:dayClock(dayBase,startMin), end:dayClock(dayBase,endMin)};
 }
 
 // The week agenda the home view already rendered, else the cache, else a
@@ -2861,7 +2861,7 @@ function assistantWeatherSpan(args, dayBase, settings, options){
     endMin = 1440;
     const now = options && options.now;
     if(now != null && dayBase === assistantDayBase(now)){
-      const nowMin = Math.floor((Number(now) - dayBase) / 60000);
+      const nowMin = Math.floor(dayMinute(dayBase,Number(now)));
       if(nowMin > 0 && nowMin < 1440)startMin = Math.floor(nowMin / 60) * 60;
     }
   }else if(startMin != null && endMin == null){
@@ -2906,7 +2906,7 @@ function assistantWeatherHourRows(context, dayBase, startMin, endMin){
   const buckets = new Map();
   for(const sample of context.samples || []){
     if(!sample || !Number.isFinite(Number(sample.ts)))continue;
-    const minute = Math.round((Number(sample.ts) - dayBase) / 60000);
+    const minute = Math.round(dayMinute(dayBase,Number(sample.ts)));
     if(minute < startMin || minute >= endMin)continue;
     const hour = Math.floor(minute / 60) * 60;
     if(!buckets.has(hour))buckets.set(hour, []);
@@ -3164,7 +3164,7 @@ function assistantWeatherPointLabel(point){
 }
 
 function assistantWeatherMomentSummary(context, dayBase, minutes){
-  const ts = dayBase + minutes * 60000;
+  const ts = dayClock(dayBase,minutes);
   let best = null;
   let bestDelta = Infinity;
   for(const sample of context.samples || []){
@@ -3202,7 +3202,7 @@ function assistantWeatherFitAt(habit, index, dayBase, minutes, duration, setting
   const length = Math.max(15, Math.min(duration, 1440 - minutes));
   return weatherFitAssessment(
     {h:habit, i:index},
-    {placeStart:dayBase + minutes * 60000, placeEnd:dayBase + (minutes + length) * 60000, locId:null},
+    {placeStart:dayClock(dayBase,minutes), placeEnd:dayClock(dayBase,minutes) + length * 60000, locId:null},
     {dayBase, fills:[]},
     settings
   );
@@ -3233,7 +3233,7 @@ function assistantAnswerWeatherBest(args,context){
     if(!span || span.error)continue;
     for(let min=span.startMin;min<Math.min(span.endMin,1440);min+=60){
       if(min+duration>span.endMin || min+duration>1440)continue;
-      const start=dayBase+min*60000;
+      const start=dayClock(dayBase,min);
       if(start<context.now)continue;
       const assessment=assistantWeatherFitAt(found.habit,found.index,dayBase,min,duration,settings);
       const rank=assistantWeatherFitRank(assessment);
@@ -3320,7 +3320,7 @@ function assistantAnswerWeatherCompare(args, context, dayBase, dayLabel){
   if(!leftSummary || !rightSummary)return assistantWeatherNoForecast();
   let text = `${dayLabel} ${assistantWeatherPointLabel(left)}: ${assistantWeatherHourBrief(leftSummary)}. ${assistantWeatherPointLabel(right)}: ${assistantWeatherHourBrief(rightSummary)}.`;
   if(leftSummary.sampleTs === rightSummary.sampleTs){
-    const sampleMin = Math.round((leftSummary.sampleTs - dayBase) / 60000);
+    const sampleMin = Math.round(dayMinute(dayBase,leftSummary.sampleTs));
     text += ` Both fall in the ${assistantFriendlyClock(sampleMin)} forecast hour.`;
   }
   const want = String((args && args.name) || '').trim();
@@ -3434,8 +3434,8 @@ function assistantAnswerWeather(args, context){
     const span = assistantWeatherSpan(args, dayBase, settings, {});
     if(!span)return {ok:true, text:`Give me the time window, like "tomorrow 5 to 6 pm". ${assistantQueryCapabilities()}`};
     if(span.error)return {ok:true, text:span.error};
-    const windowStart = dayBase + span.startMin * 60000;
-    const windowEnd = dayBase + span.endMin * 60000;
+    const windowStart = dayClock(dayBase,span.startMin);
+    const windowEnd = dayClock(dayBase,span.endMin);
     const period = typeof weatherPeriodSummary === 'function'
       ? weatherPeriodSummary(windowStart, windowEnd, settings, null, now)
       : null;
@@ -3550,8 +3550,8 @@ async function assistantAnswerSchedule(args, context){
     const beforeMin = query === 'free' && typeof assistantParseClock === 'function' ? assistantParseClock(args && args.before) : null;
     const bounded = afterMin != null || beforeMin != null;
     const scoped = !bounded ? gapsInfo : (() => {
-      const lo = afterMin != null ? dayBase + afterMin * 60000 : Number.NEGATIVE_INFINITY;
-      const hi = beforeMin != null ? dayBase + beforeMin * 60000 : Number.POSITIVE_INFINITY;
+      const lo = afterMin != null ? dayClock(dayBase,afterMin) : Number.NEGATIVE_INFINITY;
+      const hi = beforeMin != null ? dayClock(dayBase,beforeMin) : Number.POSITIVE_INFINITY;
       const gaps = gapsInfo.gaps.map(gap => ({start:Math.max(gap.start, lo), end:Math.min(gap.end, hi)}))
         .filter(gap => gap.end - gap.start > 60000);
       return {
@@ -3567,8 +3567,8 @@ async function assistantAnswerSchedule(args, context){
     if(Number.isFinite(requestedMinutes) && requestedMinutes > 0){
       const fitting = scoped.gaps.find(gap => Math.round((gap.end - gap.start) / 60000) >= requestedMinutes);
       if(fitting){
-        const start = assistantFriendlyClock((fitting.start - dayBase) / 60000);
-        const end = assistantFriendlyClock((fitting.end - dayBase) / 60000);
+        const start = assistantFriendlyClock(dayMinute(dayBase,fitting.start));
+        const end = assistantFriendlyClock(dayMinute(dayBase,fitting.end));
         return {ok:true, text:`Yes — ${dayLabel} has a contiguous ${assistantQueryDurationText(requestedMinutes)} opening from ${start} to ${end}.`};
       }
       return {ok:true, text:`No single ${assistantQueryDurationText(requestedMinutes)} block is open on ${dayLabel}${boundsText}; the longest stretch is ${assistantQueryDurationText(scoped.largestGapMinutes)}.`};
@@ -3579,7 +3579,7 @@ async function assistantAnswerSchedule(args, context){
   const duration = Math.round((window.end - window.start) / 60000);
   const rows = assistantQueryDayRows(day, data);
   const inWindow = assistantQueryRowsInWindowText(rows, window.start, window.end);
-  const clockLabel = `${assistantFriendlyClock((window.start - dayBase) / 60000)}–${assistantFriendlyClock((window.end - dayBase) / 60000)}`;
+  const clockLabel = `${assistantFriendlyClock(dayMinute(dayBase,window.start))}–${assistantFriendlyClock(dayMinute(dayBase,window.end))}`;
   const weatherLine = () => {
     const period = typeof weatherPeriodSummary === 'function'
       ? weatherPeriodSummary(window.start, window.end, settings, null, now)
@@ -5632,7 +5632,7 @@ function assistantCommitDraft(draft){
       return {ok:false, error:`${draft.name} changed after this preview. Ask me to make the change again.`};
     }
   }
-  if(existing < 0 && data.length >= MAX_TINGS)return {ok:false, error:`${MAX_TINGS} habits max`};
+  if(existing < 0 && activeItemCount(data) >= MAX_TINGS)return {ok:false, error:`${MAX_TINGS} habits max`};
   const settings = typeof loadSortSettings === 'function' ? loadSortSettings() : {};
   if(typeof assistantEnsureProposedWeather === 'function')assistantEnsureProposedWeather(draft, settings);
   if(draft.weatherProposed && draft.kind !== 'weather' && !(draft.weather && draft.weather.profileId)){
@@ -5650,7 +5650,7 @@ function assistantCommitDraft(draft){
   }
   if(typeof draft.dnd === 'boolean'){
     if(!(typeof window !== 'undefined' && window.TingsNative && window.TingsNative.isNative && window.TingsNative.quiet)){
-      return {ok:false, error:'Do Not Disturb is only available in the Android app. Nothing was saved.'};
+      return {ok:false, error:'Do Not Disturb is not available on this device. Nothing was saved.'};
     }
   }
   const record = assistantDraftToHabit(draft, typeof loadSortSettings === 'function' ? loadSortSettings() : settings, Date.now(), data);

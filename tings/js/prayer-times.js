@@ -285,14 +285,14 @@ function anchorMs(times, anchor, offsetMin){
 function resolvePrayerExprMinutes(coords, anchor, offsetMin, dayBase, dayOffset){
   if(!coords || !cleanPrayerAnchor(anchor))return null;
   const base = dayBase != null ? dayBase : dayStart(Date.now());
-  const date = new Date(base + normalizeAnchorDayOffset(dayOffset) * 86400000);
+  const date = new Date(offsetCalendarDay(base,normalizeAnchorDayOffset(dayOffset)));
   const settings = sortSettings || (typeof loadSortSettings === 'function' ? loadSortSettings() : {});
   const params = prayerParams(settings);
   const times = prayerTimesFor({latitude:coords.latitude, longitude:coords.longitude}, date, params);
   if(!times)return null;
   const ms = anchorMs(times, anchor, offsetMin);
   if(ms == null)return null;
-  return Math.round((ms - base) / 60000);
+  return Math.round(dayMinute(base,ms));
 }
 
 // PURE: combine two resolved minutes with 'later' (max) or 'earlier' (min).
@@ -536,7 +536,7 @@ function resolveHabitAnchorMinutes(h, anchorHabitId, offsetMin, fieldRole, dayBa
   // Map the anchor log onto today. If it was today → minute-of-day. If from a
   // prior day → 0 (window has been open since midnight; dependent is overdue).
   const minuteOnToday = anchorDayStart === base
-    ? Math.round((anchorLastLog - anchorDayStart) / 60000)
+    ? Math.round(dayMinute(anchorDayStart,anchorLastLog))
     : 0;
   return minuteOnToday + normalizePrayerOffset(offsetMin);
 }

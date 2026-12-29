@@ -599,6 +599,11 @@ function assistantFocusMatchCatalog(list, raw){
     : {ok:false, error:matches.length ? 'AMBIGUOUS' : 'UNKNOWN', matches};
 }
 
+function assistantFocusSkippedDaysText(record){
+  const days = habitUpcomingSnoozedDates(record).map(key => new Date(`${key}T12:00:00`).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}));
+  return days.length > 4 ? `${days.slice(0, 3).join(', ')} and ${days.length - 3} more` : days.join(', ') || 'none';
+}
+
 function assistantFocusNormalize(fieldId, raw, session){
   const field = assistantFocusField(fieldId);
   if(!field)return {ok:false, error:'That setting is not editable here.'};
@@ -637,7 +642,7 @@ function assistantFocusNormalize(fieldId, raw, session){
   if(fieldId === 'emoji' || fieldId === 'exceptionEmoji'){
     const symbols = typeof markSegments === 'function' ? markSegments(text).filter(part => /\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\ufe0f?\u20e3/u.test(part)) : [];
     const mark = symbols.length ? symbols.slice(0,2).join('') : text;
-    if(!symbols.length&&!/\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\ufe0f?\u20e3/u.test(text))return fail('Choose an emoji, or remove it.');
+    if(!symbols.length&&!/\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\ufe0f?\u20e3/u.test(text))return fail(!session?.currentRequest || /\b(?:emojis?|icons?|pictures?|symbols?|images?|stickers?|smiley|face)\b/i.test(session.currentRequest) ? 'Choose an emoji, or remove it.' : 'Which setting should change? Please name it and its value.');
     const emoji = typeof assistantParseEmoji === 'function' ? assistantParseEmoji(mark) : mark;
     return {ok:true, op:text.toLowerCase() === 'none' ? 'clear' : 'set', value:emoji || ''};
   }
@@ -767,6 +772,11 @@ function assistantFocusNormalize(fieldId, raw, session){
     const until = typeof assistantParseSnoozeUntil === 'function' ? assistantParseSnoozeUntil(text, session && session.now) : undefined;
     if(until === undefined)return fail('Say how long to snooze, or off.');
     return {ok:true, op:until == null ? 'clear' : 'set', value:until};
+  }
+  if(fieldId === 'snoozedDates'){
+    const today = dateKey(session && session.now || Date.now());
+    const days = normalizeSnoozedDates(Array.isArray(raw) ? raw : text.split(/[\s,]+/)).filter(key => key >= today);
+    return days.length ? {ok:true, op:'set', value:days} : fail('Say which day to skip, for example “skip tomorrow”.');
   }
   if(fieldId === 'appointmentRepeat'){
     const lower = text.toLowerCase();
@@ -960,23 +970,24 @@ function assistantFocusStageWeatherRules(session, rules, merge){
   };
 }
 
-// Ask only after the requested places are resolved. An explicit policy or an
-// existing restriction already answers this; the question never runs inference.
-function assistantFocusAskAnywhere(session){
+// The first place on an item ties it to that place, as in the editor. An
+// explicit policy, or places it already had, keep the current choice.
+function assistantFocusFirstPlace(session){
   const places = session.changes.find(change => change.field === 'places');
   const pureRemoval = Boolean(places && Array.isArray(places.collectionEdits) && places.collectionEdits.length
     && places.collectionEdits.every(edit => edit && edit.op === 'remove'));
   const relevant = session.kind !== 'event' && !pureRemoval && places?.op === 'set' && places.value?.length;
   if(!relevant){
-    session.unresolved = session.unresolved.filter(row => !row.placeFollowup);
+    session.changes = session.changes.filter(change => !change.placeFollowup);
     return;
   }
-  if((session.source || session.createBaseline)?.anywhereAllowed === false || session.changes.some(change => change.field === 'anywhereAllowed')
+  const saved = session.source || session.createBaseline;
+  if(saved?.anywhereAllowed === false || (saved?.locationIds || []).length || session.changes.some(change => change.field === 'anywhereAllowed')
     || session.jobs?.some(job => job.id === 'anywhereAllowed' && job.preserved)
     || session.unresolved.some(row => row.field === 'places' || row.field === 'anywhereAllowed'))return;
-  assistantFocusUnresolve(session, {field:'anywhereAllowed', family:'places', placeFollowup:true,
-    question:'Allow this anywhere too?',
-    choices:[{id:'yes',label:'Yes, allow anywhere'}, {id:'no',label:'No, only at these places'}]});
+  assistantFocusStage(session, {field:'anywhereAllowed', value:false, op:'set', source:places.source});
+  const staged = session.changes.find(change => change.field === 'anywhereAllowed');
+  if(staged)staged.placeFollowup = true;
 }
 
 function assistantFocusCorrect(session, fieldId, raw){
@@ -1010,7 +1021,7 @@ function assistantFocusCorrect(session, fieldId, raw){
     origin:'correction',
     uncertain:false
   });
-  if(fieldId === 'places')assistantFocusAskAnywhere(session);
+  if(fieldId === 'places')assistantFocusFirstPlace(session);
   return {ok:true, change:session.changes.find(row => row.field === fieldId)};
 }
 
@@ -1132,7 +1143,7 @@ function assistantFocusPickValues(session, fieldId, values, preferenceLevel){
   assistantFocusContinueSavedCreate(session);
   assistantFocusStage(session, {field:fieldId, value:ids, origin:'correction', source:'choice'});
   if(fieldId === 'places' && question.placeOnly)assistantFocusStage(session, {field:'anywhereAllowed', value:false, origin:'correction', source:'choice'});
-  if(fieldId === 'places')assistantFocusAskAnywhere(session);
+  if(fieldId === 'places')assistantFocusFirstPlace(session);
   session.correctionError = '';
   return {ok:true};
 }
@@ -1185,7 +1196,7 @@ function assistantFocusChoose(session, fieldId, value, fromPicker = false){
     assistantFocusStage(session, {field:'places', value:[...new Set(pending.ids)], origin:'correction', source:'choice'});
     session.placeResolution = null;
     session.correctionError = '';
-    assistantFocusAskAnywhere(session);
+    assistantFocusFirstPlace(session);
     return {ok:true};
   }
   const result = assistantFocusCorrect(session, fieldId, value);
@@ -1458,6 +1469,7 @@ function assistantFocusWrite(record, change, session, scratch, data){
   }
   else if(change.field === 'pinned')record.pinned = value === true;
   else if(change.field === 'snoozedUntil')record.snoozedUntil = op === 'clear' ? null : value;
+  else if(change.field === 'snoozedDates')record.snoozedDates = op === 'clear' ? [] : value.slice();
   else if(change.field === 'sharedDisplay'){
     record.showOnSharedDisplay = value !== 'hidden';
     record.allowSharedDisplayCompletion = value === 'complete';
@@ -1584,7 +1596,7 @@ function assistantFocusFormatValue(fieldId, record, session, staged, lookups = {
     if(record.target == null)return '—';
     const parts = typeof rhythmParts === 'function' ? rhythmParts(record.target) : null;
     if(!parts)return String(record.target);
-    return fieldId === 'timesPerPeriod' ? `${parts.times}` : `${parts.days} days`;
+    return fieldId === 'timesPerPeriod' ? `${parts.times}` : dayCount(parts.days);
   }
   if(fieldId === 'repeatMode')return record.repeatMode === 'opportunity' ? 'when conditions fit' : 'regular rhythm';
   if(fieldId === 'conditionTrigger')return record.conditionTrigger === 'location' ? 'near a place' : 'weather';
@@ -1593,8 +1605,8 @@ function assistantFocusFormatValue(fieldId, record, session, staged, lookups = {
   if(fieldId === 'dueTime')return record.eventTime ? new Date(record.eventTime).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}) : 'none';
   if(fieldId === 'hardDue')return record.hardDue ? 'firm due date' : 'late days allowed';
   if(fieldId === 'planByDate')return record.planByDate ? (typeof dateKey === 'function' ? dateKey(record.planByDate) : String(record.planByDate)) : 'none';
-  if(fieldId === 'earlyWindowDays')return `${record.earlyWindowDays || 0} days early`;
-  if(fieldId === 'delayAllowanceDays')return `${record.delayAllowanceDays || 0} days late`;
+  if(fieldId === 'earlyWindowDays')return `${dayCount(record.earlyWindowDays || 0)} early`;
+  if(fieldId === 'delayAllowanceDays')return `${dayCount(record.delayAllowanceDays || 0)} late`;
   if(fieldId === 'allowedWeekdays')return assistantFocusFormatWeekdays(record.allowedWeekdays);
   if(fieldId === 'preferredWeekdays')return assistantFocusFormatWeekdays(record.preferredWeekdays);
   if(fieldId === 'allowedMonthDays')return record.allowedMonthDays && record.allowedMonthDays.length ? record.allowedMonthDays.join(', ') : 'any';
@@ -1627,6 +1639,7 @@ function assistantFocusFormatValue(fieldId, record, session, staged, lookups = {
   if(fieldId === 'topics')return (record.topics || []).join(', ') || 'none';
   if(fieldId === 'pinned')return record.pinned ? 'pinned' : 'not pinned';
   if(fieldId === 'snoozedUntil')return record.snoozedUntil ? new Date(record.snoozedUntil).toLocaleString(undefined, {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'not snoozed';
+  if(fieldId === 'snoozedDates')return assistantFocusSkippedDaysText(record);
   if(fieldId === 'sharedDisplay')return record.showOnSharedDisplay === false ? 'hidden' : (record.appointment || record.allowSharedDisplayCompletion === false ? 'view only' : 'mark done');
   if(fieldId === 'links')return (record.links || []).map(link => `${link.kind}: ${link.value}`).join('\n') || 'none';
   if(fieldId === 'appointmentRepeat')return record.appointment ? record.appointment.repeat : '—';
@@ -1681,7 +1694,7 @@ function assistantFocusFormatOption(option){
   const window = habitScheduleOptionAllowedTimeFields(option);
   const start = assistantFocusFormatEndpoint(assistantEndpointFromHabit(window, 'start'));
   const end = assistantFocusFormatEndpoint(assistantEndpointFromHabit(window, 'end'));
-  return `${option.sameDayMode || 'alternative'}: ${days}, ${start}–${end}${option.locationId ? `, place ${option.locationId}` : ''}`;
+  return `${option.sameDayMode || 'alternative'}: ${days}, ${start}–${end}${option.locationId ? `, at ${(assistantFocusSettings().locations || []).find(place => place.id === option.locationId)?.name || 'a removed place'}` : ''}`;
 }
 
 function assistantFocusFormatRule(rule){
@@ -1732,6 +1745,7 @@ function assistantFocusReviewModel(session){
     ASSISTANT_FOCUS_FIELDS.forEach(field => {
       if(seen.has(field.id) || !touched.has(field.family))return;
       if(!assistantFocusFieldApplies(field, state))return;
+      if(field.id === 'snoozedDates' && !habitUpcomingSnoozedDates(after).length)return;
       rows.push({
         id:field.id,
         label:field.label,
@@ -2719,6 +2733,7 @@ function assistantFocusSummaryText(fieldId, record, session, lookups = {}){
   if(fieldId === 'links')return count((record.links || []).length, 'link', 'links');
   if(fieldId === 'dueDate')return record.dueDate ? day(record.dueDate) : 'not set';
   if(fieldId === 'planByDate')return record.planByDate ? day(record.planByDate) : 'none';
+  if(fieldId === 'snoozedDates')return assistantFocusSkippedDaysText(record);
   if(fieldId === 'snoozedUntil')return record.snoozedUntil && record.snoozedUntil > Date.now() ? `until ${day(record.snoozedUntil)}` : 'not snoozed';
   if(fieldId === 'earlyWindowDays' || fieldId === 'delayAllowanceDays'){
     const n = Number(record[fieldId]) || 0;
@@ -3075,7 +3090,7 @@ function assistantFocusPreflight(session, record){
   if(session.operation === 'create' && data.some(item=>item.hid===record.hid)){
     return {ok:false,error:'This item was already created. Review it as an edit before saving again.'};
   }
-  if(session.operation === 'create' && data.length >= (typeof MAX_TINGS === 'number' ? MAX_TINGS : 300)){
+  if(session.operation === 'create' && activeItemCount(data) >= (typeof MAX_TINGS === 'number' ? MAX_TINGS : 300)){
     return {ok:false, error:`${typeof MAX_TINGS === 'number' ? MAX_TINGS : 300} habits max`};
   }
   if(session.operation === 'edit' && !assistantFocusLive(session)){
@@ -3345,6 +3360,9 @@ function assistantFocusPreviewReminders(session, hid){
 
 function assistantFocusEditDraft(session){
   if(!session || session._focusInFlight)return {ok:false, error:'Still reading that request.'};
+  // The editor has no snooze field, so opening it would lose that change.
+  if(session.operation === 'edit' && session.changes.some(change => ['snoozedUntil','snoozedDates'].includes(change.field)))
+    return {ok:false, error:'The editor can’t hold a snooze or a skipped day. Save it here first, then open the editor.'};
   assistantFocusContinueSavedCreate(session);
   const record = assistantFocusMaterialize(session);
   const reminders = session.changes.some(change => String(change.field).startsWith('reminder'))

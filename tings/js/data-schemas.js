@@ -27,6 +27,7 @@
  * @property {'weather'|'location'} conditionTrigger — which condition activates an optional habit
  * @property {number} conditionRadiusM — proximity to a selected place center, in metres
  * @property {'routine'|'opportunity'} repeatMode — regular rhythm, or conditional keepup whose target is the minimum day gap
+ * @property {boolean} trackOnly              — limits only: count it without planning time for it; missing/false keeps it on the agenda
  * @property {number|null} target             — rhythm in days (may be fractional, e.g. 3.5 = 2×/7d); null when type in zero/task
  * @property {LogEntry[]} logs                — sorted actual + planned entries (max 500)
  * @property {string} emoji                   — grapheme cluster(s), '' means default icon
@@ -231,6 +232,7 @@
  * @property {boolean} showCueOnCards                          — show one-line status on home cards
  * @property {boolean} showOrderPillsOnCards                   — show before/after, doing-now, linked marks on home cards
  * @property {boolean} minimalMode                             — visual-only: emoji/title/cue/repetition on cards; stripped detail & overview (default off, opt-in)
+ * @property {boolean} showTodayStats                          — pin today's progress card to the top of Home (default off; otherwise it sits in Calendar)
  * @property {boolean} agendaOptimizer                         — exact ILP packer for tight windows (lazy GLPK); off by default, fast planner is the default
  * @property {{travel:number,cluster:number,day:number,asap:number,scarce:number,preference:number}} agendaScoreWeights — unified placement score weights
  * @property {'keepup'|'reduce'|'zero'|'task'} defaultType            — type prefilled in the add-habit sheet
@@ -260,7 +262,7 @@
  * @property {Object<string,string[]>} cancelledBlocks — day-key → cancelled block signatures for that date only
  * @property {string|null} calendarCreditHabitId — breakable habit hid that receives imported meeting minutes as progress credit; null = none
  * @property {'skip'|'tasks'} calendarAllDayMode — how PDF/calendar all-day events are imported: skip them, or land as dated untimed tasks
- * @property {2|3|7} completedTaskRetentionDays — auto-delete completed tasks older than this many days
+ * @property {0|2|3|7} completedTaskRetentionDays — auto-delete completed tasks older than this many days (0 = never)
  * @property {0|12|30|60} habitLogKeepCount — keep newest N actual logs per non-task habit (0 = off)
  * @property {number} lastRetentionCleanupAt — ms timestamp of last monthly auto cleanup (0 = never)
  */

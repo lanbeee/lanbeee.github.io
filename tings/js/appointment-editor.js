@@ -12,7 +12,23 @@ function setAppointmentWeekdayChips(host,weekdays){
     el.setAttribute('aria-pressed',String(on));
   });
 }
-function appointmentFields(prefix,a={repeat:'once',startDate:todayIso(),weekdays:[new Date().getDay()],startMinute:540,until:''}){
+// PURE: a start the user can still make. New events begin at the next full hour
+// (never before 9 AM), or 9 AM tomorrow once the evening is nearly over.
+function defaultEventStart(startDate = '',now = Date.now()){
+  const at = new Date(now);
+  const nextHour = Math.max(540,(at.getHours() + 1) * 60);
+  if(startDate && startDate !== todayIso())return {startDate,startTime:minutesToTimeInput(540)};
+  if(startDate)return {startDate,startTime:minutesToTimeInput(Math.min(nextHour,1410))};
+  if(nextHour > 1260){
+    return {startDate:dateKey(dayStart(now) + 36 * 3600000),startTime:minutesToTimeInput(540)};
+  }
+  return {startDate:todayIso(),startTime:minutesToTimeInput(nextHour)};
+}
+function defaultAppointmentFields(){
+  const {startDate,startTime} = defaultEventStart();
+  return {repeat:'once',startDate,weekdays:[appointmentWeekdayForIso(startDate)],startMinute:timeInputToMinutes(startTime),until:''};
+}
+function appointmentFields(prefix,a=defaultAppointmentFields()){
   const timeHtml = prefix === 'add-appt'
     ? `<label class="planning-field">Starts at<input type="time" id="${prefix}-time" class="plan-time-input" value="${minutesToTimeInput(a.startMinute)}" required></label>`
     : `<div class="planning-field appointment-time-field"><span class="appointment-time-label">Starts at</span>${typeof uiTimeEndpointHtml === 'function'
@@ -24,6 +40,35 @@ function appointmentFields(prefix,a={repeat:'once',startDate:todayIso(),weekdays
     <div id="${prefix}-weekly"><span class="settings-sublabel">On these days</span><div class="schedule-chip-row" role="group" aria-label="Repeat weekdays">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((name,d)=>`<button type="button" class="schedule-chip${a.weekdays.includes(d)?' on':''}" data-appointment-day="${d}" aria-pressed="${a.weekdays.includes(d)}">${name}</button>`).join('')}</div>
     <label class="planning-field">Until<input type="date" id="${prefix}-until" class="plan-date-input" value="${a.until}" min="${a.startDate}"></label></div>
     ${timeHtml}`;
+}
+function eventPlaceOptionsHtml(selectedIds){
+  const ids=selectedIds || [];
+  return '<option value="">no place</option>' + selectableLocationsForDisplay(sortSettings.locations,ids).map(loc=>
+    `<option value="${escapeHtml(loc.id)}"${ids.includes(loc.id) ? ' selected' : ''}>${escapeHtml(loc.name)}${loc.temporary ? ' (one-off)' : ''}</option>`
+  ).join('');
+}
+function eventPlaceFieldHtml(prefix,selectedIds=[]){
+  return `<label class="planning-field" id="${prefix}-place-row"><span>${prefix==='add-appt' ? 'Place' : 'place'} <small>(optional)</small></span><span class="appt-place-control"><select id="${prefix}-place" class="settings-select">${eventPlaceOptionsHtml(selectedIds)}</select><button type="button" class="mini-text-btn" id="${prefix}-add-place" title="add a new or one-off place">+ place</button></span></label>`;
+}
+function wireEventPlaceField(prefix,onCreated){
+  $(`${prefix}-add-place`)?.addEventListener('click',()=>openLocationPicker({
+    allowTemporary:true,
+    temporary:true,
+    onCreated:id=>{
+      const select=$(`${prefix}-place`);
+      if(!select)return;
+      select.innerHTML=eventPlaceOptionsHtml([id]);
+      select.value=id;
+      onCreated?.(id);
+    }
+  }));
+}
+function addEventFieldsHtml(fields,placeId=''){
+  return appointmentFields('add-appt',fields)+eventPlaceFieldHtml('add-appt',placeId ? [placeId] : [])+eventHelpHtml('add-event-help');
+}
+function wireAddEventFields(host){
+  wireAppointmentFields(host,'add-appt');
+  wireEventPlaceField('add-appt',id=>{if(locationById(id)?.temporary)addSessionTempLocationIds.push(id);});
 }
 function appointmentTimeEndpoint(prefix){
   return $(`${prefix}-time`)?.closest('.time-endpoint') || null;
@@ -274,6 +319,7 @@ function readAddAppointmentDraft(){
     startDate:$('add-appt-date').value,
     startTime:$('add-appt-time').value,
     until:$('add-appt-until').value,
+    placeId:$('add-appt-place').value,
     weekdays:[...$('add-appt-weekly').querySelectorAll('[data-appointment-day][aria-pressed="true"]')].map(el=>Number(el.dataset.appointmentDay)),
     weekdaysEdited:host.dataset.weekdaysEdited==='1',
     ordinalWeekdays:readOrdinalWeekdays($('add-appt-monthly'))
@@ -282,8 +328,9 @@ function readAddAppointmentDraft(){
 function applyAddAppointmentDraft(draft){
   const host=$('add-appointment-fields');
   if(!host)return;
-  const startDate = draft?.startDate || todayIso();
-  const startTime = draft?.startTime || minutesToTimeInput(540);
+  const fallback = defaultEventStart(draft?.startDate);
+  const startDate = fallback.startDate;
+  const startTime = draft?.startTime || fallback.startTime;
   const startMinute = timeInputToMinutes(startTime) ?? 540;
   const repeat = draft?.repeat || 'once';
   const until = draft?.until || '';
@@ -292,9 +339,9 @@ function applyAddAppointmentDraft(draft){
     ? draft.weekdays : [appointmentWeekdayForIso(startDate)];
   const ordinalWeekdays = Array.isArray(draft?.ordinalWeekdays) ? draft.ordinalWeekdays : [];
   if(!host.children.length){
-    host.innerHTML=appointmentFields('add-appt',{repeat,startDate,weekdays,startMinute,until,ordinalWeekdays})+eventHelpHtml('add-event-help');
+    host.innerHTML=addEventFieldsHtml({repeat,startDate,weekdays,startMinute,until,ordinalWeekdays},draft?.placeId);
     host.dataset.weekdaysEdited = weekdaysEdited ? '1' : '';
-    wireAppointmentFields(host,'add-appt');
+    wireAddEventFields(host);
     return;
   }
   $('add-appt-repeat').value = repeat;
@@ -302,6 +349,7 @@ function applyAddAppointmentDraft(draft){
   $('add-appt-time').value = startTime;
   $('add-appt-until').value = until;
   $('add-appt-until').min = startDate;
+  $('add-appt-place').innerHTML = eventPlaceOptionsHtml(draft?.placeId ? [draft.placeId] : []);
   host.dataset.weekdaysEdited = weekdaysEdited ? '1' : '';
   setAppointmentWeekdayChips(host,weekdays);
   const monthlyEditor = $('add-appt-monthly')?.querySelector('.ordinal-editor');
@@ -369,7 +417,7 @@ function syncAppointmentShortcut(){
   $('ting-duration').required=active;
   if(!active)return;
   const host=$('add-appointment-fields');
-  if(!host.children.length){host.innerHTML=appointmentFields('add-appt')+eventHelpHtml('add-event-help');wireAppointmentFields(host,'add-appt');}
+  if(!host.children.length){host.innerHTML=addEventFieldsHtml();wireAddEventFields(host);}
   $('add-title').textContent='new event';$('do-save').textContent='add event';
   document.querySelector('label[for="ting-message"]').textContent='What’s it called?';
   $('ting-message').placeholder='e.g. Biology class';$('add-duration-label').textContent='How long';
@@ -381,11 +429,16 @@ function eventHelpHtml(id){
   const alerts=window.TingsNative?.isNative ? '<p>Set alerts under Actions.</p>' : '';
   return uiSettingsHelpHtml({id,title:'Reserves this time',labelClass:'field-hint',body:'<p>Other plans fit around this event. It leaves the agenda when it ends. Attendance isn’t tracked.</p>'+extra+alerts});
 }
+function setEventPlace(h,placeId){
+  h.locationIds=placeId ? [placeId] : [];
+  h.anywhereAllowed=!placeId;
+}
 function applyAppointmentToAddRecord(record){
   if(!addAppointmentMode)return record;
   record.appointment=readAppointmentFields('add-appt');
   record.type=record.appointment?.repeat==='once'?'task':'keepup';
   record.repeatMode='routine';record.target=record.type==='keepup'?1:null;
+  setEventPlace(record,$('add-appt-place').value);record.locationTypes=[];record.locationPrefs={};record.preferredLocationId=null;
   record.breakable=false;record.autoMarkMinutes=null;record.weatherProfileMode='none';record.weatherProfileId=null;
   record.earlyWindowDays=0;record.delayAllowanceDays=0;record.allowedTimeFixedStart=true;
   record.allowedTimeStart=record.appointment?.startMinute ?? null;record.allowedTimeEnd=null;
@@ -415,7 +468,8 @@ function renderLocalAppointmentDetail(h){
     <label class="planning-field" id="detail-appt-occurrence-row" hidden>date<input type="date" id="detail-appt-occurrence" class="plan-date-input" value="${nextAppointmentDate(h)}"></label>
     <div id="detail-appt-rule">${appointmentFields('detail-appt',h.appointment)}</div>
     <label class="planning-field">how long <span><input type="number" id="detail-appt-duration" class="mini-time-input" min="1" max="720" required value="${h.durationMinutes}" inputmode="numeric" enterkeyhint="done"> min</span></label>
-    <label class="planning-field" id="detail-appt-place-row"><span>place <small>(optional)</small></span><span class="appt-place-control"><select id="detail-appt-place" class="settings-select"><option value="">no place</option>${(typeof selectableLocationsForDisplay === 'function' ? selectableLocationsForDisplay(sortSettings.locations, h.locationIds) : (sortSettings.locations || [])).map(loc=>`<option value="${escapeHtml(loc.id)}"${h.locationIds.includes(loc.id)?' selected':''}>${escapeHtml(loc.name)}${loc.temporary ? ' (one-off)' : ''}</option>`).join('')}</select><button type="button" class="mini-text-btn" id="detail-appt-add-place" title="add a new or one-off place">+ place</button></span></label>
+    ${eventPlaceFieldHtml('detail-appt',h.locationIds)}
+    <button type="button" class="setting-toggle setting-switch compact-toggle" id="detail-appt-weather" aria-pressed="${h.showWeather ? 'true' : 'false'}"><span>show weather</span><span class="switch-ui" aria-hidden="true"></span></button>
     <p class="field-hint" id="detail-appt-help"></p>
     <div id="detail-appt-date-actions" class="add-presets" hidden><button type="button" id="detail-appt-skip">cancel this date</button><button type="button" id="detail-appt-reset">use the usual time and icon</button></div>
     ${eventHelpHtml('detail-event-help')}`;
@@ -437,6 +491,7 @@ function renderLocalAppointmentDetail(h){
     renderEmojiBgSwatches('detail-emoji-bg',patch.emojiBgColor ?? h.emojiBgColor);
     $('detail-habit-message').disabled=one;
     $('detail-appt-place-row').hidden=one;
+    $('detail-appt-weather').hidden=one || isMinimalMode();
     for(const id of ['detail-link-field','detail-topic-chips','detail-shared-display','detail-pinned'])$(id).inert=one;
     $('detail-appt-help').textContent=one ? (patch.cancelled?'This date is cancelled.':'Time and icon changes apply to this date.') : Object.keys(h.appointment.exceptions).length ? 'Dates you changed individually keep their changes.' : '';
     $('detail-appt-help').hidden=!$('detail-appt-help').textContent;
@@ -456,25 +511,14 @@ function renderLocalAppointmentDetail(h){
   };
   $('detail-appt-scope').addEventListener('change',paint);$('detail-appt-occurrence').addEventListener('change',paint);
   $('detail-appt-place')?.addEventListener('change',()=>refreshAppointmentTimeEndpoint(appointmentTimeEndpoint('detail-appt')));
-  $('detail-appt-add-place')?.addEventListener('click',()=>{
-    if(typeof openLocationPicker !== 'function')return;
-    openLocationPicker({
-      allowTemporary:true,
-      temporary:true,
-      onCreated:id=>{
-        const sel = $('detail-appt-place');
-        if(!sel)return;
-        const list = typeof selectableLocationsForDisplay === 'function'
-          ? selectableLocationsForDisplay(sortSettings.locations, [id, ...(h.locationIds || [])])
-          : (sortSettings.locations || []);
-        sel.innerHTML = '<option value="">no place</option>' + list.map(loc=>
-          `<option value="${escapeHtml(loc.id)}"${loc.id === id ? ' selected' : ''}>${escapeHtml(loc.name)}${loc.temporary ? ' (one-off)' : ''}</option>`
-        ).join('');
-        sel.value = id;
-        refreshAppointmentTimeEndpoint(appointmentTimeEndpoint('detail-appt'));
-        setDetailDirty(true);
-      }
-    });
+  wireEventPlaceField('detail-appt',()=>{
+    refreshAppointmentTimeEndpoint(appointmentTimeEndpoint('detail-appt'));
+    setDetailDirty(true);
+  });
+  $('detail-appt-weather').addEventListener('click',e=>{
+    const button=e.currentTarget;
+    button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+    setDetailDirty(true);
   });
   host.addEventListener('input',()=>setDetailDirty(true));host.addEventListener('change',()=>setDetailDirty(true));
   const changeException=reset=>{
@@ -529,11 +573,13 @@ function saveLocalAppointmentDetail(data,h){
     const name=$('detail-habit-message').value.trim();if(!name){$('detail-habit-message').focus();return;}
     h.name=name.slice(0,60);h.emoji=emoji;h.emojiBgColor=emojiBgColor;h.links=normalizeLinks(currentDetailLinks());
     h.appointment=readAppointmentFields('detail-appt',h.appointment.exceptions,h.appointment.startMinute);h.durationMinutes=Number(duration.value);
-    h.locationIds=$('detail-appt-place').value ? [$('detail-appt-place').value] : [];h.topics=selectedTopicsFrom('detail-topic-chips');
+    setEventPlace(h,$('detail-appt-place').value);
+    h.showWeather=$('detail-appt-weather').getAttribute('aria-pressed')==='true';h.showWeatherAtLocation=h.showWeather && h.locationIds.length>0;
+    h.topics=selectedTopicsFrom('detail-topic-chips');
     const current=currentDetailTune();h.pinned=current.pinned;h.showOnSharedDisplay=current.showOnSharedDisplay;h.allowSharedDisplayCompletion=false;
   }
   if(detailUnsavedCreate === h && !data.includes(h)){
-    if(data.length>=MAX_TINGS){showToast(`${MAX_TINGS} habits max`);return;}
+    if(activeItemCount(data)>=MAX_TINGS){showToast(`${MAX_TINGS} habits max`);return;}
     h.createdAt=Date.now();
     data.push(h);
     detailIdx = data.length - 1;

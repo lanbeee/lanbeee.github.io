@@ -70,7 +70,7 @@ function formatOrderDayLabel(dayBase){
   if(base == null)return 'this day';
   const today = dayStart(Date.now());
   if(base === today)return 'today';
-  if(base === today + 86400000)return 'tomorrow';
+  if(base === dayEndOf(today))return 'tomorrow';
   return new Date(base).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}).toLowerCase();
 }
 

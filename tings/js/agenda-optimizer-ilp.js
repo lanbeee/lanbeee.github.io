@@ -802,7 +802,7 @@ function listPlaceFitsOnDay(
       const step = 30 * 60000;
       // Cap the stepped grid by THIS fill's latest relevant window end — not
       // Math.min across every candidate (that erased late-window options).
-      let gridEnd = state.dayBase + 86400000;
+      let gridEnd = dayEndOf(state.dayBase);
       const ownWindows = optimizerWindowsForCandidate(
         {h:placeFill.h,i:placeFill.i},state
       );
@@ -3213,7 +3213,7 @@ async function buildWeekAgendaAsync(data,settings,numDays = 7,opts = {}){
   const additionalOpts = reuseFarDays ? {
     horizonDays:dayStates.length,
     horizonStart:dayStates[0] && dayStates[0].dayBase,
-    horizonEnd:dayStates[dayStates.length - 1] && (dayStates[dayStates.length - 1].dayBase + 86400000),
+    horizonEnd:dayStates[dayStates.length - 1] && dayEndOf(dayStates[dayStates.length - 1].dayBase),
     extraPlannedFor:c=>{
       const memoDays = _plannerWeekDayMemo && Array.isArray(_plannerWeekDayMemo.days)
         ? _plannerWeekDayMemo.days : [];

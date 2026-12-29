@@ -913,7 +913,7 @@ async function bulkAssistantHandleClick(target){
     const fields = drop.dataset.focusDrop === 'rhythm' ? ['timesPerPeriod','periodDays','repeatMode'] : [drop.dataset.focusDrop];
     session.changes = session.changes.filter(change => !fields.includes(change.field));
     session.unresolved = session.unresolved.filter(issue => !fields.includes(issue.field));
-    if(fields.includes('places') && typeof assistantFocusAskAnywhere === 'function')assistantFocusAskAnywhere(session);
+    if(fields.includes('places') && typeof assistantFocusFirstPlace === 'function')assistantFocusFirstPlace(session);
     if(fields.includes('topics'))session.dependencies.topics = [];
     if(fields.includes('weatherRules'))session.dependencies.weatherProfile = null;
     session.savedFingerprint = '';

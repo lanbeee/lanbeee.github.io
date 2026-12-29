@@ -69,7 +69,7 @@ function scheduledEventAllowed(ev,settings){
   }
   if(h.allowedTimeFixedStart === true){
     const minute = resolveHabitTimeField(h,'allowedTimeStart',base,ev.locationId);
-    if(minute == null || start !== base + minute * 60000)return false;
+    if(minute == null || start !== dayClock(base,minute))return false;
   }
   const ids = habitLocationIdsForDay(h,base,registry);
   const anywhere = habitHasAnywhereForDay(h,base,registry) || !ids.length;
@@ -78,7 +78,7 @@ function scheduledEventAllowed(ev,settings){
   return locations.some(id=>{
     const loc = id ? registry.find(item=>item.id === id) : null;
     const intervals = effectiveLocationWindow(h,loc,new Date(base).getDay(),base);
-    const from = (start-base)/60000, to = (end-base)/60000;
+    const from = dayMinute(base,start), to = dayMinute(base,end);
     if(intervals.some(win=>from >= win.start && to <= win.end)){
       if(id)ev.locationId = id;
       return true;
@@ -216,6 +216,7 @@ function agendaDayObligation(h,settings,base,now = Date.now()){
     return {due:dayStart(deadline)<=base,reason:'due '+dateKey(deadline)};
   }
   if(h.type === 'task')return {due:false,reason:'no due date'};
+  if(isTrackOnlyLimit(h))return {due:false,reason:'limit, only counted'};
   if((h.breakable && loggedChunkMinutesOnDay(h,base)>0)
     || (habitHasMultipleDailyOccurrences(h) && habitOccurrenceLogsForDay(h,base).length)){
     return {due:true,reason:'started today'};
@@ -289,6 +290,7 @@ function includeInTodayAgenda(h,settings){
       if(left !== null && left <= 0)return true;
     }
   }
+  if(isTrackOnlyLimit(h))return false;
   const days = daysSince(h.lastLog);
   const target = typeof effectiveRhythmCadenceGapDays === 'function'
     ? effectiveRhythmCadenceGapDays(h)
@@ -334,8 +336,8 @@ function fillTimeWindow(h,dayBase,contextLocId){
   // block. With no explicit allowed end, the day's open slots are the ceiling.
   if(Number.isFinite(breakableStart) && !hasTimeWindow(h)){
     const explicitEnd = h.allowedTimeEnd != null && Number.isFinite(Number(h.allowedTimeEnd))
-      ? dayBase + Number(h.allowedTimeEnd) * 60000 : dayBase + 24 * 3600000;
-    return {start:breakableStart,end:explicitEnd <= breakableStart ? explicitEnd + 24 * 3600000 : explicitEnd};
+      ? dayClock(dayBase,Number(h.allowedTimeEnd)) : dayEndOf(dayBase);
+    return {start:breakableStart,end:explicitEnd <= breakableStart ? dayClock(dayBase,Number(h.allowedTimeEnd) + 1440) : explicitEnd};
   }
   if(!hasTimeWindow(h))return null;
   if(typeof hasHabitScheduleOptions === 'function' && hasHabitScheduleOptions(h)){
@@ -348,9 +350,9 @@ function fillTimeWindow(h,dayBase,contextLocId){
         const startMin = resolveHabitTimeField(h,'allowedTimeStart',dayBase,contextLocId);
         const endMin = resolveHabitTimeField(h,'allowedTimeEnd',dayBase,contextLocId);
         if(startMin == null || endMin == null)return null;
-        const start = dayBase + startMin * 60000;
-        let end = dayBase + endMin * 60000;
-        if(end <= start)end += 24 * 3600000;
+        const start = dayClock(dayBase,startMin);
+        let end = dayClock(dayBase,endMin);
+        if(end <= start)end = dayClock(dayBase,endMin + 1440);
         return {start,end};
       }
       return null;
@@ -363,9 +365,9 @@ function fillTimeWindow(h,dayBase,contextLocId){
   const startMin = resolveHabitTimeField(h,'allowedTimeStart',dayBase,contextLocId);
   const endMin = resolveHabitTimeField(h,'allowedTimeEnd',dayBase,contextLocId);
   if(startMin == null || endMin == null)return null;
-  const start = dayBase + startMin * 60000;
-  let end = dayBase + endMin * 60000;
-  if(end <= start)end += 24 * 3600000;
+  const start = dayClock(dayBase,startMin);
+  let end = dayClock(dayBase,endMin);
+  if(end <= start)end = dayClock(dayBase,endMin + 1440);
   return {start,end};
 }
 
@@ -375,12 +377,12 @@ function fillTimeWindow(h,dayBase,contextLocId){
 // opening). This is the day-bounded counterpart to fillTimeWindow(), whose
 // continuous start→next-day span remains useful for display/scoring.
 function fillClockWindowOnDay(startMin,endMin,dayBase){
-  const dayEnd = dayBase + 24 * 3600000;
+  const dayEnd = dayEndOf(dayBase);
   if(endMin === startMin)return [{start:dayBase,end:dayEnd}];
-  if(endMin > startMin)return [{start:dayBase + startMin * 60000,end:dayBase + endMin * 60000}];
+  if(endMin > startMin)return [{start:dayClock(dayBase,startMin),end:dayClock(dayBase,endMin)}];
   return [
-    {start:dayBase,end:dayBase + endMin * 60000},
-    {start:dayBase + startMin * 60000,end:dayEnd}
+    {start:dayBase,end:dayClock(dayBase,endMin)},
+    {start:dayClock(dayBase,startMin),end:dayEnd}
   ].filter(win=>win.end > win.start);
 }
 
@@ -392,7 +394,7 @@ function fillSimpleDayWindows(h,dayBase,contextLocId,data){
   const rawEnd = resolveHabitTimeField(h,'allowedTimeEnd',dayBase,contextLocId,data);
   if(rawStart == null || rawEnd == null)return hasSimpleAllowedTimeWindow(h) ? [] : null;
   if(h.allowedTimeFixedStart === true){
-    return [{start:dayBase + rawStart * 60000,end:dayBase + rawEnd * 60000}];
+    return [{start:dayClock(dayBase,rawStart),end:dayClock(dayBase,rawEnd)}];
   }
   const folded = typeof foldBlockedMinutes === 'function'
     ? foldBlockedMinutes(rawStart,rawEnd)
@@ -430,8 +432,8 @@ function fillDayWindowsUncached(h,dayBase,contextLocId){
   if(appointmentStart != null && !hasTimeWindow(h)){
     const start=appointmentStart;
     const rawEnd=Number(h.allowedTimeEnd);
-    let end=h.allowedTimeEnd != null && Number.isFinite(rawEnd) ? dayBase+rawEnd*60000 : dayBase+24*3600000;
-    if(end<=start)end+=24*3600000;
+    let end=h.allowedTimeEnd != null && Number.isFinite(rawEnd) ? dayClock(dayBase,rawEnd) : dayEndOf(dayBase);
+    if(end<=start)end=dayClock(dayBase,rawEnd+1440);
     return [{start,end}];
   }
   if(!hasTimeWindow(h))return null;
@@ -466,7 +468,7 @@ function fillDayWindowsUncached(h,dayBase,contextLocId){
 function fillPreferredStart(h,dayBase,contextLocId){
   const s = resolveHabitTimeField(h,'preferredTimeStart',dayBase,contextLocId);
   if(s == null)return null;
-  return dayBase + s * 60000;
+  return dayClock(dayBase,s);
 }
 
 // PURE: soft preferred window as {start,end} ms, or null. Used for scarcity
@@ -477,9 +479,9 @@ function fillPreferredWindow(h,dayBase,contextLocId){
   const startMin = resolveHabitTimeField(h,'preferredTimeStart',dayBase,contextLocId);
   const endMin = resolveHabitTimeField(h,'preferredTimeEnd',dayBase,contextLocId);
   if(startMin == null || endMin == null)return null;
-  const start = dayBase + startMin * 60000;
-  let end = dayBase + endMin * 60000;
-  if(end <= start)end += 24 * 3600000;
+  const start = dayClock(dayBase,startMin);
+  let end = dayClock(dayBase,endMin);
+  if(end <= start)end = dayClock(dayBase,endMin + 1440);
   return {start,end};
 }
 
@@ -505,7 +507,7 @@ function windowStillDoableToday(h,now = Date.now(),settings = (sortSettings || l
   }
   if(h.allowedTimeFixedStart === true){
     const start = resolveHabitTimeField(h,'allowedTimeStart',dayStart(now));
-    if(start == null || (now > dayStart(now) + start * 60000
+    if(start == null || (now > dayClock(dayStart(now),start)
       && !fixedStartHasLoggedProgress(h,dayStart(now))))return false;
   }
   const costMin = (h && h.breakable && typeof minViableSessionMinutes === 'function')
@@ -519,7 +521,7 @@ function windowStillDoableToday(h,now = Date.now(),settings = (sortSettings || l
   const locIds = typeof habitLocationIdsForDay === 'function'
     ? habitLocationIdsForDay(h,dayBase,registry)
     : normalizeLocationIds(h.locationIds,registry);
-  const dayEnd = dayBase + 24 * 3600000;
+  const dayEnd = dayEndOf(dayBase);
   const todayKey = dateKey(now);
   const blocked = (typeof agendaBlockedIntervals === 'function')
     ? agendaBlockedIntervals(todayKey,settings,dayBase,dayEnd)
@@ -551,8 +553,8 @@ function windowStillDoableToday(h,now = Date.now(),settings = (sortSettings || l
     const intervals = effectiveLocationWindow(h,loc,weekday,dayBase);
     if(!intervals.length)return false;
     return intervals.some(iv=>{
-      const start = dayBase + iv.start * 60000;
-      const end = dayBase + iv.end * 60000;
+      const start = dayClock(dayBase,iv.start);
+      const end = dayClock(dayBase,iv.end);
       const from = Math.max(now,start);
       const remaining = end - from - blockedMsIn(from,end);
       return remaining >= cost;
@@ -606,8 +608,8 @@ function agendaOccurrenceDropAt(h,row,day,settings,data){
   // Day rebuilds round the moving clock up to five minutes. Search those
   // exact clock boundaries (at most nine probes), rather than thousands of
   // milliseconds that the real planner can never choose as its start clock.
-  let low=0,high=288;
-  if(!fitsAt(base) || fitsAt(base+86400000))return null;
+  let low=0,high=Math.ceil((dayEndOf(base)-base)/300000);
+  if(!fitsAt(base) || fitsAt(dayEndOf(base)))return null;
   while(high-low>1){
     const mid=Math.floor((low+high)/2);
     if(fitsAt(base+mid*5*60000))low=mid;else high=mid;
@@ -697,7 +699,7 @@ function locationTiedBlockedIntervals(state){
   if(!state || !state.settings || state.dayBase == null)return [];
   if(typeof agendaBlockedIntervals !== 'function' || typeof dateKey !== 'function')return [];
   const dayKey = dateKey(state.dayBase);
-  const dayEnd = state.dayBase + 24 * 3600000;
+  const dayEnd = dayEndOf(state.dayBase);
   return agendaBlockedIntervals(dayKey,state.settings,state.dayBase,dayEnd)
     .filter(b=>b && b.locationId);
 }
@@ -739,7 +741,18 @@ function locationPresenceAt(state,atTs,chron){
     if(!fit || !fit.locId || !(fit.placeStart < at))continue;
     marks.push({start:fit.placeStart,locationId:fit.locId});
   }
-  if(liveOverrides)marks.push({start:startClock,locationId:liveLoc});
+  if(liveOverrides){
+    marks.push({start:startClock,locationId:liveLoc});
+    // Being somewhere else now does not cancel the rest of a busy time or
+    // appointment that is still running. Once it ends you leave from there, so
+    // the trip starts then instead of being drawn back into it. Pushed last:
+    // equal starts keep this order.
+    const running = [...(state.rows || []).filter(row=>row.kind === 'scheduled' && row.locationId),
+      ...locationTiedBlockedIntervals(state)]
+      .filter(row=>row.start <= startClock && row.end > startClock && row.end <= at)
+      .sort((a,b)=>a.end - b.end);
+    for(const row of running)marks.push({start:startClock,locationId:row.locationId});
+  }
   if(!marks.length)return seedLoc;
   marks.sort((a,b)=>a.start - b.start);
   return marks[marks.length - 1].locationId;
@@ -771,7 +784,7 @@ function outboundLeaveByMs(state,fromLocId,afterTs,opts = {}){
     const busy = (state.rows || []).filter(row=>row.kind === 'scheduled');
     if(state.dayBase != null && state.settings){
       busy.push(...agendaBlockedIntervals(
-        dateKey(state.dayBase),state.settings,state.dayBase,state.dayBase + 86400000
+        dateKey(state.dayBase),state.settings,state.dayBase,dayEndOf(state.dayBase)
       ));
     }
     if(busy.some(row=>row.end > afterTs
@@ -1330,11 +1343,19 @@ function remainingPlacementGaps(state){
   return gaps.filter(g=>g.end > g.start);
 }
 
+// PURE: the one "open" figure for a day, shared by Home and Calendar. The gaps
+// around the plan, capped only when the person set that day's open time.
+function dayOpenMinutes(day,settings,now = Date.now()){
+  const free = computeDayFreeGaps(day,settings,now).totalFreeMinutes;
+  const limited = Object.prototype.hasOwnProperty.call(settings?.availabilityOverrides || {},dateKey(day.dayBase));
+  return limited && day.remainingMinutes != null ? Math.max(0,Math.min(free,Math.round(day.remainingMinutes))) : free;
+}
+
 function computeDayFreeGaps(day,settings,now = Date.now()){
   const empty = {gaps:[],busy:[],totalFreeMinutes:0,largestGapMinutes:0,nextGapStart:null,windowStart:null,windowEnd:null};
   if(!day || day.dayBase == null)return empty;
   const dayBase = day.dayBase;
-  const dayEnd = dayBase + 86400000;
+  const dayEnd = dayEndOf(dayBase);
   const dayKey = dateKey(dayBase);
   const clipStart = day.isToday ? Math.max(dayBase,ceilToMinutes(now,5)) : dayBase;
   if(clipStart >= dayEnd)return empty;
@@ -1487,7 +1508,7 @@ function explainUnplacedAgendaFill(state,fill,remainingLoad){
     for(const id of locIds){
       const loc = state.registry.find(item=>item.id === id);
       for(const iv of effectiveLocationWindow(h,loc,state.weekday,state.dayBase)){
-        const win = {start:state.dayBase + iv.start * 60000,end:state.dayBase + iv.end * 60000};
+        const win = {start:dayClock(state.dayBase,iv.start),end:dayClock(state.dayBase,iv.end)};
         locationGap = Math.max(locationGap,largestGapMinutes(gaps,win));
       }
     }
@@ -2001,7 +2022,7 @@ function buildPlannerDecisionTrace(data,settings,context){
 // that produced the visible day sections.
 function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),now = Date.now(),opts = {}){
   dayBase = dayStart(dayBase);
-  const dayEnd = dayBase + 24 * 3600000;
+  const dayEnd = dayEndOf(dayBase);
   const isToday = dayBase === dayStart(now);
   const rangeStart = isToday ? now : dayBase;
   const dayKey = dateKey(dayBase);
@@ -2507,10 +2528,10 @@ function createDayPlacementState(day,settings,opts = {}){
     ? opts.startClock
     : day.startClock != null ? day.startClock : (isTodayDay
       ? ceilToMinutes(now,5)
-      : dayBase + dayFirstOpenMinute(blocks,weekday,dayBase) * 60000);
+      : dayClock(dayBase,dayFirstOpenMinute(blocks,weekday,dayBase)));
   const slots = Array.isArray(day.slots)
     ? day.slots.map(s=>({start:s.start,end:s.end}))
-    : [{start:startClock,end:dayBase + 24 * 3600000}];
+    : [{start:startClock,end:dayEndOf(dayBase)}];
   const rows = [];
   (day.scheduled || []).forEach(ev=>{
     const start = scheduledEventStart(ev);
@@ -2540,14 +2561,14 @@ function createDayPlacementState(day,settings,opts = {}){
     });
   });
   const busy = rows.some(row=>row.breakableStart)
-    ? agendaBlockedIntervals(dateKey(dayBase),settings,dayBase,dayBase+86400000) : [];
+    ? agendaBlockedIntervals(dateKey(dayBase),settings,dayBase,dayEndOf(dayBase)) : [];
   for(const row of rows){
     const overlaps = other=>other.start < row.end && other.end > row.start;
     const conflict = rows.find(other=>other !== row && overlaps(other));
     const block = busy.find(overlaps);
     const loc = registry.find(place=>place.id === row.locationId) || null;
     const windows = effectiveLocationWindow(row.h,loc,weekday,dayBase);
-    const startMin = (row.start-dayBase)/60000,endMin = (row.end-dayBase)/60000;
+    const startMin = dayMinute(dayBase,row.start),endMin = dayMinute(dayBase,row.end);
     row.appointmentConflict = conflict ? `Overlaps ${conflict.h.name}`
       : block ? `Overlaps ${block.label}`
       : row.breakableStart && !windows.some(win=>startMin>=win.start && endMin<=win.end)
@@ -2592,7 +2613,7 @@ function createDayPlacementState(day,settings,opts = {}){
       || blockOriginLocId
       || null;
   }else{
-    prevLocId = blockLocationAtMinute(blocks,Math.floor((startClock - dayBase) / 60000),weekday,dayBase)
+    prevLocId = blockLocationAtMinute(blocks,Math.floor(dayMinute(dayBase,startClock)),weekday,dayBase)
       || blockOriginLocId
       || null;
   }
