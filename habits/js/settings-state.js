@@ -173,10 +173,6 @@ function toggleAppSettingButton(btn){
   }
   updateSortSetting(patch);
   if(key.startsWith('showWeather') && typeof refreshWeatherForecast === 'function')void refreshWeatherForecast();
-  if(key === 'agendaOptimizer' && patch.agendaOptimizer && typeof preloadAgendaOptimizer === 'function'
-    && typeof agendaPlannerWorkerAvailable === 'function' && !agendaPlannerWorkerAvailable()){
-    preloadAgendaOptimizer();
-  }
   if(key === 'prayerIslamicNames'){
     // Change labels in place so both expressions retain unsaved choices,
     // including legacy habit anchors and fixed-clock comparisons.

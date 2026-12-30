@@ -442,6 +442,7 @@ async function rAF2(page){
           await page.setViewportSize({width:390,height:844});
           await page.goto(BASE);
           await page.locator('#open-search').waitFor({state:'visible'});
+          await page.locator('#list .section-header').first().waitFor();
           await page.evaluate(surface=>{
             document.documentElement.style.setProperty('--safe-area-inset-top','47px');
             updateKeyboardLift();

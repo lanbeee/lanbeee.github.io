@@ -422,9 +422,8 @@ function loadSortSettings(){
     merged.localAssistantFallbackModel = typeof normalizeLocalAssistantFallbackModel === 'function'
       ? normalizeLocalAssistantFallbackModel(merged.localAssistantFallbackModel) : '';
     merged.localAssistantDebug = Boolean(merged.localAssistantDebug);
-    merged.agendaOptimizer = agendaPlannerForcedFast()
-      ? false
-      : Boolean(merged.agendaOptimizer);
+    // One planner for everyone: a stored "off" from the former switch is ignored.
+    merged.agendaOptimizer = !agendaPlannerForcedFast();
     merged.agendaScoreWeights = normalizeAgendaScoreWeights(merged.agendaScoreWeights);
     // Worker-only location hints are request-scoped. Older builds could leave
     // them in saved settings, making a stale GPS coordinate look live forever.
@@ -446,9 +445,7 @@ function loadSortSettings(){
   }catch{
     return {
       ...DEFAULT_SORT_SETTINGS,
-      agendaOptimizer:agendaPlannerForcedFast()
-        ? false
-        : Boolean(DEFAULT_SORT_SETTINGS.agendaOptimizer)
+      agendaOptimizer:!agendaPlannerForcedFast()
     };
   }
 }
@@ -554,9 +551,7 @@ function saveSortSettings(settings){
   next.localAssistantFallbackModel = typeof normalizeLocalAssistantFallbackModel === 'function'
     ? normalizeLocalAssistantFallbackModel(next.localAssistantFallbackModel) : '';
   next.localAssistantDebug = Boolean(next.localAssistantDebug);
-  next.agendaOptimizer = agendaPlannerForcedFast()
-    ? false
-    : Boolean(next.agendaOptimizer);
+  next.agendaOptimizer = !agendaPlannerForcedFast();
   next.agendaScoreWeights = normalizeAgendaScoreWeights(next.agendaScoreWeights);
   delete next._plannerCurrentCoord;
   delete next._plannerLiveLocationId;

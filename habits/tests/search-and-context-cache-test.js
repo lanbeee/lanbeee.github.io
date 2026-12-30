@@ -60,7 +60,9 @@ async function runEngine(engine){
       for(const k of ['tings_coach_install_v2','tings_coach_essentials_v2'])localStorage.setItem(k,'done');
     },{clockTs:now});
 
-    await page.goto(BASE,{waitUntil:'networkidle'});
+    // Not "networkidle": a planner worker replaced while it loads the solver
+    // leaves a request Playwright never sees finish.
+    await page.goto(BASE,{waitUntil:'load'});
     await page.locator('#launch-screen').waitFor({state:'hidden'});
 
     // Seed forecast context for today & tomorrow + render week agenda

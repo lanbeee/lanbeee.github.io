@@ -718,7 +718,7 @@ async function nativeRemindersChapterCheck(browser){
   await primary(page,'aDefaults','aAppearance');
   await primary(page,'aAppearance','aReminders');
   assert(/dated tasks and fixed appointments/i.test(await page.locator('#tings-coach-copy').textContent()),'native tuning chapter includes commitment-only reminders');
-  await primary(page,'aReminders','aOptimizer');
+  await primary(page,'aReminders','aIntro');
   await page.evaluate(()=>window.TingsCoach.stop());
   await page.close();
 }
@@ -1079,20 +1079,8 @@ async function nativeRemindersChapterCheck(browser){
   await primary(page,'aCards','aDefaults');
   await primary(page,'aDefaults','aAppearance');
   assert(/color palette/i.test(await page.locator('#tings-coach-copy').textContent()),'appearance step covers color palettes');
-  // On PWA, native-only Reminders section is hidden so tuning skips straight to aOptimizer.
-  await primary(page,'aAppearance','aOptimizer');
-  // aOptimizer keeps Advanced collapsed until the user taps it.
-  await page.waitForFunction(()=>document.getElementById('settings-advanced-head')?.getAttribute('aria-expanded') === 'false',null,{timeout:2000});
-  assert(await page.locator('#settings-advanced-head').getAttribute('aria-expanded') === 'false','optimizer step keeps Advanced collapsed until tapped');
-  assert(await page.locator('#tings-coach[data-coach-stage="aOptimizer"]').getAttribute('data-locked') === 'true','optimizer step locks to the Advanced section header');
-  await page.locator('#settings-advanced-head').click();
-  await stage(page,'aOptimizerToggle');
-  // Wait for the accordion to expand and toggle to become visible.
-  await page.waitForSelector('[data-setting-toggle="agendaOptimizer"]', {timeout: 3000});
-  await page.waitForFunction(()=>document.querySelector('#tings-coach[data-coach-stage="aOptimizerToggle"]')?.dataset.locked === 'true',null,{timeout:3000});
-  assert(await page.locator('#tings-coach[data-coach-stage="aOptimizerToggle"]').getAttribute('data-locked') === 'true','optimizer toggle step locks to the real toggle control');
-  await page.locator('[data-setting-toggle="agendaOptimizer"],[data-ui-toggle="agendaOptimizer"]').first().click();
-  await stage(page,'aIntro');
+  // On PWA, native-only Reminders section is hidden so tuning ends here.
+  await primary(page,'aAppearance','aIntro');
   assert(await page.locator('.tings-coach-chapter.is-done').count() === 7,'every chapter registers as done');
   const advancedChapters = await page.evaluate(()=>JSON.parse(localStorage.getItem('tings_coach_advanced_v3') || '{}'));
   assert(['home','schedule','progress','plan','places','tuning','data'].every(id=>advancedChapters[id] === 'done'),'chapter completion is remembered per chapter');

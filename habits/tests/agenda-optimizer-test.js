@@ -36,8 +36,13 @@ function base(props) {
 
   await page.goto(BASE, { waitUntil: 'networkidle' });
 
-  const optimizerDefault = await page.evaluate(()=>loadSortSettings().agendaOptimizer);
-  check('fast planner is the default (GLPK optimizer off)', optimizerDefault === false, String(optimizerDefault));
+  const optimizerDefault = await page.evaluate(()=>{
+    localStorage.setItem(SORT_SETTINGS_KEY,JSON.stringify({agendaOptimizer:false}));
+    const on = loadSortSettings().agendaOptimizer;
+    localStorage.removeItem(SORT_SETTINGS_KEY);
+    return on && loadSortSettings().agendaOptimizer;
+  });
+  check('the exact planner is always on, even over a stored "off"', optimizerDefault === true, String(optimizerDefault));
 
   const ago1d = atTime(6) - 86400000;
   await page.evaluate(({ d, s }) => {

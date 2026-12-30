@@ -19,6 +19,7 @@ const DAY = 86400000;
     page.on('pageerror',error=>errors.push(String(error)));
     await page.goto(BASE,{waitUntil:'load'});
     await page.waitForFunction(()=>typeof openDetail === 'function' && typeof sortSettings === 'object');
+    await page.waitForSelector('#launch-screen',{state:'detached'});
     return page;
   };
   const places = [{id:'gym',name:'Gym',lat:40.70,lng:-74.0},{id:'work',name:'Work',lat:40.75,lng:-73.9}];

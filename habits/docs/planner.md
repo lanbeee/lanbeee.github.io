@@ -43,11 +43,11 @@ Keep `scheduledDay` and reminder identity on the occurrence's original date, inc
 | Engine | File | Entry | When used | Placement order |
 |---|---|---|---|---|
 | **GLPK ILP optimizer** (default) | `agenda-optimizer*.js` | `buildWeekAgendaAsync` | `?planner=` not `fast`; tests `PLANNER_MODE=default` | fixed items first (ILP), daily breakables after, rescue pass, breakable gap-fill |
-| **Fast bounded graph planner** | `today-view-*.js` | `buildWeekAgenda` | `?planner=fast`, optimizer off, GLPK fallback/preview | **movables first**, daily breakables last |
+| **Fast bounded graph planner** | `today-view-*.js` | `buildWeekAgenda` | fallback when the solver cannot run, missed-list projection, horizons over 7 days, `?planner=fast` in tests | **movables first**, daily breakables last |
 
 The exact planner's solver is HiGHS 1.11 (`lib/js/highs.mjs`, `highs.wasm`, built from `Tings/solver` by `Tings/scripts/build-solver.sh`; the shared display runs the same source as native code). It took over from glpk.js in December 2026. The code still says GLPK for the exact planner: the problems keep glpk.js's shape and status names (`GLP_OPT`, `GLP_FEAS`), and `plannerSolver` in `agenda-optimizer.js` translates.
 
-GLPK is the production planner: slower than Fast, and better at respecting constraints and preferences. Fast is the quality-parity track (preview, optimizer-off, fallback). It becomes the main engine only when it can replicate those results. Do not switch the app default before then.
+The exact planner is the one everybody gets (since December 2026). There is no switch: `loadSortSettings` sets `agendaOptimizer` to true whatever is stored, and only `?planner=fast` turns it off. Fast is no longer a choice or a quality track; it stays for the uses in the table until each has moved over. Most of its helpers are shared with the exact planner. Closed-app planning and Siri on iPhone run the same exact planner, but call the solver as native code: a plain `JSContext` has no JIT, so the wasm solver takes about 30 times longer there. The web, iPhone, and shared display solvers come from one source, `Tings/solver/solver.cpp`. Rebuild them together, and keep their answers identical (`Tings/scripts/test-ios-engine.sh`).
 
 ## Vocabulary
 

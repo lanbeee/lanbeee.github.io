@@ -1000,10 +1000,12 @@ if(!load().length && !coachStorageValue(TINGS_ESSENTIALS_COACH_KEY)){
   Promise.resolve(window.tingsWhenLaunched).then(()=>setTimeout(offerCoach,900));
 }
 // After first paint: warm the planner worker (script parse + GLPK) off the
-// critical path so the next real request is not a cold bring-up. Exact mode only.
+// critical path so the next real request is not a cold bring-up. Nothing to plan,
+// nothing to load.
 if(typeof warmAgendaPlannerWorker === 'function'
   && typeof agendaPlannerWorkerAvailable === 'function'
   && agendaPlannerWorkerAvailable()
+  && load().length
   && sortSettings && sortSettings.agendaOptimizer
   && !(typeof agendaPlannerForcedFast === 'function' && agendaPlannerForcedFast())){
   const warm = ()=>{

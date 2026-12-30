@@ -248,7 +248,7 @@ const DEFAULT_SORT_SETTINGS = {
 
   // The fast graph planner is the default. The exact ILP packer (lazy-loads
   // GLPK) remains available for saved settings that opt into it.
-  agendaOptimizer:false,
+  agendaOptimizer:true,
   mapBaseLayer:'street',
   // Unified agenda placement score (lower = better). All soft signals share
   // one comparable scale — no special-case overrides for due/near/tonight.

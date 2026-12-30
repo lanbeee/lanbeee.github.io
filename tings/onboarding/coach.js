@@ -18,11 +18,11 @@
     {id:'progress',icon:'ti ti-chart-dots-3',title:'Progress & item tools',summary:'History, plans, effort, timers, values, kinds, links, sharing, and snooze.',stages:['aFullMode','aProgressHistory','aHistoryPlans','aEffort','aEffortTools','aIdentity','aLifecycle']},
     {id:'plan',icon:'ti ti-calendar',title:'Calendar & planning',summary:'Search, filters, calendar signals, day plans, catch-up logs, and plan-by.',stages:['aSearch','aSearchTools','aCalendar','aOverview','aOverviewDay','aOverviewTools']},
     {id:'places',icon:'ti ti-map-pin',title:'Places & weather',summary:'Places, presence, travel, busy time, weather profiles, and relative times.',stages:['aLocations','aBusy','aWeather','aWeatherRule','aWeatherAttach','aPrayer']},
-    {id:'tuning',icon:'ti ti-adjustments-horizontal',title:'Make Tings yours',summary:'Home layout, card details, defaults, appearance, reminders, and packing.',stages:['aFullMode','aSettingsDisplay','aCards','aDefaults','aAppearance','aReminders','aOptimizer','aOptimizerToggle']},
+    {id:'tuning',icon:'ti ti-adjustments-horizontal',title:'Make Tings yours',summary:'Home layout, card details, defaults, appearance, and reminders.',stages:['aFullMode','aSettingsDisplay','aCards','aDefaults','aAppearance','aReminders']},
     {id:'data',icon:'ti ti-database',title:'Data & sharing',summary:'Backups, calendar import, shared displays, privacy, cleanup, and reset.',stages:['aBackup','aCalendarImport','aShare','aCleanup']}
   ];
   const SETTINGS_STAGES = new Set([
-    'aFullMode','aLocations','aBusy','aWeather','aWeatherRule','aPrayer','aSettingsDisplay','aCards','aDefaults','aAppearance','aReminders','aOptimizer','aOptimizerToggle',
+    'aFullMode','aLocations','aBusy','aWeather','aWeatherRule','aPrayer','aSettingsDisplay','aCards','aDefaults','aAppearance','aReminders',
     'aBackup','aCalendarImport','aShare','aCleanup','eMinimal'
   ]);
   const DETAIL_STAGES = new Set([
@@ -91,8 +91,6 @@
   // Id of demo habit used for the schedule and progress chapters.
   const DEMO_HID = '__coach_demo__';
   const DEMO_MISSED_HID = '__coach_demo_missed__';
-  // Optimizer value before the aOptimizerToggle step, so we can require it to change.
-  let optimizerValueAtOptimizerStep = null;
   // Baselines captured on entering locked steps so reconcile() can advance from
   // real state changes even when touch ghost-click guards swallow synthetic clicks.
   let lastLogAtStep = 0;
@@ -973,14 +971,12 @@
       aSettingsDisplay:{title:'Make Home comfortable to read',copy:'Home shows Today, Tomorrow, Coming up, and The rest. Fixed appointments, due tasks, plans, and ready habits enter the agenda automatically. The planner schedules the full week; open Calendar and tap a day to see its agenda. Minimal mode changes presentation only.',target:['[data-setting-toggle="minimalMode"]'],action:'Next',next:'aCards',back:'aIntro'},
       aCards:{title:'Choose what each card explains',copy:'Choose simple, detailed, or custom item details, then set scheduled times (time, symbol, or hidden) and activity dots separately. Show hidden habits when you want to see snoozed items on Home.',target:['#settings-cards-head'],action:'Next',next:'aDefaults',back:'aSettingsDisplay'},
       aDefaults:{title:'Make new Tings start close to right',copy:'Choose the starting type and separate defaults for habits and tasks — rhythm or due date, priority, duration, flexibility, splitting, automatic completion, and default allowed days, hours, places, and topics. Each Ting can still override all of it.',target:['#settings-defaults-head'],action:'Next',next:'aAppearance',back:'aCards'},
-      aAppearance:{title:'Make it comfortable to read',copy:'Pick a color palette, toggle gentle sounds or compact mode, and choose font size and light, dark, or system theme. These change presentation only — never the plan.',target:['#settings-appearance-head'],action:'Next',next:hasReminders ? 'aReminders' : 'aOptimizer',back:'aDefaults'},
-      aReminders:{title:'Reminders are only for commitments',copy:'Turn them on for dated tasks and fixed appointments. Tings does not nag about rhythm habits. Alerts can stay generic, or you can opt in to names, topics, and places in notification text.',target:['#settings-reminders-head'],action:'Next',next:'aOptimizer',back:'aAppearance'},
+      aAppearance:{title:'Make it comfortable to read',copy:'Pick a color palette, toggle gentle sounds or compact mode, and choose font size and light, dark, or system theme. These change presentation only — never the plan.',target:['#settings-appearance-head'],...(hasReminders ? {action:'Next',next:'aReminders'} : {action:'Finish chapter',command:'chapterDone'}),back:'aDefaults'},
+      aReminders:{title:'Reminders are only for commitments',copy:'Turn them on for dated tasks and fixed appointments. Tings does not nag about rhythm habits. Alerts can stay generic, or you can opt in to names, topics, and places in notification text.',target:['#settings-reminders-head'],action:'Finish chapter',command:'chapterDone',back:'aAppearance'},
       aBackup:{title:'Your data lives on this device',copy:'No account, no cloud — backups are the safety net. Export one now; importing replaces everything, and only after you confirm.',target:['#backup-export'],hint:'Tap export',locked:true,back:'aIntro'},
       aCalendarImport:{title:'Import your calendar',copy:'Import .ics files from Google, Apple, or Outlook, a calendar PDF, or sync phone calendars in the phone app. Everything stays on this device as timed meetings the planner works around; meeting minutes can count toward a habit and all-day events can become tasks.',target:['#settings-calendar-head'],action:'Next',next:'aShare',back:'aBackup'},
       aShare:{title:'Share a screen, or share one Ting',copy:'Pair a second device by QR as a personal clone (two-way sync), shared items only, or a glance display for a fridge or tablet, and revoke anytime. Or invite one person to track a single Ting separately. Both are encrypted before leaving this device.',target:['#settings-agenda-head'],action:'Next',next:'aCleanup',back:'aCalendarImport'},
-      aCleanup:{title:'Keep only what stays useful',copy:'Choose how long completed tasks and habit history remain, or clean now. Reset app settings restores defaults without deleting Tings or entries, and Find in settings searches any option. About → Privacy explains every cloud-up mark; Help and samples are always there too.',target:['#settings-cleanup-head'],action:'Finish chapter',command:'chapterDone',back:'aShare'},
-      aOptimizer:{title:'Choose speed or tighter packing',copy:'Open the Advanced section and try the optimizer toggle — Smarter packing fits more into tight days; Fast answers instantly.',target:['#settings-advanced-head'],hint:'Open Advanced',locked:true,back:hasReminders ? 'aReminders' : 'aAppearance'},
-      aOptimizerToggle:{title:'Flip the switch',copy:'Tap the optimizer toggle. Either setting works well — this is about knowing where to change it.',target:['[data-setting-toggle="agendaOptimizer"]','[data-ui-toggle="agendaOptimizer"]'],hint:'Tap optimizer toggle',locked:true,back:'aOptimizer'}
+      aCleanup:{title:'Keep only what stays useful',copy:'Choose how long completed tasks and habit history remain, or clean now. Reset app settings restores defaults without deleting Tings or entries, and Find in settings searches any option. About → Privacy explains every cloud-up mark; Help and samples are always there too.',target:['#settings-cleanup-head'],action:'Finish chapter',command:'chapterDone',back:'aShare'}
     };
     return {progress:p,...models[stage]};
   }
@@ -1334,9 +1330,6 @@
       if(next === 'aWeather'){
         weatherCountAtStep = document.querySelectorAll('.weather-profile-card').length;
       }
-      if(next === 'aOptimizerToggle'){
-        optimizerValueAtOptimizerStep = Boolean(settings().agendaOptimizer);
-      }
       if((next === 'aWeather' || next === 'aWeatherRule') && typeof openWeatherManager === 'function'){
         if(!sheetOpen('weather-manager-sheet'))openWeatherManager();
         if(next === 'aWeather')weatherCountAtStep = document.querySelectorAll('.weather-profile-card').length;
@@ -1350,13 +1343,10 @@
         // fold, temporarily turning a required step into an unguided one.
         aWeather:'#weather-profile-add',aWeatherRule:'.weather-profile-card .weather-rule',aPrayer:'#settings-prayer-head',aSettingsDisplay:'[data-setting-toggle="minimalMode"]',
         aCards:'#settings-cards-head',aDefaults:'#settings-defaults-head',aAppearance:'#settings-appearance-head',
-        aReminders:'#settings-reminders-head',aOptimizer:'#settings-advanced-head',aOptimizerToggle:'[data-setting-toggle="agendaOptimizer"],[data-ui-toggle="agendaOptimizer"]',
+        aReminders:'#settings-reminders-head',
         aBackup:'#backup-export',aCalendarImport:'#settings-calendar-head',aShare:'#settings-agenda-head',aCleanup:'#settings-cleanup-head'
       };
-      // aOptimizer asks the user to open the Advanced section themselves, so
-      // keep it collapsed on entry instead of pre-opening it.
-      const keepCollapsed = next === 'aOptimizer';
-      setTimeout(()=>{if(active && stage === next)showSettingsTarget(settingsTargets[next],{keepCollapsed});},80);
+      setTimeout(()=>{if(active && stage === next)showSettingsTarget(settingsTargets[next]);},80);
     }
   }
 
@@ -1388,13 +1378,13 @@
     },40);
   }
 
-  function showSettingsTarget(selector,opts = {}){
+  function showSettingsTarget(selector){
     const target = document.querySelector(selector);
     if(!target)return;
     const head = target.matches('.settings-collapse-head') ? target : target.closest('.settings-collapsible')?.querySelector('.settings-collapse-head');
     document.querySelectorAll('#settings-sheet .settings-collapse-head').forEach(other=>{
       const body = $(other.dataset.collapseTarget);
-      const opening = !opts.keepCollapsed && other === head;
+      const opening = other === head;
       if(body)body.hidden = !opening;
       other.setAttribute('aria-expanded',String(opening));
     });
@@ -2188,18 +2178,6 @@
     if(stage === 'aWeather' && event.target.closest('#weather-profile-add')){
       advanceFrom('aWeather','aWeatherRule',180);
     }
-    // Optimizer chapter: opening the Advanced section advances to the toggle step.
-    if(stage === 'aOptimizer' && event.target.closest('#settings-advanced-head')){
-      advanceFrom('aOptimizer','aOptimizerToggle',180);
-    }
-    // Tapping the optimizer toggle finishes the tuning chapter.
-    if(stage === 'aOptimizerToggle' && event.target.closest('[data-setting-toggle="agendaOptimizer"],[data-ui-toggle="agendaOptimizer"]')){
-      setTimeout(()=>{
-        if(!active || stage !== 'aOptimizerToggle')return;
-        markChapterDone('tuning');
-        setStage('aIntro');
-      },180);
-    }
   }
 
   function onDocumentChange(event){
@@ -2499,15 +2477,6 @@
     }
     if(stage === 'aWeather' && document.querySelectorAll('.weather-profile-card').length > weatherCountAtStep){
       advanceFrom('aWeather','aWeatherRule',120);
-      return;
-    }
-    if(stage === 'aOptimizer' && $('settings-advanced-head')?.getAttribute('aria-expanded') === 'true'){
-      advanceFrom('aOptimizer','aOptimizerToggle',120);
-      return;
-    }
-    if(stage === 'aOptimizerToggle' && optimizerValueAtOptimizerStep !== null && Boolean(settings().agendaOptimizer) !== optimizerValueAtOptimizerStep){
-      markChapterDone('tuning');
-      setStage('aIntro');
       return;
     }
     if(SETTINGS_STAGES.has(stage) && stage !== 'aFullMode' && !sheetOpen('settings-sheet')){
@@ -2830,7 +2799,6 @@
     overviewActivated = false;
     installDismissed = false;
     chromeOverlay = false;
-    optimizerValueAtOptimizerStep = null;
     lastLogAtStep = 0;
     taskDoneAtStep = false;
     logStepBaselineSet = false;

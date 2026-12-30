@@ -267,9 +267,6 @@ const UI_SETTING_TOGGLES = {
   ],
   prayer:[
     {key:'prayerIslamicNames', title:'use Islamic prayer names', hint:'Show prayer names and calculation settings.'}
-  ],
-  advanced:[
-    {key:'agendaOptimizer', title:'smarter packing', hint:'Fit more into busy days.', help:'Takes longer, but packs tight days better and protects items with fewer open slots. Turn off to use the faster planner.'}
   ]
 };
 

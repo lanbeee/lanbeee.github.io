@@ -1,6 +1,6 @@
-// Agenda option packer (ILP via GLPK). It is the default week-planning path and
-// lazy-loads on demand. Optimizer off, `?planner=fast`, timeouts, and GLPK
-// load failures use the bounded Fast graph in today-view / agenda-fast-graph.
+// Agenda option packer (ILP via GLPK). It is the week planner everybody gets and
+// lazy-loads on demand. `?planner=fast` (tests), timeouts, and GLPK load
+// failures use the bounded Fast graph in today-view / agenda-fast-graph.
 //
 // Lex objective across the week (hours first, then soft score):
 //   1. HARD CONSTRAINTS — capacity, blocks, windows, planned items

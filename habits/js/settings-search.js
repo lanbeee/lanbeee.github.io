@@ -45,7 +45,6 @@ const SETTINGS_SEARCH_ALIASES = {
   'settings-prayer-body':'prayer sunrise sunset dawn dusk salah namaz fajr',
   'setting-prayer-method':'prayer calculation convention method university',
   'prayer-madhab-seg':'asr school madhab hanafi shafi prayer standard later',
-  'settings-advanced-body':'optimizer packing planner',
   'settings-assistant-body':'needle 3 qwen ollama ai chatbot model',
   'assistant-provider-seg':'assistant model source needle ollama lm studio server',
   'assistant-reasoning-seg':'thinking reasoning depth full low off',
