@@ -582,17 +582,17 @@ function familyRowPeople(row,members){
 
 // ---- in words, the same on every device ---------------------------------------------
 
-// The line under a name.
-function familyRowText(row,state,hour24){
+// The line under a name. `show` may write people in its own way.
+function familyRowText(row,state,hour24,show){
   const names = {}, parts = [];
-  for(const m of state.members) names[m.id] = m.name;
+  for(const m of state.members) names[m.id] = show ? show(m) : m.name;
   if(row.kind === 'job' && row.doer) parts.push(row.doer === 'any' ? 'anyone' : names[row.doer]);
   else if(!row.own) parts.push(row.who.length ? row.who.map(id=>names[id]).filter(Boolean).join(', ') : 'everyone');
   else if(state.members.length > 1) parts.push(row.who.map(id=>names[id]).filter(Boolean).join(', '));
   if(row.kind === 'event' && row.doer === 'any') parts.push('someone needs to take this');
   else if(row.kind === 'event' && row.doer && names[row.doer] && row.who.indexOf(row.doer) < 0) parts.push(`with ${names[row.doer]}`);
   if(row.moved != null) parts.push(`moved from ${familyClock(row.moved,hour24)}`);
-  const waits = familyNeedsText(row,state);
+  const waits = familyNeedsText(row,state,show);
   if(waits) parts.push(waits);
   if(row.done && row.by && names[row.by] && names[row.by] !== parts[0]) parts.push(`done by ${names[row.by]}`);
   else if(row.late) parts.push(row.beforeName ? `${row.beforeName} is waiting` : 'late');
@@ -603,6 +603,14 @@ function familyRowText(row,state,hour24){
   if(row.place) parts.push(row.place);
   return parts.filter(Boolean).join(' · ');
 }
+// The same line as HTML, every name in that person's colour.
+function familyNameHtml(m,esc){ return `<i class="who-name" style="--who:${esc(m.color)}">${esc(m.name)}</i>`; }
+function familyRowHtml(row,state,hour24,esc){
+  return esc(familyRowText(row,state,hour24,m=>`\u0001${m.id}\u0002`))
+    .replace(/\((\u0001[^\u0002]+\u0002)\)/g,'$1').replace(/\u0002, \u0001/g,'\u0002 \u0001')
+    .replace(/^((?:\u0001[^\u0002]+\u0002 ?)+) · /,'$1 ')
+    .replace(/\u0001([^\u0002]+)\u0002/g,(all,id)=>familyNameHtml(state.members.find(m=>m.id === id),esc));
+}
 // Under the time: when it ends, or how long a job takes.
 function familySpanText(row,hour24){
   if(row.start == null || row.kind !== 'job') return row.start == null ? '' : `to ${familyClock(row.end,hour24)}`;
@@ -610,9 +618,9 @@ function familySpanText(row,hour24){
   return n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${m ? ` ${m} min` : ''}`;
 }
 // What it waits for, or that it can start.
-function familyNeedsText(row,state){
+function familyNeedsText(row,state,show){
   if(!row.needs.length || row.done) return '';
-  const waits = row.needs.filter(n=>!n.done), name = id=>(state.members.find(m=>m.id === id) || {}).name;
+  const waits = row.needs.filter(n=>!n.done), name = id=>{ const m = state.members.find(x=>x.id === id); return m && (show ? show(m) : m.name); };
   return waits.length ? `${waits.every(n=>n.right) ? 'right ' : ''}after ${waits.map(n=>n.name + (name(n.doer) ? ` (${name(n.doer)})` : '')).join(', ')}` : `ready, ${row.needs.map(n=>n.name).join(', ')} done`;
 }
 // The one thing most worth saying at the top of a day, or ''.
@@ -668,5 +676,5 @@ function familyUses24(){
 if(typeof module !== 'undefined') module.exports = {
   FAMILY_COLORS,FAMILY_DAY_START,FAMILY_DAY_END,familyDayKey,familyAddDays,familyDayNumber,familyMinuteTs,familyNormalizeItem,familyNormalizeMember,
   FAMILY_DAYS,familyIsChild,familyAttachDesk,familyDeskFor,familyTouches,familyForAnyone,familyPickPlan,familySkipped,familyMinuteOf,familySlide,familySlid,familyPlanOrder,familyPlace,familyDateOf,familyStartOn,familyDurationOn,familyLatestEnd,familyMarkOf,
-  familyOccursOn,familyDoerOn,familyIncludes,familyConcerns,familyDay,familyWakeKey,familyRowText,familySpanText,familyNeedsText,familyAlertText,familyRowPeople,familyClock,familyWindow,familyAfter,familyContext,familyIndex
+  familyOccursOn,familyDoerOn,familyIncludes,familyConcerns,familyDay,familyWakeKey,familyRowText,familyRowHtml,familySpanText,familyNeedsText,familyAlertText,familyRowPeople,familyClock,familyWindow,familyAfter,familyContext,familyIndex
 };

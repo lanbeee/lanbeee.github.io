@@ -57,6 +57,8 @@ button.icon svg{width:1.4rem;height:1.4rem;fill:none;stroke:currentColor;stroke-
 .what>span{flex:1;min-width:0}
 .what b{display:block;font-size:1.05rem;font-weight:650;overflow-wrap:anywhere;max-height:2.55em;overflow:hidden}
 .what small{display:block;color:var(--soft);font-size:.86rem;overflow-wrap:anywhere;margin-top:.05rem}
+.who-name{display:inline-block;max-width:100%;padding:0 .55em;border-radius:2em;background:linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.14)),var(--who);color:#fff;font-size:.95em;font-style:normal;font-weight:700;line-height:1.5;vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.done .who-name{opacity:.7}
 .what time{flex:none;text-align:right;padding-left:.6rem;font-weight:650;font-size:1rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .what time small{font-weight:500}
 .row.busy,.row.busy .what{min-height:2.5rem}

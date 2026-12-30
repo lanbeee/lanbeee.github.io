@@ -197,7 +197,7 @@ function drawRow(row,state,index){
   const tile = `<i${mark ? '' : ' class="todo"'}${one && !busy ? ` style="--who:${esc(one.color)}2b"` : ''}>${mark}</i>`;
   const time = row.start == null ? '' : `<time>${esc(familyClock(row.start,hour24))}${busy ? ' ' : '<small>'}${esc(familySpanText(row,hour24))}${busy ? '' : '</small>'}</time>`;
   // Being busy is background: one line.
-  const about = esc(familyRowText(row,state,hour24)), words = busy ? `<b>${esc(row.name)}${about ? `&ensp;·&ensp;${about}` : ''}</b>` : `<b>${esc(row.name)}</b><small>${about}</small>`;
+  const about = familyRowHtml(row,state,hour24,esc), words = busy ? `<b>${esc(row.name)}${about ? `&ensp;·&ensp;${about}` : ''}</b>` : `<b>${esc(row.name)}</b><small>${about}</small>`;
   return `<div class="${cls.join(' ')}"><button type="button" class="tile" ${tick ? `data-tick="${index}" aria-label="${row.done ? 'Not done' : 'Done'}: ${esc(row.name)}"` : `data-open="${index}" aria-hidden="true" tabindex="-1"`}>${tile}</button>`
     + `<button type="button" class="what" data-open="${index}"><span>${words}</span>${time}</button></div>`;
 }
@@ -348,7 +348,7 @@ function openRow(row){
   const state = familyState(), adults = state.members.filter(m=>!familyIsChild(m)), family = !row.own;
   const when = row.start == null ? 'any time' : `${familyClock(row.start,hour24)} to ${familyClock(row.end,hour24)}`;
   const canPass = family && (row.kind === 'job' || row.doer) && adults.length > 1;
-  el('sheet-card').innerHTML = `<h2>${esc(`${row.emoji ? row.emoji + ' ' : ''}${row.name}`)}</h2><p>${esc(when)}</p><p>${esc(familyRowText(row,state,hour24))}</p>${row.note ? `<p>${esc(row.note)}</p>` : ''}`
+  el('sheet-card').innerHTML = `<h2>${esc(`${row.emoji ? row.emoji + ' ' : ''}${row.name}`)}</h2><p>${esc(when)}</p><p>${familyRowHtml(row,state,hour24,esc)}</p>${row.note ? `<p>${esc(row.note)}</p>` : ''}`
     + (canPass ? `<h3>${row.kind === 'job' ? 'Who does it' : 'Who takes this'}${row.key === familyDayKey(Date.now()) ? ' today' : ' that day'}</h3><div class="choices">${adults.map(m=>`<button type="button" data-doer="${esc(m.id)}" class="${row.doer === m.id ? 'on' : ''}">${face(m)}${esc(m.name)}</button>`).join('')}</div>` : '')
     + (row.canDone && row.key <= familyDayKey(Date.now()) ? `<button type="button" class="wide main" data-done>${row.done ? 'not done after all' : 'done'}</button>` : '')
     + (row.canDone && !row.done && row.key <= familyDayKey(Date.now()) ? '<button type="button" class="wide" data-later>not today</button>' : '')

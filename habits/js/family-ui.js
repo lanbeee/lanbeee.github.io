@@ -60,7 +60,7 @@ function familyAsk(options){
   });
 }
 const familyPersonFields = m=>`<label class="field-label" for="family-name">Name</label><input type="text" id="family-name" maxlength="30" autocomplete="off" value="${familyEsc(m.name)}" />
-  <label class="field-label" for="family-emoji">Emoji <span class="field-optional">(optional)</span></label><input type="text" id="family-emoji" class="emoji-input" maxlength="8" autocomplete="off" value="${familyEsc(m.emoji)}" />
+  <label class="field-label" for="family-emoji">Emoji <span class="field-optional">(optional)</span></label><input type="text" id="family-emoji" class="emoji-input" maxlength="8" placeholder="🙂" autocomplete="off" value="${familyEsc(m.emoji)}" />
   <div class="topic-chip-row" id="family-care" role="group" aria-label="Grown-up or child">${familyChip('data-care=""',!familyIsChild(m),'grown-up')}${familyChip('data-care="1"',familyIsChild(m),'child')}</div>
   <div class="family-colors" role="group" aria-label="Colour">${FAMILY_COLORS.map((c,i)=>`<button type="button" class="${c === m.color ? 'on' : ''}" data-family-color="${c}" style="background:${c}" aria-label="Colour ${i + 1}" aria-pressed="${c === m.color}"></button>`).join('')}</div>`;
 const familyColorClick = event=>{
@@ -216,6 +216,16 @@ function familyBack(){
   else closeFamilySheet();
 }
 
+// A card as on Home: the emoji is the button for done, the time is on the right.
+function familyCard(row,state,hour24,key,today){
+  const people = familyRowPeople(row,state.members), one = people.length === 1 && state.members.find(m=>m.id === people[0]);
+  const open = row.own ? 'disabled' : `data-open="${familyEsc(row.id)}" data-day="${key}"`, mark = row.done ? '<b class="ti ti-check"></b>' : familyEsc(row.emoji || (row.kind === 'event' ? '📅' : ''));
+  return `<div class="family-row${row.done ? ' done' : ''}${row.urgent ? ' urgent' : ''}"${one ? ` style="--who:${familyEsc(one.color)}"` : ''}>`
+    + `<button type="button" class="family-tile" ${row.canDone && key === today ? `data-tick="${familyEsc(row.id)}" data-day="${familyEsc(row.key)}" data-done="${row.done ? 1 : ''}" aria-label="${row.done ? 'Not done' : 'Done'}: ${familyEsc(row.name)}"` : `${open} aria-hidden="true" tabindex="-1"`}><i${mark ? '' : ' class="todo"'}>${mark}</i></button>`
+    + `<button type="button" class="family-what" ${open}><span><b>${familyEsc(row.name)}</b><small>${familyRowHtml(row,state,hour24,familyEsc)}</small></span>`
+    + `${row.start == null ? '' : `<time>${familyEsc(familyClock(row.start,hour24))}<small>${familyEsc(familySpanText(row,hour24))}</small></time>`}</button></div>`;
+}
+
 function renderFamilySheet(){
   const edit = familyUi.mode === 'edit';
   $('family-sheet-add').hidden = edit;
@@ -231,12 +241,7 @@ function renderFamilySheet(){
     if(!rows.length && !alert) continue;
     any = true;
     const label = n === 0 ? 'Today' : (n === 1 ? 'Tomorrow' : familyKeyDate(key).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'}));
-    html += `<h3 class="family-day">${familyEsc(label)}</h3>${alert ? `<p class="family-alert">${familyEsc(alert)}</p>` : ''}` + rows.map(row=>{
-      const people = familyRowPeople(row,state.members), one = people.length === 1 && state.members.find(m=>m.id === people[0]);
-      return `<div class="family-row${row.done ? ' done' : ''}" style="--who:${one ? familyEsc(one.color) : 'var(--border)'}"><time>${row.start == null ? '' : familyEsc(familyClock(row.start,hour24))}</time>`
-        + `<button type="button" ${row.own ? 'disabled' : `data-open="${familyEsc(row.id)}" data-day="${key}"`}><b>${familyEsc(`${row.emoji ? row.emoji + ' ' : ''}${row.name}`)}</b><small>${familyEsc(familyRowText(row,state,hour24))}</small></button>`
-        + (row.canDone && key === today ? `<button type="button" class="family-tick" data-tick="${familyEsc(row.id)}" data-day="${familyEsc(row.key)}" data-done="${row.done ? 1 : ''}" aria-label="${row.done ? 'Not done' : 'Done'}: ${familyEsc(row.name)}"><i class="ti ti-check" aria-hidden="true"></i></button>` : '') + '</div>';
-    }).join('');
+    html += `<h3 class="family-day">${familyEsc(label)}</h3>${alert ? `<p class="family-alert">${familyEsc(alert)}</p>` : ''}${rows.map(row=>familyCard(row,state,hour24,key,today)).join('')}`;
   }
   if(!any) html += '<p class="field-hint family-empty">Nothing here yet. Add dinner, a job or your child’s plans.</p>';
   $('family-body').innerHTML = html;
@@ -294,7 +299,7 @@ function renderFamilyEditor(){
     + field('Takes',`<label class="range-value"><input type="number" id="family-duration" min="5" max="1440" step="5" inputmode="numeric" value="${it.duration}" /><span>min</span></label>`,'family-duration') + '</div>';
   if(job) html += `<div class="family-two">${field('Done before',link('family-before',`<option value="">no deadline</option><option value="time"${deadline === 'time' ? ' selected' : ''}>a time…</option>`,deadline,others) + (it.before ? tight('before-right',it.right,'before') : ''),'family-before')}${deadline === 'time' ? field('Time',`<input type="time" id="family-to" class="plan-time-input" step="300" value="${familyTimeText(it.to == null ? 18 * 60 : it.to)}" />`,'family-to') : ''}</div>`;
   const things = state.items.map(i=>i.uses).filter((v,i,all)=>v && all.indexOf(v) === i);
-  html += `<details class="family-more"${it.place || it.note || it.uses || after || (!job && it.before) || (it.latest != null && !free) ? ' open' : ''}><summary>more</summary>${job || free ? '' : field('If things run late, start by <span class="field-optional">(optional)</span>',latest,'family-latest')}${field('Waits for',link('family-after','<option value="">nothing</option>',after,befores) + (after ? tight('after-right',it.afterRight == null ? familyUi.afterRight : it.afterRight,'after') : ''),'family-after')}${job ? '' : field('Comes before',link('family-before','<option value="">nothing</option>',it.before,others) + (it.before ? tight('before-right',it.right,'before') : ''),'family-before')}${field('Needs the <span class="field-optional">(one of you at a time)</span>',`<input type="text" id="family-uses" maxlength="20" placeholder="e.g. car" list="family-things" value="${familyEsc(it.uses)}" autocomplete="off" autocapitalize="none" /><datalist id="family-things">${things.map(t=>`<option value="${familyEsc(t)}"></option>`).join('')}</datalist>`,'family-uses')}${field('Place',`<input type="text" id="family-place" maxlength="60" value="${familyEsc(it.place)}" autocomplete="off" />`,'family-place')}${field('Note',`<input type="text" id="family-note" maxlength="200" value="${familyEsc(it.note)}" autocomplete="off" />`,'family-note')}</details>`;
+  html += `<details class="family-more"${it.place || it.note || it.uses || after || (!job && it.before) || (it.latest != null && !free) ? ' open' : ''}><summary>more <i class="ti ti-chevron-down" aria-hidden="true"></i></summary>${job || free ? '' : field('If things run late, start by <span class="field-optional">(optional)</span>',latest,'family-latest')}${field('Waits for',link('family-after','<option value="">nothing</option>',after,befores) + (after ? tight('after-right',it.afterRight == null ? familyUi.afterRight : it.afterRight,'after') : ''),'family-after')}${job ? '' : field('Comes before',link('family-before','<option value="">nothing</option>',it.before,others) + (it.before ? tight('before-right',it.right,'before') : ''),'family-before')}${field('Needs the <span class="field-optional">(one of you at a time)</span>',`<input type="text" id="family-uses" maxlength="20" placeholder="e.g. car" list="family-things" value="${familyEsc(it.uses)}" autocomplete="off" autocapitalize="none" /><datalist id="family-things">${things.map(t=>`<option value="${familyEsc(t)}"></option>`).join('')}</datalist>`,'family-uses')}${field('Place',`<input type="text" id="family-place" maxlength="60" value="${familyEsc(it.place)}" autocomplete="off" />`,'family-place')}${field('Note',`<input type="text" id="family-note" maxlength="200" value="${familyEsc(it.note)}" autocomplete="off" />`,'family-note')}</details>`;
   html += `<p class="field-hint family-error" id="family-error" role="alert"></p><div class="btn-row"><button type="button" class="btn primary" data-save>${isNew ? 'add' : 'save'}</button><button type="button" class="btn" data-cancel>cancel</button></div>`;
   if(!isNew) html += '<button type="button" class="mini-text-btn family-danger" data-delete>delete for everyone</button>';
   $('family-body').innerHTML = html;
@@ -496,7 +501,7 @@ function syncFamilyDetail(h){
   const own = document.querySelector('.detail-shared-display-control');
   if(own) own.hidden = !(familyIsMember() && familyBridge().share && !id);
 }
-// On my own cards: what a shared thing waits for, or that it can start.
+// On my own cards: what a shared thing waits for, that it can start, or who else it is about.
 let _familyCues = {state:null};
 function familyCardPill(h,dayBase){
   if(!h || !familyBridgeOn() || !familyMe()) return '';
@@ -508,8 +513,14 @@ function familyCardPill(h,dayBase){
   const row = day.timed.concat(day.anytime).find(r=>r.id === id);
   if(!row || row.done) return '';
   const needs = familyNeedsText(row,state), ready = needs.indexOf('ready') === 0;
-  const text = needs || (row.doer === 'any' ? 'anyone' : '');
-  return text ? `<span class="context-pill family-cue${ready ? ' ready' : ''}" title="${familyEsc(text)}"><i class="ti ${ready ? 'ti-circle-check' : 'ti-users'}" aria-hidden="true"></i><span>${familyEsc(ready ? 'ready' : needs ? `after ${row.needs.find(n=>!n.done).name}` : text)}</span></span>` : '';
+  if(needs){
+    const wait = row.needs.find(n=>!n.done), who = wait && state.members.find(m=>m.id === wait.doer);
+    return `<span class="context-pill family-cue${ready ? ' ready' : ''}" title="${familyEsc(needs)}">${who ? familyFace(who) : `<i class="ti ${ready ? 'ti-circle-check' : 'ti-users'}" aria-hidden="true"></i>`}<span>${familyEsc(ready ? 'ready' : `after ${wait.name}`)}</span></span>`;
+  }
+  if(row.doer === 'any') return '<span class="context-pill family-cue" title="anyone"><i class="ti ti-users" aria-hidden="true"></i><span>anyone</span></span>';
+  const me = familyMe().id, others = state.members.filter(m=>m.id !== me && (m.id === row.doer || row.who.indexOf(m.id) >= 0));
+  if(!others.length) return '';
+  return `<span class="family-with" title="${familyEsc(others.map(m=>m.name).join(', '))}">${others.length === 1 ? familyNameHtml(others[0],familyEsc) : others.map(familyFace).join('')}</span>`;
 }
 // "Dinner is ready", once, when the last thing it waited for gets done elsewhere.
 let _familyWaiting = null;

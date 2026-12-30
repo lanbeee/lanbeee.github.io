@@ -58,7 +58,7 @@ function family(only){
   const cards = await frame.evaluate(()=>[...document.querySelectorAll('.row')].every(r=>{ const tile = r.querySelector('.tile').getBoundingClientRect(), b = r.querySelector('b').getBoundingClientRect(), t = r.querySelector('time'); return tile.right <= b.left + 1 && (!t || t.getBoundingClientRect().left >= b.left); }));
   assert(cards,'a card is a Tings card: emoji, name, time on the right');
   const busy = await text(frame,'.row.busy');
-  assert(busy.length === 1 && /Work.*Sam, Noor.*9 am to 3:30 pm/.test(busy[0]),'two people at work are one line',busy);
+  assert(busy.length === 1 && /Work.*Sam Noor.*9 am to 3:30 pm/.test(busy[0]),'two people at work are one line',busy);
   assert(!(await names(frame)).includes('Swim class') && (await text(frame,'.finished'))[0] === '1 finished','what is over makes room',await names(frame));
   for(const [page,label] of [[frame,'frame'],[phone,'320 px phone']]){
     const wide = await page.evaluate(()=>[...document.querySelectorAll('header *,.row *,#alert')].filter(n=>n.offsetParent && n.getBoundingClientRect().right > innerWidth + 1).length);

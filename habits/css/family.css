@@ -1,23 +1,36 @@
 /* The family page, its short form, and its few dialogs. */
-#family-sheet{bottom:auto;height:min(100%,var(--keyboard-viewport-bottom,100dvh));z-index:122;}
+#family-sheet{padding-top:0;align-items:stretch;bottom:auto;height:min(100%,var(--keyboard-viewport-bottom,100dvh));z-index:122;}
 body:is([data-pane-count="2"],[data-pane-count="3"]) #family-sheet{
+  align-items:center;
   top:var(--desktop-chrome-top,calc(var(--content-safe-top) + var(--bar-height)));
   height:calc(min(100dvh,var(--keyboard-viewport-bottom,100dvh)) - var(--desktop-chrome-top,calc(var(--content-safe-top) + var(--bar-height))));
 }
 body.native-ios[data-pane-count="1"] #family-sheet{inset:0;height:100%;background:var(--bg);}
 .family-face{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font:700 13px/1 system-ui,sans-serif;font-style:normal;flex:none;}
 .topic-chip:has(>.family-face){display:inline-flex;align-items:center;gap:6px;padding-inline-start:6px;}
+:is(#family-body,#add-family,#family-dialog) .topic-chip{min-height:44px;}
 .family-filter{margin-bottom:4px;}
 .family-day{margin:20px 2px 8px;font-size:15px;font-weight:650;color:var(--text2);}
-.family-row{display:grid;grid-template-columns:78px minmax(0,1fr) auto;align-items:center;margin-bottom:8px;min-height:56px;background:var(--surface,var(--bg));border:1px solid var(--border);border-inline-start:6px solid var(--who);border-radius:14px;}
-.family-row time{padding-inline-start:10px;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;}
-.family-row button{min-height:54px;border:0;background:none;color:inherit;text-align:start;padding:8px 6px;font:inherit;min-width:0;}
-.family-row b{display:block;font-size:16px;font-weight:650;overflow-wrap:anywhere;}
-.family-row small{display:block;margin-top:2px;color:var(--text2);font-size:13px;overflow-wrap:anywhere;}
-.family-row.done b{text-decoration:line-through;color:var(--text2);font-weight:500;}
-.family-row .family-tick{width:54px;padding:0;display:grid;place-items:center;}
-.family-tick i{display:grid;place-items:center;width:28px;height:28px;border:2px solid var(--text2);border-radius:50%;color:transparent;}
-.family-row.done .family-tick i{background:var(--teal-icon);border-color:var(--teal-icon);color:var(--bg);}
+.family-row{display:flex;align-items:center;margin-bottom:8px;min-height:64px;background:var(--bg2);border-radius:20px;}
+.family-row button{border:0;background:none;color:inherit;font:inherit;text-align:start;min-width:0;}
+.family-row .family-tile{flex:none;width:64px;height:64px;padding:8px;}
+.family-tile i{display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:color-mix(in srgb,var(--who,var(--bg)) 18%,var(--bg));font-size:25px;line-height:1;font-style:normal;}
+.family-tile i.todo::before{content:"";width:22px;height:22px;border:2px solid var(--text2);border-radius:50%;}
+.family-row.done .family-tile i{background:var(--teal-icon);color:var(--bg);}
+.family-row .family-what{flex:1;display:flex;align-items:center;gap:10px;min-height:64px;padding:8px 14px 8px 4px;}
+.family-what>span{flex:1;min-width:0;}
+.family-what span b{display:block;font-size:16px;font-weight:650;overflow-wrap:anywhere;}
+.family-row small{display:block;margin-top:3px;color:var(--text2);font-size:13px;line-height:1.55;overflow-wrap:anywhere;}
+.family-what time{flex:none;text-align:end;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.family-what time small{font-weight:500;}
+.family-row.done span b{text-decoration:line-through;color:var(--text2);font-weight:500;}
+.family-row.urgent{box-shadow:inset 0 0 0 2px var(--amber-icon);}
+/* A name in its person's colour, a touch darker so the white stays readable. */
+.who-name{display:inline-block;max-width:100%;padding:0 8px;border-radius:99px;background:linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.14)),var(--who);color:#fff;font-size:12px;font-style:normal;font-weight:700;line-height:20px;vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.family-row.done .who-name{opacity:.7;}
+.family-with{display:inline-flex;min-width:0;max-width:8em;}
+.family-with .family-face,.family-cue .family-face{width:18px;height:18px;font-size:10px;color:#fff;}
+.family-with .family-face+.family-face{margin-inline-start:-4px;}
 .family-alert{margin:0 0 8px;padding:12px 14px;border-radius:14px;background:var(--amber-bg,#fdf0d5);color:var(--amber-text,#7a4b00);font-size:14px;font-weight:600;overflow-wrap:anywhere;}
 .context-pill.family-cue{min-width:0;max-width:9.5em;}
 .context-pill.family-cue span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -28,8 +41,16 @@ body.native-ios[data-pane-count="1"] #family-sheet{inset:0;height:100%;backgroun
 .family-empty{padding:24px 4px;}
 .family-field{margin-top:16px;min-width:0;}
 .family-field>.field-label{display:block;margin-bottom:8px;}
-.family-two{display:flex;flex-wrap:wrap;gap:0 16px;align-items:flex-end;}
+.family-two{display:flex;flex-wrap:wrap;gap:0 12px;}
 .family-two .family-field{flex:1 1 130px;}
+#family-body :is(input,select){margin:0;}
+#family-body :is(input:not([type=number]),select,.range-value){height:46px;min-height:46px;border:0;border-radius:14px;}
+#family-body .range-value{display:flex;width:100%;gap:6px;padding:0 14px;justify-content:flex-start;}
+#family-body .range-value input{flex:0 1 4ch;width:4ch;text-align:start;}
+@supports (field-sizing:content){#family-body .range-value input{field-sizing:content;flex:none;width:auto;min-width:1ch;max-width:5ch;}}
+/* Safari draws its own square box and arrow otherwise. */
+#family-body select{-webkit-appearance:none;appearance:none;padding:0 38px 0 14px;text-overflow:ellipsis;background:var(--field-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/18px;}
+#family-body .topic-chip-row{margin-bottom:0;}
 .family-two input:is([type=date],[type=time]),.family-two select{width:100%;}
 .family-name-row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;}
 .family-name-row input,.family-field>input,.family-dialog input[type=text]{width:100%;min-width:0;}
@@ -37,6 +58,8 @@ body.native-ios[data-pane-count="1"] #family-sheet{inset:0;height:100%;backgroun
 .family-once{padding:12px;margin-bottom:16px;border:1px solid var(--border);border-radius:14px;}
 .family-once b{display:block;margin-bottom:8px;font-size:14px;}
 .family-more{margin-top:18px;}
+.family-more summary i{margin-inline-start:6px;}
+.family-more[open] summary i{transform:rotate(180deg);}
 .family-more summary{min-height:44px;display:flex;align-items:center;color:var(--text2);}
 .family-error,.family-danger{color:var(--red-text,#b3261e);}
 .family-danger{display:block;min-height:44px;margin:12px auto 0;}
@@ -56,6 +79,6 @@ body.native-ios[data-pane-count="1"] #family-sheet{inset:0;height:100%;backgroun
 .family-code{display:block;text-align:center;font-size:30px;letter-spacing:.08em;font-variant-numeric:tabular-nums;min-height:38px;}
 .add-family{margin-top:18px;}
 .family-days,#family-whose{margin-block:10px;}
-@media (max-width:350px){.family-row{grid-template-columns:72px minmax(0,1fr) auto;}.family-row time{font-size:13px;}}
+@media (max-width:350px){.family-row .family-tile{width:54px;padding:7px;}.family-tile i{width:40px;height:40px;font-size:21px;}.family-row .family-what{gap:6px;padding-inline-end:10px;}.family-what time{font-size:14px;}.family-what time small{font-size:12px;}}
 #settings-family-empty .mini-text-btn{display:inline-block;margin-top:.75rem}
 a.btn{text-align:center;justify-content:center}
