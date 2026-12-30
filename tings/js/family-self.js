@@ -17,12 +17,12 @@ function familySelfWanted(){
 }
 
 // What planning needs and nothing else: no notes, links, addresses or keys.
+const FAMILY_SELF_KEPT_HERE = ['note','notes','description','links','sample','source','externalId','importedAt','emojiBgColor'];
 function familySelfItem(h,logs){
   const out = Object.assign({},h,{logs:(h.logs || []).slice(-logs).map(log=>{
     if(!log || typeof log !== 'object' || !log.note) return log;
     const copy = Object.assign({},log); delete copy.note; return copy;
   })});
-  for(const field of ['note','notes','description','links','sample','source','externalId','importedAt','emojiBgColor']) delete out[field];
   if(h.showOnSharedDisplay === false){ out.name = 'Private'; out.emoji = ''; out.topics = []; }
   return out;
 }
@@ -36,7 +36,11 @@ function familySelfParts(){
   // The plan it goes with, so the screen carries on from it instead of starting over.
   parts.week = bridge.trail || {};
   for(let n = 0;n < FAMILY_SELF_BUCKETS;n++) parts[`h${n}`] = [];
-  for(const h of data) parts[`h${parseInt(familySelfHash(h.hid),36) % FAMILY_SELF_BUCKETS}`].push(h);
+  for(const h of data){
+    const own = Object.assign({},h);
+    for(const field of FAMILY_SELF_KEPT_HERE) delete own[field];
+    parts[`h${parseInt(familySelfHash(h.hid),36) % FAMILY_SELF_BUCKETS}`].push(own);
+  }
   return parts;
 }
 async function familySelfSeal(f,rid,part,value,revision){
@@ -47,6 +51,23 @@ async function familySelfSeal(f,rid,part,value,revision){
     if(envelope.ciphertext.length <= FAMILY_SELF_MAX) break;
   }
   return envelope;
+}
+
+// My list goes out together with the plan that belongs to it. Without that the
+// screen would work out a day of its own, in another order than this phone's.
+const FAMILY_HOLD_MS = 45 * 1000;
+let _familyHeldSince = 0;
+let _familyHeldTimer = null;
+function familySelfHeld(){
+  const now = Date.now();
+  // Nor while somebody waits for a device they are setting up.
+  if(familyHurry(now) || typeof familyPlanPending !== 'function' || !familyPlanPending()){ _familyHeldSince = 0; return false; }
+  if(!_familyHeldSince || now < _familyHeldSince) _familyHeldSince = now;
+  const left = _familyHeldSince + FAMILY_HOLD_MS - now;
+  if(left <= 0) return false;
+  // No plan after all: then the list goes alone.
+  if(!_familyHeldTimer) _familyHeldTimer = setTimeout(()=>{ _familyHeldTimer = null; void familySend(); },left + 50);
+  return true;
 }
 
 // The parts the screen does not have yet, [{rid, part, value, hash}].

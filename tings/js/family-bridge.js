@@ -15,6 +15,7 @@ let _familyBridge = null;
 let _familyApplying = false;
 let _familyApplyTimer = null;
 let _familyPlanTimer = null;
+let _familyPlanDue = false;
 let _familyApplyDay = '';
 
 function familyBridge(){
@@ -654,7 +655,20 @@ function familyBuildPlan(week,data){
 function scheduleFamilyPlan(week){
   if(!familyBridgeOn() || !familyMe() || !week || !Array.isArray(week.days) || !week.days.length) return;
   if(_familyPlanTimer) clearTimeout(_familyPlanTimer);
-  _familyPlanTimer = setTimeout(()=>{ _familyPlanTimer = null; void familyPublishPlan(week); },1500);
+  _familyPlanDue = true;
+  _familyPlanTimer = setTimeout(()=>{ _familyPlanTimer = null; void familyPublishPlan(week).finally(familyPlanSettled); },1500);
+}
+// Whether home is still working out the plan for the list as it is now.
+function familyPlanPending(){
+  if(document.hidden || !familyBridge().share || typeof homePlannerDirtyKey !== 'function' || typeof _optimizerHomeReadyDirtyKey === 'undefined') return false;
+  return _familyPlanDue || !_homeRenderedWeek || _optimizerHomeReadyDirtyKey !== homePlannerDirtyKey(load());
+}
+// The plan stayed the same, or is on its way: what waited for it can go too.
+function familyPlanSettled(){
+  _familyPlanDue = false;
+  if(!_familyHeldSince || familyPlanPending()) return;
+  _familyPlanNews = true;
+  familySyncSoon();
 }
 // Everybody's screen moves things along with the clock too, so a plan that only
 // did that is no news.
@@ -678,7 +692,8 @@ async function familyPublishPlan(week){
   const sent = familyRecords('plan').find(r=>r.scope === 'plan' && r.writer === familyStore().principalId);
   // The screen tells my plans apart by this number, so no two are alike.
   if(sent && sent.data.at === plan.at) plan.at += 1;
-  const stale = Boolean(sent) && !familyPlanIsCurrent(sent.data,familyMe(),familyState());
+  // Sent while the app was closed, or not the one this phone remembers sending.
+  const other = Boolean(sent) && bridge.planOf !== sent.data.at, stale = Boolean(sent) && (other || !familyPlanIsCurrent(sent.data,familyMe(),familyState()));
   // Somebody else's agenda hangs on when these are done.
   const waited = familyState().items.filter(i=>i.before).map(i=>Object.keys(plan.fam).filter(slot=>slot.indexOf(`${i.id}|`) === 0).sort().slice(0,3).map(slot=>Math.ceil(plan.fam[slot][1] / 15)));
   const firm = familyJson([Object.keys(plan.days),Object.values(plan.days).map(cells=>cells.filter(c=>c[0] !== 'gap').map(c=>[c[1],c[2],c[6],c[8] === -1]).sort()),Object.keys(plan.fam).sort(),waited,plan.defs,plan.open,familyState().items.map(i=>i.edited),familyPlanOrder(plan,familyTodayKey())]);
@@ -698,7 +713,8 @@ async function familyPublishPlan(week){
     },Math.max(5000,wait));
     return false;
   }
-  Object.assign(bridge,{planFirm:firm,planSig:exact,planAt:Date.now(),trail:bridge.share ? familyTrail(week,load(),plan.at) : null});
+  if(stale || differs || firm !== bridge.planFirm) _familyPlanNews = true;
+  Object.assign(bridge,{planFirm:firm,planSig:exact,planAt:Date.now(),planOf:plan.at,trail:bridge.share ? familyTrail(week,load(),plan.at) : null});
   saveFamilyBridge();
   familyPut(await familyRecordId(`plan|${familyStore().principalId}`),'plan',plan);
   return true;

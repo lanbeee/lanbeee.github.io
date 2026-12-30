@@ -21,6 +21,7 @@ agenda-pairing-handoff-test.js	data	once
 share-security-test.js	data	once
 family-model-test.js	data	once
 family-sync-test.js	data	once
+family-together-test.js	data	once
 family-coordinate-test.js	data	once
 family-desk-test.js	data	once
 family-order-test.js	data	once

@@ -13,6 +13,9 @@ const FAMILY_JUST_NOW = 9e15;
 const FAMILY_EVERY_MS = 3 * 60 * 1000;
 // Long enough for the new plan to go along with the tick that caused it.
 const FAMILY_GATHER_MS = 8 * 1000;
+// A plan that changed what is next goes sooner, but only over an open connection,
+// where it costs next to nothing: until then the screen shows another day than mine.
+const FAMILY_PLAN_GAP_MS = 10 * 1000;
 // With an open connection the relay tells what changed, and one that breaks is
 // looked after when it is back; this is only in case a word got lost.
 const FAMILY_LIVE_CHECK_MS = 6 * 60 * 60 * 1000;
@@ -28,6 +31,7 @@ let _familyTurn = Promise.resolve();
 let _familyTimer = null;
 let _familySoonTimer = null;
 let _familyHurryUntil = 0;
+let _familyPlanNews = false;
 let _familyRetried = false;
 let _familyStateCache = null;
 const _familyListeners = [];
@@ -161,15 +165,18 @@ function scheduleFamilySync(delay){
   if(_familyTimer) clearTimeout(_familyTimer);
   _familyTimer = setTimeout(()=>{ _familyTimer = null; familySyncNow().catch(()=>{}); },delay || 0);
 }
+// Somebody is setting up a device, here or elsewhere in the family.
+function familyHurry(now){ return now < _familyHurryUntil || now - (familyStore().joinedAt || 0) < FAMILY_EVERY_MS; }
 // Whenever it is this device's turn again. look: also when there is nothing to say.
 function familySyncSoon(look){
   const f = familyStore(), now = Date.now();
   if(!f) return;
   if(look) f.look = true;
-  const since = now - (f.askedAt || 0), hurry = now < _familyHurryUntil || now - (f.joinedAt || 0) < FAMILY_EVERY_MS;
-  if(_familySoonTimer && !hurry) return;
+  const since = now - (f.askedAt || 0), hurry = familyHurry(now);
+  const plan = _familyPlanNews && familyIsLive();
+  if(_familySoonTimer && !hurry && !plan) return;
   clearTimeout(_familySoonTimer);
-  const wait = hurry ? 700 : Math.max(look ? 250 : FAMILY_GATHER_MS,since >= 0 ? FAMILY_EVERY_MS - since : 0);
+  const wait = hurry ? 700 : Math.max(look ? 250 : plan ? 1000 : FAMILY_GATHER_MS,since >= 0 ? (plan ? FAMILY_PLAN_GAP_MS : FAMILY_EVERY_MS) - since : 0);
   _familySoonTimer = setTimeout(()=>{ _familySoonTimer = null; void familySend(); },wait);
 }
 // What is waiting goes now, for instance because the phone is put away.
@@ -177,7 +184,7 @@ async function familySend(){
   clearTimeout(_familySoonTimer);
   _familySoonTimer = null;
   const f = familyStore();
-  if(!f || !(f.look || Object.keys(f.outbox).length || typeof familySelfChanges === 'function' && (await familySelfChanges(f)).length)) return;
+  if(!f || !(f.look || Object.keys(f.outbox).length || typeof familySelfChanges === 'function' && !familySelfHeld() && (await familySelfChanges(f)).length)) return;
   await familySyncNow().catch(()=>{});
 }
 
@@ -234,6 +241,7 @@ async function familySyncOnce(){
   if(!f || navigator.onLine === false) return;
   f.askedAt = Date.now();
   f.look = false;
+  _familyPlanNews = false;
   familyLive();
   let changed = false, sent = false, full = false;
   try{
@@ -303,7 +311,7 @@ async function familyBatch(f){
       }else if(result.status === 403 || result.status === 400 || result.status === 404) delete f.outbox[rid];
     }});
   }
-  if(typeof familySelfRecords === 'function') for(const next of full() ? [] : await familySelfChanges(f)){
+  if(typeof familySelfRecords === 'function') for(const next of full() || familySelfHeld() ? [] : await familySelfChanges(f)){
     if(full()){ more = true; break; }
     add(await familySelfRecords(f,next));
   }

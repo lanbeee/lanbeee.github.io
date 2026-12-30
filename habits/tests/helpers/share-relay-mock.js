@@ -18,6 +18,8 @@ function createShareRelay(){
       await context.route(/habits-share[^/]*\.workers\.dev/,route=>handle(route));
       await context.routeWebSocket(/habits-share[^/]*\.workers\.dev/,ws=>connect(ws));
     },
+    // For something that is not a page: {request(), answer(status, body), abort()}.
+    handle:route=>handle(route),
     // The internet goes away for everybody.
     cut(){ for(const seat of [...relay.sockets]) seat.end(1012); }
   };

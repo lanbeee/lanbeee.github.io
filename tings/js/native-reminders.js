@@ -1051,6 +1051,9 @@ function scheduleNativeAgendaForecast(week,data,settings,prefs,revision){
 function nativeBackgroundSharingOff(){
   return window.TingsNative?.sharingEnabled === false;
 }
+function nativeBackgroundFamily(){
+  return window.TingsNative?.platform === 'ios' && !nativeBackgroundSharingOff() && typeof familyBridgeOn === 'function' && familyBridgeOn();
+}
 function nativeBackgroundSnapshot(){
   locationVisitEpoch();
   const storage = {};
@@ -1079,6 +1082,10 @@ function nativeBackgroundSnapshot(){
   // empty sync object keeps that job unscheduled. The key mirrors the same
   // effective inputs so relay-side churn cannot re-upload the snapshot.
   const sync=nativeBackgroundSharingOff() ? {} : {shareState:localStorage.getItem(SHARE_STATE_KEY),enrollment:localStorage.getItem(AGENDA_DISPLAY_KEY)};
+  // The iPhone tells the shared calendar itself while the app is closed.
+  if(nativeBackgroundFamily()){
+    sync.family=localStorage.getItem(FAMILY_KEY);sync.familyBridge=localStorage.getItem(FAMILY_BRIDGE_KEY);
+  }
   const visitEnabledIds = data.filter(h=>h.autoCompleteOnVisit && locationVisitSupported(h) && !(h.type === 'task' && isTaskDone(h))
     && habitPrefLocationIds(h,sortSettings.locations).length > 0).map(h=>h.hid);
   const visitLocationIds = [...new Set(data.filter(h=>visitEnabledIds.includes(h.hid))
@@ -1097,6 +1104,7 @@ function nativeBackgroundSnapshotKey(){
     typeof homePlannerDirtyKey==='function'?homePlannerDirtyKey(data):'',
     Boolean(sortSettings?.locationOptIn),
     localStorage.getItem(LOCATION_VISIT_STATE_KEY) || '',
+    nativeBackgroundFamily()?JSON.stringify([familyStore().seq,Object.keys(familyStore().outbox),familyBridge().planOf]):'',
     sharingOff?'':localStorage.getItem(SHARE_STATE_KEY),sharingOff?'':localStorage.getItem(AGENDA_DISPLAY_KEY),
     prefs.enabled,JSON.stringify([prefs.daily,prefs.weekly]),
     missedHideSignature(),
@@ -1751,7 +1759,7 @@ function initNativeReminders(){
       void refreshNativeBackgroundStatus(true).catch(()=>{});
     });
   });
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){nativeReminderLastSignature = '';nativeBackgroundStatusAt=0;queueNativeReminders();}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){nativeReminderLastSignature = '';nativeBackgroundStatusAt=0;queueNativeReminders();}else queueNativeBackgroundSnapshot();});
   window.addEventListener('focus',queueNativeReminders);
   // Covers edits received by clone reconciliation and same-plan provenance updates.
   // Completions stay cheap; placement/forecast work is cached after the first pass.
