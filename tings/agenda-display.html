@@ -6,126 +6,28 @@
 <meta name="color-scheme" content="light dark" />
 <meta name="referrer" content="no-referrer" />
 <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://habits-share.contactnabilkhan.workers.dev https://habits-share-staging.contactnabilkhan.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://habits-share.contactnabilkhan.workers.dev https://habits-share-staging.contactnabilkhan.workers.dev wss://habits-share.contactnabilkhan.workers.dev wss://habits-share-staging.contactnabilkhan.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<title>Shared display</title>
+<title>Link this device · Tings</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="./css/fonts.css" />
 <link rel="stylesheet" href="./css/agenda-display.css" />
 </head>
 <body>
-  <div class="agenda-page" id="agenda-page">
-    <header class="agenda-chrome">
-      <!-- The feed title stays in the DOM for assistive tech and render
-           checks, but the wall display is glanceable: the owner already knows
-           whose agenda this is, so it renders invisibly. -->
-      <h1 id="agenda-title" class="agenda-sr"></h1>
-      <div class="agenda-heading">
-        <time class="agenda-clock" id="agenda-clock" aria-label="Current time"></time>
-        <div class="agenda-heading-actions">
-          <button type="button" class="agenda-hide" id="agenda-hide" aria-label="Hide the agenda behind a night clock">
-            <span class="agenda-hide-icon" aria-hidden="true">◐</span>
-            <span class="agenda-hide-label">hide agenda</span>
-          </button>
-          <button type="button" class="agenda-more" id="agenda-more" aria-label="Display settings" title="Display settings" aria-haspopup="true" aria-expanded="false">
-            <span aria-hidden="true">⋯</span>
-          </button>
-          <div class="agenda-menu" id="agenda-menu" hidden>
-            <div class="agenda-menu-row" id="agenda-menu-fullscreen-row" hidden>
-              <span class="agenda-menu-label">display</span>
-              <div class="agenda-menu-options agenda-menu-options-single">
-                <button type="button" id="agenda-menu-fullscreen" aria-pressed="false">enter full screen</button>
-              </div>
-            </div>
-            <div class="agenda-menu-row">
-              <span class="agenda-menu-label">theme</span>
-              <div class="agenda-menu-options" role="group" aria-label="Theme">
-                <button type="button" data-theme-opt="light">light</button>
-                <button type="button" data-theme-opt="dark">dark</button>
-                <button type="button" data-theme-opt="system">system</button>
-              </div>
-            </div>
-            <div class="agenda-menu-row">
-              <span class="agenda-menu-label">text size</span>
-              <div class="agenda-menu-options agenda-font-steps" role="group" aria-label="Text size">
-                <button type="button" id="agenda-font-minus" aria-label="Decrease text size">−</button>
-                <span class="agenda-font-value" id="agenda-font-value">100%</span>
-                <button type="button" id="agenda-font-plus" aria-label="Increase text size">+</button>
-              </div>
-            </div>
-            <div class="agenda-menu-row">
-              <span class="agenda-menu-label">screen fit</span>
-              <div class="agenda-menu-options agenda-font-steps" role="group" aria-label="Screen fit">
-                <button type="button" id="agenda-fit-minus" aria-label="Squash vertically to cancel frame stretch">−</button>
-                <span class="agenda-font-value" id="agenda-fit-value">100%</span>
-                <button type="button" id="agenda-fit-plus" aria-label="Reduce vertical squash">+</button>
-              </div>
-            </div>
-            <div class="agenda-menu-row">
-              <span class="agenda-menu-label">privacy</span>
-              <div class="agenda-menu-options" role="group" aria-label="Agenda passcode">
-                <button type="button" id="agenda-passcode-set">add 4-digit passcode</button>
-                <button type="button" id="agenda-passcode-remove" hidden>remove</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="agenda-status">
-        <p class="agenda-date" id="agenda-date"></p>
-        <p class="agenda-ambient">
-          <span class="agenda-weather" id="agenda-weather" hidden></span>
-          <span id="agenda-updated">Connecting…</span>
-        </p>
-      </div>
-    </header>
-      <p id="agenda-banner" hidden></p>
-      <section class="agenda-enroll" id="agenda-enroll" hidden>
-      <h2>Pair this display</h2>
-      <p>In Tings on your phone, open Settings → Shared display → Scan display QR (not the Camera app), then enter the code below.</p>
-      <div class="agenda-pair-qr" id="agenda-pair-qr" aria-label="QR code for the owner phone"></div>
-      <span class="agenda-pair-label">code visible only on this display</span>
-      <strong class="agenda-pair-code" id="agenda-pair-code"></strong>
-      <p id="agenda-pair-expiry"></p>
-      <p id="agenda-enroll-status" role="status"></p>
-      <button type="button" id="agenda-pair-new" hidden>generate a fresh QR</button>
-    </section>
-    <main id="agenda-root"></main>
-    <button type="button" class="agenda-clear" id="agenda-clear">clear this display</button>
-  </div>
-  <div class="agenda-undo" id="agenda-undo" role="status" hidden>
-    <span id="agenda-undo-text"></span>
-    <button type="button" id="agenda-undo-button">undo</button>
-  </div>
-  <section class="agenda-wallpaper" id="agenda-wallpaper" aria-label="Agenda hidden. Tap three times to show it again." hidden tabindex="0">
-    <div class="agenda-wallpaper-glow" aria-hidden="true"></div>
-    <div class="agenda-wallpaper-clock">
-      <time id="agenda-wallpaper-time"></time>
-      <p id="agenda-wallpaper-date"></p>
-    </div>
-  </section>
-  <section class="agenda-passcode-modal" id="agenda-passcode-modal" role="dialog" aria-modal="true" aria-labelledby="agenda-passcode-title" hidden>
-    <div class="agenda-passcode-card">
-      <h2 id="agenda-passcode-title">Unlock agenda</h2>
-      <p id="agenda-passcode-status">Enter the 4-digit passcode.</p>
-      <label>
-        <span id="agenda-passcode-input-label">Passcode</span>
-        <input id="agenda-passcode-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-describedby="agenda-passcode-status" />
-      </label>
-      <label id="agenda-passcode-confirm-row" hidden>
-        <span>Confirm passcode</span>
-        <input id="agenda-passcode-confirm" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" />
-      </label>
-      <div class="agenda-passcode-actions">
-        <button type="button" id="agenda-passcode-cancel">cancel</button>
-        <button type="button" class="is-primary" id="agenda-passcode-submit">unlock</button>
-      </div>
-    </div>
-  </section>
+  <main id="agenda-enroll">
+    <h1>Link this device</h1>
+    <p>On your main device, open Tings → Settings → Use on two devices → Link another device. Scan this code, then type the number.</p>
+    <div id="agenda-pair-qr" aria-label="Code to scan with your main device"></div>
+    <strong id="agenda-pair-code"></strong>
+    <p id="agenda-pair-expiry"></p>
+    <p id="agenda-enroll-status" role="status"></p>
+    <button type="button" id="agenda-pair-new" hidden>new code</button>
+  </main>
   <script src="./js/agenda-display-boot.js"></script>
   <script src="./js/config.js"></script>
   <script src="./js/share-crypto.js"></script>
+  <script src="./js/share-live.js"></script>
   <script src="./js/share-client.js"></script>
   <script src="./lib/js/qrcode-generator.js"></script>
   <script src="./js/agenda-display.js"></script>

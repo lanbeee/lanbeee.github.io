@@ -34,7 +34,7 @@ const {chromium} = require('playwright');
     assert.ok(home[3],'latin-ext face loaded');
     assert.match(home[4],/Google Sans Flex/,'card text inherits the stack');
     await page.goto(base+'agenda-display.html');
-    await page.waitForSelector('.agenda-page');
+    await page.waitForSelector('#agenda-enroll');
     const share = await page.evaluate(async()=>{
       await document.fonts.load('16px "Google Sans Flex"','A');
       return [getComputedStyle(document.body).fontFamily,

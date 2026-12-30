@@ -791,7 +791,7 @@ function iosKeyboardGlideDescriptor(wrap){
     const dock = inner.querySelector('.feedback-actions');
     return dock ? {kind:'dock',wrap,panel:inner,target:dock} : null;
   }
-  if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet'){
+  if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'family-sheet'){
     const dock = [...inner.querySelectorAll(':scope > .manager-footer, :scope > .manager-bulk-bar')]
       .find(el=>!el.hidden && el.getClientRects().length);
     return dock ? {kind:'dock',wrap,panel:inner,target:dock} : null;
@@ -915,7 +915,8 @@ function updateKeyboardLift(){
   const settingsOpen = $('settings-sheet')?.classList.contains('open');
   const managerOpen = $('locations-manager-sheet')?.classList.contains('open')
     || $('weather-manager-sheet')?.classList.contains('open')
-    || $('busy-manager-sheet')?.classList.contains('open');
+    || $('busy-manager-sheet')?.classList.contains('open')
+    || $('family-sheet')?.classList.contains('open');
   const searchOpen = document.querySelector('.bottom-nav')?.classList.contains('search-open');
   const feedbackOpen = $('feedback-sheet')?.classList.contains('open');
   const compactSheetOpen = ['home-filter-sheet','calendar-filter-sheet','presence-picker-sheet','bulk-edit-sheet','bulk-batch-sheet','value-log-sheet'].some(id=>$(id)?.classList.contains('open'));
@@ -2146,7 +2147,7 @@ function closeSheet(id){
     // Reset after saving history (and after any slide-out) so a closing page
     // does not jump to the top while sliding off screen, and a warm reopen
     // avoids forcing a first layout on tap.
-    if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet'){
+    if(id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'family-sheet'){
       const body = wrap.querySelector('.manager-body');
       if(body)body.scrollTop = 0;
     }else if(id === 'weather-context-sheet' || id === 'slipped-sheet' || id === 'free-time-sheet'){
@@ -2202,7 +2203,7 @@ function closeSheet(id){
   wrap.style.zIndex = '';
   updateFullPageState();
   if(isFullPageSheet(id))suppressBottomNav(450);
-  if(id === 'presence-picker-sheet' || id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'snooze-sheet')syncSheetKeyboardLift();
+  if(id === 'presence-picker-sheet' || id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'family-sheet' || id === 'snooze-sheet')syncSheetKeyboardLift();
   if(exitInner){
     const modalRise = isModalRiseSheet(id);
     const dur = dragged?.duration || (modalRise ? SHEET_MODAL_DROP_DURATION : SHEET_POP_DURATION);
@@ -2407,7 +2408,7 @@ function isFullPageSheet(id){
   return $(id)?.classList.contains('home-page') || [
     'detail-sheet','privacy-sheet','overview-sheet','week-sheet','settings-sheet',
     'sample-habits-sheet','assistant-sheet','feedback-sheet','locations-manager-sheet',
-    'weather-manager-sheet','busy-manager-sheet'
+    'weather-manager-sheet','busy-manager-sheet','family-sheet'
   ].includes(id);
 }
 
@@ -3291,7 +3292,7 @@ document.addEventListener('tierchange',()=>{
     document.body.classList.remove('pane-active');
   }
   // Close any open full-page sheet or pane so we don't get stuck mid-transition.
-  ['detail-sheet','about-sheet','privacy-sheet','overview-sheet','settings-sheet','locations-manager-sheet','weather-manager-sheet','busy-manager-sheet','sample-habits-sheet','home-filter-sheet','calendar-filter-sheet'].forEach(id=>{
+  ['detail-sheet','about-sheet','privacy-sheet','overview-sheet','settings-sheet','locations-manager-sheet','weather-manager-sheet','busy-manager-sheet','family-sheet','sample-habits-sheet','home-filter-sheet','calendar-filter-sheet'].forEach(id=>{
     if ($(id).classList.contains('open')){
       $(id).classList.remove('open');
       $(id).style.zIndex = '';
@@ -3338,7 +3339,7 @@ document.addEventListener('keydown',e=>{
     plan.run();
     return;
   }
-  const modalIds = ['add-sheet','privacy-sheet','about-sheet','settings-sheet','locations-manager-sheet','weather-manager-sheet','busy-manager-sheet','sample-habits-sheet','overview-sheet','week-sheet','home-filter-sheet','calendar-filter-sheet','snooze-sheet','activity-sheet','day-capacity-sheet','day-logs-sheet','slipped-sheet','free-time-sheet','weather-context-sheet','assistant-sheet','feedback-sheet','bulk-batch-sheet','bulk-edit-sheet'];
+  const modalIds = ['add-sheet','privacy-sheet','about-sheet','settings-sheet','locations-manager-sheet','weather-manager-sheet','busy-manager-sheet','family-sheet','sample-habits-sheet','overview-sheet','week-sheet','home-filter-sheet','calendar-filter-sheet','snooze-sheet','activity-sheet','day-capacity-sheet','day-logs-sheet','slipped-sheet','free-time-sheet','weather-context-sheet','assistant-sheet','feedback-sheet','bulk-batch-sheet','bulk-edit-sheet'];
   const openModals = modalIds
     .map((id,index)=>({id,index,el:$(id)}))
     .filter(item=>item.el?.classList.contains('open'))
@@ -3358,6 +3359,7 @@ document.addEventListener('keydown',e=>{
     else if (id === 'locations-manager-sheet' && typeof closeLocationsManager === 'function') closeLocationsManager();
     else if (id === 'weather-manager-sheet' && typeof closeWeatherManager === 'function') closeWeatherManager();
     else if (id === 'busy-manager-sheet') closeBusyManager();
+    else if (id === 'family-sheet') familyBack();
     else if (id === 'about-sheet') closeSheet('about-sheet');
     else if (id === 'privacy-sheet') closeSheet('privacy-sheet');
     else if (id === 'sample-habits-sheet') closeSheet('sample-habits-sheet');

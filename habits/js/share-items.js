@@ -1,3 +1,9 @@
+// Handing one item to someone else by link. Store builds keep family and
+// two-device use but switch this off separately.
+function itemSharingConfigured(){
+  return globalThis.TingsNative?.itemSharingEnabled !== false && shareConfigured();
+}
+
 function portableShareDefinition(habit){
   if(!habit) return null;
   return {
@@ -38,8 +44,8 @@ function locationBundleForHabit(habit){
 }
 
 async function shareCurrentDetailItem(){
-  if(typeof detailIdx !== 'number' || !shareConfigured()){
-    if(typeof showToast === 'function') showToast(shareConfigured() ? 'open an item first' : 'sharing is not available in this build');
+  if(typeof detailIdx !== 'number' || !itemSharingConfigured()){
+    if(typeof showToast === 'function') showToast(itemSharingConfigured() ? 'open an item first' : 'sharing is not available in this build');
     return;
   }
   const habit = typeof load === 'function' ? load()[detailIdx] : null;
@@ -166,7 +172,7 @@ function parseItemShareFragment(hash){
 
 async function maybeClaimItemShareFromHash(){
   const invite = parseItemShareFragment(location.hash);
-  if(!invite || !shareConfigured()) return null;
+  if(!invite || !itemSharingConfigured()) return null;
   const claimed = await claimItemShare(invite.id, invite.contentKey, invite.claimSecret);
   try{ history.replaceState(null, '', location.pathname + location.search); }
   catch(_){}

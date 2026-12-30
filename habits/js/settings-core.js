@@ -364,6 +364,7 @@ function switchAddType(type){
 
 // Reset only for a fresh add/cancel. Type switches carry user edits forward.
 function applyAddDefaults(){
+  if(typeof familyResetAdd === 'function')familyResetAdd();
   // A fresh open (or completed/discard flow) always leaves batch mode.
   if(typeof exitBulkBatchMode === 'function')exitBulkBatchMode();
   resetAppointmentShortcut();

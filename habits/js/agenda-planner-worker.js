@@ -191,5 +191,6 @@ self.addEventListener('message',event=>{
   // newer request cannot replace the storage/settings globals underneath an
   // older in-flight build.
   const message = event.data || {};
+  if(message.family)return; // js/family-planner-worker.js answers these
   plannerQueue = plannerQueue.then(()=>runPlannerMessage(message));
 });

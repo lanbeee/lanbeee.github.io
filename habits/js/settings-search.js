@@ -40,7 +40,8 @@ const SETTINGS_SEARCH_ALIASES = {
   'theme-mode-seg':'theme dark light system mode',
   'settings-appearance-body':'theme dark light night mode font text size palette color colour sound compact',
   'settings-replica-chrome':'display bar clock sync lock paired screen',
-  'settings-agenda-body':'pair fridge tablet cast sync screen qr clone glance mirror',
+  'settings-family-body':'family people shared display fridge frame wall tablet screen wife husband partner kids child toddler household calendar chores',
+  'settings-agenda-body':'pair tablet sync qr clone second phone mirror',
   'settings-prayer-body':'prayer sunrise sunset dawn dusk salah namaz fajr',
   'setting-prayer-method':'prayer calculation convention method university',
   'prayer-madhab-seg':'asr school madhab hanafi shafi prayer standard later',
@@ -82,12 +83,6 @@ const SETTINGS_SEARCH_ALIAS_LABELS = {
   'color palette':'palette color colour swatch theme',
   'font size':'font text letters display size',
   'on each card':'card appearance minimal',
-  'feed title':'display feed name',
-  'sync style for the next display':'sync clone glance shared style',
-  'display reauthorization':'reauthorize qr expiry days scan',
-  'glance view compatibility':'glance scope compatibility hours activities',
-  'signed in displays':'paired devices displays list',
-  'pair a display':'pair qr scan display second screen',
   'calculation method':'prayer calculation convention university',
   'asr school madhab':'asr madhab hanafi shafi prayer school standard later'
 };

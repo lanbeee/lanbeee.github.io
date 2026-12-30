@@ -1,24 +1,21 @@
-// Full-app shared-display mode. A paired display owns a normal local Tings
-// database and planner; the encrypted agenda endpoint is only its replication
-// transport. This keeps the display useful while the owner phone is closed.
+// The second device of a personal clone. It has a normal local Tings database
+// and planner; the encrypted agenda endpoint only carries changes between the
+// two. This keeps it useful while the main device is closed.
 
 const REPLICA_DISPLAY_POLL_MS = 3 * 60 * 1000;
+const REPLICA_LIVE_CHECK_MS = 30 * 60 * 1000;
+const REPLICA_SEND_TOGETHER = 40;
+let _replicaRefreshedAt = 0;
 const REPLICA_DISPLAY_TIMEOUT_MS = 15 * 1000;
-const REPLICA_ACCESS_TIMEOUT_MS = 8 * 1000;
-const REPLICA_AGENDA_PUBLISH_DEBOUNCE_MS = 1200;
 const REPLICA_CHROME_HIDDEN_KEY = 'tings_replica_chrome_hidden_v1';
 let _replicaRefreshBusy = false;
 let _replicaFlushBusy = false;
 let _replicaPull = null;
 let _replicaClockTimer = null;
 let _replicaPollTimer = null;
-let _replicaAccessCheckBusy = false;
 let _replicaChromeBound = false;
 let _replicaLastPull = null;
-let _replicaAgendaPublishTimer = null;
-let _replicaAgendaPublishBusy = false;
-let _replicaAgendaPublishQueued = false;
-let _pendingReplicaAgendaWeek = null;
+let _replicaStatusText = '';
 
 function replicaLastPullSummary(){
   return _replicaLastPull;
@@ -27,13 +24,6 @@ function replicaLastPullSummary(){
 function noteReplicaPull(reason, details){
   _replicaLastPull = { at:Date.now(), reason, ...(details || {}) };
   if(typeof tingsShareLog === 'function') tingsShareLog(`replica.pull.${reason}`, _replicaLastPull);
-}
-
-// Pairing grants clone access before the first library has been installed.
-// Saves in that interval must already queue edits; waiting for replicaMode
-// lets the first poll erase imports made just after pairing.
-function replicaDeviceIsClone(enrolled){
-  return Boolean(enrolled && (enrolled.replicaMode || enrolled.syncMode) === 'clone');
 }
 
 function replicaEnrollmentActive(){
@@ -88,43 +78,15 @@ function forgetReplicaDisplaySession(){
 }
 
 function endReplicaDisplayAuthorization(){
+  // A clone is someone's working planner. Losing the link must never look like
+  // losing the plans, so it stays in the app and says what happened.
+  const enrolled = replicaEnrollment();
+  if(enrolled && enrolled.replicaMode){
+    leaveCloneLocally('unlinked');
+    return;
+  }
   forgetReplicaDisplaySession();
   location.replace('agenda-display.html');
-}
-
-// Cheap credential check used when a 401 should sign the clone out without
-// waiting on a full library download. Idle traffic stays on the existing
-// 3-minute snapshot poll; this is not a second heartbeat.
-async function checkReplicaDisplayAccess(){
-  if(_replicaAccessCheckBusy || navigator.onLine === false)return false;
-  const enrolled = replicaEnrollment();
-  if(!enrolled || !enrolled.feedId || !enrolled.deviceCredential)return false;
-  _replicaAccessCheckBusy = true;
-  try{
-    await shareFetch(`/v1/agendas/${enrolled.feedId}/display-access`,{
-      credential:enrolled.deviceCredential,
-      timeoutMs:REPLICA_ACCESS_TIMEOUT_MS
-    });
-    return true;
-  }catch(error){
-    if(error && (error.status === 401 || error.status === 410)){
-      endReplicaDisplayAuthorization();
-      return false;
-    }
-    // Rolling deployment: an older Worker does not have the lightweight GET
-    // yet. The normal snapshot poll remains the compatibility fallback.
-    if(!(error && (error.status === 404 || error.status === 405))){
-      if(typeof tingsShareLog === 'function'){
-        tingsShareLog('replica.access_check.error', {
-          error:typeof tingsShareErrorSummary === 'function'
-            ? tingsShareErrorSummary(error) : String(error && error.message || error)
-        });
-      }
-    }
-    return false;
-  }finally{
-    _replicaAccessCheckBusy = false;
-  }
 }
 
 function replicaLogFingerprint(log){
@@ -153,14 +115,6 @@ function replicaActualLogs(habit){
   return (Array.isArray(habit && habit.logs) ? habit.logs : []).filter(replicaLogIsActual);
 }
 
-function replicaDeviceBlocksCompletion(hid){
-  if(!replicaDisplayRequested()) return false;
-  const enrolled = replicaEnrollment();
-  if(!enrolled || replicaDeviceIsClone(enrolled)) return false;
-  const binding = enrolled.replicaRows && hid && enrolled.replicaRows[hid];
-  return Boolean(binding && binding.access === 'view');
-}
-
 // Give every completion created on the replica a durable identity before
 // save() writes it. Habit timestamps are deliberately snapped to a day/window
 // boundary, so content alone cannot distinguish two equal-sized chunks.
@@ -169,7 +123,7 @@ function stampReplicaCompletionIds(previous,next,enrolled){
     .filter(h=>h && h.hid).map(h=>[h.hid,replicaActualLogs(h)]));
   for(const habit of (Array.isArray(next) ? next : [])){
     const binding = enrolled && enrolled.replicaRows && habit && enrolled.replicaRows[habit.hid];
-    if(!binding || binding.access !== 'complete' || !Array.isArray(habit.logs)) continue;
+    if(!binding || !Array.isArray(habit.logs)) continue;
     const prior = priorByHid.get(habit.hid) || [];
     const used = new Set();
     const priorByOperation = new Map();
@@ -253,6 +207,7 @@ function adoptLiveReplicaQueues(enrolled){
     ...(live.replicaPendingCompletions && typeof live.replicaPendingCompletions === 'object'
       ? live.replicaPendingCompletions : {})
   };
+  enrolled.replicaPendingChanges = {...(enrolled.replicaPendingChanges || {}),...(live.replicaPendingChanges || {})};
   return enrolled;
 }
 
@@ -302,6 +257,11 @@ function applyReplicaSnapshotReceipts(enrolled,replica){
       acknowledgedIds.add(pending.operationId);
     }
   }
+  for(const operationId of Object.keys(enrolled.replicaPendingChanges || {})){
+    if(!receipts.has(operationId)) continue;
+    delete enrolled.replicaPendingChanges[operationId];
+    acknowledgedIds.add(operationId);
+  }
   enrolled.replicaPendingCompletions = pendingCompletions;
   enrolled.replicaPendingDefinitions = pendingDefinitions;
   enrolled.replicaOutbox = (Array.isArray(enrolled.replicaOutbox) ? enrolled.replicaOutbox : [])
@@ -313,9 +273,7 @@ function replicaCompletionBinding(enrolled,hid){
   if(!enrolled || !hid) return null;
   if(!enrolled.replicaRows || typeof enrolled.replicaRows !== 'object') enrolled.replicaRows = {};
   const existing = enrolled.replicaRows[hid];
-  if(existing && existing.access === 'view') return existing;
   if(existing && /^[0-9a-f]{16}$/.test(String(existing.rowId || ''))) return existing;
-  if(!replicaDeviceIsClone(enrolled)) return existing || null;
   const pending = enrolled.replicaPendingDefinitions && enrolled.replicaPendingDefinitions[hid];
   const fromPending = String(pending && pending.rowId || '');
   const fromExisting = String(existing && existing.rowId || '');
@@ -325,7 +283,6 @@ function replicaCompletionBinding(enrolled,hid){
   if(pending) pending.rowId = rowId;
   const binding = {
     rowId,
-    access:'complete',
     definitionHash:String((pending && pending.definitionHash) || (existing && existing.definitionHash) || '')
   };
   enrolled.replicaRows[hid] = binding;
@@ -334,7 +291,7 @@ function replicaCompletionBinding(enrolled,hid){
 
 function queueReplicaCompletion(enrolled,habit,log,binding){
   const key = replicaLogKey(log);
-  if(!key || !habit || !habit.hid || !binding || binding.access !== 'complete') return false;
+  if(!key || !habit || !habit.hid || !binding) return false;
   const existingOperationId = replicaLogOperationId(log);
   if(existingOperationId && replicaOwnOperationIds(enrolled).has(existingOperationId)) return false;
   const outbox = Array.isArray(enrolled.replicaOutbox) ? enrolled.replicaOutbox.slice() : [];
@@ -356,7 +313,9 @@ function queueReplicaCompletion(enrolled,habit,log,binding){
     scheduledDay,
     start:Number(log && log.start) || 0,
     completedAt,
-    createdAt:Date.now()
+    createdAt:Date.now(),
+    // A clone's entry is kept exactly as it was logged, value and note included.
+    log:normalizeLogs([log])[0] || null
   });
   pendingCompletions[operationId] = {hid:habit.hid,logKey:key};
   enrolled.replicaOutbox = unionReplicaOps(outbox,[]);
@@ -364,55 +323,43 @@ function queueReplicaCompletion(enrolled,habit,log,binding){
   return true;
 }
 
-function foldReplicaLocalLogs(habits,localById,acknowledgedLogKeys,pendingCompletions){
+// `history` says how far the main device's copy can be trusted: 'full', 'recent'
+// (its oldest entries were trimmed to fit), or '' from an older version.
+function foldReplicaLocalLogs(habits,localById,acknowledgedLogKeys,pendingCompletions,history = ''){
   const pending = pendingCompletions && typeof pendingCompletions === 'object' ? pendingCompletions : {};
   for(const habit of habits){
     const previous = localById.get(habit.hid);
     const logs = Array.isArray(habit.logs) ? habit.logs.slice() : [];
     const known = new Set(logs.map(replicaLogKey));
+    const actual = logs.filter(replicaLogIsActual).map(logTime);
+    const coveredFrom = history === 'full' ? 0
+      : (history === 'recent' && actual.length ? Math.min(...actual) : Infinity);
     const incomingOpIds = new Set(logs.map(log=>log && typeof log === 'object' ? String(log.operationId || '') : '').filter(Boolean));
     for(const log of replicaActualLogs(previous)){
       const key = replicaLogKey(log);
-      if(acknowledgedLogKeys.has(`${habit.hid}|${key}`)) continue;
+      if(known.has(key) || acknowledgedLogKeys.has(`${habit.hid}|${key}`)) continue;
       const pendingOp = Object.keys(pending).find(operationId=>{
         const item = pending[operationId];
         return item && item.hid === habit.hid && item.logKey === key;
       });
       if(pendingOp && incomingOpIds.has(pendingOp)) continue;
+      // An entry missing from the period the main device sent was removed
+      // there, unless this device has yet to report it.
+      if(!pendingOp && logTime(log) >= coveredFrom) continue;
       if(key && !known.has(key)){ logs.push(log); known.add(key); }
     }
     habit.logs = logs;
   }
 }
 
-// Shared-items definitions are single-writer. Personal clone is the same
-// logical owner on two devices, so its definition edits pass through and are
-// queued below alongside completions. View-only shared items keep owner logs.
+// The first save can come before the first library has been installed (an import
+// just after linking): it is queued like any other, so the first poll does not
+// erase it.
 function beforeReplicaDeviceDataSave(previous,next){
   if(!replicaDisplayRequested()) return next;
   const enrolled = replicaEnrollment();
   if(!enrolled || !enrolled.replicaRows) return next;
-  if(replicaDeviceIsClone(enrolled)) return stampReplicaCompletionIds(previous,next,enrolled);
-  const prior = new Map((Array.isArray(previous) ? previous : []).filter(h=>h && h.hid).map(h=>[h.hid,h]));
-  const output = [];
-  for(const candidate of (Array.isArray(next) ? next : [])){
-    const binding = candidate && enrolled.replicaRows[candidate.hid];
-    const owned = binding && prior.get(candidate.hid);
-    if(!owned){ output.push(candidate); continue; }
-    const allowLogs = binding.access !== 'view';
-    output.push({
-      ...owned,
-      logs:allowLogs && Array.isArray(candidate.logs) ? candidate.logs : (Array.isArray(owned.logs) ? owned.logs : []),
-      lastLog:allowLogs ? candidate.lastLog : owned.lastLog,
-      snoozedUntil:candidate.snoozedUntil
-    });
-  }
-  // A replica-side delete is also a definition edit: restore it. Only the
-  // owner can delete or unshare, which arrives through mergeReplicaSnapshot.
-  for(const [hid,habit] of prior){
-    if(enrolled.replicaRows[hid] && !output.some(item=>item && item.hid === hid)) output.push(habit);
-  }
-  return stampReplicaCompletionIds(previous,output,enrolled);
+  return stampReplicaCompletionIds(previous,next,enrolled);
 }
 
 // Called by save(). Only newly-added actual logs become outbound operations;
@@ -436,55 +383,55 @@ function onReplicaDeviceDataSaved(previous,next){
   enrolled.replicaPendingDefinitions = pendingDefinitions;
   enrolled.replicaPendingCompletions = pendingCompletions;
   const nextById = new Map((Array.isArray(next) ? next : []).filter(h=>h && h.hid).map(h=>[h.hid,h]));
-  if(replicaDeviceIsClone(enrolled)){
-    const previousById = new Map((Array.isArray(previous) ? previous : []).filter(h=>h && h.hid).map(h=>[h.hid,h]));
-    for(const [hid,habit] of nextById){
-      const prior = previousById.get(hid);
-      const beforeHash = prior ? replicaHabitDefinitionHash(prior) : '';
-      const afterHash = replicaHabitDefinitionHash(habit);
-      if(beforeHash === afterHash) continue;
-      const operationId = shareRandomHex(16);
-      const binding = enrolled.replicaRows[hid];
-      const pending = pendingDefinitions[hid];
-      const baseDefinitionHash = pending
-        ? pending.baseDefinitionHash
-        : String(binding && binding.definitionHash || beforeHash || '');
-      const rowId = String(binding && binding.rowId || pending && pending.rowId || shareRandomHex(8));
-      const operation = {
-        operationId,hid,action:'upsert',habit:replicaHabitDefinition(habit),
-        definitionHash:afterHash,baseDefinitionHash,rowId,createdAt:Date.now()
-      };
-      pendingDefinitions[hid] = operation;
-      enrolled.replicaRows[hid] = {rowId,access:'complete',definitionHash:afterHash};
-      for(let i=outbox.length-1;i>=0;i--){
-        if(outbox[i] && outbox[i].kind === 'definition' && outbox[i].hid === hid) outbox.splice(i,1);
-      }
-      outbox.push({...operation,kind:'definition'});
+  const previousById = new Map((Array.isArray(previous) ? previous : []).filter(h=>h && h.hid).map(h=>[h.hid,h]));
+  for(const [hid,habit] of nextById){
+    const prior = previousById.get(hid);
+    const beforeHash = prior ? replicaHabitDefinitionHash(prior) : '';
+    const afterHash = replicaHabitDefinitionHash(habit);
+    if(beforeHash === afterHash) continue;
+    const operationId = shareRandomHex(16);
+    const binding = enrolled.replicaRows[hid];
+    const pending = pendingDefinitions[hid];
+    const baseDefinitionHash = pending
+      ? pending.baseDefinitionHash
+      : String(binding && binding.definitionHash || beforeHash || '');
+    const rowId = String(binding && binding.rowId || pending && pending.rowId || shareRandomHex(8));
+    const operation = {
+      operationId,hid,action:'upsert',habit:replicaHabitDefinition(habit),
+      definitionHash:afterHash,baseDefinitionHash,rowId,createdAt:Date.now(),
+      ...(prior ? {changed:[...new Set([...(pending && pending.changed || []),...cloneChangedFields(prior,habit)])]} : {})
+    };
+    pendingDefinitions[hid] = operation;
+    enrolled.replicaRows[hid] = {rowId,definitionHash:afterHash};
+    for(let i=outbox.length-1;i>=0;i--){
+      if(outbox[i] && outbox[i].kind === 'definition' && outbox[i].hid === hid) outbox.splice(i,1);
     }
-    for(const [hid,prior] of previousById){
-      if(nextById.has(hid)) continue;
-      const binding = enrolled.replicaRows[hid];
-      const existingPending = pendingDefinitions[hid];
-      const operation = {
-        operationId:shareRandomHex(16),hid,action:'delete',
-        definitionHash:'',
-        baseDefinitionHash:existingPending
-          ? existingPending.baseDefinitionHash
-          : String(binding && binding.definitionHash || replicaHabitDefinitionHash(prior)),
-        rowId:String(binding && binding.rowId || shareRandomHex(8)),
-        createdAt:Date.now()
-      };
-      pendingDefinitions[hid] = operation;
-      for(let i=outbox.length-1;i>=0;i--){
-        if(outbox[i] && outbox[i].kind === 'definition' && outbox[i].hid === hid) outbox.splice(i,1);
-      }
-      outbox.push({...operation,kind:'definition'});
+    outbox.push({...operation,kind:'definition'});
+  }
+  for(const [hid,prior] of previousById){
+    if(nextById.has(hid)) continue;
+    const binding = enrolled.replicaRows[hid];
+    const existingPending = pendingDefinitions[hid];
+    const operation = {
+      operationId:shareRandomHex(16),hid,action:'delete',
+      definitionHash:'',
+      baseDefinitionHash:existingPending
+        ? existingPending.baseDefinitionHash
+        : String(binding && binding.definitionHash || replicaHabitDefinitionHash(prior)),
+      rowId:String(binding && binding.rowId || shareRandomHex(8)),
+      createdAt:Date.now()
+    };
+    pendingDefinitions[hid] = operation;
+    for(let i=outbox.length-1;i>=0;i--){
+      if(outbox[i] && outbox[i].kind === 'definition' && outbox[i].hid === hid) outbox.splice(i,1);
     }
+    outbox.push({...operation,kind:'definition'});
   }
   enrolled.replicaOutbox = unionReplicaOps(outbox,[]);
+  queueCloneActivity(enrolled,previousById,nextById);
   for(const habit of (Array.isArray(next) ? next : [])){
     const binding = replicaCompletionBinding(enrolled,habit && habit.hid);
-    if(!binding || binding.access !== 'complete') continue;
+    if(!binding) continue;
     const known = before.get(habit.hid) || new Set();
     for(const log of replicaActualLogs(habit)){
       const key = replicaLogKey(log);
@@ -493,16 +440,23 @@ function onReplicaDeviceDataSaved(previous,next){
     }
   }
   writeReplicaEnrollment(enrolled);
-  void flushReplicaOutbox();
+  replicaSyncSoon();
 }
 
-async function sendReplicaOperation(enrolled,op,revision){
-  const isDefinition = op.kind === 'definition';
-  const payload = isDefinition
+async function sealReplicaOperation(enrolled,op,revision){
+  const isChange = op.kind === 'activity' || op.kind === 'settings';
+  const isDefinition = op.kind === 'definition' || isChange;
+  const payload = isChange
+    ? {
+        schemaVersion:1,action:op.action,operationId:op.operationId,rowId:op.rowId,hid:op.hid || '',
+        change:op.change,changes:op.changes,createdAt:op.createdAt
+      }
+    : isDefinition
     ? {
         schemaVersion:1,action:op.action,operationId:op.operationId,
         rowId:op.rowId,hid:op.hid,habit:op.action === 'upsert' ? op.habit : undefined,
-        baseDefinitionHash:op.baseDefinitionHash || ''
+        baseDefinitionHash:op.baseDefinitionHash || '',
+        changed:op.changed,createdAt:op.createdAt
       }
     : {
         schemaVersion:1,action:'complete',operationId:op.operationId,rowId:op.rowId,
@@ -511,7 +465,8 @@ async function sendReplicaOperation(enrolled,op,revision){
         scheduleOptionId:op.scheduleOptionId || '',
         scheduledDay:op.scheduledDay || '',
         start:Number(op.start) || null,
-        completedAt:Number(op.completedAt) || Number(op.createdAt) || Date.now()
+        completedAt:Number(op.completedAt) || Number(op.createdAt) || Date.now(),
+        ...(op.log ? {log:op.log} : {})
       };
   const encryptionKey = isDefinition ? enrolled.replicaKey : enrolled.contentKey;
   const envelope = await shareEncrypt(encryptionKey,payload,{
@@ -519,11 +474,18 @@ async function sendReplicaOperation(enrolled,op,revision){
     recordKind:isDefinition ? 'agenda_definition' : 'agenda_completion',
     objectId:enrolled.feedId,revision,operationId:op.operationId,logId:op.rowId
   });
-  await shareFetch(`/v1/agendas/${enrolled.feedId}/${isDefinition ? 'definitions' : 'completions'}`,{
-    method:'POST',credential:enrolled.deviceCredential,
-    body:isDefinition ? {definition:envelope} : {completion:envelope},
-    timeoutMs:REPLICA_DISPLAY_TIMEOUT_MS
+  return isDefinition ? {action:'definitions',body:{definition:envelope}} : {action:'completions',body:{completion:envelope}};
+}
+function postReplicaOperation(enrolled,request){
+  return shareFetch(`/v1/agendas/${enrolled.feedId}/${request.action}`,{
+    method:'POST',credential:enrolled.deviceCredential,body:request.body,timeoutMs:REPLICA_DISPLAY_TIMEOUT_MS
   });
+}
+
+// One by itself: the installed app sends a tick from a notification while Tings
+// is closed (native/completion-runner.js).
+async function sendReplicaOperation(enrolled,op,revision){
+  return postReplicaOperation(enrolled,await sealReplicaOperation(enrolled,op,revision));
 }
 
 async function flushReplicaOutbox(){
@@ -536,42 +498,46 @@ async function flushReplicaOutbox(){
   try{
     while(true){
       enrolled = replicaEnrollment() || enrolled;
-      const op = (Array.isArray(enrolled.replicaOutbox) ? enrolled.replicaOutbox : [])
-        .find(item=>item && item.operationId && !skipped.has(item.operationId));
-      if(!op) break;
+      // Everything waiting is one message over an open connection.
+      const together = typeof shareLiveUp === 'function' && shareLiveUp(`/v1/agendas/${enrolled.feedId}`) ? REPLICA_SEND_TOGETHER : 1;
+      const ops = (Array.isArray(enrolled.replicaOutbox) ? enrolled.replicaOutbox : [])
+        .filter(item=>item && item.operationId && !skipped.has(item.operationId)).slice(0,together);
+      if(!ops.length) break;
       const revision = Number(enrolled.meta && enrolled.meta.revision);
-      const currentBinding = enrolled.replicaRows && enrolled.replicaRows[op.hid];
-      if(currentBinding && currentBinding.rowId) op.rowId = currentBinding.rowId;
-      if(!Number.isInteger(revision) || revision < 1 || !/^[0-9a-f]{16}$/.test(String(op.rowId || ''))) break;
-      try{
-        await sendReplicaOperation(enrolled,op,revision);
-      }catch(error){
-        if(error && error.status === 429){
-          updateReplicaSyncStatus('changes queued · will retry');
-          break;
-        }
-        if(error && (error.status === 413 || error.status === 404)){
-          skipped.add(op.operationId);
-          updateReplicaSyncStatus('offline · changes queued');
-          continue;
-        }
-        if(error && error.status === 409){
-          staleAttempts += 1;
-          if(staleAttempts > 3){
-            skipped.add(op.operationId);
-            updateReplicaSyncStatus('offline · changes queued');
-            continue;
-          }
-          await pullReplicaSnapshot();
-          continue;
-        }
-        throw error;
+      for(const op of ops){
+        const currentBinding = enrolled.replicaRows && enrolled.replicaRows[op.hid];
+        if(currentBinding && currentBinding.rowId) op.rowId = currentBinding.rowId;
       }
-      enrolled = replicaEnrollment() || enrolled;
-      enrolled.replicaOutbox = (enrolled.replicaOutbox || []).filter(item=>item.operationId !== op.operationId);
-      writeReplicaEnrollment(enrolled);
-      staleAttempts = 0;
-      updateReplicaSyncStatus('synced');
+      if(!Number.isInteger(revision) || revision < 1 || !/^[0-9a-f]{16}$/.test(String(ops[0].rowId || ''))) break;
+      noteReplicaAsked(enrolled.feedId,true);
+      const ready = await Promise.all(ops.map(op=>sealReplicaOperation(enrolled,op,revision)));
+      const thanks = together > 1 ? acknowledgeReplicaOperations(enrolled) : null;
+      const results = await Promise.all(ready.map(request=>postReplicaOperation(enrolled,request).then(()=>null,error=>error)));
+      if(thanks) await thanks;
+      const done = new Set();
+      let stale = false, full = false, failed = null;
+      ops.forEach((op,at)=>{
+        const error = results[at];
+        if(!error) done.add(op.operationId);
+        else if(error.status === 429) full = true;
+        else if(error.status === 413 || error.status === 404) skipped.add(op.operationId);
+        else if(error.status === 409){ stale = true; if(staleAttempts >= 3) skipped.add(op.operationId); }
+        else failed = failed || error;
+      });
+      if(done.size){
+        enrolled = replicaEnrollment() || enrolled;
+        enrolled.replicaOutbox = (enrolled.replicaOutbox || []).filter(item=>!done.has(item.operationId));
+        writeReplicaEnrollment(enrolled);
+        staleAttempts = 0;
+        updateReplicaSyncStatus('synced');
+      }
+      if(failed) throw failed;
+      if(full){ updateReplicaSyncStatus('changes queued · will retry'); break; }
+      if(skipped.size) updateReplicaSyncStatus('offline · changes queued');
+      if(stale){
+        staleAttempts += 1;
+        if(staleAttempts <= 3) await pullReplicaSnapshot();
+      }
     }
   }catch(error){
     updateReplicaSyncStatus(error && (error.status === 401 || error.status === 410) ? 'authorization expired' : 'offline · changes queued');
@@ -592,19 +558,11 @@ function mergeReplicaSnapshot(replica,enrolled){
     incomingIds.add(habit.hid);
     replicaRows[habit.hid] = {
       rowId:item.rowId,
-      access:item.access === 'view' ? 'view' : 'complete',
       definitionHash:String(item.definitionHash || replicaHabitDefinitionHash(habit))
     };
-    return [{
-      ...habit,logs:Array.isArray(habit.logs) ? habit.logs.slice() : [],
-      showOnSharedDisplay:replica.mode === 'clone' ? habit.showOnSharedDisplay : true,
-      allowSharedDisplayCompletion:replica.mode === 'clone'
-        ? habit.allowSharedDisplayCompletion
-        : item.access !== 'view'
-    }];
+    return [{ ...habit,logs:Array.isArray(habit.logs) ? habit.logs.slice() : [] }];
   });
   function applyClonePending(localById){
-    if(replica.mode !== 'clone') return;
     const byId = new Map(incoming.map(h=>[h.hid,h]));
     for(const [hid,pending] of Object.entries(enrolled.replicaPendingDefinitions || {})){
       if(!pending) continue;
@@ -613,11 +571,19 @@ function mergeReplicaSnapshot(replica,enrolled){
         continue;
       }
       const localHabit = localById.get(hid);
-      if(localHabit) byId.set(hid,localHabit);
+      const published = byId.get(hid);
+      if(localHabit && published && Array.isArray(pending.changed)){
+        // Only the edited fields wait for confirmation; the rest stays current.
+        const definition = replicaHabitDefinition(localHabit), merged = {...published};
+        for(const field of pending.changed){
+          if(Object.prototype.hasOwnProperty.call(definition,field)) merged[field] = definition[field];
+          else delete merged[field];
+        }
+        byId.set(hid,merged);
+      }else if(localHabit) byId.set(hid,localHabit);
       if(!replicaRows[hid] && /^[0-9a-f]{16}$/.test(String(pending.rowId || ''))){
         replicaRows[hid] = {
           rowId:pending.rowId,
-          access:'complete',
           definitionHash:String(pending.definitionHash || '')
         };
       }
@@ -626,48 +592,25 @@ function mergeReplicaSnapshot(replica,enrolled){
   }
   const local = load();
   const localById = new Map(local.filter(h=>h && h.hid).map(h=>[h.hid,h]));
-  foldReplicaLocalLogs(incoming,localById,acknowledgedLogKeys,enrolled.replicaPendingCompletions);
+  const history = replica.fullHistory !== true ? '' : (replica.historyTruncated ? 'recent' : 'full');
+  foldReplicaLocalLogs(incoming,localById,acknowledgedLogKeys,enrolled.replicaPendingCompletions,history);
   applyClonePending(localById);
-  const previouslyShared = new Set(Object.keys(enrolled.replicaRows || {}));
-  const pendingAtMerge = enrolled.replicaPendingDefinitions && typeof enrolled.replicaPendingDefinitions === 'object'
-    ? enrolled.replicaPendingDefinitions
-    : {};
-  const unpublishedLocal = hid=>{
-    const pending = pendingAtMerge[hid];
-    return Boolean(pending && pending.action === 'upsert' && !incomingIds.has(hid));
-  };
-  let privateLocal = replica.mode === 'selected'
-    ? local.filter(h=>h && !incomingIds.has(h.hid) && (!previouslyShared.has(h.hid) || unpublishedLocal(h.hid)))
-    : [];
   const latest = load();
   const latestById = new Map(latest.filter(h=>h && h.hid).map(h=>[h.hid,h]));
-  foldReplicaLocalLogs(incoming,latestById,acknowledgedLogKeys,enrolled.replicaPendingCompletions);
+  foldReplicaLocalLogs(incoming,latestById,acknowledgedLogKeys,enrolled.replicaPendingCompletions,history);
   adoptLiveReplicaQueues(enrolled);
   acknowledgedLogKeys = applyReplicaSnapshotReceipts(enrolled,replica);
   applyClonePending(latestById);
-  if(replica.mode === 'selected'){
-    privateLocal = latest.filter(h=>h && !incomingIds.has(h.hid) && (!previouslyShared.has(h.hid) || unpublishedLocal(h.hid)));
-    const privateIds = new Set(privateLocal.map(h=>h && h.hid).filter(Boolean));
-    enrolled.replicaOutbox = (Array.isArray(enrolled.replicaOutbox) ? enrolled.replicaOutbox : [])
-      .filter(op=>op && op.kind !== 'definition' && !privateIds.has(op.hid));
-    enrolled.replicaPendingDefinitions = {};
-    const pendingCompletions = enrolled.replicaPendingCompletions && typeof enrolled.replicaPendingCompletions === 'object'
-      ? enrolled.replicaPendingCompletions
-      : {};
-    enrolled.replicaPendingCompletions = Object.fromEntries(
-      Object.entries(pendingCompletions).filter(([,pending])=>pending && !privateIds.has(pending.hid))
-    );
-    writeReplicaEnrollment(enrolled);
-  }
   enrolled.replicaRows = replicaRows;
   enrolled.replicaMode = replica.mode;
   enrolled.definitionOwnerId = replica.definitionOwnerId || null;
   enrolled.replicaTruncated = Boolean(replica.truncated);
-  const mergedHabits = normalize([...privateLocal,...incoming]);
+  const sharedSettings = reapplyClonePendingChanges(enrolled,incoming,sharedReplicaSettings(replica.settings));
+  const mergedHabits = normalize(incoming);
   for(const habit of mergedHabits){
     if(incomingIds.has(habit.hid)) continue;
     const binding = replicaCompletionBinding(enrolled,habit && habit.hid);
-    if(!binding || binding.access !== 'complete') continue;
+    if(!binding) continue;
     for(const log of replicaActualLogs(habit)){
       if(acknowledgedLogKeys.has(`${habit.hid}|${replicaLogKey(log)}`)) continue;
       queueReplicaCompletion(enrolled,habit,log,binding);
@@ -679,20 +622,15 @@ function mergeReplicaSnapshot(replica,enrolled){
   // replayed as new completions.
   Storage.writeRaw(KEY,JSON.stringify(mergedHabits));
   bumpPlannerDataRevision();
-  if(replica.mode === 'clone' && replica.settings){
-    // Only shared registries (places, busy times, weather profiles, home city)
-    // install from the owner payload. Every other setting is device-local, so
-    // the phone's theme or planner choice never overwrites this installation's.
-    const shared = typeof sharedReplicaSettings === 'function'
-      ? sharedReplicaSettings(replica.settings)
-      : null;
-    if(shared){
-      Storage.write(SORT_SETTINGS_KEY,{ ...loadSortSettings(),...shared });
-      sortSettings = loadSortSettings();
-      if(typeof syncSettingsControls === 'function') syncSettingsControls();
-      applyAppearanceSettings();
-      if(typeof refreshWeatherForecast === 'function') void refreshWeatherForecast();
-    }
+  // Only shared registries (places, busy times, weather profiles, home city)
+  // are taken over. Every other setting belongs to this device, so the phone's
+  // theme or planner choice never overwrites the one here.
+  if(replica.settings && sharedSettings){
+    Storage.write(SORT_SETTINGS_KEY,{ ...loadSortSettings(),...sharedSettings });
+    sortSettings = loadSortSettings();
+    if(typeof syncSettingsControls === 'function') syncSettingsControls();
+    applyAppearanceSettings();
+    if(typeof refreshWeatherForecast === 'function') void refreshWeatherForecast();
   }
   enrolled.replicaRows = replicaRows;
   adoptLiveReplicaQueues(enrolled);
@@ -700,8 +638,13 @@ function mergeReplicaSnapshot(replica,enrolled){
   writeReplicaEnrollment(enrolled);
 }
 
-async function pullReplicaSnapshot(){
-  if(_replicaPull) return _replicaPull;
+// heard: what the relay passed on by itself, so there is nothing to ask for.
+async function pullReplicaSnapshot(heard){
+  if(_replicaPull){
+    if(!heard) return _replicaPull;
+    await _replicaPull.catch(()=>{});
+    return pullReplicaSnapshot(heard);
+  }
   _replicaPull = (async()=>{
     let enrolled = replicaEnrollment();
     if(!enrolled || !enrolled.deviceCredential || !enrolled.contentKey){
@@ -711,9 +654,16 @@ async function pullReplicaSnapshot(){
       });
       return null;
     }
-    const result = await shareFetch(shareAgendaFeedPath(enrolled.feedId,{ library:true }),{
-      credential:enrolled.deviceCredential,timeoutMs:REPLICA_DISPLAY_TIMEOUT_MS
-    });
+    let result = {body:heard};
+    if(!heard){
+      noteReplicaAsked(enrolled.feedId);
+      const thanks = acknowledgeReplicaOperations(enrolled);
+      result = await shareFetch(shareAgendaFeedPath(enrolled.feedId,{ library:true }),{
+        credential:enrolled.deviceCredential,timeoutMs:REPLICA_DISPLAY_TIMEOUT_MS
+      });
+      await thanks;
+      if(result.live && typeof shareLiveHeard === 'function') shareLiveHeard(`/v1/agendas/${enrolled.feedId}`,true);
+    }else if(Number(heard.revision) < Number(enrolled.meta && enrolled.meta.revision)) return null;
     if(result.body && result.body.pairingId && result.body.pairingId !== enrolled.pairingId){
       noteReplicaPull('pairing_mismatch', {
         local:typeof tingsShareIdTail === 'function' ? tingsShareIdTail(enrolled.pairingId) : null,
@@ -750,7 +700,6 @@ async function pullReplicaSnapshot(){
     if(!projection || !replica || Number(replica.schemaVersion) !== 1){
       noteReplicaPull('no_library', {
         revision:Number(result.body.revision) || 0,
-        days:projection && Array.isArray(projection.days) ? projection.days.length : 0,
         hasPlainReplica:Boolean(projection && projection.replica),
         replicaEnvelope:typeof tingsShareEnvelopeSummary === 'function'
           ? tingsShareEnvelopeSummary(result.body.replica || (projection && projection.replicaEnvelope))
@@ -762,6 +711,10 @@ async function pullReplicaSnapshot(){
       });
       return null;
     }
+    // What was sent or changed here meanwhile stays as it is.
+    const fresh = replicaEnrollment();
+    if(!fresh || fresh.feedId !== enrolled.feedId) return null;
+    enrolled = fresh;
     const revision = Number(result.body.revision);
     const storedRevision = Number(enrolled.meta && enrolled.meta.revision);
     const next = adoptLiveReplicaQueues({
@@ -772,6 +725,7 @@ async function pullReplicaSnapshot(){
       : null;
     if(weatherCue) next.lastCurrentWeather = weatherCue;
     if(revision !== storedRevision){
+      if(typeof sharePace === 'function') sharePace(`/v1/agendas/${enrolled.feedId}`,{news:Date.now()});
       mergeReplicaSnapshot(replica,next);
       if(typeof refreshOpenViews === 'function') refreshOpenViews();
       noteReplicaPull('installed', {
@@ -806,13 +760,56 @@ async function pullReplicaSnapshot(){
   return _replicaPull;
 }
 
+// This device said or asked something just now. news: something was new, too.
+function noteReplicaAsked(feedId,news){
+  _replicaRefreshedAt = Date.now();
+  if(typeof sharePace === 'function') sharePace(`/v1/agendas/${feedId}`,news ? {asked:_replicaRefreshedAt,news:_replicaRefreshedAt} : {asked:_replicaRefreshedAt});
+}
+function replicaAskedAt(){
+  const enrolled = replicaEnrollment();
+  return Math.max(_replicaRefreshedAt,enrolled && typeof sharePace === 'function' && sharePace(`/v1/agendas/${enrolled.feedId}`).asked || 0);
+}
+// At most every three minutes: the first change after a quiet while within
+// seconds, and what is left when this device is put away.
+let _replicaSoonTimer = null;
+function replicaSyncSoon(gather = 3000){
+  if(_replicaSoonTimer) return;
+  const since = Date.now() - replicaAskedAt();
+  _replicaSoonTimer = setTimeout(()=>{
+    _replicaSoonTimer = null;
+    if(_replicaRefreshBusy) replicaSyncSoon(); else void refreshReplicaDevice({due:true});
+  },Math.max(gather,since >= 0 ? REPLICA_DISPLAY_POLL_MS - since : 0));
+}
+function replicaRing(kind,message){
+  const enrolled = replicaEnrollment(), body = message && message.body;
+  if(body && enrolled){
+    void (body.snapshot ? pullReplicaSnapshot(body) : applyReplicaLiveCompletions(enrolled,body.completions)).then(()=>updateReplicaSyncStatus('synced')).catch(()=>{});
+    return;
+  }
+  if(kind === 'ring' && enrolled && typeof shareLiveHeard === 'function') shareLiveHeard(`/v1/agendas/${enrolled.feedId}`,false);
+  // The sync that opened the connection looks already.
+  if(kind !== 'open' || Date.now() - _replicaRefreshedAt > 5000) replicaSyncSoon(400);
+}
+// Is there anything to ask the relay? Not while it passes everything on.
+function replicaLookDue(livePath){
+  if(typeof shareLiveHeard === 'function' && shareLiveHeard(livePath)) return Date.now() - replicaAskedAt() >= REPLICA_LIVE_CHECK_MS;
+  return typeof sharePaceDue !== 'function' || sharePaceDue(livePath,_replicaRefreshedAt);
+}
 async function refreshReplicaDevice(opts = {}){
   if(_replicaRefreshBusy || navigator.onLine === false) return;
   const enrolled = replicaEnrollment();
   if(!enrolled || !enrolled.deviceCredential || !enrolled.contentKey) return;
+  const livePath = `/v1/agendas/${enrolled.feedId}`, waiting = (enrolled.replicaOutbox || []).length > 0;
+  const look = opts.manual || !enrolled.replicaMode || replicaLookDue(livePath);
+  if(!look && !(opts.due && waiting)){
+    if(waiting) replicaSyncSoon();
+    return;
+  }
+  if(typeof shareLiveStart === 'function') shareLiveStart(livePath,enrolled.deviceCredential,replicaRing);
   _replicaRefreshBusy = true;
   if(opts.manual) updateReplicaSyncStatus('syncing…');
   try{
+    if(!look){ await flushReplicaOutbox(); return; }
     const replica = await pullReplicaSnapshot();
     await flushReplicaOutbox();
     if(!replica){
@@ -862,8 +859,13 @@ function updateReplicaChrome(){
 }
 
 function updateReplicaSyncStatus(text){
+  _replicaStatusText = text;
   const node = document.getElementById('replica-sync-status');
   if(node) node.textContent = text;
+  if(typeof syncHouseholdAgendaSettings === 'function') syncHouseholdAgendaSettings();
+}
+function replicaSyncStatusText(){
+  return _replicaStatusText || (replicaEnrollment()?.replicaMode ? 'ready' : 'waiting for your items…');
 }
 
 function setReplicaLocked(locked){
@@ -877,210 +879,11 @@ function setReplicaLocked(locked){
   }catch(_){ }
 }
 
-// A glance display is paired but never installs a replica, so it has neither a
-// replicaMode nor any replicaRows. An installed PWA start_url or a stale
-// bookmark can still land it here; send it back rather than mounting clone
-// chrome (and a week planner) over an empty local database. A clone that just
-// paired already has syncMode/replicaKey, even before the first library
-// snapshot arrives, and must stay on the full app.
-function replicaEnrollmentIsGlance(enrolled){
-  if(!enrolled) return false;
-  if(typeof sharedDisplayWantsFullApp === 'function' && sharedDisplayWantsFullApp(enrolled)) return false;
-  if(enrolled.syncMode === 'glance' || enrolled.syncMode === 'legacy') return true;
-  const hasRows = typeof sharedDisplayHasReplicaRows === 'function'
-    ? sharedDisplayHasReplicaRows(enrolled)
-    : Boolean(enrolled.replicaRows);
-  return !enrolled.replicaMode && !hasRows;
-}
-
-function replicaDisplayIsSelected(enrolled){
-  return Boolean(enrolled && (enrolled.replicaMode === 'selected' || enrolled.syncMode === 'selected'));
-}
-
-// Completions already fan out through the Worker queue. The glance screen
-// still shows the last published days until someone PUTs a fresh snapshot.
-// A personal clone can do that with the small agenda envelope only — same
-// 3-minute glance poll, no extra replica upload, no tighter cadence.
-function replicaCanPublishAgenda(enrolled){
-  const live = enrolled || replicaEnrollment();
-  if(!live || !live.feedId || !live.deviceCredential || !live.contentKey) return false;
-  if(typeof shareConfigured === 'function' && !shareConfigured()) return false;
-  if(replicaEnrollmentIsGlance(live) || replicaDisplayIsSelected(live)) return false;
-  return live.replicaMode === 'clone';
-}
-
-function replicaAgendaPublishFeed(enrolled){
-  const replicaRowIds = {};
-  const rows = enrolled && enrolled.replicaRows && typeof enrolled.replicaRows === 'object'
-    ? enrolled.replicaRows : {};
-  for(const hid of Object.keys(rows)){
-    const rowId = rows[hid] && rows[hid].rowId;
-    if(/^[0-9a-f]{16}$/.test(String(rowId || ''))) replicaRowIds[hid] = String(rowId);
-  }
-  return {
-    feedId:enrolled.feedId,
-    lastRevision:Number(enrolled.meta && enrolled.meta.revision) || 0,
-    title:'Shared display',
-    replicaRowIds,
-    syncMode:'clone',
-    devices:[{ pairingId:enrolled.pairingId,syncMode:'clone',pairedAt:0 }]
-  };
-}
-
-function scheduleReplicaAgendaPublish(week){
-  if(!replicaCanPublishAgenda()) return;
-  if(week) _pendingReplicaAgendaWeek = week;
-  if(_replicaAgendaPublishTimer) clearTimeout(_replicaAgendaPublishTimer);
-  _replicaAgendaPublishTimer = setTimeout(()=>{
-    _replicaAgendaPublishTimer = null;
-    startReplicaAgendaPublish();
-  }, REPLICA_AGENDA_PUBLISH_DEBOUNCE_MS);
-}
-
-function startReplicaAgendaPublish(){
-  if(_replicaAgendaPublishBusy){
-    _replicaAgendaPublishQueued = true;
-    return;
-  }
-  const week = _pendingReplicaAgendaWeek;
-  _pendingReplicaAgendaWeek = null;
-  _replicaAgendaPublishQueued = false;
-  _replicaAgendaPublishBusy = true;
-  Promise.resolve(publishReplicaAgendaNow(week))
-    .catch(()=>{})
-    .finally(()=>{
-      _replicaAgendaPublishBusy = false;
-      if(_replicaAgendaPublishQueued || _pendingReplicaAgendaWeek) startReplicaAgendaPublish();
-    });
-}
-
-async function publishReplicaAgendaNow(week, opts = {}){
-  if(navigator.onLine === false) return null;
-  let enrolled = replicaEnrollment();
-  if(!replicaCanPublishAgenda(enrolled)) return null;
-  try{
-    const live = await shareFetch(`/v1/agendas/${enrolled.feedId}`,{
-      credential:enrolled.deviceCredential,timeoutMs:REPLICA_DISPLAY_TIMEOUT_MS
-    });
-    const queued = typeof householdAgendaQueueRecords === 'function'
-      ? householdAgendaQueueRecords(live.body)
-      : { completions:Array.isArray(live.body && live.body.completions) ? live.body.completions : [] };
-    await applyReplicaLiveCompletions(replicaEnrollment() || enrolled,queued.completions);
-    enrolled = replicaEnrollment() || enrolled;
-    const currentRevision = Number(live.body && live.body.revision);
-    if(Number.isInteger(currentRevision) && currentRevision >= 0){
-      enrolled = adoptLiveReplicaQueues(enrolled);
-      const storedRevision = Number(enrolled.meta && enrolled.meta.revision) || 0;
-      enrolled.meta = { ...(enrolled.meta || {}), revision:Math.max(storedRevision,currentRevision) };
-      writeReplicaEnrollment(enrolled);
-    }
-  }catch(error){
-    if(error && (error.status === 401 || error.status === 410)) throw error;
-  }
-  enrolled = replicaEnrollment() || enrolled;
-  const revision = Number(enrolled.meta && enrolled.meta.revision) || 0;
-  if(!Number.isInteger(revision) || revision < 1) return null;
-  const source = week
-    || _pendingReplicaAgendaWeek
-    || (typeof weekSnapshotForExport === 'function' ? weekSnapshotForExport() : null);
-  if(!source || !Array.isArray(source.days) || !source.days.length){
-    if(typeof tingsShareLog === 'function') tingsShareLog('replica.agenda.skipped_empty_week', { revision });
-    return null;
-  }
-  if(typeof buildHouseholdAgendaProjection !== 'function'
-    || typeof householdAgendaTransportProjection !== 'function'
-    || typeof householdAgendaSignature !== 'function'
-    || typeof shareEncrypt !== 'function'){
-    return null;
-  }
-  const feed = replicaAgendaPublishFeed(enrolled);
-  let projection;
-  try{
-    projection = buildHouseholdAgendaProjection(source, {
-      feed,
-      data:typeof load === 'function' ? load() : opts.data,
-      previousWeather:enrolled.lastCurrentWeather,
-      omitReplica:true
-    });
-  }catch(error){
-    if(typeof tingsShareLog === 'function'){
-      tingsShareLog('replica.agenda.build_failed', {
-        error:typeof tingsShareErrorSummary === 'function' ? tingsShareErrorSummary(error) : String(error && error.message || error)
-      });
-    }
-    return null;
-  }
-  delete projection.replica;
-  const sig = typeof shareSha256Hex === 'function'
-    ? await shareSha256Hex(householdAgendaSignature(projection))
-    : householdAgendaSignature(projection);
-  if(!opts.manual && sig && sig === String(enrolled.lastAgendaProjectionSig || '')){
-    if(typeof tingsShareLog === 'function') tingsShareLog('replica.agenda.skipped_unchanged', { revision });
-    return enrolled;
-  }
-  const transportProjection = await householdAgendaTransportProjection(projection,feed);
-  const envelope = await shareEncrypt(enrolled.contentKey, transportProjection.snapshotPlain, {
-    schemaVersion:SHARE_SCHEMA_VERSION,
-    recordKind:'agenda_snapshot',
-    objectId:enrolled.feedId,
-    revision:projection.revision
-  });
-  try{
-    const result = await shareFetch(`/v1/agendas/${enrolled.feedId}`, {
-      method:'PUT',
-      credential:enrolled.deviceCredential,
-      ifMatch:revision,
-      body:{
-        snapshot:envelope,
-        expectedRevision:revision
-      },
-      timeoutMs:REPLICA_DISPLAY_TIMEOUT_MS
-    });
-    const live = adoptLiveReplicaQueues(replicaEnrollment() || enrolled);
-    live.meta = { ...(live.meta || {}), revision:Number(result.body && result.body.revision) || projection.revision };
-    live.lastAgendaProjectionSig = sig;
-    if(projection.currentWeather) live.lastCurrentWeather = projection.currentWeather;
-    writeReplicaEnrollment(live);
-    if(typeof tingsShareLog === 'function'){
-      tingsShareLog('replica.agenda.put_ok', {
-        revision:Number(live.meta.revision) || 0,
-        days:Array.isArray(projection.days) ? projection.days.length : 0,
-        rows:(projection.days || []).reduce((count,day)=>count + ((day && day.rows && day.rows.length) || 0), 0)
-      });
-    }
-    updateReplicaSyncStatus('synced');
-    return live;
-  }catch(error){
-    if(error && error.status === 409 && !opts.retried){
-      try{
-        const current = await shareFetch(`/v1/agendas/${enrolled.feedId}`, {
-          credential:enrolled.deviceCredential,timeoutMs:REPLICA_DISPLAY_TIMEOUT_MS
-        });
-        const currentRevision = Number(current.body && current.body.revision);
-        if(Number.isInteger(currentRevision) && currentRevision >= 0){
-          const live = adoptLiveReplicaQueues(replicaEnrollment() || enrolled);
-          live.meta = { ...(live.meta || {}), revision:currentRevision };
-          writeReplicaEnrollment(live);
-        }
-      }catch(_){ /* Retry still uses the revision captured before this PUT. */ }
-      return publishReplicaAgendaNow(source, { ...opts, retried:true,manual:true });
-    }
-    if(typeof tingsShareLog === 'function'){
-      tingsShareLog('replica.agenda.put_failed', {
-        error:typeof tingsShareErrorSummary === 'function' ? tingsShareErrorSummary(error) : String(error && error.message || error)
-      });
-    }
-    if(error && (error.status === 401 || error.status === 410)){
-      endReplicaDisplayAuthorization();
-    }
-    throw error;
-  }
-}
-
 async function bootstrapReplicaLibrary(){
   for(let attempt = 0; attempt < 4; attempt++){
     if(replicaEnrollment() && replicaEnrollment().replicaMode){
       if(typeof tingsShareLog === 'function') tingsShareLog('replica.bootstrap.ready', { attempt });
+      await refreshReplicaDevice();
       return;
     }
     if(typeof tingsShareLog === 'function') tingsShareLog('replica.bootstrap.attempt', { attempt });
@@ -1101,17 +904,20 @@ async function bootstrapReplicaLibrary(){
 }
 
 function replicaChromeHidden(){
-  try{ return localStorage.getItem(REPLICA_CHROME_HIDDEN_KEY) === '1'; }
-  catch(_){ return false; }
+  try{
+    const saved = localStorage.getItem(REPLICA_CHROME_HIDDEN_KEY);
+    if(saved) return saved === '1';
+  }catch(_){ }
+  // The clock and lock bar is for a screen on a wall, not someone's phone.
+  return Boolean(globalThis.TingsNative?.isNative || Math.min(innerWidth,innerHeight) < 600);
 }
 
-function setReplicaChromeHidden(hidden){
+function setReplicaChromeHidden(hidden,remember = true){
   document.body.classList.toggle('replica-chrome-hidden', Boolean(hidden));
   const bar = document.querySelector('.replica-display-bar');
   if(bar) bar.hidden = Boolean(hidden);
-  try{
-    if(hidden) localStorage.setItem(REPLICA_CHROME_HIDDEN_KEY,'1');
-    else localStorage.removeItem(REPLICA_CHROME_HIDDEN_KEY);
+  if(remember) try{
+    localStorage.setItem(REPLICA_CHROME_HIDDEN_KEY,hidden ? '1' : '0');
   }catch(_){ }
   const toggle = document.getElementById('settings-replica-chrome');
   if(toggle) toggle.setAttribute('aria-pressed', hidden ? 'false' : 'true');
@@ -1142,6 +948,13 @@ function replicaOwnOperationIds(enrolled){
 
 async function applyReplicaLiveCompletions(enrolled,records,opts = {}){
   if(!enrolled || !enrolled.contentKey) return false;
+  // Opened first: from load() to saving nothing may wait, or an edit made here
+  // in between would be overwritten.
+  const opened = new Map();
+  await Promise.all((Array.isArray(records) ? records : []).map(async record=>{
+    try{ opened.set(record,await shareDecrypt(enrolled.contentKey,record.envelope)); }catch(_){ }
+  }));
+  enrolled = replicaEnrollment() || enrolled;
   const own = replicaOwnOperationIds(enrolled);
   const liveIds = Array.isArray(enrolled.replicaLiveOperationIds) ? enrolled.replicaLiveOperationIds.slice() : [];
   const data = typeof load === 'function' ? load() : [];
@@ -1154,9 +967,7 @@ async function applyReplicaLiveCompletions(enrolled,records,opts = {}){
     if(!/^[0-9a-f]{32}$/.test(operationId)) continue;
     if(own.has(operationId)){ acknowledged.push(operationId); continue; }
     if(envelope.recordKind === 'agenda_definition') continue;
-    let payload;
-    try{ payload = await shareDecrypt(enrolled.contentKey,envelope); }
-    catch(_){ continue; }
+    const payload = opened.get(record);
     if(!payload || payload.schemaVersion !== 1 || payload.action !== 'complete' || payload.operationId !== operationId) continue;
     let hid = typeof cleanHabitId === 'function' ? cleanHabitId(payload.hid) : String(payload.hid || '');
     if(!hid && enrolled.replicaRows && typeof enrolled.replicaRows === 'object'){
@@ -1210,7 +1021,7 @@ async function applyReplicaLiveCompletions(enrolled,records,opts = {}){
     changed = true;
   }
   if(!changed){
-    if(opts.acknowledge !== false)await acknowledgeReplicaOperations(enrolled,acknowledged);
+    if(opts.acknowledge !== false) thankForReplicaOperations(enrolled,acknowledged);
     return false;
   }
   enrolled.replicaLiveOperationIds = [...new Set(liveIds)].filter(id=>/^[0-9a-f]{32}$/.test(id)).slice(-100);
@@ -1222,23 +1033,30 @@ async function applyReplicaLiveCompletions(enrolled,records,opts = {}){
     try{ refreshOpenViews(); }
     catch(_){ /* Local logs already saved; the next render still shows them. */ }
   }
-  if(opts.acknowledge !== false)await acknowledgeReplicaOperations(enrolled,acknowledged);
+  if(opts.acknowledge !== false) thankForReplicaOperations(enrolled,acknowledged);
   return true;
 }
 
-async function acknowledgeReplicaOperations(enrolled,operationIds){
-  const ids = [...new Set((operationIds || []).filter(id=>/^[0-9a-f]{32}$/.test(String(id || ''))))];
-  if(!enrolled || !enrolled.deviceCredential || !ids.length) return;
+// The relay may forget these: they are stored here. That is no reason to speak
+// by itself, so it goes along with whatever is said next.
+function thankForReplicaOperations(enrolled,operationIds){
+  const ids = (operationIds || []).filter(id=>/^[0-9a-f]{32}$/.test(String(id || '')));
+  if(!ids.length) return;
+  const live = replicaEnrollment() || enrolled;
+  live.replicaAcks = enrolled.replicaAcks = [...new Set([...(live.replicaAcks || []),...ids])].slice(-1000);
+  writeReplicaEnrollment(live);
+}
+async function acknowledgeReplicaOperations(enrolled){
+  const ids = (enrolled && enrolled.replicaAcks || []).slice(0,50);
+  if(!ids.length || !enrolled.deviceCredential) return;
   try{
-    for(let i=0;i<ids.length;i+=50){
-      await shareFetch(`/v1/agendas/${enrolled.feedId}/completion-acks`,{
-        method:'POST',credential:enrolled.deviceCredential,
-        body:{operationIds:ids.slice(i,i+50)},timeoutMs:REPLICA_DISPLAY_TIMEOUT_MS
-      });
-    }
-  }catch(error){
-    if(error && (error.status === 401 || error.status === 410)) throw error;
-  }
+    await shareFetch(`/v1/agendas/${enrolled.feedId}/completion-acks`,{
+      method:'POST',credential:enrolled.deviceCredential,
+      body:{operationIds:ids},timeoutMs:REPLICA_DISPLAY_TIMEOUT_MS
+    });
+    const live = replicaEnrollment();
+    if(live){ live.replicaAcks = (live.replicaAcks || []).filter(id=>!ids.includes(id)); writeReplicaEnrollment(live); }
+  }catch(_){ /* They go again next time, which is harmless. */ }
 }
 
 function mountReplicaDisplayMode(){
@@ -1253,14 +1071,13 @@ function mountReplicaDisplayMode(){
     location.replace('agenda-display.html');
     return;
   }
-  if(replicaEnrollmentIsGlance(enrolled)){ location.replace('agenda-display.html'); return; }
+  if(!enrolled.replicaMode && !sharedDisplayIsLinked(enrolled)){ location.replace('agenda-display.html'); return; }
   ensureReplicaDisplayQuery();
   document.body.classList.add('replica-display-mode');
-  document.body.classList.add(replicaDisplayIsSelected(enrolled) ? 'replica-mode-selected' : 'replica-mode-clone');
   if(typeof tingsShareLog === 'function'){
     tingsShareLog('replica.mount', {
       enrollment:typeof tingsShareEnrollmentSummary === 'function'
-        ? tingsShareEnrollmentSummary(enrolled) : { syncMode:enrolled.syncMode || null },
+        ? tingsShareEnrollmentSummary(enrolled) : null,
       localHabits:typeof tingsShareLocalHabits === 'function' ? tingsShareLocalHabits() : null
     });
   }
@@ -1272,13 +1089,12 @@ function mountReplicaDisplayMode(){
   }
   if(typeof updateSortButton === 'function') updateSortButton();
   if(document.querySelector('.replica-display-bar')){
-    setReplicaChromeHidden(replicaChromeHidden());
+    setReplicaChromeHidden(replicaChromeHidden(),false);
     return;
   }
   const bar = document.createElement('aside');
   bar.className = 'replica-display-bar';
-  const ownershipLabel = replicaDisplayIsSelected(enrolled) ? 'owner-managed schedules' : 'editable personal clone';
-  bar.innerHTML = `<div class="replica-display-now"><time data-replica-time></time><span data-replica-weather></span></div><div class="replica-display-actions"><span class="replica-owner-label">${ownershipLabel}</span><span id="replica-sync-status">${enrolled.replicaMode ? 'local · ready' : 'waiting for library…'}</span><button type="button" id="replica-sync-now">sync</button><button type="button" id="replica-lock-button">lock</button><button type="button" id="replica-fullscreen">full screen</button><button type="button" id="replica-hide-button">hide</button></div>`;
+  bar.innerHTML = `<div class="replica-display-now"><time data-replica-time></time><span data-replica-weather></span></div><div class="replica-display-actions"><span id="replica-sync-status">${enrolled.replicaMode ? 'local · ready' : 'waiting for library…'}</span><button type="button" id="replica-sync-now">sync</button><button type="button" id="replica-lock-button">lock</button><button type="button" id="replica-fullscreen">full screen</button><button type="button" id="replica-hide-button">hide</button></div>`;
   document.body.insertBefore(bar, document.body.firstChild);
   const lock = document.createElement('section');
   lock.id = 'replica-lock';
@@ -1306,15 +1122,19 @@ function mountReplicaDisplayMode(){
   updateReplicaChrome();
   if(!_replicaClockTimer) _replicaClockTimer = setInterval(updateReplicaChrome,10 * 1000);
   try{ if(localStorage.getItem('tings_replica_locked_v1') === '1') setReplicaLocked(true); }catch(_){ }
-  setReplicaChromeHidden(replicaChromeHidden());
+  setReplicaChromeHidden(replicaChromeHidden(),false);
   void bootstrapReplicaLibrary();
   if(!_replicaPollTimer){
     _replicaPollTimer = setInterval(()=>{
       if(document.visibilityState === 'visible') void refreshReplicaDevice();
-    },REPLICA_DISPLAY_POLL_MS);
+    },60 * 1000);
     window.addEventListener('online',()=>void refreshReplicaDevice());
     document.addEventListener('visibilitychange',()=>{
-      if(document.visibilityState === 'visible') void refreshReplicaDevice();
+      if(document.visibilityState === 'visible'){ void refreshReplicaDevice(); return; }
+      if(_replicaSoonTimer && (replicaEnrollment()?.replicaOutbox || []).length){
+        clearTimeout(_replicaSoonTimer); _replicaSoonTimer = null;
+        void flushReplicaOutbox();
+      }
     });
   }
 }

@@ -454,6 +454,9 @@ function loadSortSettings(){
 }
 
 function saveSortSettings(settings){
+  const cloneTracked = typeof onCloneSettingsSaved === 'function' && !globalThis.TingsNative?.isHeadless
+    && (cloneEdits() || replicaEnrollmentActive());
+  const beforeCloneSave = cloneTracked ? loadSortSettings() : null;
   const next = {...DEFAULT_SORT_SETTINGS,...SORT_PRESETS.todayFirst,...settings,preset:'todayFirst'};
   if(!Object.prototype.hasOwnProperty.call(settings,'defaultAutoMarkMode'))next.defaultAutoMarkMode = null;
   delete next.keepStopsQuiet;
@@ -566,6 +569,10 @@ function saveSortSettings(settings){
     if(typeof weatherPlannerContext === 'function')next._weatherContext = weatherPlannerContext(next);
   }catch(_){}
   sortSettings = next;
+  if(cloneTracked){
+    try{ onCloneSettingsSaved(beforeCloneSave,next); }catch(_){ }
+  }
+  if(typeof familySelfSoon === 'function') familySelfSoon();
 }
 
 // Repeating plans keep their wall-clock time in a new time zone. Dates and

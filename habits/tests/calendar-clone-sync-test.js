@@ -7,18 +7,19 @@ const base=process.env.HABITS_URL || 'http://127.0.0.1:4181/';
   try{
     const owner=await browser.newPage(),clone=await browser.newPage();
     for(const page of [owner,clone]){
-      await page.route(/habits-share.*workers\.dev/,r=>r.fulfill({json:{}}));
+      await page.routeWebSocket(/habits-share/,ws=>ws.close());
+    await page.route(/habits-share.*workers\.dev/,r=>r.fulfill({json:{}}));
       await page.goto(base,{waitUntil:'load'});
     }
     const secrets=await owner.evaluate(()=>({feedId:shareRandomHex(16),contentKey:shareRandomHex(32),replicaKey:shareRandomHex(32),ownerId:shareRandomHex(8)}));
     await owner.evaluate(s=>{
       Storage.write(KEY,[]);
-      window.testFeed={...s,ownerCredential:shareRandomHex(32),syncMode:'clone',lastRevision:1,rowMaps:[]};
+      window.testFeed={...s,ownerCredential:shareRandomHex(32),lastRevision:1,rowMaps:[]};
       saveAgendaFeedRecord(testFeed);
     },secrets);
     const imported=await clone.evaluate(s=>{
       Storage.write(KEY,[]);
-      writeReplicaEnrollment({...s,deviceCredential:shareRandomHex(32),pairingId:shareRandomHex(16),syncMode:'clone',meta:{revision:1}});
+      writeReplicaEnrollment({...s,deviceCredential:shareRandomHex(32),pairingId:shareRandomHex(16),meta:{revision:1}});
       // No replicaMode/replicaRows yet: the library may arrive minutes after pairing.
       _replicaFlushBusy=true;
       const from=dayStart(Date.now())+86400000;
@@ -36,6 +37,8 @@ const base=process.env.HABITS_URL || 'http://127.0.0.1:4181/';
     assert.equal(imported.pending,120,'imports queue before the first library arrives');
     assert.equal(imported.remaining,120,'the first empty owner snapshot preserves every imported meeting');
     // Simulate a reload/offline interval with the actual persisted enrollment.
+    // It asked a moment ago, so starting again does not send by itself.
+    await clone.evaluate(id=>sharePace(`/v1/agendas/${id}`,{asked:Date.now(),news:Date.now()}),secrets.feedId);
     await clone.reload({waitUntil:'load'});
     const persisted=await clone.evaluate(()=>({items:load().length,pending:Object.keys(replicaEnrollment().replicaPendingDefinitions || {}).length}));
     assert.deepEqual(persisted,{items:120,pending:120});
@@ -56,7 +59,7 @@ const base=process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       return owner.evaluate(async({records,revision})=>{
         testFeed.lastRevision=revision;
         shareFetch=async()=>({status:200,body:{revision,definitions:records,completions:[]}});
-        _agendaCompletionSyncAt=0;
+        _agendaAskedAt = 0; localStorage.removeItem(SHARE_PACE_KEY);
         const result=await syncHouseholdAgendaCompletions(testFeed,{force:true});
         testFeed=result.feed;saveAgendaFeedRecord(testFeed);
         return buildHouseholdReplica(load(),loadSortSettings(),testFeed,{});

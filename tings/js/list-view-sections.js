@@ -2403,7 +2403,8 @@ function render(opts){
     const gatedEarlyPill = (!minimal && sortSettings.showEarlyOnCards) ? earlyPill : '';
     const agendaTimeHidden = agendaPill === '';
     const reminderPill = (!minimal && typeof nativeReminderCardPill === 'function') ? nativeReminderCardPill(h) : '';
-    const appointmentPill = appointmentStatusPill(agendaRow);
+    const familyPill = typeof familyCardPill === 'function' ? familyCardPill(h,dayBase) : '';
+    const appointmentPill = appointmentStatusPill(agendaRow) + familyPill;
     const context = minimal
       ? cardMeta(h,{forceRepetition:true,minimalOnly:true,appointmentOccurrence:appointment,suppressScheduled:!!agendaPill}) + appointmentPill
       : cardMeta(h,{appointmentOccurrence:appointment,extraPills:[appointmentPill,reminderPill,statusPill,gatedEarlyPill,weatherPill,orderPill,nowPill,scheduleLinkPill].filter(Boolean).join(''),suppressScheduled: agendaRow?.kind === 'scheduled' && !agendaTimeHidden});
@@ -3006,9 +3007,7 @@ function render(opts){
     }
   }
   if(!searching && typeof queueNativeReminders === 'function')queueNativeReminders();
-  if(typeof scheduleHouseholdAgendaPublish === 'function' && _homeRenderedWeek && Array.isArray(_homeRenderedWeek.days)){
-    scheduleHouseholdAgendaPublish(_homeRenderedWeek);
-  }
+  if(typeof scheduleFamilyPlan === 'function')scheduleFamilyPlan(_homeRenderedWeek);
   if(!searching && typeof refreshSlippedSheet === 'function')refreshSlippedSheet();
   _homeListFingerprint = homeListFingerprint(Date.now(),data);
   if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);

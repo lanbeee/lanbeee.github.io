@@ -3,6 +3,7 @@ const SHARE_ID_BYTES = 16;
 const SHARE_KEY_BYTES = 32;
 const SHARE_NONCE_BYTES = 12;
 const AGENDA_PAIR_PROTOCOL_VERSION = 2;
+const AGENDA_PAIR_WINDOW_MS = 2 * 60 * 1000;
 
 function shareConfigured(){
   // The Play launch build compiles sharing out: no relay request may leave
@@ -65,10 +66,114 @@ async function shareImportAesKey(contentKeyHex){
   return crypto.subtle.importKey('raw', shareHexToBytes(contentKeyHex), 'AES-GCM', false, ['encrypt','decrypt']);
 }
 
+// Compression happens before encryption. A whole library with its full history
+// is repetitive JSON and shrinks to roughly a tenth. Null where unsupported.
+async function shareGzip(bytes){
+  if(typeof CompressionStream !== 'function' || typeof Response !== 'function') return null;
+  try{
+    const stream = new Response(bytes).body.pipeThrough(new CompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }catch(_){ return null; }
+}
+
+async function shareGunzip(bytes){
+  if(typeof DecompressionStream === 'function'){
+    const stream = new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  return shareInflateGzip(bytes);
+}
+
+// iOS 16.0–16.3 cannot decompress natively. Plain RFC 1951 inflate; AES-GCM has
+// already proved the bytes are exactly what the other device sent.
+function shareInflateGzip(data){
+  let at = 10;
+  const flags = data[3];
+  if(flags & 4) at += 2 + data[at] + data[at + 1] * 256;
+  if(flags & 8) while(data[at++]);
+  if(flags & 16) while(data[at++]);
+  if(flags & 2) at += 2;
+  const end = data.length;
+  const size = data[end - 4] + data[end - 3] * 256 + data[end - 2] * 65536 + data[end - 1] * 16777216;
+  const out = new Uint8Array(size);
+  let pos = 0, hold = 0, bits = 0;
+  const read = count=>{
+    while(bits < count){ hold |= data[at++] << bits; bits += 8; }
+    const value = hold & ((1 << count) - 1);
+    hold >>>= count; bits -= count;
+    return value;
+  };
+  const table = lengths=>{
+    const counts = new Uint16Array(16), offsets = new Uint16Array(16), symbols = new Uint16Array(lengths.length);
+    for(const length of lengths) counts[length]++;
+    counts[0] = 0;
+    for(let i=1;i<16;i++) offsets[i] = offsets[i - 1] + counts[i - 1];
+    lengths.forEach((length,symbol)=>{ if(length) symbols[offsets[length]++] = symbol; });
+    return {counts,symbols};
+  };
+  const symbol = tree=>{
+    let code = 0, first = 0, index = 0;
+    for(let length=1;length<16;length++){
+      code |= read(1);
+      const count = tree.counts[length];
+      if(code - count < first) return tree.symbols[index + (code - first)];
+      index += count; first = (first + count) << 1; code <<= 1;
+    }
+    throw new Error('invalid_archive');
+  };
+  const lengthBase = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  const lengthExtra = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const distBase = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  const distExtra = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  let last = 0;
+  while(!last){
+    last = read(1);
+    const type = read(2);
+    if(type === 0){
+      hold = 0; bits = 0;
+      const length = data[at] + data[at + 1] * 256;
+      at += 4;
+      out.set(data.subarray(at,at + length),pos);
+      at += length; pos += length;
+      continue;
+    }
+    let literals, distances;
+    if(type === 1){
+      literals = table(Array.from({length:288},(_,i)=>i < 144 ? 8 : (i < 256 ? 9 : (i < 280 ? 7 : 8))));
+      distances = table(new Array(30).fill(5));
+    }else if(type === 2){
+      const hlit = read(5) + 257, hdist = read(5) + 1, hclen = read(4) + 4;
+      const order = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15], codes = new Array(19).fill(0);
+      for(let i=0;i<hclen;i++) codes[order[i]] = read(3);
+      const codeTree = table(codes), lengths = [];
+      while(lengths.length < hlit + hdist){
+        const next = symbol(codeTree);
+        if(next < 16){ lengths.push(next); continue; }
+        const value = next === 16 ? lengths[lengths.length - 1] : 0;
+        let repeat = next === 16 ? 3 + read(2) : (next === 17 ? 3 + read(3) : 11 + read(7));
+        while(repeat--) lengths.push(value);
+      }
+      literals = table(lengths.slice(0,hlit));
+      distances = table(lengths.slice(hlit));
+    }else throw new Error('invalid_archive');
+    for(;;){
+      const next = symbol(literals);
+      if(next === 256) break;
+      if(next < 256){ out[pos++] = next; continue; }
+      let length = lengthBase[next - 257] + read(lengthExtra[next - 257]);
+      const code = symbol(distances);
+      const distance = distBase[code] + read(distExtra[code]);
+      while(length--){ out[pos] = out[pos - distance]; pos++; }
+    }
+  }
+  if(pos !== size) throw new Error('invalid_archive');
+  return out;
+}
+
 async function shareEncrypt(contentKeyHex, plaintext, fields){
   const key = await shareImportAesKey(contentKeyHex);
   const nonce = crypto.getRandomValues(new Uint8Array(SHARE_NONCE_BYTES));
-  const encoded = new TextEncoder().encode(JSON.stringify(plaintext));
+  const encoded = plaintext instanceof Uint8Array ? plaintext : new TextEncoder().encode(JSON.stringify(plaintext));
   const ciphertext = await crypto.subtle.encrypt(
     { name:'AES-GCM', iv:nonce, additionalData:shareAadBytes(fields) },
     key,
@@ -98,7 +203,10 @@ async function shareDecrypt(contentKeyHex, envelope){
     key,
     shareB64ToBytes(envelope.ciphertext)
   );
-  return JSON.parse(new TextDecoder().decode(bytes));
+  let plain = new Uint8Array(bytes);
+  // JSON never starts with the gzip signature.
+  if(plain[0] === 0x1f && plain[1] === 0x8b) plain = await shareGunzip(plain);
+  return JSON.parse(new TextDecoder().decode(plain));
 }
 
 function shareNewItemSecrets(){
@@ -209,13 +317,9 @@ async function shareImportAgendaPairPublicKey(publicKey){
   );
 }
 
-function shareAgendaPairSyncMode(value){
-  if(value === 'selected') return 'selected';
-  if(value === 'glance' || value === 'legacy') return 'glance';
-  return 'clone';
-}
-
-async function shareAgendaPairEncrypt(contentKey,feedId,pairingId,displayPublicKey,syncMode,replicaKey){
+// With replicaKey for a second device, which gets the whole library. Without
+// for a family, which has one key.
+async function shareAgendaPairEncrypt(contentKey,feedId,pairingId,displayPublicKey,replicaKey){
   const displayKey = await shareImportAgendaPairPublicKey(displayPublicKey);
   const ownerKeys = await crypto.subtle.generateKey(
     { name:'ECDH',namedCurve:'P-256' },
@@ -230,8 +334,7 @@ async function shareAgendaPairEncrypt(contentKey,feedId,pairingId,displayPublicK
     ['encrypt']
   );
   const nonce = crypto.getRandomValues(new Uint8Array(SHARE_NONCE_BYTES));
-  const normalizedMode = shareAgendaPairSyncMode(syncMode);
-  if(normalizedMode !== 'glance' && !/^[0-9a-f]{64}$/.test(String(replicaKey || ''))){
+  if(replicaKey !== undefined && !/^[0-9a-f]{64}$/.test(String(replicaKey || ''))){
     throw new Error('invalid_replica_key');
   }
   const payload = {
@@ -240,9 +343,8 @@ async function shareAgendaPairEncrypt(contentKey,feedId,pairingId,displayPublicK
     pairingId,
     feedId,
     contentKey,
-    syncMode:normalizedMode
+    ...(replicaKey ? {replicaKey} : {})
   };
-  if(normalizedMode !== 'glance') payload.replicaKey = replicaKey;
   const plaintext = new TextEncoder().encode(JSON.stringify(payload));
   const ciphertext = await crypto.subtle.encrypt(
     { name:'AES-GCM',iv:nonce,additionalData:shareAgendaPairAad(pairingId,feedId) },
@@ -279,14 +381,10 @@ async function shareAgendaPairDecrypt(transfer,privateKey,feedId,pairingId){
     || payload.pairingId !== pairingId
     || payload.feedId !== feedId
     || !/^[0-9a-f]{64}$/.test(payload.contentKey || '')) throw new Error('invalid_pairing_transfer');
-  const syncMode = payload.syncMode == null ? null : shareAgendaPairSyncMode(payload.syncMode);
-  if(syncMode && syncMode !== 'glance' && !/^[0-9a-f]{64}$/.test(payload.replicaKey || '')){
-    throw new Error('invalid_pairing_transfer');
-  }
+  if(payload.replicaKey && !/^[0-9a-f]{64}$/.test(payload.replicaKey)) throw new Error('invalid_pairing_transfer');
   return {
     contentKey:payload.contentKey,
-    replicaKey:syncMode === 'glance' ? null : (payload.replicaKey || null),
-    syncMode,
+    replicaKey:payload.replicaKey || null,
     protocolVersion:Number(payload.protocolVersion) || 1
   };
 }

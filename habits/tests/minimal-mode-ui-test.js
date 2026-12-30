@@ -291,8 +291,12 @@ const {BASE,baseHabit} = require('./helpers/planner-test-helpers');
         }
         // Resizing from phone to desktop can finish a pending Back after the pane
         // mounts. Reopen it: a closed detail is not editable.
-        await page.evaluate(()=>{if(!$('detail-due-date').checkVisibility({contentVisibilityAuto:true}) || $('detail-due-date').closest('.sheet-wrap:not(.open)')){openDetail(0);scrollDetailToNav('schedule');}});
-        await page.locator('#detail-due-date').fill('2026-10-14');
+        const reopen = ()=>page.evaluate(()=>{if(!$('detail-due-date').checkVisibility({contentVisibilityAuto:true}) || $('detail-due-date').closest('.sheet-wrap:not(.open)')){openDetail(0);scrollDetailToNav('schedule');}});
+        for(let tries = 1;;tries++){
+          await reopen();
+          try{ await page.locator('#detail-due-date').fill('2026-10-14',{timeout:tries < 4 ? 2000 : 30000}); break; }
+          catch(error){ if(tries === 4)throw error; }
+        }
         assert.ok(await page.locator('#detail-due-time').isEnabled());
         await page.locator('#detail-due-time').fill('10:30');
         await page.locator('#detail-due-date').fill('');

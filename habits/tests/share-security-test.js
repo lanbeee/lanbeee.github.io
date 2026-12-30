@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
   try{
     const context=await browser.newContext({serviceWorkers:'block'});
     const page=await context.newPage();
+    await page.routeWebSocket(/habits-share/,ws=>ws.close());
     await page.route(/habits-share.*workers\.dev/,r=>r.fulfill({json:{}}));
     await page.goto(process.env.HABITS_URL || 'http://127.0.0.1:4181/',{waitUntil:'load'});
     const cryptoResult=await page.evaluate(async()=>{
@@ -21,10 +22,10 @@ const assert=require('node:assert/strict');
       const tamperDenied=await Promise.all(mutations.map(patch=>rejects(()=>shareDecrypt(key,{...sealed,...patch}))));
       const pair=await shareNewAgendaPairingRequest(),otherPair=await shareNewAgendaPairingRequest();
       const contentKey=shareRandomHex(32),replicaKey=shareRandomHex(32);
-      const transfer=await shareAgendaPairEncrypt(contentKey,id,pair.pairingId,pair.displayPublicKey,'clone',replicaKey);
+      const transfer=await shareAgendaPairEncrypt(contentKey,id,pair.pairingId,pair.displayPublicKey,replicaKey);
       const paired=await shareAgendaPairDecrypt(transfer,pair.privateKey,id,pair.pairingId);
-      const glance=await shareAgendaPairEncrypt(contentKey,id,pair.pairingId,pair.displayPublicKey,'glance',replicaKey);
-      const glanceKeys=await shareAgendaPairDecrypt(glance,pair.privateKey,id,pair.pairingId);
+      const family=await shareAgendaPairEncrypt(contentKey,id,pair.pairingId,pair.displayPublicKey);
+      const familyKeys=await shareAgendaPairDecrypt(family,pair.privateKey,id,pair.pairingId);
       return {
         roundTrip:JSON.stringify(opened)===JSON.stringify(privateData),
         opaque:!JSON.stringify(sealed).includes('PRIVATE') && !JSON.stringify(transfer).includes(contentKey)
@@ -36,8 +37,8 @@ const assert=require('node:assert/strict');
         wrongFeedDenied:await rejects(()=>shareAgendaPairDecrypt(transfer,pair.privateKey,shareRandomHex(16),pair.pairingId)),
         wrongPairDenied:await rejects(()=>shareAgendaPairDecrypt(transfer,pair.privateKey,id,otherPair.pairingId)),
         privateKeyNonExportable:!pair.privateKey.extractable && await rejects(()=>crypto.subtle.exportKey('jwk',pair.privateKey)),
-        glanceHasNoLibraryKey:glanceKeys.replicaKey===null,
-        glanceCannotReadLibrary:await rejects(async()=>shareDecrypt(contentKey,await shareEncrypt(replicaKey,privateData,fields)))
+        familyHasNoLibraryKey:familyKeys.contentKey===contentKey && familyKeys.replicaKey===null,
+        contentKeyCannotReadLibrary:await rejects(async()=>shareDecrypt(contentKey,await shareEncrypt(replicaKey,privateData,fields)))
       };
     });
     for(const [name,value] of Object.entries(cryptoResult))assert(Array.isArray(value)?value.every(Boolean):value,name);

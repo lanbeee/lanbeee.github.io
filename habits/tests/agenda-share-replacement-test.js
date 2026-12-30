@@ -1,6 +1,5 @@
-// Two signed-in screens can coexist: one full-app and one glance. They share
-// the agenda key and a receipt-tracked completion stream; only the clone gets
-// the nested-replica key. A second clone is refused.
+// Linking a second device: the approval, the keys it hands over, one second
+// device at most, and ticks passing between the two through the relay.
 //
 //   HABITS_URL=http://127.0.0.1:4181/ node tests/agenda-share-replacement-test.js
 const { chromium } = require('playwright');
@@ -34,11 +33,9 @@ function json(route,status,body){
   const ownerContext = await browser.newContext({
     viewport:{ width:390,height:844 },isMobile:true,hasTouch:true,serviceWorkers:'block'
   });
-  const firstDisplay = await browser.newContext({ serviceWorkers:'block' });
-  const secondDisplay = await browser.newContext({ serviceWorkers:'block' });
+  const secondDevice = await browser.newContext({ serviceWorkers:'block' });
   const ownerPage = await ownerContext.newPage();
-  const framePage = await firstDisplay.newPage();
-  const extraPage = await secondDisplay.newPage();
+  const extraPage = await secondDevice.newPage();
 
   const server = {
     feed:null,
@@ -53,6 +50,7 @@ function json(route,status,body){
   };
 
   const attachWorker = async page => {
+    await page.routeWebSocket(/habits-share/,ws=>ws.close());
     await page.route(/habits-share/,async route=>{
       const request = route.request();
       const url = new URL(request.url());
@@ -239,13 +237,10 @@ function json(route,status,body){
   };
 
   await attachWorker(ownerPage);
-  await attachWorker(framePage);
   await attachWorker(extraPage);
 
   await ownerPage.goto(baseUrl,{ waitUntil:'load' });
   await ownerPage.evaluate(async ()=>{
-    const now = Date.now();
-    const base = dayStart(now);
     saveSortSettings({ ...loadSortSettings(), blockedTimes:[] });
     const medication = normalize([{
       name:'Medication',emoji:'💊',hid:'med',type:'keepup',target:1,logs:[],lastLog:null,
@@ -256,18 +251,8 @@ function json(route,status,body){
       breakable:false,durationMinutes:30,locationIds:[],showOnSharedDisplay:true
     }])[0];
     save([medication,exercise]);
-    weekSnapshotForExport = () => ({ optimized:false,days:[{
-      dayBase:base,dayKey:dateKey(base),isToday:true,usedMinutes:60,remainingMinutes:0,
-      timeline:[
-        { kind:'scheduled',start:now + 3600000,end:now + 5400000,h:medication },
-        { kind:'scheduled',start:now + 5400000,end:now + 7200000,h:exercise }
-      ]
-    }] });
     saveAgendaFeedRecord(null);
-    await createHouseholdAgendaFeed('Kitchen tablet');
-    const feed = agendaFeedRecord();
-    feed.syncMode = 'glance';
-    saveAgendaFeedRecord(feed);
+    await createHouseholdAgendaFeed();
   });
 
   const displayUrl = new URL('agenda-display.html',baseUrl).href;
@@ -288,62 +273,42 @@ function json(route,status,body){
     assert(handled,`${label}: owner accepts the scanned QR`);
     await ownerPage.waitForSelector('#agenda-pair-approval:not([hidden])');
     await ownerPage.waitForFunction(()=>!document.getElementById('agenda-pair-approval-code')?.disabled
-      || /already signed in|Revoke/.test(document.getElementById('agenda-pair-approval-status')?.textContent || ''));
+      || /already linked|Unlink/.test(document.getElementById('agenda-pair-approval-status')?.textContent || ''));
     const prestatus = await ownerPage.evaluate(()=>document.getElementById('agenda-pair-approval-status')?.textContent || '');
-    if(/already signed in|Revoke/.test(prestatus)){
+    if(/already linked|Unlink/.test(prestatus)){
       return { pairingId:pairing.pairingId,enrollment:null,refused:prestatus };
     }
     await ownerPage.fill('#agenda-pair-approval-code',code);
     await ownerPage.click('#agenda-pair-approval-confirm');
-    await ownerPage.waitForFunction(()=>/Display authorized|already signed in|Revoke|Two displays/.test(
+    await ownerPage.waitForFunction(()=>/^Linked|already linked|Unlink/.test(
       document.getElementById('agenda-pair-approval-status')?.textContent || ''
     ));
     const status = await ownerPage.evaluate(()=>document.getElementById('agenda-pair-approval-status')?.textContent || '');
-    if(!/Display authorized/.test(status)){
+    if(!/^Linked/.test(status)){
       return { pairingId:pairing.pairingId,enrollment:null,refused:status };
     }
     await displayPage.evaluate(()=>pollDisplayPairing());
-    await Promise.race([
-      displayPage.waitForFunction(()=>document.getElementById('agenda-title')?.textContent === 'Kitchen tablet'),
-      displayPage.waitForURL(/index\.html/,{ timeout:15000 })
-    ]).catch(()=>{});
+    await displayPage.waitForURL(/index\.html/,{ timeout:15000 });
     const enrollment = await displayPage.evaluate(key=>JSON.parse(localStorage.getItem(key) || 'null'),enrollmentKey);
     return { pairingId:pairing.pairingId,enrollment,refused:null };
   };
 
-  console.log('\n--- Multiple shared displays ---\n');
+  console.log('\n--- Linking a second device ---\n');
 
-  const composition = await ownerPage.evaluate(()=>{
-    const empty = { devices:[] };
-    const glance = { devices:[{ pairingId:'a'.repeat(32),syncMode:'glance' }] };
-    const clone = { devices:[{ pairingId:'b'.repeat(32),syncMode:'clone' }] };
-    const mixed = { devices:[
-      { pairingId:'a'.repeat(32),syncMode:'clone' },
-      { pairingId:'c'.repeat(32),syncMode:'glance' }
-    ] };
-    const glanceOnlySessions = [{ pairingId:'c'.repeat(32) }];
+  const kept = await ownerPage.evaluate(()=>{
+    const now = Date.now();
+    const just = { pairingId:'a'.repeat(32),pairedAt:now }, old = { pairingId:'b'.repeat(32),pairedAt:now - 3600000 };
+    const ids = devices=>devices.map(item=>item.pairingId[0]).join('');
     return {
-      emptyClone:householdAgendaApproveConflict(empty,'clone'),
-      secondGlance:householdAgendaApproveConflict(glance,'glance'),
-      secondClone:householdAgendaApproveConflict(clone,'clone'),
-      cloneThenGlance:householdAgendaApproveConflict(clone,'glance'),
-      mixedFull:householdAgendaApproveConflict(mixed,'clone'),
-      replicaBlocked:householdAgendaOwnerControlsBlocked(),
-      keptCloneAfterGlanceSession:householdAgendaDevices({
-        devices:reconcileHouseholdAgendaDevices(mixed,glanceOnlySessions)
-      }).map(item=>item.syncMode).sort(),
-      mixedLibrary:householdAgendaLibraryStyle(mixed)
+      ownerBlocked:householdAgendaOwnerControlsBlocked(),
+      just:ids(reconcileHouseholdAgendaDevices({ devices:[just] },[])),
+      gone:ids(reconcileHouseholdAgendaDevices({ devices:[old] },[])),
+      found:ids(reconcileHouseholdAgendaDevices({ devices:[] },[{ pairingId:'c'.repeat(32) }]))
     };
   });
-  assert(!composition.emptyClone,'an unpaired feed can approve the first display');
-  assert(/glance/.test(composition.secondGlance),'a second glance is refused while one glance is live');
-  assert(/full-app|already signed in/.test(composition.secondClone),'a second clone is refused while a full-app display is live');
-  assert(!composition.cloneThenGlance,'clone plus glance is the allowed composition');
-  assert(/Two displays|already signed in/.test(composition.mixedFull),'a third display is refused');
-  assert(!composition.replicaBlocked,'the owner phone is not treated as a replica');
-  assert(composition.keptCloneAfterGlanceSession.join(',') === 'clone,glance',
-    'a completion pull that has not yet seen the clone session still keeps the clone pairing');
-  assert(composition.mixedLibrary === 'clone','mixed glance plus clone publishes the full library');
+  assert(!kept.ownerBlocked,'the main device is not taken for a second one');
+  assert(kept.just === 'a','a device linked a moment ago stays when the relay does not list it yet');
+  assert(kept.gone === '' && kept.found === 'c','later the relay decides which device is linked');
 
   const createsBefore = server.agendaCreates;
   const replicaGuard = await ownerPage.evaluate(async key=>{
@@ -353,78 +318,33 @@ function json(route,status,body){
       deviceCredential:'cd'.repeat(32),
       contentKey:'ef'.repeat(32),
       replicaMode:'clone',
-      replicaRows:{ med:{ rowId:'11'.repeat(8),access:'complete' } }
+      replicaRows:{ med:{ rowId:'11'.repeat(8) } }
     }));
     const blocked = replicaDisplayRequested();
-    const created = await createHouseholdAgendaFeed('forked feed');
+    const created = await createHouseholdAgendaFeed();
     const scanned = await startHouseholdAgendaQrScanner();
     const approved = await approveHouseholdAgendaPairing();
     if(previous) localStorage.setItem(key,previous);
     else localStorage.removeItem(key);
-    return { blocked,created,scanned,approved,title:agendaFeedRecord() && agendaFeedRecord().title };
+    return { blocked,created,scanned,approved,feedId:agendaFeedRecord() && agendaFeedRecord().feedId };
   },enrollmentKey);
   assert(replicaGuard.blocked,'replica display mode is detected from enrollment');
   assert(replicaGuard.created == null && replicaGuard.scanned === false && replicaGuard.approved === false,
     'a personal clone cannot create, scan, or approve another feed');
-  assert(replicaGuard.title === 'Kitchen tablet' && server.agendaCreates === createsBefore,
+  assert(replicaGuard.feedId === server.feed.id && server.agendaCreates === createsBefore,
     'replica create is a no-op and does not POST a second Worker feed');
 
-  const frame = await pairDisplay(framePage,'glance frame');
-  const frameSeesAgenda = await framePage.evaluate(()=>document.getElementById('agenda-root')?.textContent || '');
-  assert(frameSeesAgenda.includes('Medication'),'glance display decrypts the live agenda after QR approval');
-  assert(frame.enrollment && frame.enrollment.pairingId === frame.pairingId,'glance stores its own pairing id');
-  assert(frame.enrollment.syncMode === 'glance','pairing transfer stamps glance onto the enrollment');
-  const frameKey = frame.enrollment.contentKey;
-  const frameCredential = frame.enrollment.deviceCredential;
-
-  const glanceIgnoresReplica = await framePage.evaluate(enrollment=>{
-    const projection = {
-      schemaVersion:1,
-      replica:{
-        schemaVersion:1,mode:'clone',items:[{
-          rowId:'22'.repeat(8),access:'complete',habit:{ hid:'med',name:'Medication',logs:[] }
-        }]
-      },
-      days:[]
-    };
-    return installDisplayReplica(projection,enrollment);
-  },frame.enrollment);
-  assert(glanceIgnoresReplica === false,'glance stays on the kiosk even when the snapshot has a replica for a clone');
-  assert(await framePage.evaluate(()=>location.pathname.endsWith('agenda-display.html')),
-    'glance does not navigate into the full app after seeing a replica block');
-
-  await ownerPage.evaluate(()=>{
-    const feed = agendaFeedRecord();
-    feed.syncMode = 'clone';
-    saveAgendaFeedRecord(feed);
-  });
-  const laptop = await pairDisplay(extraPage,'clone laptop');
-  assert(!laptop.refused,'clone is allowed alongside one glance display');
-  assert(laptop.enrollment && laptop.enrollment.contentKey === frameKey,'owner reuses the content key for the second display');
-  assert(!frame.enrollment.replicaKey,'glance enrollment never receives the clone-only replica key');
-  assert(laptop.enrollment && /^[0-9a-f]{64}$/.test(String(laptop.enrollment.replicaKey || '')),
-    'personal clone receives a separate replica key');
-  assert(laptop.enrollment && laptop.enrollment.replicaKey !== frameKey,
-    'clone-only data is not sealed with the agenda key known to the glance display');
-  assert(laptop.enrollment.deviceCredential !== frameCredential,'the second display receives its own device credential');
-  assert(laptop.enrollment.syncMode === 'clone','pairing transfer stamps clone onto the second enrollment');
+  const laptop = await pairDisplay(extraPage,'second device');
+  assert(!laptop.refused && laptop.enrollment && laptop.enrollment.pairingId === laptop.pairingId,'the second device is linked and stores its own pairing id');
+  const contentKey = laptop.enrollment.contentKey;
+  assert(/^[0-9a-f]{64}$/.test(String(laptop.enrollment.replicaKey || '')) && laptop.enrollment.replicaKey !== contentKey,
+    'it receives the content key and a separate library key');
   const laptopUrl = new URL(extraPage.url());
   assert(laptopUrl.pathname.endsWith('/index.html') && laptopUrl.searchParams.get('display') === '1',
     'personal clone leaves agenda-display.html for the full Tings app');
-  assert(server.sessions.size === 2,'worker keeps both viewer sessions');
-  assert([...server.sessions.keys()].includes(frame.pairingId)
-    && [...server.sessions.keys()].includes(laptop.pairingId),'worker session ids match both pairing ids');
-
-  const glancePlaintext = await framePage.evaluate(async snapshot=>{
-    const enrolled = _displayFeed || displayReadEnrollment();
-    const projection = await shareDecrypt(enrolled.contentKey,snapshot);
-    return {
-      hasPlainReplica:Boolean(projection.replica),
-      hasNestedReplica:Boolean(projection.replicaEnvelope && projection.replicaEnvelope.ciphertext)
-    };
-  },server.snapshot);
-  assert(!glancePlaintext.hasPlainReplica && !glancePlaintext.hasNestedReplica && server.replica,
-    'glance snapshot has only agenda days; the clone library is a sibling envelope');
+  assert(server.sessions.size === 1,'the relay has one session for it');
+  assert(!(await extraPage.evaluate(async snapshot=>(await shareDecrypt(replicaEnrollment().contentKey,snapshot)).replica,server.snapshot)) && server.replica,
+    'the library travels in its own envelope');
 
   await extraPage.waitForFunction(()=>typeof flushReplicaOutbox === 'function' && load().some(h=>h && h.hid === 'exercise'));
   const clonePosted = await extraPage.evaluate(async ()=>{
@@ -434,62 +354,21 @@ function json(route,status,body){
     return logged;
   });
   assert(clonePosted,'clone records a completion without opening the owner phone');
-  await framePage.evaluate(()=>refreshDisplay());
-  const frameSawClone = await framePage.evaluate(()=>{
-    return [...document.querySelectorAll('.agenda-row')].some(row=>
-      row.textContent.includes('Exercise') && row.classList.contains('is-complete')
-    );
-  });
-  assert(frameSawClone,'glance receives the clone completion directly from the Worker event stream');
-
-  const glancePosted = await framePage.evaluate(async ()=>{
-    const row = _displayProjection.days.flatMap(day=>day.rows)
-      .find(item=>item && item.title === 'Medication');
-    if(!row) return false;
-    await commitDisplayCompletion(row.rowId);
-    return true;
-  });
-  assert(glancePosted,'glance records a completion without opening the owner phone');
-  await extraPage.evaluate(()=>pullReplicaSnapshot());
-  const cloneSawGlance = await extraPage.evaluate(()=>{
-    const habit = load().find(item=>item && item.hid === 'med');
-    return Boolean(habit && normalizeLogs(habit.logs).some(log=>
-      log && typeof log === 'object' && log.source === 'shared_display'
-    ));
-  });
-  assert(cloneSawGlance,'personal clone receives the glance completion directly from the Worker event stream');
-
-  await framePage.evaluate(()=>refreshDisplay());
-  const frameAfterSecond = await framePage.evaluate(key=>({
-    text:document.getElementById('agenda-root')?.textContent || '',
-    enrollment:JSON.parse(localStorage.getItem(key) || 'null'),
-    path:location.pathname
-  }),enrollmentKey);
-  assert(frameAfterSecond.enrollment && frameAfterSecond.enrollment.pairingId === frame.pairingId,
-    'adding a clone does not erase the glance enrollment');
-  assert(frameAfterSecond.text.includes('Medication') && frameAfterSecond.path.endsWith('agenda-display.html'),
-    'glance keeps showing the agenda on the kiosk after a clone is added');
+  await ownerPage.evaluate(()=>syncHouseholdAgendaCompletions(agendaFeedRecord(),{ force:true }));
+  assert(await ownerPage.evaluate(()=>normalizeLogs(load().find(h=>h.hid === 'exercise').logs).some(log=>log && log.source === 'shared_display')),
+    'the main device takes the tick over');
 
   await ownerPage.evaluate(()=>{
     if(typeof closeHouseholdAgendaPairingApproval === 'function') closeHouseholdAgendaPairingApproval();
   });
 
-  const devices = await ownerPage.evaluate(()=>householdAgendaDevices(agendaFeedRecord()).map(item=>item.syncMode).sort());
-  assert(devices.join(',') === 'clone,glance','settings remembers one clone and one glance');
-
-  await ownerPage.evaluate(()=>{
-    if(typeof closeHouseholdAgendaPairingApproval === 'function') closeHouseholdAgendaPairingApproval();
-    const feed = agendaFeedRecord();
-    feed.syncMode = 'clone';
-    saveAgendaFeedRecord(feed);
-  });
   const thirdContext = await browser.newContext({ serviceWorkers:'block' });
   const thirdPage = await thirdContext.newPage();
   await attachWorker(thirdPage);
-  const third = await pairDisplay(thirdPage,'second clone');
-  assert(third.refused && /full-app|already signed in/.test(third.refused),
-    'a second full-app display is refused before the Worker is asked to add a third session');
-  assert(server.sessions.size === 2,'refusing a second clone leaves the two live sessions in place');
+  const third = await pairDisplay(thirdPage,'third device');
+  assert(third.refused && /already linked/.test(third.refused),
+    'another device is refused before the relay is asked');
+  assert(server.sessions.size === 1,'refusing it leaves the linked one in place');
   await thirdContext.close();
 
   const liveQueue = await ownerPage.evaluate(async ({ feedId,contentKey })=>{
@@ -506,26 +385,7 @@ function json(route,status,body){
       logId:rowId
     });
     return { envelope,operationId,rowId,hid };
-  },{ feedId:server.feed.id,contentKey:frameKey });
-  server.completions.push({ sequence:1,createdAt:Date.now(),envelope:liveQueue.envelope });
-
-  const glanceLiveClean = await framePage.evaluate(async records=>{
-    const enrolled = _displayFeed || displayReadEnrollment();
-    const projection = _displayProjection;
-    const live = await applyDisplayLiveCompletions(enrolled,records,projection);
-    const extras = [...live];
-    const completionRowIds = mergeDisplayCompletionRowIds(enrolled.completionRowIds,[],projection,extras);
-    const next = { ...enrolled,completionRowIds };
-    _displayFeed = next;
-    displayWriteEnrollment(next);
-    renderDisplay(projection,next.meta || {},completionRowIds);
-    return {
-      done:Boolean(document.querySelector('.agenda-mark.is-done')),
-      storedCount:completionRowIds.length
-    };
-  },server.completions);
-  assert(glanceLiveClean.done && glanceLiveClean.storedCount > 0,
-    'glance marks a matching hid done from the shared completion queue without a new snapshot');
+  },{ feedId:server.feed.id,contentKey });
 
   const previous = await ownerPage.evaluate(()=>JSON.stringify(load()));
   const cloneLive = await ownerPage.evaluate(async ({ contentKey,envelope,hid })=>{
@@ -536,76 +396,16 @@ function json(route,status,body){
     save([habit]);
     const enrolled = {
       contentKey,
-      replicaRows:{ [hid]:{ rowId:'44'.repeat(8),access:'complete' } },
+      replicaRows:{ [hid]:{ rowId:'44'.repeat(8) } },
       replicaOutbox:[],
       replicaPendingCompletions:{}
     };
     await applyReplicaLiveCompletions(enrolled,[{ envelope,createdAt:Date.now() }]);
     const logs = load()[0] && load()[0].logs;
     return Array.isArray(logs) && logs.some(log=>log && log.operationId && log.source === 'shared_display');
-  },{ contentKey:frameKey,envelope:liveQueue.envelope,hid:'med' });
+  },{ contentKey,envelope:liveQueue.envelope,hid:'med' });
   await ownerPage.evaluate(raw=>save(JSON.parse(raw)),previous);
   assert(cloneLive,'clone applies a live completion on an unchanged snapshot revision without echoing it to the outbox');
-
-  const oneOccurrence = await framePage.evaluate(async ({ contentKey,feedId })=>{
-    const operationId = '91'.repeat(16);
-    const payload = {
-      schemaVersion:1,action:'complete',operationId,rowId:'99'.repeat(8),hid:'repeat',
-      minutes:30,scheduledDay:'2026-09-15',completedAt:Date.now()
-    };
-    const envelope = await shareEncrypt(contentKey,payload,{
-      schemaVersion:1,recordKind:'agenda_completion',objectId:feedId,revision:1,
-      operationId,logId:payload.rowId
-    });
-    const enrolled = { contentKey,feedId };
-    const projection = { days:[{ rows:[
-      {rowId:'01'.repeat(8),hid:'repeat',completable:true,durationMinutes:30,scheduledDay:'2026-09-15'},
-      {rowId:'02'.repeat(8),hid:'repeat',completable:true,durationMinutes:30,scheduledDay:'2026-09-15'}
-    ]}] };
-    return [...await applyDisplayLiveCompletions(enrolled,[{createdAt:Date.now(),envelope}],projection)];
-  },{ contentKey:frameKey,feedId:server.feed.id });
-  assert(oneOccurrence.length === 1,
-    'one clone completion marks at most one matching glance occurrence when a habit has multiple rows');
-
-  const exactOccurrence = await framePage.evaluate(async ({ contentKey,feedId })=>{
-    const operationId = '94'.repeat(16);
-    const payload = {
-      schemaVersion:1,action:'complete',operationId,rowId:'98'.repeat(8),hid:'repeat',
-      minutes:30,occurrenceKey:'repeat:second',scheduledDay:'2026-09-15',completedAt:Date.now()
-    };
-    const envelope = await shareEncrypt(contentKey,payload,{
-      schemaVersion:1,recordKind:'agenda_completion',objectId:feedId,revision:1,
-      operationId,logId:payload.rowId
-    });
-    const enrolled = { contentKey,feedId };
-    const projection = { days:[{ rows:[
-      {rowId:'01'.repeat(8),hid:'repeat',completable:true,durationMinutes:30,scheduledDay:'2026-09-15',occurrenceKey:'repeat:first',start:1},
-      {rowId:'02'.repeat(8),hid:'repeat',completable:true,durationMinutes:30,scheduledDay:'2026-09-15',occurrenceKey:'repeat:second',start:2}
-    ]}] };
-    return [...await applyDisplayLiveCompletions(enrolled,[{createdAt:Date.now(),envelope}],projection)];
-  },{ contentKey:frameKey,feedId:server.feed.id });
-  assert(exactOccurrence.length === 1 && exactOccurrence[0] === '02'.repeat(8),
-    'a clone completion marks only the glance row with the same occurrence key');
-
-  const unknownOccurrence = await framePage.evaluate(async ({ contentKey,feedId })=>{
-    const operationId = '95'.repeat(16);
-    const payload = {
-      schemaVersion:1,action:'complete',operationId,rowId:'97'.repeat(8),hid:'repeat',
-      minutes:30,occurrenceKey:'repeat:missing',scheduledDay:'2026-09-15',completedAt:Date.now()
-    };
-    const envelope = await shareEncrypt(contentKey,payload,{
-      schemaVersion:1,recordKind:'agenda_completion',objectId:feedId,revision:1,
-      operationId,logId:payload.rowId
-    });
-    const enrolled = { contentKey,feedId };
-    const projection = { days:[{ rows:[
-      {rowId:'01'.repeat(8),hid:'repeat',completable:true,durationMinutes:30,scheduledDay:'2026-09-15',occurrenceKey:'repeat:first'},
-      {rowId:'02'.repeat(8),hid:'repeat',completable:true,durationMinutes:30,scheduledDay:'2026-09-15',occurrenceKey:'repeat:second'}
-    ]}] };
-    return [...await applyDisplayLiveCompletions(enrolled,[{createdAt:Date.now(),envelope}],projection)];
-  },{ contentKey:frameKey,feedId:server.feed.id });
-  assert(unknownOccurrence.length === 0,
-    'an occurrence-scoped completion does not fall back to marking every hid row');
 
   const breakableMinutes = await ownerPage.evaluate(async ({ contentKey,feedId })=>{
     const hid = 'breakable-direct';
@@ -623,49 +423,14 @@ function json(route,status,body){
       operationId,logId:payload.rowId
     });
     await applyReplicaLiveCompletions({
-      contentKey,replicaRows:{[hid]:{rowId:payload.rowId,access:'complete'}},
+      contentKey,replicaRows:{[hid]:{rowId:payload.rowId}},
       replicaOutbox:[],replicaPendingCompletions:{}
     },[{createdAt:Date.now(),envelope}]);
     const log = normalizeLogs(load()[0].logs).find(item=>item && item.operationId === operationId);
     return log && log.minutes;
-  },{ contentKey:frameKey,feedId:server.feed.id });
+  },{ contentKey,feedId:server.feed.id });
   assert(breakableMinutes === 30,
-    'glance session duration reaches the clone so a breakable row does not become a full-task completion');
-
-  const glanceRetry = await framePage.evaluate(()=>{
-    const enrolled = _displayFeed || displayReadEnrollment();
-    const pending = displayPendingCompletionPosts({
-      pendingCompletionPosts:[{ rowId:'55'.repeat(8),operationId:'aa'.repeat(16),hid:'med' }]
-    });
-    return pending.length === 1 && Array.isArray(enrolled.completionRowIds);
-  });
-  assert(glanceRetry,'glance keeps failed completion posts queued for the existing poll');
-
-  const glanceKeepDone = await framePage.evaluate(()=>{
-    const projection = JSON.parse(JSON.stringify(_displayProjection || {}));
-    const row = (projection.days || []).flatMap(day=>day.rows || [])
-      .find(item=>item && item.completable && item.hid);
-    if(!row) return { skipped:true };
-    const oldId = row.rowId;
-    const newId = 'ab'.repeat(8);
-    row.rowId = newId;
-    const enrolled = {
-      pendingCompletionPosts:[{
-        rowId:oldId,operationId:'cd'.repeat(16),hid:row.hid,
-        occurrenceKey:row.occurrenceKey || '',start:row.start || 0,
-        minutes:row.durationMinutes || 0,posted:true
-      }]
-    };
-    const next = retargetDisplayCompletions(enrolled,projection);
-    return {
-      skipped:false,
-      oldId,
-      newId,
-      rowId:next.pendingCompletionPosts[0] && next.pendingCompletionPosts[0].rowId
-    };
-  });
-  assert(glanceKeepDone.skipped || glanceKeepDone.rowId === glanceKeepDone.newId,
-    `glance rematches a posted done onto a republished row id (${JSON.stringify(glanceKeepDone)})`);
+    'the minutes of one session reach the other device, so a breakable row does not become a full-task completion');
 
   await browser.close();
   console.log(`\n${pass} passed, ${fail} failed`);

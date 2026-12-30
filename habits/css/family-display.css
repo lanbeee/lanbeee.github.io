@@ -1,0 +1,143 @@
+/* Shared display. Must stay correct on Chrome 83: no flex gap, inset,
+   aspect-ratio or color-mix. Grid gaps are fine. */
+:root{--bg:#f2f1ed;--card:#fdfcf9;--tile:#f2f1ed;--ink:#292a27;--soft:#60615c;--press:#cadff1;--press-ink:#18486c;--done:#acd6ae;--done-ink:#1b5e20;--now:#5b93bd;--warn:#8a4208;--warn-bg:#faeeda;--warn-tile:#f4dcb6;font-size:16px}
+html[data-size="s"]{font-size:14px}
+html[data-size="l"]{font-size:19px}
+html[data-size="xl"]{font-size:23px}
+html.dark{--bg:#171717;--card:#242424;--tile:#373737;--ink:#ededed;--soft:#b4b4b4;--press:#143c54;--press-ink:#bfe8f7;--done:#2c6b31;--done-ink:#c8e9ca;--now:#84cdee;--warn:#fac775;--warn-bg:#3d2a12;--warn-tile:#633806}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,Roboto,sans-serif;line-height:1.25}
+body{padding:var(--safe-area-inset-top,env(safe-area-inset-top,0px)) var(--safe-area-inset-right,env(safe-area-inset-right,0px)) var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) var(--safe-area-inset-left,env(safe-area-inset-left,0px))}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;background:var(--tile);border:0;border-radius:1rem;padding:.6rem 1rem;min-height:2.75rem}
+button:active{opacity:.7}
+button.quiet{background:none;color:var(--soft)}
+button.main{background:var(--done);color:var(--done-ink);font-weight:700}
+
+#join{max-width:26rem;margin:0 auto;padding:1.25rem;min-height:100%;text-align:center;display:grid;justify-items:center;align-content:center;grid-gap:.6rem}
+#join h1{margin:0;font-size:1.6rem}
+#join p{margin:0;color:var(--soft)}
+#join-qr{background:#fff;border-radius:1rem;padding:.25rem;width:13.5rem;height:13.5rem}
+#join-qr:empty{background:none}
+#join-qr svg{width:100%;height:100%;display:block}
+#join-code{font-size:2.2rem;letter-spacing:.08em;font-variant-numeric:tabular-nums;min-height:2.8rem}
+
+#home{height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;flex:none;padding:.5rem .6rem .45rem 1rem}
+header button{flex:none;margin-left:.4rem}
+#clock{font-size:2.5rem;line-height:1;font-weight:650;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-right:.75rem}
+#now{flex:1;min-width:0;white-space:nowrap;line-height:1.3}
+#now b,#now span{display:block;overflow:hidden;text-overflow:ellipsis}
+#now b{font-weight:650}
+#now span{color:var(--soft);font-size:.95rem}
+#people{display:flex}
+#people button{display:flex;align-items:center;padding:.15rem;margin-left:.2rem;border-radius:2rem;background:none;font-weight:650}
+#people button.on{background:var(--card);padding-right:.8rem}
+/* The ring fills up as their day gets done. */
+.face{display:block;width:2.4rem;height:2.4rem;padding:.17rem;border-radius:50%;flex:none}
+.face i{display:block;width:100%;height:100%;border-radius:50%;border:.13rem solid var(--bg);color:#fff;font-style:normal;font-weight:700;font-size:1.05rem;line-height:1.78rem;text-align:center;overflow:hidden}
+#people .on .face{margin-right:.35rem}
+#people .on .face i{border-color:var(--card)}
+#day,button.icon{background:var(--press);color:var(--press-ink);font-weight:650;border-radius:.95rem}
+button.icon{width:2.75rem;padding:0;display:grid;place-items:center}
+button.icon svg{width:1.4rem;height:1.4rem;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#alert{margin:0 .6rem .4rem;padding:.55rem .9rem;border-radius:1rem;background:var(--warn-bg);color:var(--warn);font-weight:650;flex:none}
+#list{flex:1;min-height:0;overflow-y:auto;padding:0 .3rem;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#list::-webkit-scrollbar{display:none}
+/* Like a newspaper: down the first column, then the next; what is further on is below. */
+.page{display:flex;align-items:flex-start}
+.page>div{flex:1 1 0;min-width:0;padding:0 .3rem}
+#list h2{margin:0;padding:.3rem .5rem .45rem;font-size:.95rem;color:var(--soft);font-weight:650}
+.row{display:flex;align-items:center;background:var(--card);border-radius:1.35rem;margin-bottom:.4rem;min-height:3.6rem}
+.tile{flex:none;width:3.6rem;height:3.6rem;min-height:0;padding:.35rem;background:none;border-radius:1.35rem}
+.tile i{display:grid;place-items:center;width:2.9rem;height:2.9rem;border-radius:1rem;background:var(--who,var(--tile));font-style:normal;font-size:1.6rem;line-height:1}
+.tile i.todo::before{content:"";width:1.45rem;height:1.45rem;border-radius:50%;border:.15rem solid var(--soft)}
+.tile svg{width:1.6rem;height:1.6rem;fill:none;stroke:var(--done-ink);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.row .what{flex:1;min-width:0;display:flex;align-items:center;padding:.4rem .9rem .4rem .3rem;background:none;text-align:left;min-height:3.6rem;border-radius:1.35rem}
+.what>span{flex:1;min-width:0}
+.what b{display:block;font-size:1.05rem;font-weight:650;overflow-wrap:anywhere;max-height:2.55em;overflow:hidden}
+.what small{display:block;color:var(--soft);font-size:.86rem;overflow-wrap:anywhere;margin-top:.05rem}
+.what time{flex:none;text-align:right;padding-left:.6rem;font-weight:650;font-size:1rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.what time small{font-weight:500}
+.row.busy,.row.busy .what{min-height:2.5rem}
+.row.busy{opacity:.75}
+.row.busy .tile{height:2.5rem;padding:.25rem .8rem}
+.row.busy .tile i{width:2rem;height:2rem;font-size:1.05rem;border-radius:.75rem}
+.row.busy .what{padding-top:.2rem;padding-bottom:.2rem}
+.row.busy b,.row.busy time{font-size:.92rem;font-weight:500}
+.row.busy b{white-space:nowrap;text-overflow:ellipsis}
+.row.now{box-shadow:inset 0 0 0 .13rem var(--now)}
+.row.urgent{background:var(--warn-bg);box-shadow:inset 0 0 0 .13rem var(--warn)}
+.row.urgent .tile i{background:var(--warn-tile)}
+.row.urgent .what small{color:var(--warn);font-weight:650}
+.row.missed .what time{color:var(--warn)}
+.row.done .tile i{background:var(--done)}
+.row.done .what b{text-decoration:line-through;color:var(--soft);font-weight:500}
+.empty{color:var(--soft);padding:1.5rem .5rem;margin:0;font-size:1.05rem}
+#list .finished{width:100%;margin:0 0 .4rem;padding:.4rem;min-height:2.5rem}
+
+#cover,#night{position:fixed;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;align-items:center;width:100%;border-radius:0;padding:14vh 1rem 0;color:#fff;text-shadow:0 .06em .5em rgba(10,20,45,.35)}
+#cover{background:#1b2a4a}
+#cover:active{opacity:1}
+#scene{position:absolute;top:0;left:0;width:100%;height:100%}
+#cover>:not(canvas){position:relative}
+#cover-clock,#night-clock{font-size:36vh;font-size:min(36vh,27vw);line-height:.95;font-weight:300;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#cover-date{font-size:min(5.4vh,5vw);font-weight:600;margin-top:.5em}
+#cover-weather{font-size:min(5.4vh,5vw);margin-top:.25em}
+#cover-hint{position:absolute!important;bottom:1.2rem;font-size:1rem;opacity:0;transition:opacity .3s}
+#cover-hint.on{opacity:.9}
+#night{background:#000;color:#6b4a35;text-shadow:none;padding-top:26vh}
+#night-date{color:#4d3627;font-size:min(5vh,4.6vw);margin-top:.4em}
+
+#pad{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:.5rem 1rem;background:rgba(10,18,38,.86);color:#fff;text-align:center}
+#pad-title{font-size:min(1.2rem,5.4vw);font-weight:650}
+#pad-dots{display:flex;margin:min(.8rem,2.2vh) 0}
+#pad-dots i{width:.85rem;height:.85rem;margin:0 .4rem;border-radius:50%;border:.12rem solid #fff}
+#pad-dots i.on{background:#fff}
+#pad-keys{display:grid;grid-template-columns:repeat(3,min(4.6rem,26vw));grid-gap:min(.5rem,1.6vh) min(.7rem,3vw)}
+#cover.typing>:not(canvas){visibility:hidden}
+#pad-keys button{height:min(3.5rem,13vh);min-height:0;padding:0;border-radius:1.2rem;background:rgba(255,255,255,.16);color:#fff;font-size:1.6rem;font-weight:500}
+#pad-keys button.small{background:none;font-size:min(1rem,4.6vw)}
+#pad.waiting [data-key]:not([data-key=close]){opacity:.3}
+#pad-help{margin:min(.7rem,1.6vh) 0 0;max-width:26rem;font-size:min(1rem,4.2vw)}
+#pad-help:empty{display:none}
+
+#sheet{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:1rem}
+#sheet-card{background:var(--card);border-radius:1.5rem;padding:1.3rem;width:100%;max-width:26rem;max-height:100%;overflow-y:auto}
+#sheet-card h2{margin:0 0 .2rem;font-size:1.35rem}
+#sheet-card p{margin:.2rem 0;color:var(--soft)}
+#sheet-card h3{margin:1rem 0 .4rem;font-size:.95rem;color:var(--soft)}
+#sheet-card .choices{display:flex;flex-wrap:wrap;margin:0 -.2rem}
+#sheet-card .choices button{margin:.2rem;padding:.4rem .9rem;display:flex;align-items:center}
+#sheet-card .choices .face{width:2rem;height:2rem;margin:0 .4rem 0 -.4rem}
+#sheet-card .choices .face i{font-size:.85rem;line-height:1.4rem;border-color:transparent}
+#sheet-card .choices button.on{background:var(--press);color:var(--press-ink);font-weight:700}
+#sheet-card .wide{display:block;width:100%;margin-top:.6rem}
+
+/* One person has no faces, so the day fits beside the clock even on a tall screen. */
+@media (max-width:36rem){
+  .alone header{padding-left:.75rem}
+  .alone header button{margin-left:.3rem}
+  .alone #clock{margin-right:.5rem}
+  .alone #now{font-size:.92rem}
+  .alone #day{padding:.6rem;font-size:.9rem}
+}
+/* Not enough room for one line at this text size (family-display.js). */
+.tight header{flex-wrap:wrap;padding-bottom:.5rem}
+@media (max-width:359px){ .tight #clock{font-size:1.95rem;margin-right:.5rem} .tight #now{font-size:.94rem} .tight header{padding-left:.75rem} }
+.tight #people{order:9;flex:1 0 auto;margin:.45rem 0 0 -.4rem}
+.tight #day{order:10;margin-top:.45rem}
+@media (min-width:900px){ html:not([data-size]){font-size:18px} }
+@media (orientation:landscape) and (min-width:600px){
+  #join{grid-template-columns:auto 1fr;max-width:44rem;text-align:left;justify-items:start;grid-gap:.4rem 1.4rem}
+  #join-qr{grid-row:1 / span 6;width:15rem;height:15rem}
+}
+/* Short, wide screens: the code sits beside the words so nothing scrolls away. */
+@media (orientation:landscape) and (max-height:480px){
+  #join{max-width:44rem;grid-template-columns:auto 1fr;justify-items:start;text-align:left;grid-column-gap:1.25rem;grid-row-gap:.35rem;padding:.75rem 1rem}
+  #join-qr{grid-column:1;grid-row:1 / span 6;align-self:center;width:12.5rem;height:12.5rem}
+  #join h1,#join p,#join-code,#join button{grid-column:2}
+  #join h1{font-size:1.3rem}
+  #join-code{font-size:1.8rem;min-height:2.2rem}
+  #join button.quiet{padding-left:0}
+}

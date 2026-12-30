@@ -18,7 +18,6 @@ const SHARE_WORKER_URL = !globalThis.TingsNative?.isNative && !globalThis.Capaci
   : SHARE_WORKER_PRODUCTION_URL;
 const SHARE_STATE_KEY = 'tings_share_v1';
 const AGENDA_DISPLAY_KEY = 'tings_agenda_display_v4';
-const AGENDA_SHARE_DAYS = 2;
 // Published Google Form (/viewform or forms.gle). The YOUR_ prefix hides the About button.
 const FEEDBACK_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdsyYNO66PKY-lVV1rWoXZM3oBLoVWA10cKtjUQ1_CTxiH_mA/viewform';
 // Entry ids from the published form. Choice values must match its option text.

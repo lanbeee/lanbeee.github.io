@@ -704,10 +704,6 @@ function withEntryToastAction(action){
 function replaceEntryKind(idx,fromTs,fromPlan,toTs,toPlan,label){
   const data = load();
   if(!data[idx])return false;
-  if(!toPlan && typeof replicaDeviceBlocksCompletion === 'function' && replicaDeviceBlocksCompletion(data[idx].hid)){
-    if(typeof showToast === 'function') showToast('view only on this display');
-    return false;
-  }
   // Never turn a stop habit's entry into a plan — stop habits aren't plannable.
   if(toPlan && data[idx].type === 'zero')return false;
   const logs = normalizeLogs(data[idx].logs);
@@ -752,10 +748,6 @@ function logTing(i,opts = {}){
   const now=Number.isFinite(opts.at) && opts.at>0 && opts.at<=clock ? opts.at : clock;
   if(!data[i])return false;
   const h = data[i];
-  if(typeof replicaDeviceBlocksCompletion === 'function' && replicaDeviceBlocksCompletion(h.hid)){
-    if(typeof showToast === 'function') showToast('view only on this display');
-    return false;
-  }
   const logs = normalizeLogs(h.logs);
   // A manual confirmation may have opened before GPS completed this item.
   // Keep its visit Undo available when that older confirmation arrives.
@@ -832,10 +824,6 @@ function onHabitCompletionSaved(h,i){
 function logTingAt(i,ts,options = {}){
   const data = load();
   if(!data[i])return false;
-  if(typeof replicaDeviceBlocksCompletion === 'function' && replicaDeviceBlocksCompletion(data[i].hid)){
-    if(typeof showToast === 'function') showToast('view only on this display');
-    return false;
-  }
   // Calendar day logs are for today and past days only — future days use plans.
   if(dateKey(ts) > todayIso())return false;
   const entryTs = dateKey(ts) <= dateKey(Date.now()) && ts > Date.now() ? Date.now() : ts;

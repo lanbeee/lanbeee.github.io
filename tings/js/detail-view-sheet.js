@@ -91,6 +91,7 @@ function paintDetailEditorFields(h,items = null){
   $('detail-tap-session').setAttribute('aria-pressed',h.tapStartsSession ? 'true' : 'false');
   $('detail-tap-session').closest('label').hidden = isEventItem(h) || h.type === 'zero';
   setDetailSharedDisplayMode(sharedDisplayModeForHabit(h));
+  if(typeof syncFamilyDetail === 'function')syncFamilyDetail(h);
   $('detail-duration').value = h.durationMinutes || DEFAULT_DURATION_MINUTES;
   $('detail-early-window').value = habitEarlyWindowDays(h);
   $('detail-delay-allowance').value = habitDelayAllowanceDays(h);

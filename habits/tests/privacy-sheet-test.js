@@ -130,7 +130,7 @@ async function launchBrowser(){
       labels,
       local: /localStorage|this browser/i.test(text),
       owner: /cannot see/i.test(text),
-      display: /shared display|Cloudflare/i.test(text),
+      display: /two devices/i.test(text) && /shared calendar/.test(text) && /Cloudflare/i.test(text),
       encrypt: /encrypt/i.test(text),
       photon: /Photon/i.test(text),
       nominatim: /Nominatim/i.test(text),
@@ -154,9 +154,9 @@ async function launchBrowser(){
     };
   });
   assert(privacy.aboutStillOpen, 'Privacy stacks over About');
-  assert(privacy.labels.includes('On this device') && privacy.labels.includes('Shared display'), 'Privacy has device + shared display sections');
+  assert(privacy.labels.includes('On this device') && privacy.labels.includes('Two devices and shared calendar'), 'Privacy has device + two devices and shared calendar sections');
   assert(privacy.local && privacy.owner, 'Privacy says the list stays in this browser and the owner cannot see it');
-  assert(privacy.display && privacy.encrypt, 'Privacy explains encrypted Cloudflare shared display');
+  assert(privacy.display && privacy.encrypt, 'Privacy explains the encrypted two-device and shared-calendar relay');
   assert(privacy.photon && privacy.nominatim && privacy.osrm, 'Privacy lists Photon, Nominatim, and OSRM as an open routing service');
   assert(privacy.coarseGps, 'Privacy says the GPS city fill is a coarse lookup');
   assert(privacy.homeCitySearch && privacy.thisMap, 'Privacy names the home-city focus and the This map / Anywhere choices');
@@ -242,12 +242,7 @@ async function launchBrowser(){
   await page.locator('#privacy-head-close').click();
   await page.waitForFunction(() => !document.getElementById('privacy-sheet')?.classList.contains('open'));
 
-  // The shared display section (and its leave mark) is full-mode-only now, so
-  // be in full mode before tapping the agenda mark. Minimal mode is opt-in,
-  // so only leave it when this context actually turned it on.
-  const inMinimal = await page.evaluate(()=>
-    Boolean(JSON.parse(localStorage.getItem('tings_app_settings_v2') || '{}').minimalMode));
-  if(inMinimal)await page.locator('[data-setting-toggle="minimalMode"]').click();
+  // Two devices (and its leave mark) is available in minimal and regular mode.
   await page.waitForFunction(() =>
     document.querySelector('[data-ui-leave="agenda"] .leave-btn')?.offsetParent !== null, null, { timeout: 3000 });
   await page.locator('[data-ui-leave="agenda"] .leave-btn').click();

@@ -19,6 +19,7 @@ function assert(value,message){
     const json = (route,status,body)=>route.fulfill({
       status,contentType:'application/json',body:JSON.stringify(body)
     });
+    await page.routeWebSocket(/habits-share/,ws=>ws.close());
     await page.route(/habits-share/,async route=>{
       const request = route.request();
       const url = new URL(request.url());
@@ -50,7 +51,7 @@ function assert(value,message){
       const replicaKey = shareRandomHex(32);
       const hid = 'paired-clone-test';
       const transfer = await shareAgendaPairEncrypt(
-        contentKey,feedId,pairing.pairingId,pairing.displayPublicKey,'clone',replicaKey
+        contentKey,feedId,pairing.pairingId,pairing.displayPublicKey,replicaKey
       );
       const fields = {schemaVersion:SHARE_SCHEMA_VERSION,objectId:feedId,revision:1};
       return {
@@ -61,7 +62,7 @@ function assert(value,message){
             {...fields,recordKind:'agenda_snapshot'}),
           replica:await shareEncrypt(replicaKey,{
             schemaVersion:1,mode:'clone',items:[{
-              rowId:shareRandomHex(8),access:'complete',
+              rowId:shareRandomHex(8),
               habit:{hid,name:'Synced from phone',type:'keepup',target:1,logs:[],durationMinutes:10}
             }],settings:null,truncated:false
           },{...fields,recordKind:'agenda_replica'})
@@ -102,7 +103,7 @@ function assert(value,message){
       const pairing = _displayPairing;
       const feedId = shareRandomHex(16);
       const transfer = await shareAgendaPairEncrypt(
-        shareRandomHex(32),feedId,pairing.pairingId,pairing.displayPublicKey,'clone',shareRandomHex(32)
+        shareRandomHex(32),feedId,pairing.pairingId,pairing.displayPublicKey,shareRandomHex(32)
       );
       const response = {body:{state:'approved',feedId,transfer}};
       let resolveStatus;
@@ -121,10 +122,9 @@ function assert(value,message){
       const keptInFlight = _displayPairing === pairing;
       resolveStatus(response);
       await Promise.all([first,duplicate]);
-      const approvedOnce = opens === 1 && displayReadEnrollment()?.syncMode === 'clone';
+      const approvedOnce = opens === 1 && sharedDisplayIsLinked(displayReadEnrollment());
 
       displayWriteEnrollment(null);
-      _displayFeed = null;
       const oldPairing = {...pairing,expiresAt:Date.now()+30000};
       _displayPairing = oldPairing;
       let resolveOld;

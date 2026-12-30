@@ -1080,8 +1080,7 @@ function nativeBackgroundSnapshot(){
   // effective inputs so relay-side churn cannot re-upload the snapshot.
   const sync=nativeBackgroundSharingOff() ? {} : {shareState:localStorage.getItem(SHARE_STATE_KEY),enrollment:localStorage.getItem(AGENDA_DISPLAY_KEY)};
   const visitEnabledIds = data.filter(h=>h.autoCompleteOnVisit && locationVisitSupported(h) && !(h.type === 'task' && isTaskDone(h))
-    && habitPrefLocationIds(h,sortSettings.locations).length > 0
-    && !(typeof replicaDeviceBlocksCompletion === 'function' && replicaDeviceBlocksCompletion(h.hid))).map(h=>h.hid);
+    && habitPrefLocationIds(h,sortSettings.locations).length > 0).map(h=>h.hid);
   const visitLocationIds = [...new Set(data.filter(h=>visitEnabledIds.includes(h.hid))
     .flatMap(h=>habitPrefLocationIds(h,sortSettings.locations)))];
   return {storage,prefs,sync,visitEnabledIds,visitLocationIds,quiet:compileNativeQuietSchedule(data,sortSettings,rawPrefs),week:compatible ? leanAgendaWeek(mounted) : null,
@@ -1228,8 +1227,7 @@ function applyNativeCompletion(data,action){
     if(typeof pruneOrderConstraintsOnLog==='function')pruneOrderConstraintsOnLog(h);
     return true;
   }
-  if(!h || isCalendarIgnored(h) || h.type==='zero'
-    || (typeof replicaDeviceBlocksCompletion==='function' && replicaDeviceBlocksCompletion(h.hid)))return false;
+  if(!h || isCalendarIgnored(h) || h.type==='zero')return false;
   const logs=normalizeLogs(h.logs),base=dayStart(new Date(`${action.dayKey}T12:00:00`).getTime());
   const already=logs.some(log=>log?.operationId===action.id)
     || (h.type==='task' && isTaskDone(h))
@@ -1263,6 +1261,7 @@ async function consumeNativeAlarmCompletions(){
     if(applyNativeCompletion(data,action)){
       if(action.source==='shared_display'){
         Storage.writeRaw(KEY,JSON.stringify(normalize(data)));bumpPlannerDataRevision();
+        if(typeof householdAgendaSaved === 'function')householdAgendaSaved();
       }else if(!save(data))throw new Error('Could not save completion.');
       const index=data.findIndex(h=>h.hid===action.hid);
       if(typeof onHabitCompletionSaved==='function')onHabitCompletionSaved(data[index],index);

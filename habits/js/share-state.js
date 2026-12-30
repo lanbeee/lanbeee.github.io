@@ -57,4 +57,5 @@ function saveAgendaFeedRecord(feed){
   if(feed) state.feeds.agenda = feed;
   else delete state.feeds.agenda;
   saveShareState(state);
+  if(typeof syncCloneEditTracking === 'function') syncCloneEditTracking(feed);
 }

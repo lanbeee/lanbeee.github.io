@@ -55,7 +55,6 @@ function observeLocationVisit(fix,settings,state,now = Date.now()){
 // fallback must never turn a detected saved place into completion permission.
 function locationVisitEligibility(h,place,at,settings){
   if(!h.autoCompleteOnVisit || !locationVisitSupported(h) || habitIsSnoozed(h,at)
-    || (typeof replicaDeviceBlocksCompletion === 'function' && replicaDeviceBlocksCompletion(h.hid))
     || (h.type === 'task' && isTaskDone(h)))return null;
   if(normalizeLogs(h.logs).some(log=>!isPlanLog(log) && logTime(log) > at))return null;
   const base = dayStart(at);

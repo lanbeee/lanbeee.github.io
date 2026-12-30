@@ -17,19 +17,20 @@ const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16
     // One browser context per case: fresh storage, blocked service workers so
     // request interception sees every attempt, and a relay counter shared by
     // every page in the case. The bridge shim installs before navigation.
-    async function newCase({sharingEnabled,native=true,seed=null}){
+    async function newCase({sharingEnabled,itemSharingEnabled,native=true,seed=null}){
       const context=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844},reducedMotion:'reduce'});
       const attempts=[];
       await context.route(RELAY_HOSTS,route=>{
         attempts.push({method:route.request().method(),url:route.request().url()});
         return route.fulfill({status:200,contentType:'application/json',body:'{}'});
       });
-      await context.addInitScript(({sharingEnabled,native,seed})=>{
+      await context.addInitScript(({sharingEnabled,itemSharingEnabled,native,seed})=>{
         if(native){
           // The packaged native bridge runs before config.js in both pages.
           window.Capacitor={isNativePlatform:()=>true};
           window.TingsNative={isNative:true,platform:'android',
             ...(sharingEnabled === undefined ? {} : {sharingEnabled}),
+            ...(itemSharingEnabled === undefined ? {} : {itemSharingEnabled}),
             notifications:{permissions:async()=>({display:'denied'}),
               exactAlarmPermission:async()=>({exact_alarm:'denied'}),pending:async()=>({notifications:[]})}};
         }
@@ -43,7 +44,7 @@ const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16
         if(seed?.cloneEnrollment){
           localStorage.setItem('tings_agenda_display_v4',JSON.stringify(seed.cloneEnrollment));
         }
-      },{sharingEnabled,native,seed});
+      },{sharingEnabled,itemSharingEnabled,native,seed});
       const page=await context.newPage();
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
@@ -131,7 +132,7 @@ const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16
     // ── Case 2a: Android launch build, saved owner feed ──
     {
       const ownerFeed={feedId:hex(16),contentKey:hex(32),replicaKey:hex(32),ownerCredential:hex(32),ownerId:hex(8),
-        lastRevision:1,syncMode:'clone',devices:[],replicaRowIds:{}};
+        lastRevision:1,devices:[],replicaRowIds:{}};
       const {context,page,attempts,errors}=await newCase({sharingEnabled:false,seed:{ownerFeed}});
       // A legacy display fragment must open the planner, not agenda-display.html.
       await page.goto(`${base}#feed=${hex(16)}&key=${hex(32)}&viewer=${hex(16)}`,{waitUntil:'load'});
@@ -160,7 +161,7 @@ const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16
 
     // ── Case 2b: Android launch build, saved clone enrollment ──
     {
-      const cloneEnrollment={feedId:hex(16),contentKey:hex(32),replicaKey:hex(32),deviceCredential:hex(32),pairingId:hex(16),syncMode:'clone',meta:{revision:1}};
+      const cloneEnrollment={feedId:hex(16),contentKey:hex(32),replicaKey:hex(32),deviceCredential:hex(32),pairingId:hex(16),meta:{revision:1}};
       const {context,page,attempts,errors}=await newCase({sharingEnabled:false,seed:{cloneEnrollment}});
       // ?display=1 is checked independently of saved enrollment by the mount
       // guard; the launch build must stay on the regular planner.
@@ -262,6 +263,32 @@ const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16
       assert.equal(attempts.length,1,'the invitation posts exactly once');
       assert(attempts[0].url.startsWith(`${PRODUCTION_RELAY}/v1/items`),'the invitation targets the production relay');
       assert.deepEqual(errors,[],'case 3 has zero page errors');
+      await context.close();
+    }
+
+    // ── Case 3b: store build — two devices and family on, item links off ──
+    {
+      const {context,page,attempts,errors}=await newCase({sharingEnabled:true,itemSharingEnabled:false});
+      await page.goto(base,{waitUntil:'load'});
+      await seedItems(page);
+      await page.evaluate(()=>openSettingsSheet());
+      await page.waitForTimeout(150);
+      const store=await page.evaluate(()=>({
+        twoDevices:document.getElementById('settings-agenda-head')?.closest('section')?.hidden===false,
+        family:document.getElementById('settings-family')?.hidden===false,
+        shareHidden:document.querySelector('#detail-share-item')?.closest('.habit-action-with-leave')?.style.display==='none',
+        itemPrivacy:Boolean(document.getElementById('privacy-share-body')),
+        devicePrivacy:Boolean(document.getElementById('privacy-display-body'))
+      }));
+      assert(store.twoDevices && store.family,'the store build offers two devices and family');
+      assert(store.shareHidden,'the store build hides item links');
+      assert(!store.itemPrivacy && store.devicePrivacy,'the privacy sheet describes only what the build has');
+      await page.evaluate(()=>openDetail(0));
+      await page.waitForTimeout(200);
+      assert(!(await page.evaluate(()=>detailSearchEntries().some(e=>e.target.id==='detail-share-item'))),'detail search omits item links');
+      await page.evaluate(async()=>{await shareCurrentDetailItem();});
+      assert.equal(attempts.length,0,'the item link path never contacts the relay');
+      assert.deepEqual(errors,[],'case 3b has zero page errors');
       await context.close();
     }
 

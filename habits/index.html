@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Tings" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta http-equiv="Permissions-Policy" content="geolocation=(self), camera=(self), microphone=()" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://server.arcgisonline.com https://maps.googleapis.com https://maps.gstatic.com; connect-src 'self' blob: https://docs.google.com https://huggingface.co https://*.hf.co http://127.0.0.1:* http://localhost:* https://*.ts.net https://api.open-meteo.com https://air-quality-api.open-meteo.com https://habits-share.contactnabilkhan.workers.dev https://habits-share-staging.contactnabilkhan.workers.dev https://habits-push.YOUR-ACCOUNT.workers.dev https://itunes.apple.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://maps.googleapis.com; worker-src 'self' blob:; child-src 'self' blob:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://server.arcgisonline.com https://maps.googleapis.com https://maps.gstatic.com; connect-src 'self' blob: https://docs.google.com https://huggingface.co https://*.hf.co http://127.0.0.1:* http://localhost:* https://*.ts.net https://api.open-meteo.com https://air-quality-api.open-meteo.com https://habits-share.contactnabilkhan.workers.dev https://habits-share-staging.contactnabilkhan.workers.dev wss://habits-share.contactnabilkhan.workers.dev wss://habits-share-staging.contactnabilkhan.workers.dev https://habits-push.YOUR-ACCOUNT.workers.dev https://itunes.apple.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://maps.googleapis.com; worker-src 'self' blob:; child-src 'self' blob:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'" />
 <script src="./js/agenda-display-boot.js"></script>
 <link rel="manifest" href="./manifest.json" />
 <title>Tings</title>
@@ -62,6 +62,7 @@
 <link rel="stylesheet" href="./css/palettes.css" />
 <link rel="stylesheet" href="./css/calm.css" />
 <link rel="stylesheet" href="./css/display-mode.css" />
+<link rel="stylesheet" href="./css/family.css" />
 <script src="./lib/js/leaflet.js" defer></script>
 </head>
 <body>
@@ -249,6 +250,10 @@
           <button type="button" data-add-duration="60" aria-pressed="false">1h</button>
         </div>
       </div>
+      <section class="add-family" id="add-family" aria-labelledby="add-family-label" hidden>
+        <p class="add-field-label" id="add-family-label">For</p>
+        <div class="topic-chip-row" id="add-family-chips" role="group" aria-labelledby="add-family-label"></div>
+      </section>
       <p class="add-conflict-note" id="add-conflict-note" role="status" aria-live="polite" hidden></p>
 
       <button type="button" class="add-more-toggle add-full-only" id="add-more-toggle" aria-expanded="false" aria-controls="add-more-options">
@@ -869,7 +874,7 @@
           <details class="detail-disclosure" id="detail-actions-disclosure" open data-detail-essential="true"><summary>item actions</summary>
           <div class="habit-actions">
             <div class="detail-shared-display-control detail-full-only">
-              <span><b>shared display</b><small id="detail-shared-display-help" hidden></small></span>
+              <span><b>on the shared display</b><small id="detail-shared-display-help" hidden></small></span>
               <div class="seg detail-shared-display-seg" id="detail-shared-display" role="radiogroup" aria-label="Shared display access">
                 <button type="button" class="seg-opt" data-shared-display-mode="hidden" role="radio" aria-checked="false" tabindex="-1">hidden</button>
                 <button type="button" class="seg-opt" data-shared-display-mode="view" role="radio" aria-checked="false" tabindex="-1">view only</button>
@@ -882,6 +887,7 @@
                 <span class="switch-ui" aria-hidden="true"></span>
               </button>
             </label>
+            <button class="habit-action" id="detail-family" type="button" hidden><i class="ti ti-users" aria-hidden="true"></i><span>add to shared calendar</span></button>
             <button class="habit-action detail-full-only" id="detail-export" type="button" hidden>
               <i class="ti ti-calendar-share" aria-hidden="true"></i>
               <span><b>export to calendar</b><small>Phone calendar alert</small></span>
@@ -1565,7 +1571,7 @@
             <div class="topic-chip-row" id="default-topics-chips"></div>
           </div>
         </section>
-        <h2 class="settings-group-head settings-connections-heading">Assistants &amp; shared displays</h2>
+        <h2 class="settings-group-head settings-connections-heading">Assistant, sharing &amp; devices</h2>
         <section class="settings-block settings-collapsible settings-full-only">
           <button type="button" class="settings-collapse-head" id="settings-assistant-head" data-collapse-target="settings-assistant-body" aria-expanded="false" aria-controls="settings-assistant-body">
             <span class="settings-label">local assistant</span>
@@ -1711,55 +1717,68 @@
             <p class="field-hint" id="siri-needle-status" role="status" aria-live="polite"></p>
           </div>
         </section>
-        <section class="settings-block settings-collapsible settings-full-only">
+        <section class="settings-block settings-collapsible" id="settings-family">
+          <div class="settings-collapse-row">
+            <button type="button" class="settings-collapse-head" id="settings-family-head" data-collapse-target="settings-family-body" aria-expanded="false" aria-controls="settings-family-body">
+              <span class="settings-label">shared calendar</span>
+              <i class="ti ti-chevron-down" aria-hidden="true"></i>
+            </button>
+            <span data-ui-leave="family"></span>
+          </div>
+          <div class="settings-collapse-body" id="settings-family-body" hidden>
+            <div data-settings-help-title="how it works" data-settings-help-id="settings-family-help"><p class="field-hint">Everyone keeps their own Tings. Shared items appear in the plan of whoever they concern, and on a screen at home. Tick something on a phone or on the screen and it is done everywhere. An old Android tablet or photo frame works as the screen. It keeps planning for weeks without the phones: dinner waits for dinner prep, and a job for “whoever is free” goes to someone with time. A child can have Tings on their own tablet, or just a name here.</p><p class="field-hint">Your phone tells the others when you are busy, never with what. With “show my own plans” on, they see your plans too, and the screen gets your list so it can plan your day while your phone is off, without your notes, links and addresses. Items you hide from shared screens stay hidden. Everything is encrypted before it leaves your phone.</p></div>
+            <div id="settings-family-empty">
+              <p class="field-hint">One calendar for everyone, on your phones and on a screen at home.</p>
+              <div class="btn-row" style="flex-wrap:wrap">
+                <button type="button" class="btn primary" id="settings-family-start"><i class="ti ti-users" aria-hidden="true"></i> start a shared calendar</button>
+                <button type="button" class="btn" id="settings-family-join">join one</button>
+              </div>
+              <a class="mini-text-btn" href="./family-display.html">use this device as the shared display</a>
+            </div>
+            <div id="settings-family-active" hidden>
+              <button type="button" class="btn primary" id="settings-family-open"><i class="ti ti-calendar" aria-hidden="true"></i> open shared calendar</button>
+              <div id="settings-family-people"></div>
+              <button type="button" class="mini-text-btn" id="settings-family-add-person">add a person</button>
+              <div id="settings-family-screens"></div>
+              <button type="button" class="btn" id="settings-family-scan"><i class="ti ti-scan" aria-hidden="true"></i> add a phone or screen</button>
+              <button type="button" class="setting-toggle setting-switch compact-toggle" id="settings-family-share" aria-pressed="false"><span>show my own plans to everyone on it</span><span class="switch-ui" aria-hidden="true"></span></button>
+              <p class="field-hint" id="settings-family-status" role="status"></p>
+              <button type="button" class="mini-text-btn family-danger" id="settings-family-leave">leave shared calendar</button>
+            </div>
+          </div>
+        </section>
+        <section class="settings-block settings-collapsible">
           <div class="settings-collapse-row">
             <button type="button" class="settings-collapse-head" id="settings-agenda-head" data-collapse-target="settings-agenda-body" aria-expanded="false" aria-controls="settings-agenda-body">
-              <span class="settings-label">shared display</span>
+              <span class="settings-label">use on two devices</span>
               <i class="ti ti-chevron-down" aria-hidden="true"></i>
             </button>
             <span data-ui-leave="agenda"></span>
           </div>
           <div class="settings-collapse-body" id="settings-agenda-body" hidden>
-            <p class="field-hint"><a id="settings-agenda-join" href="./agenda-display.html">Pair this device</a> as a personal clone. Replaces items here — export a backup first.</p>
-            <div data-settings-help-title="pairing &amp; sync" data-settings-help-id="settings-sharing-help"><p class="field-hint">Connect a personal clone or a glance display. Pair at most two screens: one full-app display (personal clone or shared items) and one glance display. Personal clone copies every task and habit so either device can add, edit, complete, or remove them. Shared items only copies items allowed from their detail pages. Glance display shows a read-across-the-room agenda it can mark done, which is the right choice for an older or slower frame. Pairing is QR-only: scan the display from this app, type its separate 8-digit code, and explicitly approve it. Approving a second screen does not sign the other out. Scan a new QR when display access expires.</p></div>
+            <div data-settings-help-title="use on two devices" data-settings-help-id="settings-sharing-help"><p class="field-hint">Both devices show the same items, history, planned times, places and busy times. Change anything on either one, even offline. Look and feel stays separate on each device. The devices stay linked while you keep using them. Everything is encrypted before it leaves your phone.</p></div>
             <div id="settings-agenda-empty">
-              <button type="button" class="btn primary" id="settings-agenda-create">create display feed</button>
+              <p class="field-hint">Keep the same Tings on your phone and a tablet, or two phones.</p>
+              <div class="btn-row" style="flex-wrap:wrap">
+                <button type="button" class="btn primary" id="settings-agenda-create"><i class="ti ti-scan" aria-hidden="true"></i> link another device</button>
+                <a class="btn" id="settings-agenda-join" href="./agenda-display.html">this is the second device</a>
+              </div>
             </div>
             <div id="settings-agenda-active" hidden>
-              <span class="settings-sublabel">feed title</span>
-              <input id="settings-agenda-title" class="settings-text-input" type="text" maxlength="80" placeholder="Shared display" autocomplete="off" />
-              <p class="field-hint" id="settings-agenda-status"></p>
-              <span class="settings-sublabel">sync style for the next display</span>
-              <select id="settings-agenda-sync-mode" class="mini-select">
-                <option value="clone">personal clone</option>
-                <option value="selected">shared items only</option>
-                <option value="glance">glance display</option>
-              </select>
-              <p class="field-hint" id="settings-agenda-sync-hint">Sync all items, history, and planner settings between devices.</p>
-              <span class="settings-sublabel">display reauthorization</span>
-              <select id="settings-agenda-reauth" class="mini-select">
-                <option value="30">every 30 days</option>
-                <option value="7">every 7 days</option>
-              </select>
-              <span class="settings-sublabel" id="settings-agenda-scope-label">glance-view compatibility</span>
-              <div class="btn-row">
-                <select id="settings-agenda-scope-mode" class="mini-select">
-                  <option value="count">next activities</option>
-                  <option value="hours">hours ahead</option>
-                </select>
-                <input id="settings-agenda-scope-value" class="settings-text-input" type="number" min="1" max="50" step="1" value="20" aria-label="agenda publish scope value" />
-              </div>
-              <p class="field-hint" id="settings-agenda-scope-hint">Up to 50 upcoming rows, through tomorrow.</p>
-              <span class="settings-sublabel">signed-in displays</span>
+              <p class="field-hint" id="settings-agenda-status" role="status"></p>
               <div id="settings-agenda-devices"></div>
-              <p class="field-hint" id="settings-agenda-devices-empty">No display is signed in yet. Scan a QR to add one.</p>
-              <span class="settings-sublabel">pair a display</span>
-              <p class="field-hint">Open <a href="https://lanbeee.github.io/habits/agenda-display.html" target="_blank" rel="noopener">Tings display</a> on the other screen, then scan its QR here.</p>
-              <div data-settings-help-title="pairing instructions" data-settings-help-id="settings-pairing-help"><p class="field-hint">On the display, open <code>https://lanbeee.github.io/habits/agenda-display.html</code>. That address is shared; each device gets its own credential when you scan its QR. Keep Tings open on this phone, tap the button below, and scan from inside Tings—not with the phone’s Camera app. Then type the separate code visible on the display. Approving this QR adds a second screen and does not sign the other out. Requests work once and expire after 30 seconds.</p></div>
+              <p class="field-hint" id="settings-agenda-devices-empty">On the other device, open Tings, then Settings → Use on two devices → This is the second device. Scan its code here.</p>
               <div class="btn-row" style="flex-wrap:wrap">
-                <button type="button" class="btn primary" id="settings-agenda-scan-qr"><i class="ti ti-scan" aria-hidden="true"></i> scan display QR</button>
+                <button type="button" class="btn primary" id="settings-agenda-scan-qr"><i class="ti ti-scan" aria-hidden="true"></i> scan its code</button>
                 <button type="button" class="btn" id="settings-agenda-publish">sync now</button>
-                <button type="button" class="btn danger-soft" id="settings-agenda-revoke">revoke feed</button>
+                <button type="button" class="btn danger-soft" id="settings-agenda-revoke">stop using two devices</button>
+              </div>
+            </div>
+            <div id="settings-agenda-clone" hidden>
+              <p class="field-hint" id="settings-agenda-clone-status" role="status"></p>
+              <div class="btn-row" style="flex-wrap:wrap">
+                <button type="button" class="btn primary" id="settings-agenda-clone-sync">sync now</button>
+                <button type="button" class="btn" id="settings-agenda-clone-main">use on its own</button>
               </div>
             </div>
           </div>
@@ -2291,6 +2310,18 @@
     </div>
   </div>
 
+  <!-- the family's days, and one short form -->
+  <div class="sheet-wrap" id="family-sheet" inert>
+    <div class="sheet manager-sheet family-sheet" role="dialog" aria-modal="true" aria-labelledby="family-sheet-title">
+      <div class="manager-head">
+        <button class="icon-btn" type="button" id="family-sheet-close" aria-label="back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+        <div class="manager-head-copy"><p class="sheet-title" id="family-sheet-title">Shared calendar</p></div>
+        <button class="btn primary manager-add-btn" type="button" id="family-sheet-add" aria-label="add to shared calendar"><i class="ti ti-plus" aria-hidden="true"></i><span>add</span></button>
+      </div>
+      <div class="manager-body" id="family-body"></div>
+    </div>
+  </div>
+
   <!-- full-page Places manager -->
   <div class="sheet-wrap" id="locations-manager-sheet" inert>
     <div class="sheet manager-sheet locations-manager-sheet" role="dialog" aria-modal="true" aria-labelledby="locations-manager-title">
@@ -2678,10 +2709,10 @@
 
 <div class="agenda-pair-approval agenda-pair-scanner" id="agenda-pair-scanner" role="dialog" aria-modal="true" aria-labelledby="agenda-pair-scanner-title" hidden>
   <div class="agenda-pair-approval-card">
-    <h2 id="agenda-pair-scanner-title">Scan the display QR</h2>
+    <h2 id="agenda-pair-scanner-title">Scan the code</h2>
     <p>Read locally; camera turns off right away.</p>
     <div class="agenda-pair-camera-frame">
-      <video id="agenda-pair-scanner-video" autoplay muted playsinline aria-label="Camera preview for scanning the display QR"></video>
+      <video id="agenda-pair-scanner-video" autoplay muted playsinline aria-label="Camera preview for scanning the code"></video>
       <span aria-hidden="true"></span>
     </div>
     <canvas id="agenda-pair-scanner-canvas" hidden></canvas>
@@ -2694,14 +2725,25 @@
 
 <div class="agenda-pair-approval" id="agenda-pair-approval" role="dialog" aria-modal="true" aria-labelledby="agenda-pair-approval-title" hidden>
   <div class="agenda-pair-approval-card">
-    <h2 id="agenda-pair-approval-title">Authorize shared display</h2>
-    <p>Adds a signed-in screen without signing others out. Continue only while you can see the display.</p>
-    <label for="agenda-pair-approval-code">8-digit code shown on display</label>
+    <h2 id="agenda-pair-approval-title">Link this device?</h2>
+    <p id="agenda-pair-approval-copy">It will get everything in your Tings. Continue only if the other device is yours and in front of you.</p>
+    <label for="agenda-pair-approval-code">8-digit code on the other device</label>
     <input id="agenda-pair-approval-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="1234-5678" />
     <p id="agenda-pair-approval-status" role="status"></p>
     <div class="btn-row">
-      <button type="button" class="btn primary" id="agenda-pair-approval-confirm">code matches — authorize</button>
+      <button type="button" class="btn primary" id="agenda-pair-approval-confirm">link</button>
       <button type="button" class="btn" id="agenda-pair-approval-cancel">cancel</button>
+    </div>
+  </div>
+</div>
+<div class="agenda-pair-approval family-dialog" id="family-dialog" role="dialog" aria-modal="true" aria-labelledby="family-dialog-title" hidden>
+  <div class="agenda-pair-approval-card">
+    <h2 id="family-dialog-title"></h2>
+    <div id="family-dialog-body"></div>
+    <p id="family-dialog-status" role="status"></p>
+    <div class="btn-row">
+      <button type="button" class="btn primary" id="family-dialog-ok">save</button>
+      <button type="button" class="btn" id="family-dialog-cancel">cancel</button>
     </div>
   </div>
 </div>
@@ -2735,6 +2777,7 @@
 <script src="./js/storage.js" defer></script>
 <script src="./js/share-crypto.js" defer></script>
 <script src="./js/share-state.js" defer></script>
+<script src="./js/share-live.js" defer></script>
 <script src="./js/share-client.js" defer></script>
 <script src="./js/share-items.js" defer></script>
 <script src="./js/viewport.js" defer></script>
@@ -2768,7 +2811,12 @@
 <script src="./js/list-view-sections.js" defer></script>
 <script src="./js/list-view-planner.js" defer></script>
 <script src="./js/list-view-actions.js" defer></script>
+<script src="./js/clone-sync.js" defer></script>
 <script src="./js/agenda-share.js" defer></script>
+<script src="./js/family-model.js" defer></script>
+<script src="./js/family-sync.js" defer></script>
+<script src="./js/family-bridge.js" defer></script>
+<script src="./js/family-self.js" defer></script>
 <script src="./js/detail-view-sheet.js" defer></script>
 <script src="./js/detail-view-links.js" defer></script>
 <script src="./js/detail-view-tune.js" defer></script>
@@ -2806,6 +2854,7 @@
 <script src="./js/settings-samples.js" defer></script>
 <script src="./js/ui-feedback.js" defer></script>
 <script src="./js/settings-appearance.js" defer></script>
+<script src="./js/family-ui.js" defer></script>
 <script src="./js/settings-share.js" defer></script>
 <script src="./js/agenda-order.js" defer></script>
 <script src="./js/appointment-editor.js" defer></script>

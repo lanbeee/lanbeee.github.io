@@ -219,7 +219,7 @@ function detailSearchEntries(){
   const singleView = detailIsSingleView();
   const optional = $('detail-sheet').classList.contains('opportunity-mode');
   const staticKey = panelOpen
-    ? `${detailIdx}|${typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0}|${singleView?1:0}|${optional?1:0}|${$('detail-time-kind')?.value || ''}|${window.TingsNative?.sharingEnabled === false ? 0 : 1}|${typeof shareConfigured === 'function' && shareConfigured() ? 1 : 0}`
+    ? `${detailIdx}|${typeof plannerDataRevision === 'function' ? plannerDataRevision() : 0}|${singleView?1:0}|${optional?1:0}|${$('detail-time-kind')?.value || ''}|${window.TingsNative?.sharingEnabled === false ? 0 : 1}|${typeof itemSharingConfigured === 'function' && itemSharingConfigured() ? 1 : 0}`
     : '';
   const hiddenFullOnly = new Map();
   const isFullOnlyHidden = target => {
@@ -242,7 +242,7 @@ function detailSearchEntries(){
       || target.closest('#detail-flexibility-disclosure') || label === 'Place preferences'))return null;
     // Platform-only controls are deliberately absent, including native sharing.
     if(target.closest('.detail-shared-display-control') && window.TingsNative?.sharingEnabled === false)return null;
-    if(target.id === 'detail-share-item' && typeof shareConfigured === 'function' && !shareConfigured())return null;
+    if(target.id === 'detail-share-item' && typeof itemSharingConfigured === 'function' && !itemSharingConfigured())return null;
     if(target.id === 'detail-export' && target.hidden)return null;
     if(target.id === 'detail-order-block' && target.hidden)return null;
     const sections = [];

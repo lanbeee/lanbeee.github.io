@@ -583,6 +583,13 @@ function save(data){
     if(typeof onReplicaDeviceDataSaved === 'function'){
       try{ onReplicaDeviceDataSaved(previous,next); }catch(_){ }
     }
+    if(typeof cloneNoteOwnerItems === 'function'){
+      try{ cloneNoteOwnerItems(previous,next); }catch(_){ }
+    }
+    if(typeof familyNoteItems === 'function'){
+      try{ familyNoteItems(next); }catch(_){ }
+    }
+    if(typeof householdAgendaSaved === 'function') householdAgendaSaved();
     return true;
   }catch(e){
     try{

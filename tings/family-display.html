@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="referrer" content="no-referrer" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src https://habits-share.contactnabilkhan.workers.dev https://habits-share-staging.contactnabilkhan.workers.dev wss://habits-share.contactnabilkhan.workers.dev wss://habits-share-staging.contactnabilkhan.workers.dev https://api.open-meteo.com; base-uri 'none'; form-action 'none'" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>Tings Display</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="./css/family-display.css" />
+</head>
+<body>
+  <main id="join" hidden>
+    <h1>Tings Display</h1>
+    <p id="join-how">On a phone with Tings, open Settings → Shared calendar → Add a phone or screen. Scan this code, then type the number.</p>
+    <div id="join-qr"></div>
+    <strong id="join-code"></strong>
+    <p id="join-status" role="status"></p>
+    <button type="button" id="join-again" hidden>new code</button>
+    <button type="button" id="join-full" class="quiet">use all of Tings here instead</button>
+  </main>
+  <div id="home" hidden>
+    <header>
+      <time id="clock"></time>
+      <div id="now"><b id="date"></b><span id="weather"></span></div>
+      <div id="people" role="group" aria-label="Whose day"></div>
+      <button type="button" id="day"></button>
+      <button type="button" class="icon" id="cover-on" aria-label="Hide the list behind a clock"><svg viewBox="0 0 24 24"><path d="M5 13a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM11 16a1 1 0 1 0 2 0a1 1 0 0 0-2 0M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
+      <button type="button" class="icon" id="more" aria-label="Display options"><svg viewBox="0 0 24 24"><path d="M4 6h8M16 6h4M12 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 12h2M10 12h10M6 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 18h11M19 18h1M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/></svg></button>
+    </header>
+    <p id="alert" role="status" hidden></p>
+    <div id="list"></div>
+  </div>
+  <button type="button" id="cover" hidden><canvas id="scene"></canvas><time id="cover-clock"></time><b id="cover-date"></b><span id="cover-weather"></span><small id="cover-hint">tap three times to open</small></button>
+  <div id="night" hidden><time id="night-clock"></time><span id="night-date"></span></div>
+  <div id="sheet" role="dialog" aria-modal="true" hidden><div id="sheet-card"></div></div>
+  <div id="pad" role="dialog" aria-modal="true" aria-labelledby="pad-title" hidden>
+    <b id="pad-title" role="status"></b><div id="pad-dots" aria-hidden="true"></div>
+    <div id="pad-keys">
+      <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+      <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+      <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+      <button type="button" class="small" data-key="close">cancel</button><button type="button" data-key="0">0</button><button type="button" class="small" data-key="back">delete</button>
+    </div>
+    <p id="pad-help"></p>
+  </div>
+  <script src="./js/config.js"></script>
+  <script src="./js/share-crypto.js"></script>
+  <script src="./js/share-live.js"></script>
+  <script src="./js/share-client.js"></script>
+  <script src="./js/family-model.js"></script>
+  <script src="./js/family-sync.js"></script>
+  <script src="./js/family-scene.js"></script>
+  <script src="./js/family-display.js"></script>
+</body>
+</html>

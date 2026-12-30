@@ -199,7 +199,7 @@ function decodeForm(body){return decodeURIComponent(String(body||'').replace(/\+
         {type:'keepup',name:'Secret walk',createdAt:old,logs:[old],breakable:true,locationIds:['home'],allowedTimeStartAnchor:'fajr'},
         {type:'task',name:'Call',dueDate:Date.now(),logs:[]}
       ];
-      localStorage.setItem(AGENDA_DISPLAY_KEY,JSON.stringify({syncMode:'glance'}));
+      localStorage.setItem(AGENDA_DISPLAY_KEY,JSON.stringify({replicaMode:'clone'}));
       const uses=feedbackUseChoices(items,settings);
       localStorage.removeItem(AGENDA_DISPLAY_KEY);
       const named=feedbackUseChoices([{type:'keepup',name:'Secret sleep plan',logs:[]}],{blockedTimes:DEFAULT_BLOCKED_TIMES});

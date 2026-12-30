@@ -28,12 +28,6 @@ function shareAppDirectoryUrl(){
   return url;
 }
 
-function agendaDisplayHref(hash){
-  const url = new URL('agenda-display.html', shareAppDirectoryUrl());
-  if(hash) url.hash = String(hash).replace(/^#/, '');
-  return url.href;
-}
-
 function shareAgendaFeedPath(feedId, opts = {}){
   const path = `/v1/agendas/${feedId}`;
   return opts.library ? `${path}?library=1` : path;
@@ -50,10 +44,6 @@ function agendaPairingOwnerHref(pairing){
   return url.href;
 }
 
-function isAgendaDisplayPage(){
-  return /\/agenda-display\.html$/.test(location.pathname);
-}
-
 const SHARED_DISPLAY_SESSION_ENDED_KEY = 'tings_display_session_ended_v1';
 
 function sharedDisplayEnrollmentKey(){
@@ -62,21 +52,10 @@ function sharedDisplayEnrollmentKey(){
     : 'tings_agenda_display_v4';
 }
 
-function sharedDisplayHasReplicaRows(enrolled){
-  return Boolean(enrolled && enrolled.replicaRows && typeof enrolled.replicaRows === 'object'
-    && Object.keys(enrolled.replicaRows).length > 0);
-}
-
-// Glance enrollments stay on agenda-display.html. Clone / shared-items must
-// open the full app as soon as pairing transfers the replica key — the live
-// snapshot may still be glance-only until the owner finishes publishing.
-function sharedDisplayWantsFullApp(enrolled){
-  if(!enrolled) return false;
-  const mode = enrolled.syncMode;
-  if(mode === 'glance' || mode === 'legacy') return false;
-  if(mode === 'clone' || mode === 'selected') return true;
-  if(/^[0-9a-f]{64}$/.test(String(enrolled.replicaKey || ''))) return true;
-  return Boolean(enrolled.replicaMode) || sharedDisplayHasReplicaRows(enrolled);
+// Paired: the full app opens at once, also while its items are still on the way.
+function sharedDisplayIsLinked(enrolled){
+  return Boolean(enrolled && enrolled.feedId && enrolled.deviceCredential && enrolled.pairingId
+    && /^[0-9a-f]{64}$/.test(String(enrolled.replicaKey || '')));
 }
 
 function sharedDisplayFullAppHref(){
@@ -95,7 +74,7 @@ function clearSharedDisplaySessionEnded(){
   catch(_){ }
 }
 
-// Forget this screen's pairing so a 401/410 cannot bounce clone ↔ kiosk.
+// Forget this screen's pairing so a 401/410 cannot bounce between the app and the link page.
 function endSharedDisplaySession(){
   try{ localStorage.removeItem(sharedDisplayEnrollmentKey()); }
   catch(_){ }
@@ -173,14 +152,12 @@ function tingsShareEnrollmentSummary(enrolled){
     enrolled:true,
     feedId:tingsShareIdTail(enrolled.feedId),
     pairingId:tingsShareIdTail(enrolled.pairingId),
-    syncMode:enrolled.syncMode || null,
     replicaMode:enrolled.replicaMode || null,
     contentKey:tingsShareKeyInfo(enrolled.contentKey),
     replicaKey:tingsShareKeyInfo(enrolled.replicaKey),
     storedRevision:Number(enrolled.meta && enrolled.meta.revision) || 0,
     replicaRowCount:replicaRows,
-    truncated:Boolean(enrolled.replicaTruncated),
-    wantsFullApp:typeof sharedDisplayWantsFullApp === 'function' && sharedDisplayWantsFullApp(enrolled)
+    truncated:Boolean(enrolled.replicaTruncated)
   };
 }
 
@@ -243,7 +220,6 @@ function buildSharedDisplayAuditReport(live = null){
   const role = isDisplay ? 'paired-display' : (feed && feed.ownerCredential ? 'owner' : 'unpaired');
   const devices = typeof householdAgendaDevices === 'function' && feed
     ? householdAgendaDevices(feed).map(device=>({
-        syncMode:device.syncMode,
         pairingId:tingsShareIdTail(device.pairingId),
         pairedAt:device.pairedAt || 0
       }))
@@ -263,8 +239,6 @@ function buildSharedDisplayAuditReport(live = null){
     owner:{
       present:Boolean(feed && feed.feedId),
       feedId:tingsShareIdTail(feed && feed.feedId),
-      nextQrMode:typeof householdAgendaSyncMode === 'function' ? householdAgendaSyncMode(feed) : null,
-      libraryStyle:typeof householdAgendaLibraryStyle === 'function' ? householdAgendaLibraryStyle(feed) : null,
       devices,
       lastRevision:Number(feed && feed.lastRevision) || 0,
       lastPublishedAt:Number(feed && feed.lastPublishedAt) || 0,
@@ -293,20 +267,15 @@ function sharedDisplayAuditDiagnosis(report){
     if(report.owner.lastSyncError === 'replica_too_large'){
       return 'publish is paused because the library is too large for one encrypted update';
     }
-    if(report.owner.libraryStyle === 'glance'){
-      return 'owner library style is glance, so publishes omit the sealed habit library; a personal clone will stay on waiting for library';
-    }
     if(!report.owner.replicaKey.hex64) return 'owner feed is missing a valid replicaKey';
-    if(!report.owner.devices.some(device=>device.syncMode === 'clone' || device.syncMode === 'selected')){
-      return 'no clone/shared-items device is in the owner pairing list, so the next snapshot may still be glance-only';
-    }
+    if(!report.owner.devices.length) return 'no second device is linked';
     if(live && live.skipped) return `worker check skipped: ${live.skipped}`;
     if(live && !live.hasSnapshot) return 'worker currently has no snapshot';
     if(live && live.snapshotDecrypt && live.snapshotDecrypt !== 'ok'){
       return 'owner could not decrypt the worker snapshot with contentKey';
     }
     if(live && live.replicaDecrypt === 'no_envelope'){
-      return 'worker has days but no sealed library; clones will keep waiting until the owner publishes a replica envelope';
+      return 'worker has no sealed library; the second device waits until the owner publishes one';
     }
     if(live && live.replicaDecrypt && live.replicaDecrypt !== 'ok'){
       return 'worker has a library envelope but replicaKey cannot decrypt it';
@@ -332,7 +301,7 @@ function sharedDisplayAuditDiagnosis(report){
     return 'contentKey cannot decrypt the worker snapshot';
   }
   if(live && live.replicaDecrypt === 'no_envelope'){
-    return 'snapshot decrypted, but the worker has no sealed library. Owner is still publishing glance-only data';
+    return 'snapshot decrypted, but the worker has no sealed library yet';
   }
   if(live && live.replicaDecrypt && live.replicaDecrypt !== 'ok'){
     return 'sealed library is present but this screen replicaKey cannot decrypt it';
@@ -363,19 +332,15 @@ function formatSharedDisplayAuditText(report){
   if(report.enrollment && report.enrollment.enrolled){
     lines.push('');
     lines.push('ENROLLMENT');
-    add('syncMode', report.enrollment.syncMode || 'none');
     add('replicaMode', report.enrollment.replicaMode || 'none');
     add('contentKey', JSON.stringify(report.enrollment.contentKey));
     add('replicaKey', JSON.stringify(report.enrollment.replicaKey));
     add('storedRevision', String(report.enrollment.storedRevision || 0));
     add('replicaRows', String(report.enrollment.replicaRowCount || 0));
-    add('wantsFullApp', String(Boolean(report.enrollment.wantsFullApp)));
   }
   if(report.owner && report.owner.present){
     lines.push('');
     lines.push('OWNER FEED');
-    add('nextQrMode', report.owner.nextQrMode || '');
-    add('libraryStyle', report.owner.libraryStyle || '');
     add('devices', JSON.stringify(report.owner.devices || []));
     add('lastRevision', String(report.owner.lastRevision || 0));
     add('lastPublished', `${report.owner.lastPublished} (${report.owner.lastPublishedAt || 0})`);
@@ -452,7 +417,6 @@ async function inspectSharedAgendaForAudit(){
     completionCount:(queued.completions || []).length,
     definitionCount:(queued.definitions || []).length,
     snapshotDecrypt:null,
-    days:0,
     hasPlainReplica:false,
     replicaEnvelope:tingsShareEnvelopeSummary(body.replica),
     replicaDecrypt:null,
@@ -474,7 +438,6 @@ async function inspectSharedAgendaForAudit(){
   try{
     projection = await shareDecrypt(contentKey, body.snapshot);
     out.snapshotDecrypt = 'ok';
-    out.days = projection && Array.isArray(projection.days) ? projection.days.length : 0;
     out.hasPlainReplica = Boolean(projection && projection.replica);
     if(!out.replicaEnvelope.present){
       out.replicaEnvelope = tingsShareEnvelopeSummary(projection && projection.replicaEnvelope);
@@ -497,7 +460,6 @@ async function inspectSharedAgendaForAudit(){
   tingsShareLog('audit.inspect', {
     revision:out.revision,
     hasSnapshot:out.hasSnapshot,
-    days:out.days,
     replicaDecrypt:out.replicaDecrypt,
     replicaItemCount:out.replicaItemCount,
     replicaMode:out.replicaMode
@@ -513,6 +475,21 @@ function tingsShareDump(){
   return report;
 }
 
+function shareHttpError(path,opts,status,payload){
+  const error = new Error((payload && payload.error) || 'share_http');
+  error.status = status;
+  error.payload = payload;
+  if(typeof tingsShareLog === 'function'){
+    tingsShareLog('fetch.http', {
+      method:opts.method || 'GET',
+      path:String(path || ''),
+      status,
+      error:payload && payload.error || 'share_http'
+    });
+  }
+  return error;
+}
+
 async function shareFetch(path, opts = {}){
   if(!shareConfigured()) throw new Error('share_unconfigured');
   // Credentials and pairing bodies must never follow a redirect or a
@@ -526,6 +503,11 @@ async function shareFetch(path, opts = {}){
   if(typeof path !== 'string' || !path.startsWith('/v1/')
     || url.origin !== base || !url.pathname.startsWith('/v1/') || url.hash){
     throw new Error('share_invalid_path');
+  }
+  const live = typeof shareLiveCall === 'function' ? await shareLiveCall(path,opts) : null;
+  if(live){
+    if(live.status >= 200 && live.status < 300) return { status:live.status,body:live.body,live:true };
+    throw shareHttpError(path,opts,live.status,live.body);
   }
   const headers = {};
   if(opts.body != null) headers['Content-Type'] = 'application/json';
@@ -572,18 +554,7 @@ async function shareFetch(path, opts = {}){
   try{ payload = await res.json(); }
   catch(_){ payload = null; }
   if(!res.ok){
-    const error = new Error((payload && payload.error) || 'share_http');
-    error.status = res.status;
-    error.payload = payload;
-    if(typeof tingsShareLog === 'function'){
-      tingsShareLog('fetch.http', {
-        method:opts.method || 'GET',
-        path:String(path || ''),
-        status:res.status,
-        error:payload && payload.error || 'share_http'
-      });
-    }
-    throw error;
+    throw shareHttpError(path,opts,res.status,payload);
   }
-  return { status:res.status, etag:res.headers.get('ETag'), body:payload };
+  return { status:res.status, body:payload };
 }

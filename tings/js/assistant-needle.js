@@ -581,14 +581,14 @@ function assistantNeedleTools(source){
         ['get_settings','List saved places, weather profiles, busy times or topics.',null],
         ['import_calendar','Import calendar meetings from an ICS iCal file or PDF, or sync the phone calendar.','calendar'],
         ['phone_reminders','Set up phone reminders, notifications, ringing alarms or travel alerts.','reminders'],
-        ['pair_display','Pair or sync a shared display, personal clone or glance display.','sharing'],
+        ['pair_display','Set up a shared display, share a calendar with family, or link a second device.','sharing'],
         ['home_widget','Add a Tings Android home-screen widget.','widgets']
       ]){
         add(original,alias,description,[],kind ? {kind,purpose:'answer'} : null);
         if(kind){
           const tool=out[out.length-1];
           const subjects={calendar:['calendar','ics','ical','pdf'],reminders:['notification','notifications','alarm','alarms','phone reminders','travel alerts'],
-            sharing:['pair','pairing','display','glance','clone','qr'],widgets:['widget','widgets']};
+            sharing:['pair','pairing','display','family','clone','qr'],widgets:['widget','widgets']};
           tool.parameters.properties.subject={type:'string',enum:subjects[kind],description:'The feature word actually present in the request.'};
           tool.parameters.required=['subject'];tool.core=['subject'];tool.evidence=['subject'];
         }

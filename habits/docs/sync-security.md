@@ -6,8 +6,9 @@ of a formal penetration test or a guarantee against every attack.
 ## Trust boundaries
 
 - The PWA runs at `https://lanbeee.github.io`; the installed Capacitor app runs
-  from packaged assets at `https://localhost`. Production permits exactly these
-  two Origin values. Missing, opaque (`null`), HTTP, alternate-port, suffix and
+  from packaged assets at `https://localhost` (Android, and the native family
+  screen) or `capacitor://localhost` (iPhone). Production permits exactly these
+  three Origin values. Missing, opaque (`null`), HTTP, alternate-port, suffix and
   multi-origin values are rejected for API requests. The public health endpoint
   also supports monitors without an Origin header.
 - The PWA repository is public; Android and Worker repositories are private.
@@ -16,7 +17,7 @@ of a formal penetration test or a guarantee against every attack.
   equally trusted: a URL path is not a storage/CORS isolation boundary. A pattern
   scan of 539 tracked text files found no fixed sync secrets/private keys/tokens
   or sensitive backup filenames. This was not a complete history secret audit.
-- An Origin is **not an app identity or a credential**. Other Android apps can
+- An Origin is **not an app identity or a credential**. Other apps can
   use `https://localhost`, and non-browser clients can forge Origin headers.
   Every private feed request independently requires its own random 256-bit
   bearer credential. Credentials from another library or installation do not
@@ -24,19 +25,65 @@ of a formal penetration test or a guarantee against every attack.
 - The relay holds encrypted planner envelopes, credential hashes and delivery
   metadata. AES-256-GCM encryption happens on the client with random 96-bit
   nonces. Authenticated associated data binds schema, object, record kind,
-  revision and operation ID. Separate content and replica keys keep a glance
-  session from decrypting the full library. Content keys are not sent to the
+  revision and operation ID. A second device's library has its own key,
+  separate from the content key. Content keys are not sent to the
   relay in plaintext.
 - Pairing uses a pinned P-256 public key in the scanned QR, a separately displayed
-  eight-digit code, a 30-second request, owner authorization and a single-use
+  eight-digit code, a two-minute request, owner authorization and a single-use
   consume step. Five incorrect authorized attempts destroy the request. The
   transfer is encrypted using ephemeral ECDH keys; its associated data binds
   the feed and pairing. Private pairing keys are non-exportable and remain in
   memory. Polling and device credentials are distinct.
-- Device sessions expire after the selected week or month. Authorization checks
-  enforce expiration without relying on cleanup alarms. A revoked credential
+- A display session expires after a week or month. A second device renews its
+  month while it is used, so it lapses only after a month without contact.
+  Authorization checks enforce expiration without relying on cleanup alarms. A revoked credential
   cannot read updates or submit changes. Only the owner can delete the feed or
   publish its complete library envelope.
+
+## Family calendar
+
+- A family is one relay object with its own random 256-bit key. The key reaches a
+  new phone or screen only through the same QR and eight-digit pairing. Every
+  record is a separate AES-256-GCM envelope bound to the family and record id.
+- Each device has its own credential. Phones write people, shared items and ticks,
+  and only the owner of a plan writes that plan. Screens write ticks and what they
+  settled between people (`desk`), never people, items or a phone's own plan.
+- Any phone in the family can remove any other device; a removed device is refused
+  at once and clears its copy when it next connects. As with a clone, removal does
+  not rotate the key. When the last phone leaves, the relay deletes everything.
+- Every phone in a family sends when its person is busy: start and end only, never
+  why. A person's own plans are sent only after they turn that on, as names, times
+  and places.
+- With that on, and only when the family has a screen, the phone also sends its own
+  list (`self`) so the screen can plan while the phone is off: items, recent ticks,
+  planner settings and saved places' coordinates. Notes, links, imported event text
+  and street addresses are left out, and an item hidden from shared displays is
+  called "Private". The relay hands these records to screens only, not to other
+  phones, and deletes them when the choice, the phone or the last screen goes. The
+  family key could open them, so this is a rule kept by the relay, not by encryption.
+- The relay learns record sizes and times, how many devices there are, and which are
+  phones or screens. Phones do not expire; a screen lapses after 180 days without contact.
+- While Tings or a screen is showing, it keeps one encrypted connection to the relay
+  open instead of asking on a timer. The relay passes each changed record along on it,
+  still sealed, so a device that is only listening asks for nothing. Every message on
+  it carries the device's own credential and follows the same rules as a request;
+  removing a device closes its connection at once. The relay can tell from it when a
+  device is showing Tings.
+- A device speaks at most once every three minutes. The first change after a quiet
+  while goes within seconds, together with whatever else changed. What is waiting is
+  sent when the phone is put away. For the first minutes after joining there is no
+  such wait. A second device (personal clone) follows the same rule.
+- The main device sends a second device its library only when the library changed, not
+  when planned times moved, and of its settings only the ones the other takes over
+  (places, busy times, weather profiles, home city). The second device sends its edits
+  and nothing about its own plan.
+- Everything to say goes in one message of up to 60 records. Records are compressed
+  before they are encrypted, so the relay sees only the size of the compressed one.
+- Plans, busy times and the screen's own planning cover today and the next two days.
+- The shared display keeps its key, calendar and these lists in app-private storage.
+  It has no account and accepts no incoming connections. Its planner runs in a
+  separate process with packaged code and no network of its own; the app fetches
+  forecasts for it from Open-Meteo only.
 
 ## Additional controls
 
@@ -112,7 +159,7 @@ CORS to work around a pairing problem. Keep development servers on loopback.
   replay/conflict handling, pairing attempt limits and payload limits.
 - `tests/share-security-test.js` exercises real browser Web Crypto: round trips,
   nonce uniqueness, ciphertext/AAD tampering, wrong keys/devices, transfer
-  binding and glance/library key separation. It also verifies real fetch
+  binding and library key separation. It also verifies real fetch
   redirects do not forward request bodies and that unsafe relay targets fail.
 - `tests/native-share-launch-gate-test.js` includes both real Capacitor detection
   and the native adapter flag, canonical QR validation and production selection.

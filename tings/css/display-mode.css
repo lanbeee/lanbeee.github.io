@@ -75,7 +75,6 @@ body.replica-display-mode[data-pane-count="3"] .app{
   font-weight:700;
   cursor:pointer;
 }
-.replica-owner-label{padding:4px 8px;border-radius:999px;background:var(--bg2)}
 body.replica-chrome-hidden .replica-display-bar{display:none}
 #settings-replica-chrome{display:none}
 body.replica-display-mode #settings-replica-chrome{display:flex}
@@ -83,10 +82,27 @@ body.replica-display-mode #settings-replica-chrome{display:flex}
 html[data-replica-locked="true"],html[data-replica-locked="true"] body{overflow:hidden;background:#000}
 @media(max-width:620px){
   .replica-display-bar{gap:8px}
-  .replica-display-actions .replica-owner-label,
   .replica-display-actions #replica-sync-status,
   .replica-display-actions #replica-fullscreen{display:none}
   .replica-display-actions{gap:5px}
   .replica-display-actions button{padding:6px 9px}
   .replica-display-bar [data-replica-weather]{font-size:12px}
 }
+.clone-ended{
+  position:fixed;
+  z-index:900;
+  left:12px;
+  right:12px;
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  max-width:520px;
+  margin:0 auto;
+  padding:14px 16px;
+  border:1px solid var(--border);
+  border-radius:18px;
+  background:var(--bg);
+  color:var(--text);
+  box-shadow:0 12px 34px rgba(0,0,0,.18);
+}
+.clone-ended p{margin:0 0 12px}
+.clone-ended strong,.clone-ended span{display:block}
+.clone-ended span{margin-top:4px;color:var(--text2);font-size:14px}

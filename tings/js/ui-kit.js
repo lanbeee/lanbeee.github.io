@@ -296,10 +296,10 @@ const UI_PRIVACY_BLOCKS = [
     `${UI_NATIVE_APP ? 'The app on this phone is the whole program.' : 'The site you open is the program.'} There is no Tings account and no hidden backend for your list. Anyone can read how it works.`,
     'A few features below contact an outside service, each for a stated job. Nothing else is uploaded.'
   ]},
-  {id:'privacy-display-body', label:'Shared display', summary:'Opt-in fridge or tablet view. Encrypted on this phone, then relayed by Cloudflare.', body:[
-    'Shared display publishes a capped today/tomorrow agenda every paired screen can decrypt, plus — only when a personal clone is signed in — a separate encrypted copy of the full library. That library uses a second key transferred only to the clone, and glance displays never download it.',
-    'Either signed-in screen can submit encrypted completion events; the other screen reads them from the relay even if this phone is off. A personal clone can also publish an updated today/tomorrow agenda so the glance display refreshes without opening this phone. A glance display cannot edit the plan or item details. Cloudflare can see that encrypted blobs exist, their sizes, and when they were updated, but cannot read item names, notes, places, or completion contents. Pairing is QR-only from inside Tings. The display can optionally require a local four-digit passcode after its three-tap privacy screen; three wrong attempts revoke that display access and require pairing again.',
-    'Look for the cloud-up mark on that setting. At most two screens can be signed in: one full-app display and one glance display. Revoke one from the list, or revoke the whole feed, anytime in Settings; scan a new QR to add a display again.'
+  {id:'privacy-display-body', label:'Two devices and shared calendar', summary:'Off until you link a device. Everything is encrypted on your devices and passed along by Cloudflare.', body:[
+    '<b>Use on two devices</b> keeps an encrypted copy of your whole Tings on the relay so your second device can match it. A <b>shared calendar</b> sends only its own items: name, day, time, who it concerns, and what is done. Your own plans go to the others only if you turn that on, and then as names and times.',
+    'The keys are made on your devices and handed over when you scan the code. They are never on the relay. Cloudflare can see that encrypted records exist, their size, and when they changed. It cannot read names, notes, places or ticks. If you show weather on a shared display, that screen sends its rough location to Open-Meteo.',
+    'Unlink a device or remove a screen any time in Settings. It then gets nothing new, but keeps what it already had until it is cleared. When the last phone leaves a shared calendar, its records are deleted from the relay. A two-device copy is deleted within 30 days of turning it off.'
   ]},
   {id:'privacy-share-body', label:'Share item', summary:'Opt-in. Encrypted on this phone; the key rides in the invitation link.', body:[
     'Share item uses the same Cloudflare relay. The item is encrypted on this phone before it leaves. The key lives in the link itself, not on the server.',
@@ -339,8 +339,12 @@ const UI_PRIVACY_BLOCKS = [
 
 const UI_LEAVE_HINTS = {
   agenda:{
-    aria:'this sends an encrypted agenda off this device',
-    body:'Publishing encrypts a limited today/tomorrow agenda on this phone, plus a clone-only library envelope when a personal clone is signed in, then stores those encrypted copies on a Cloudflare relay. Cloudflare cannot read item names. Full story: About → privacy.'
+    aria:'this sends an encrypted copy off this device',
+    body:'Your Tings is encrypted on this device, then kept on a Cloudflare relay so your other device can match it. Cloudflare cannot read it. Full story: About → privacy.'
+  },
+  family:{
+    aria:'this sends encrypted calendar items off this device',
+    body:'Shared calendar items are encrypted on this device, then kept on a Cloudflare relay for the phones and screens on it. Cloudflare cannot read them. Full story: About → privacy.'
   },
   share:{
     aria:'this sends an encrypted item off this device',
@@ -386,7 +390,8 @@ function mountUiKit(){
     // two blocks that describe the relay; absent or older shims keep all blocks.
     const sharingOff = globalThis.TingsNative?.sharingEnabled === false;
     privacy.innerHTML = UI_PRIVACY_BLOCKS
-      .filter(block=>!sharingOff || (block.id !== 'privacy-display-body' && block.id !== 'privacy-share-body'))
+      .filter(block=>!(block.id === 'privacy-display-body' && sharingOff)
+        && !(block.id === 'privacy-share-body' && (sharingOff || globalThis.TingsNative?.itemSharingEnabled === false)))
       .map(uiAboutBlockHtml).join('');
   }
   const policyLink = document.getElementById('privacy-policy-url');

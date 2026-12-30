@@ -10,6 +10,14 @@
     throw new Error('page_not_framable');
   }
 
+  // This device was set up as the shared display: stay on that light page.
+  try{
+    if(localStorage.getItem('tings_family_screen') === '1' && !/agenda-display\.html$/.test(location.pathname)){
+      location.replace('./family-display.html');
+      return;
+    }
+  }catch(_){ }
+
   // Keep first paint in the saved theme, before deferred settings/UI load.
   const root = document.documentElement;
   try{

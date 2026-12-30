@@ -11,169 +11,94 @@ function householdAgendaAgeLabel(ts,now = Date.now()){
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
-function householdAgendaDeviceLabel(syncMode){
-  if(syncMode === 'selected') return 'shared items';
-  if(syncMode === 'glance') return 'glance display';
-  return 'personal clone';
-}
-
 function syncHouseholdAgendaSettings(){
   const empty = $('settings-agenda-empty');
   const active = $('settings-agenda-active');
+  const clone = $('settings-agenda-clone');
   const section = $('settings-agenda-head')?.closest('section');
-  if(!empty || !active) return;
-  if(typeof shareConfigured === 'function' && !shareConfigured()){
-    empty.hidden = true;
-    active.hidden = true;
-    if(section) section.hidden = true;
+  if(typeof syncFamilySettings === 'function') syncFamilySettings();
+  if(!empty || !active || !clone) return;
+  const available = typeof shareConfigured !== 'function' || shareConfigured();
+  if(section) section.hidden = !available;
+  const linked = typeof replicaDisplayRequested === 'function' && replicaDisplayRequested();
+  const feed = linked ? null : agendaFeedRecord();
+  empty.hidden = !available || linked || Boolean(feed);
+  active.hidden = !available || !feed;
+  clone.hidden = !available || !linked;
+  if(linked){
+    $('settings-agenda-clone-status').textContent = `Linked to your main device · ${replicaSyncStatusText()}`;
     return;
   }
-  if(typeof replicaDisplayRequested === 'function' && replicaDisplayRequested()){
-    empty.hidden = true;
-    active.hidden = true;
-    if(section) section.hidden = true;
-    return;
-  }
-  if(section) section.hidden = false;
-  const feed = agendaFeedRecord();
-  empty.hidden = Boolean(feed);
-  active.hidden = !feed;
   if(!feed) return;
-  const title = $('settings-agenda-title');
-  if(title && title !== document.activeElement) title.value = feed.title || '';
+  const devices = householdAgendaDevices(feed);
   const status = $('settings-agenda-status');
   if(status){
-    if(feed.lastSyncError === 'replica_too_large'){
-      status.textContent = `sync paused · this Tings library is too large for one encrypted update · last complete sync ${householdAgendaAgeLabel(feed.lastPublishedAt)}`;
-    }else{
-      const provenance = feed.plannerProvenance || '—';
-      status.textContent = `syncing · revision ${feed.lastRevision || 0} · ${provenance} · ${householdAgendaAgeLabel(feed.lastPublishedAt)}`;
-    }
+    status.hidden = !devices.length;
+    status.textContent = feed.lastSyncError === 'replica_too_large'
+      ? `Syncing is paused because this Tings is too large. Shorten very long notes to continue. Last synced ${householdAgendaAgeLabel(feed.lastPublishedAt)}.`
+      : `Last synced ${householdAgendaAgeLabel(feed.lastPublishedAt)}`;
   }
-  const reauth = $('settings-agenda-reauth');
-  if(reauth && reauth !== document.activeElement) reauth.value = Number(feed.reauthDays) === 7 ? '7' : '30';
-  const style = householdAgendaSyncMode(feed);
-  const syncMode = $('settings-agenda-sync-mode');
-  if(syncMode && syncMode !== document.activeElement) syncMode.value = style;
-  const syncHint = $('settings-agenda-sync-hint');
-  if(syncHint){
-    if(style === 'selected'){
-      syncHint.textContent = 'Sync only items allowed from their detail pages.';
-    }else if(style === 'glance'){
-      syncHint.textContent = 'A simple agenda with mark done, suited to older screens.';
-    }else{
-      syncHint.textContent = 'Sync all items, history, and planner settings between devices.';
-    }
-  }
-  const scopeLabel = $('settings-agenda-scope-label');
-  if(scopeLabel) scopeLabel.textContent = style === 'glance' ? 'how much to show' : 'glance-view compatibility';
-  const mode = $('settings-agenda-scope-mode');
-  const scopeMode = feed.scopeMode === 'hours' ? 'hours' : 'count';
-  if(mode && mode !== document.activeElement) mode.value = scopeMode;
-  const value = $('settings-agenda-scope-value');
-  if(value && value !== document.activeElement){
-    value.max = scopeMode === 'hours' ? '48' : '50';
-    value.value = String(Number(feed.scopeValue) || (scopeMode === 'hours' ? 24 : 20));
-  }
-  const hint = $('settings-agenda-scope-hint');
-  if(hint){
-    hint.textContent = scopeMode === 'hours'
-      ? '1–48 hours ahead, through tomorrow (max 50 rows).'
-      : '1–50 upcoming rows, through tomorrow.';
-  }
-  const devices = typeof householdAgendaDevices === 'function' ? householdAgendaDevices(feed) : [];
   const list = $('settings-agenda-devices');
-  const devicesEmpty = $('settings-agenda-devices-empty');
   if(list){
-    list.innerHTML = devices.map(device=>{
-      const when = device.pairedAt
-        ? householdAgendaAgeLabel(device.pairedAt)
-        : 'signed in';
-      return `<div class="settings-agenda-device"><div><strong>${householdAgendaDeviceLabel(device.syncMode)}</strong><p class="field-hint">Paired ${when}</p></div><button type="button" class="btn danger-soft" data-revoke-pairing="${device.pairingId}">sign out</button></div>`;
-    }).join('');
+    list.innerHTML = devices.map(device=>`<div class="settings-agenda-device"><div><strong>your second device</strong><p class="field-hint">Linked ${device.pairedAt ? householdAgendaAgeLabel(device.pairedAt) : 'earlier'}</p></div><button type="button" class="btn danger-soft" data-revoke-pairing="${device.pairingId}">unlink</button></div>`).join('');
   }
+  const devicesEmpty = $('settings-agenda-devices-empty');
   if(devicesEmpty) devicesEmpty.hidden = devices.length > 0;
+  const scan = $('settings-agenda-scan-qr');
+  if(scan) scan.hidden = devices.length > 0;
+  const publish = $('settings-agenda-publish');
+  if(publish) publish.hidden = !devices.length;
 }
 
 function toastShare(ok,good,bad){
   if(typeof showToast === 'function') showToast(ok ? good : bad);
 }
 
-function updateHouseholdScope(){
-  const feed = agendaFeedRecord();
-  if(!feed) return;
-  const mode = $('settings-agenda-scope-mode')?.value === 'hours' ? 'hours' : 'count';
-  const max = mode === 'hours' ? 48 : 50;
-  const fallback = mode === 'hours' ? 24 : 20;
-  const value = Math.max(1,Math.min(max,Math.round(Number($('settings-agenda-scope-value')?.value) || fallback)));
-  feed.scopeMode = mode;
-  feed.scopeValue = value;
-  saveAgendaFeedRecord(feed);
-  syncHouseholdAgendaSettings();
-  scheduleHouseholdAgendaPublish();
-}
-
 function bindHouseholdAgendaSettings(){
-  $('settings-agenda-create')?.addEventListener('click',async ()=>{
-    try{
-      await createHouseholdAgendaFeed(($('settings-agenda-title')?.value || '').trim() || 'Shared display');
-      await publishHouseholdAgendaNow(null,{ manual:true,forceCompletionSync:true });
-      toastShare(true,'secure feed created; open the display page and scan its QR','could not create display');
-    }catch(_){
-      toastShare(false,'',shareConfigured() ? 'could not create display' : 'sharing is not available in this build');
-    }
+  $('settings-agenda-create')?.addEventListener('click',async event=>{
+    const button = event.currentTarget;
+    button.disabled = true;
+    try{ if(!agendaFeedRecord()) await createHouseholdAgendaFeed(); }
+    catch(_){ toastShare(false,'','could not connect; check the internet and try again'); }
+    button.disabled = false;
     syncHouseholdAgendaSettings();
-  });
-  $('settings-agenda-title')?.addEventListener('change',()=>{
-    const feed = agendaFeedRecord();
-    if(!feed) return;
-    feed.title = $('settings-agenda-title').value.trim().slice(0,80) || 'Shared display';
-    saveAgendaFeedRecord(feed);
-    scheduleHouseholdAgendaPublish();
-  });
-  $('settings-agenda-reauth')?.addEventListener('change',()=>{
-    const feed = agendaFeedRecord();
-    if(!feed) return;
-    feed.reauthDays = Number($('settings-agenda-reauth').value) === 7 ? 7 : 30;
-    saveAgendaFeedRecord(feed);
-    toastShare(true,'reauthorization period saved for the next QR approval','update failed');
-    syncHouseholdAgendaSettings();
-  });
-  $('settings-agenda-sync-mode')?.addEventListener('change',()=>{
-    const feed = agendaFeedRecord();
-    if(!feed) return;
-    feed.syncMode = householdAgendaSyncMode({ syncMode:$('settings-agenda-sync-mode').value });
-    saveAgendaFeedRecord(feed);
-    syncHouseholdAgendaSettings();
+    if(agendaFeedRecord()) void startHouseholdAgendaQrScanner();
   });
   $('settings-agenda-devices')?.addEventListener('click',async event=>{
     const button = event.target.closest('[data-revoke-pairing]');
     if(!button) return;
-    const pairingId = button.getAttribute('data-revoke-pairing') || '';
-    if(!window.confirm('Sign out this display? The other signed-in screen stays connected.')) return;
+    if(!window.confirm('Unlink this device? It keeps its copy, but the two stop matching.')) return;
     try{
-      await revokeHouseholdAgendaDevice(pairingId);
-      toastShare(true,'display signed out','could not sign out that display');
-    }catch(_){ toastShare(false,'','could not sign out that display'); }
+      await revokeHouseholdAgendaDevice(button.getAttribute('data-revoke-pairing') || '');
+      toastShare(true,'device unlinked','');
+    }catch(_){ toastShare(false,'','could not unlink; try again when online'); }
   });
-  $('settings-agenda-scope-mode')?.addEventListener('change',updateHouseholdScope);
-  $('settings-agenda-scope-value')?.addEventListener('change',updateHouseholdScope);
   $('settings-agenda-publish')?.addEventListener('click',async ()=>{
     try{
-      await publishHouseholdAgendaNow(null,{ manual:true,forceCompletionSync:true });
-      toastShare(true,'shared display synced','sync failed');
+      await publishHouseholdAgendaNow({ manual:true,forceCompletionSync:true });
+      toastShare(true,'synced','');
     }catch(error){
       toastShare(false,'',error && error.message === 'replica_too_large'
-        ? 'sync paused: the library is too large for one encrypted update'
-        : 'sync failed');
+        ? 'paused: this Tings is too large to sync'
+        : 'could not sync; it will retry');
     }
   });
   $('settings-agenda-revoke')?.addEventListener('click',async ()=>{
-    if(!window.confirm('Revoke the whole display feed? Every signed-in screen will sign out immediately. Scan a new QR to add a display again. Offline screens erase their cache when they reconnect.')) return;
+    if(!window.confirm('Stop using two devices? Each one keeps its own copy.')) return;
     try{
       await revokeHouseholdAgendaFeed();
-      toastShare(true,'display feed revoked','revoke failed');
-    }catch(_){ toastShare(false,'','revoke failed'); }
+      toastShare(true,'devices unlinked','');
+    }catch(_){ toastShare(false,'','could not unlink; try again when online'); }
+  });
+  $('settings-agenda-join')?.addEventListener('click',event=>{
+    if(load().length && !window.confirm('This replaces the items on this device with the ones from your main device. Export a backup first if you need them. Continue?')) event.preventDefault();
+  });
+  $('settings-agenda-clone-sync')?.addEventListener('click',async ()=>{
+    await refreshReplicaDevice({ manual:true });
+    syncHouseholdAgendaSettings();
+  });
+  $('settings-agenda-clone-main')?.addEventListener('click',()=>{
+    if(window.confirm('Use Tings on this device on its own? Everything stays here, and it stops matching your other device. If the other device is lost, you can link a new one afterwards.')) void makeThisDeviceMain();
   });
 }
 

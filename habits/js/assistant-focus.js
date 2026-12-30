@@ -471,8 +471,20 @@ function assistantFocusWriteOrder(field){
   return 50;
 }
 
+// "Pay rent on Friday" is one date for a one-off task, not a Fridays-only rule.
+function assistantFocusOneOffDay(session, change){
+  if(session.operation !== 'create' || session.kind !== 'task' || change.field !== 'allowedWeekdays'
+    || (change.op || 'set') !== 'set' || !Array.isArray(change.value) || change.value.length !== 1
+    || session.changes.some(row => row.field === 'dueDate'))return change;
+  const text = String(session.currentRequest || '');
+  if(!/\bon (?:sun|mon|tues|wednes|thurs|fri|satur)day\b/i.test(text)
+    || /\b(?:every|each|only|any|either|or|except|not|never|weekly|prefer\w*|allowed?)\b/i.test(text))return change;
+  return {...change, field:'dueDate', value:assistantUpcomingWeekday(change.value[0], session.now || Date.now())};
+}
+
 function assistantFocusStage(session, change){
   if(!session || !change || !change.field)return null;
+  change = assistantFocusOneOffDay(session, change);
   const previousPrefs=change.field==='places'?assistantFocusMaterialize(session).locationPrefs:null;
   const next = {
     op:change.op || 'set',

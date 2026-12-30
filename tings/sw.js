@@ -1,4 +1,4 @@
-const CACHE = 'tings-v1200';
+const CACHE = 'tings-v1208';
 const MAPS_CACHE = 'tings-maps-v3';
 // Map tiles accumulate forever in a cache-first cache; this is the ceiling
 // where the oldest tiles get dropped (bounded, insertion-order eviction).
@@ -92,11 +92,13 @@ const PRECACHE = [
   './css/palettes.css',
   './css/agenda-display.css',
   './css/display-mode.css',
+  './css/family.css',
   './favicon.svg',
   './js/config.js',
   './js/storage.js',
   './js/share-crypto.js',
   './js/share-state.js',
+  './js/share-live.js',
   './js/share-client.js',
   './js/share-items.js',
   './js/viewport.js',
@@ -195,6 +197,12 @@ const PRECACHE = [
   './js/assistant-ui.js',
   './js/assistant-external.js',
   './js/agenda-display.js',
+  './js/clone-sync.js',
+  './js/family-model.js',
+  './js/family-sync.js',
+  './js/family-bridge.js',
+  './js/family-self.js',
+  './js/family-ui.js',
   './js/display-mode.js',
   './js/agenda-display-boot.js',
   './js/appointment-editor.js',
@@ -272,7 +280,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE && k !== MAPS_CACHE && k !== 'tings-needle-v1').map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k !== CACHE && k !== MAPS_CACHE && k !== 'tings-needle-v1' && !/^tings-family-/.test(k)).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });

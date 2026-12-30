@@ -1060,7 +1060,7 @@ document.addEventListener('visibilitychange',()=>{
   const hiddenFor = _homeHiddenAt && !movedZone ? Date.now() - _homeHiddenAt : Infinity;
   syncHeaderBrand();
   scheduleReopenRefresh(hiddenFor >= HOME_AGENDA_REFRESH_MS);
-  if(typeof scheduleHouseholdAgendaPublish === 'function') scheduleHouseholdAgendaPublish(undefined,{ forceCompletionSync:true });
+  if(typeof scheduleHouseholdAgendaPublish === 'function') scheduleHouseholdAgendaPublish({ forceCompletionSync:true });
 });
 window.addEventListener('pageshow',e=>{
   syncHeaderBrand();

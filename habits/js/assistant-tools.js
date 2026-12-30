@@ -2321,7 +2321,7 @@ function assistantAnswerSettings(args, context){
   const capabilities = {
     calendar:{section:'settings-calendar-body',label:'calendar import',text:'Import meetings from an ICS calendar file or PDF in calendar settings. Review the import before saving. File selection stays on this device.'+(native ? ' Phone calendar sync is also available; choose calendars and allow access in the phone prompt.' : '')},
     reminders:{section:'settings-reminders-body',label:'phone reminders',text:native ? 'Phone reminders support notifications or ringing alarms at the start, end, travel departure and arrival, plus drop warnings. Each item and date can have its own choices. Each item can also use its own notification sound, or follow the sound chosen in Settings.'+(window.TingsNative?.platform === 'ios' ? '' : ' Android also lets you choose saved phone sounds and audio files by name.')+' Ringing alarms keep the phone’s alarm tone. Tasks also have a due-date alert on the due date or 1 day, 2 days, or 1 week before, at a chosen local time. Events support two independent advance alerts, up to 2 days before. Calendar meetings support reminders for one date or the series. Notification and exact-alarm access must be allowed on this phone.' : 'Phone reminders require the Tings mobile app. They are unavailable in this browser.'},
-    sharing:{section:'settings-agenda-body',label:'pairing and displays',text:'Pair a full-app display and a glance display from pairing settings. Personal clone shares all items; shared mode uses each item’s shared-display and completion choices. Scan the display QR, enter its separate code and approve pairing.'},
+    sharing:{section:'settings-family-body',label:'shared calendar and display',text:'In Settings → shared calendar you can share one with other people and add a shared display, such as an old tablet. To keep your own Tings the same on two devices, use Settings → use on two devices. Either way, scan the QR code the other device shows from inside Tings, then type its 8-digit number.'},
     widgets:{section:null,label:'home-screen widgets',text:native ? 'Add a Tings widget from your phone’s home-screen widget picker. Widgets use the same agenda and item state as Tings.' : 'Tings home-screen widgets require the phone app. They are unavailable in this browser.'}
   };
   if(capabilities[kind]){
@@ -4982,9 +4982,6 @@ function assistantExecuteTool(name, args, session, context){
     // name or a pronoun; a miss must never mutate or describe another item.
     if(!found.ok)return found;
     if(name === 'complete_item'){
-      if(typeof replicaDeviceBlocksCompletion === 'function' && replicaDeviceBlocksCompletion(found.hid)){
-        return {ok:false, error:'This screen is view only. Open the main Tings app on this computer to log it.'};
-      }
       const preview = assistantCompletePreview(found, args);
       session.pendingComplete = preview.pendingComplete || null;
       if(typeof assistantMaybeFocusFound === 'function')assistantMaybeFocusFound(session, found, context);
@@ -5406,9 +5403,6 @@ function assistantDraftToHabit(draft, settings, now, data){
 
 function assistantCommitComplete(pending){
   if(!pending || pending.index == null)return {ok:false, error:'nothing to log'};
-  if(typeof replicaDeviceBlocksCompletion === 'function' && replicaDeviceBlocksCompletion(pending.hid)){
-    return {ok:false, error:'This screen is view only. Open the main Tings app on this computer to log it.'};
-  }
   const data = typeof load === 'function' ? load() : [];
   let index = pending.index;
   if(!data[index] || (pending.hid && data[index].hid && data[index].hid !== pending.hid)){

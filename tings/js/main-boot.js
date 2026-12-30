@@ -29,18 +29,6 @@
 sortSettings = loadSortSettings();
 applyAppearanceSettings();
 if(typeof syncAssistantChrome === 'function')syncAssistantChrome();
-try{
-  const params = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
-  // The launch build has no shared displays: an old display link opens the
-  // planner instead of forwarding to agenda-display.html.
-  if(params.get('feed') && params.get('key') && params.get('viewer')
-    && !(window.TingsNative?.sharingEnabled === false)
-    && typeof isAgendaDisplayPage === 'function' && !isAgendaDisplayPage()){
-    location.replace(typeof agendaDisplayHref === 'function'
-      ? agendaDisplayHref(location.hash)
-      : ('agenda-display.html' + location.hash));
-  }
-}catch(_){}
 if(typeof maybeClaimItemShareFromHash === 'function'){
   void maybeClaimItemShareFromHash().catch(()=>{});
 }
@@ -49,13 +37,15 @@ if(window.TingsNative?.isNative && window.TingsNative.platform === 'ios'){
   document.body.classList.add('native-ios');
 }
 
-// Launch (Play) builds ship without sharing: remove every Share item /
-// shared display entry point from the detail pane. Personal native builds
-// keep the controls; inbound claim links and publish loops already no-op
+// Store builds ship without item links, and a build can switch all sharing
+// off: remove the matching controls from the detail pane. Other builds keep
+// them; inbound claim links and publish loops already no-op
 // through shareConfigured().
-if(window.TingsNative?.sharingEnabled === false){
+if(window.TingsNative?.sharingEnabled === false || window.TingsNative?.itemSharingEnabled === false){
   const shareWrap = document.querySelector('#detail-share-item')?.closest('.habit-action-with-leave');
   if(shareWrap)shareWrap.style.display = 'none';
+}
+if(window.TingsNative?.sharingEnabled === false){
   const displayCtl = document.querySelector('.detail-shared-display-control');
   if(displayCtl)displayCtl.style.display = 'none';
 }
@@ -610,6 +600,11 @@ $('do-save').addEventListener('click',()=>{
     && !weatherHabitHasActiveGuidance(record,sortSettings)){
     refreshAddAvailability();
     $('ting-weather-profile').focus();
+    return;
+  }
+  if(typeof familyTakeAdd === 'function' && familyTakeAdd(record)){
+    cancelAdd();
+    showToast('added to the shared calendar');
     return;
   }
   data.push(record);
