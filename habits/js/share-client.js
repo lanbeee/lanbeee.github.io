@@ -6,11 +6,15 @@ function shareWorkerBaseUrl(){
     : 'https://habits-share.contactnabilkhan.workers.dev';
 }
 
+// /tings/ is the app, /habits/ the same for trying things out. A phone using one
+// reads codes made on the other; the code itself always names the first.
+const SHARE_PUBLIC_APP_URLS = ['https://lanbeee.github.io/tings/','https://lanbeee.github.io/habits/'];
 function sharePairingDirectoryUrl(){
   // QR codes use the public owner origin even inside the Android WebView.
   // Navigation and localStorage stay on the native installation's origin.
-  return globalThis.TingsNative?.isNative || globalThis.Capacitor?.isNativePlatform?.()
-    ? new URL('https://lanbeee.github.io/habits/') : shareAppDirectoryUrl();
+  const here = shareAppDirectoryUrl();
+  return globalThis.TingsNative?.isNative || globalThis.Capacitor?.isNativePlatform?.() || SHARE_PUBLIC_APP_URLS.includes(here.href)
+    ? new URL(SHARE_PUBLIC_APP_URLS[0]) : here;
 }
 
 function shareAppDirectoryUrl(){

@@ -221,7 +221,7 @@ const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16
       });
       assert.equal(on.configured,true,'a personal build configures sharing');
       assert.equal(on.worker,PRODUCTION_RELAY,'a personal build uses the production relay');
-      assert(on.href.startsWith('https://lanbeee.github.io/habits/#agendaPair='),'native pairing URL points at the canonical public origin');
+      assert(on.href.startsWith('https://lanbeee.github.io/tings/#agendaPair='),'native pairing URL points at the canonical public origin');
       assert(on.accepted && on.rejected,'native pairing accepts only the canonical public URL and rejects tampered host/path/query/credentials');
       assert(on.localApp,'the full app stays inside the native local origin');
       assert.equal(on.join,'./agenda-display.html','settings join control stays relative inside the native app');

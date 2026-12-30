@@ -435,9 +435,8 @@ function parseHouseholdAgendaPairingUrl(value){
   let scanned;
   try{ scanned = new URL(String(value || '').trim()); }
   catch(_){ return null; }
-  const app = sharePairingDirectoryUrl();
-  if(scanned.origin !== app.origin
-    || scanned.pathname !== app.pathname
+  const app = sharePairingDirectoryUrl().href, from = scanned.origin + scanned.pathname;
+  if(from !== app && !(SHARE_PUBLIC_APP_URLS.includes(app) && SHARE_PUBLIC_APP_URLS.includes(from))
     || scanned.search
     || scanned.username
     || scanned.password){
