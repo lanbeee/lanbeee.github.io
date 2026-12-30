@@ -15,7 +15,6 @@ delete self.document;
 delete self.window;
 importScripts('./share-crypto.js','./family-model.js','./family-coordinate.js','./family-sync.js','./family-bridge.js');
 
-const DESK_DRIFT_MIN = 15;            // unfinished this long after its time: plan again
 const DESK_WEATHER_MS = 6 * 3600000;
 const DESK_KEEP_MS = 24 * 3600000;
 const DESK_LEAD_MS = 50 * 3600000;    // another screen silent this long has gone
@@ -43,15 +42,16 @@ function deskSelf(member){
   for(const r of familyRecords('self')){
     if(r.writer !== member.pid) continue;
     try{ parts[r.data.part] = JSON.parse(r.data.j); }catch(_){ return null; }
+    if(r.data.part === 'week') continue;
     updated = Math.max(updated,r.updatedAt === FAMILY_JUST_NOW ? 0 : r.updatedAt || 0);
     version += `${r.data.part}${r.revision} `;
   }
   if(!parts.main) return null;
   const byHid = {};
-  for(const name of Object.keys(parts)) if(name !== 'main') for(const h of parts[name]) byHid[h.hid] = h;
+  for(const name of Object.keys(parts)) if(name !== 'main' && name !== 'week') for(const h of parts[name]) byHid[h.hid] = h;
   const data = parts.main.order.map(hid=>byHid[hid]).filter(Boolean);
   if(data.length < parts.main.order.length * 0.8) return null;
-  return {data,settings:parts.main.settings,bridge:parts.main.bridge,storage:parts.main.storage || {},updated,version:deskHash(version.split(' ').sort().join(' '))};
+  return {data,settings:parts.main.settings,bridge:parts.main.bridge,storage:parts.main.storage || {},week:parts.week || null,updated,version:deskHash(version.split(' ').sort().join(' '))};
 }
 
 // Someone who keeps their list to themselves is planned around their busy
@@ -82,30 +82,88 @@ function deskOpen(member,self,weather,share){
   familyApply();
 }
 
-async function deskWeek(days){
+// Where the last plan left off: the phone's own week when its plan counts, else
+// what this screen worked out itself, else just the times that were sent.
+function deskPrior(plan,phone,own,mine,self,data){
+  const trail = plan && plan === (phone && phone.data) ? own.week : mine;
+  if(trail && plan && trail.at === plan.at && Array.isArray(trail.days)) return deskPlaced(trail,data);
+  const days = {}, items = self.bridge.items || {}, extra = self.bridge.extra || {}, at = {};
+  data.forEach((h,i)=>{ at[h.hid] = i; });
+  const put = (key,hid,start,end)=>{ if(at[hid] != null && start != null) (days[key] = days[key] || []).push({kind:'fill',i:at[hid],hid,h:data[at[hid]],start:familyMinuteTs(key,start),end:familyMinuteTs(key,end)}); };
+  for(const key of Object.keys(plan && plan.days || {})) for(const c of plan.days[key]) if(c[0] === 'job' && !(c[6] & 1)) put(key,String(c[1]).split('~')[0],c[4],c[5]);
+  for(const slot of Object.keys(plan && plan.fam || {})){
+    const cut = slot.lastIndexOf('|'), id = slot.slice(0,cut);
+    put(slot.slice(cut + 1),extra[slot] || (items[id] && items[id].hid),plan.fam[slot][0],plan.fam[slot][1]);
+  }
+  return {whole:false,later:{},days:Object.keys(days).sort().map(key=>({dayBase:familyMinuteTs(key,0),timeline:days[key].sort((a,b)=>a.start - b.start)}))};
+}
+// A stored week with its items found again. One that is gone makes it a guide only.
+function deskPlaced(trail,data){
+  const at = {};
+  let whole = true;
+  data.forEach((h,i)=>{ at[h.hid] = i; });
+  const found = rows=>(rows || []).filter(row=>{ if(row.i == null || !row.hid || at[row.hid] != null) return true; whole = false; return false; })
+    .map(row=>row.i == null || !row.hid ? row : Object.assign({},row,{i:at[row.hid],h:data[at[row.hid]]}));
+  const days = trail.days.map(day=>Object.assign({},day,{timeline:found(day.timeline),agendaItems:found(day.agendaItems)}));
+  return {whole,later:trail.later || {},days};
+}
+// What moved along with the clock since, moved here too.
+function deskSlid(day,now){
+  if(!day || day.dayBase !== dayStart(now)) return;
+  const reach = familyReach(day), minute = ts=>Math.floor((ts - day.dayBase) / 60000);
+  const rows = day.timeline.filter(row=>row.kind === 'fill' && reach[familyRowKey(row)]).sort((a,b)=>a.start - b.start)
+    .map(row=>({row,start:minute(row.start),end:minute(row.start) + Math.ceil((row.end - row.start) / 60000),till:reach[familyRowKey(row)][0],lead:reach[familyRowKey(row)][1],give:reach[familyRowKey(row)][2] || 0}));
+  for(const {row,at,to,start,end} of familySlide(rows,familyNextMinute(now))) if(at > start){ row.start += (at - start) * 60000; row.end += (to - end) * 60000; }
+}
+// Nobody waits for this at the screen, and an old tablet is slow: more time
+// than on a phone, so that it finds the same good plan instead of a quick one.
+const DESK_SOLVE_SECONDS = 40;
+AGENDA_OPTIMIZER_DAY_SOLVE_MAX_MS = 90000;
+AGENDA_OPTIMIZER_WEEK_SOLVE_BUDGET_MS = 240000;
+// As the phone does it: from the plan that is showing, so what is still possible
+// stays as it is. When only the clock moved, the same things in the same order.
+async function deskWeek(count,prior,clockOnly,now){
   sortSettings._weatherContext = weatherPlannerContext(sortSettings);
   bumpPlannerDataRevision();
-  const data = load();
+  // The phone looks a week ahead. What it put on a later day is not for today.
+  const today = familyDayKey(now), data = load().map(h=>{
+    const day = prior.later[h.hid];
+    if(!day || day <= today) return h;
+    const off = Array.from({length:count},(_,n)=>familyAddDays(today,n)).filter(key=>key < day);
+    return Object.assign({},h,{snoozedDates:[...new Set((h.snoozedDates || []).concat(off))]});
+  });
+  const first = prior.days[0], same = clockOnly && prior.whole && Boolean(first) && first.dayBase === dayStart(now);
+  if(same) deskSlid(first,now);
+  const again = same && !agendaClockRefreshNeedsFarDays(first,now,data);
+  const opts = {glpkLimitSeconds:4,deskLimitSeconds:DESK_SOLVE_SECONDS,dirtyKey:'desk',priorPlacements:agendaPriorPlacementsFromWeek(prior),
+    day0Only:again,reuseIncumbent:clockOnly,memoDays:again ? memoDaysFromWeek(prior) : []};
+  let week = null;
   if(sortSettings.agendaOptimizer && typeof buildWeekAgendaAsync === 'function'){
-    try{ return await buildWeekAgendaAsync(data,sortSettings,days,{glpkLimitSeconds:4}); }catch(_){ /* The quick planner always answers. */ }
+    try{ week = await buildWeekAgendaAsync(data,sortSettings,count,opts); }catch(_){ /* The quick planner always answers. */ }
   }
-  return buildWeekAgenda(data,sortSettings,days,{fastGraph:true});
+  if(!week) week = replayAgendaClockWeek(data,sortSettings,count,opts) || buildWeekAgenda(data,sortSettings,count,Object.assign({fastGraph:true},opts));
+  return rehydrateAgendaWeekHabits(week,data);
 }
 
+// What they said on their phone they are doing right now, and the plan does not know yet.
+function deskBegan(plan,self,state,now){
+  try{
+    const doing = getDoingNow(JSON.parse(self.storage[ORDER_CONSTRAINTS_KEY])), items = self.bridge.items || {}, key = familyDayKey(now);
+    if(!doing || !isDoingNowActive(doing,now)) return false;
+    return plan.days[key].some(c=>c[1] === doing.hid && !(c[6] & 1) && c[8] >= 0)
+      || Object.keys(plan.fam).some(slot=>slot.slice(slot.lastIndexOf('|') + 1) === key && plan.fam[slot][3] >= 0 && (items[slot.slice(0,slot.lastIndexOf('|'))] || {}).hid === doing.hid);
+  }catch(_){ return false; }
+}
+// Something nobody started that cannot simply move along with the clock.
 function deskDrift(plan,member,state,now){
-  const key = familyDayKey(now), minute = familyMinuteOf(now), late = [];
-  for(const cell of plan && plan.days && plan.days[key] || []){
-    if(cell[0] !== 'job' || cell[6] & 1 || cell[4] == null || cell[5] > minute - DESK_DRIFT_MIN) continue;
-    const mark = state.marks[`p:${member.id}:${cell[1]}|${key}`];
-    if(!mark || (!mark.done && mark.skip !== key)) late.push(cell[1]);
-  }
-  for(const slot of Object.keys(plan && plan.fam || {})){
-    const cell = plan.fam[slot], cut = slot.lastIndexOf('|');
-    const item = state.items.find(i=>i.id === slot.slice(0,cut)), mark = state.marks[slot];
-    if(!item || item.kind !== 'job' || slot.slice(cut + 1) !== key || mark && mark.done) continue;
-    if(cell[1] <= minute - DESK_DRIFT_MIN) late.push(slot);   // its time went by
-  }
-  return late.length > 0;
+  const key = familyDayKey(now), minute = familyMinuteOf(now);
+  return familyDay(state,key,now).timed.some(row=>{
+    if(row.done || row.kind !== 'job') return false;
+    const own = String(row.id).indexOf(`p:${member.id}:`) === 0;
+    if(!own && !(plan && plan.fam && plan.fam[`${row.id}|${row.key}`])) return false;
+    if(row.till === -1) return row.end <= minute;
+    return Boolean(row.stuck) || row.start < minute || !own && Boolean(row.before) && plan.fam[`${row.id}|${row.key}`][0] < minute;
+  });
 }
 
 // Does something come before what it has to wait for?
@@ -138,10 +196,11 @@ function deskSignature(member,state,self,now){
   return `${deskHash(JSON.stringify([familyDayKey(now),Math.floor(now / DESK_WEATHER_MS),self.version,touched.map(i=>[i.id,i.edited]),familyDeskFor(state,member.id)]))}.${deskHash(JSON.stringify([marks,deskWaits(member,state,now)]))}`;
 }
 
-// A page whose clock is set differently (a test) is followed.
-function deskClock(now){
+// A page whose clock is set differently (a test) is followed, and so is a plan
+// made ahead, for a few minutes from now.
+function deskClock(now,ahead){
   const RealDate = Date, shift = now - RealDate.now();
-  if(!(Math.abs(shift) > 60000)) return;
+  if(!ahead && !(Math.abs(shift) > 60000)) return;
   globalThis.Date = class extends RealDate {
     constructor(...args){ super(...(args.length ? args : [RealDate.now() + shift])); }
     static now(){ return RealDate.now() + shift; }
@@ -149,7 +208,7 @@ function deskClock(now){
 }
 
 async function familyDeskRun(message){
-  deskClock(message.now);
+  deskClock(message.now,message.ahead);
   _family = message.family;
   _familyStateCache = null;
   const f = _family, me = f.principalId, now = Date.now(), weather = message.weather || {}, log = [];
@@ -210,29 +269,39 @@ async function familyDeskRun(message){
     const state = familyState(), phone = phonePlans[m.id], desk = deskPlans[m.id], plan = familyPickPlan(phone && phone.data,desk);
     const own = selves[m.id] || deskStandIn(m,state,phone && phone.data);
     if(!selves[m.id] && !own.data.length && !state.items.some(i=>familyTouches(i,m.id))) continue;
-    const drift = deskDrift(plan,m,state,now) || deskEarly(plan,deskWaits(m,state,now),state), sig = deskSignature(m,state,own,now);
+    const slipped = deskDrift(plan,m,state,now), early = deskEarly(plan,deskWaits(m,state,now),state) || deskBegan(plan,own,state,now), drift = slipped || early, sig = deskSignature(m,state,own,now);
+    let clockOnly = false;
     if(plan && plan === (phone && phone.data)){
       const missed = own.updated > (phone.updatedAt === FAMILY_JUST_NOW ? 0 : phone.updatedAt || 0) + 2 * 60000;
       const sound = !missed && familyDayKey(plan.at) === today && Boolean(plan.days && plan.days[today]) && familyPlanIsCurrent(plan,m,state);
       if(sound && !drift) continue;
-    }else if(plan && plan.sig === sig && !drift) continue;
-    work.push({m,own,over:phone ? phone.data.at : 0,rid:planRid[m.id]});
+      clockOnly = sound && !early;
+    }else if(plan && plan.sig === sig){
+      if(!drift) continue;
+      clockOnly = !early;
+    }
+    work.push({m,own,plan,phone,clockOnly,over:phone ? phone.data.at : 0,rid:planRid[m.id]});
   }
   for(const job of work){
     const started = Date.now();
     deskOpen(job.m,job.own,weather[job.m.id],Boolean(selves[job.m.id]) || !job.m.pid);
-    if(message.online && selves[job.m.id]){
+    // The phone does not ask for new weather just because a minute went by either.
+    if(message.online && selves[job.m.id] && !job.clockOnly){
       try{ await refreshWeatherForecast(); }catch(_){ }
       weather[job.m.id] = weatherCacheRead();
     }
     // What somebody planned a moment ago in this run counts already.
     const sig = deskSignature(job.m,familyState(),job.own,now);
-    const plan = Object.assign(familyBuildPlan(await deskWeek(FAMILY_DAYS),load()),{member:job.m.id,over:job.over,sig});
+    const kept = `week|${job.m.id}`, mine = [weather[kept],weather[`${kept}|before`]].find(t=>t && job.plan && t.at === job.plan.at), prior = deskPrior(job.plan,job.phone,job.own,mine,job.own,load());
+    const week = await deskWeek(FAMILY_DAYS,prior,job.clockOnly,now), plan = Object.assign(familyBuildPlan(week,load()),{member:job.m.id,over:job.over,sig,at:now});   // what is ticked while it works is newer
+    // A plan made ahead may not be used after all: then the one before it still counts.
+    weather[`${kept}|before`] = mine || null;
+    weather[kept] = Object.assign(familyTrail(week,load(),plan.at),{later:prior.later});
     delete plan.seen; delete plan.desk;
     if(!job.rid) job.rid = await familyRecordId(`deskplan|${job.m.id}`);
     _family.principalId = me;
     put(job.rid,plan);
-    log.push([job.m.id,Date.now() - started]);
+    log.push([job.m.id,Date.now() - started,job.clockOnly ? 'clock' : 'plan',week.plannerDiagnostics && week.plannerDiagnostics.clockReplay ? 'moved along' : ((week.plannerDiagnostics || {}).daySolves || []).map(d=>[d.elapsedMs,d.status].join(' ')).join(', '),(week.plannerDiagnostics || {}).solveDurationMs || 0,load().length]);
   }
   if(!work.length) break;
   }

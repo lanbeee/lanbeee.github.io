@@ -884,6 +884,9 @@ function locationCategoryChoices(registry, selectedTypes = []){
 // PURE: resolve all concrete location IDs allowed by an item's direct
 // locationIds PLUS any non-temporary locations matching its locationTypes.
 function habitResolvedLocationIds(h, registry){
+  return solveFact('placeIds',h,registry,()=>resolveHabitLocationIds(h,registry)).slice();
+}
+function resolveHabitLocationIds(h, registry){
   const reg = Array.isArray(registry)
     ? registry
     : (typeof sortSettings !== 'undefined' && sortSettings && Array.isArray(sortSettings.locations) ? sortSettings.locations : null);
@@ -1183,6 +1186,11 @@ function habitGeneralAppliesAtLocation(h,loc,dayBase,registry){
 // union of the general allowed window (every allowed place) and any specific
 // time/place rows, each intersected with the venue's opening hours.
 function effectiveLocationWindow(h,loc,weekday,dayBase){
+  const byPlace = solveFact('windows',h,loc || null,()=>new Map()),key = `${weekday}|${dayBase}`;
+  if(!byPlace.has(key))byPlace.set(key,locationWindowIntervals(h,loc,weekday,dayBase));
+  return byPlace.get(key);
+}
+function locationWindowIntervals(h,loc,weekday,dayBase){
   const locWin = loc ? resolveLocationWindow(loc,weekday) : {start:0,end:1440};
   if(!locWin)return [];
   const locationId = loc ? loc.id : null;

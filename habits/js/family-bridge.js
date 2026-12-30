@@ -541,14 +541,71 @@ function familyRowHabit(row,data){
   const hid = row && row.h && row.h.hid;
   return hid && data.find(item=>item && item.hid === hid) || (row && row.i != null && data[row.i]) || (row && row.h) || null;
 }
+// How far each thing still to do today can move along with the clock before the
+// day has to be planned again, and the way to it (familySlide). Work that can be
+// split may lose up to a quarter of an hour first. {row key: [till, lead, give]}
+const familyRowKey = row=>`${row.i}|${row.start}`;
+const FAMILY_GIVE = 15;
+// Until when this may last where it is planned, going by its own hours, the
+// place's and the blocked times. The planner's dropAt is for warnings: it holds
+// everything else still, while here all that follows moves along. null: ask dropAt.
+function familyOpenUntil(row,day,settings,blocked){
+  const h = row.h, base = day.dayBase;
+  if(!h || timedPlanLogForDay(h,familyDayKey(base)) || (h.type === 'task' && h.eventTime != null)) return null;
+  const loc = row.locationId ? normalizeLocationRegistry(settings.locations).find(l=>l.id === row.locationId) : null;
+  if(row.locationId && !loc) return null;
+  const open = loc ? effectiveLocationWindow(h,loc,new Date(base).getDay(),base).map(w=>({start:dayClock(base,w.start),end:dayClock(base,w.end)})) : fillDayWindows(h,base) || [{start:base,end:dayEndOf(base)}];
+  const now = open.find(w=>w.start <= row.start && w.end >= row.end);
+  if(!now) return null;
+  return Math.floor((blocked.reduce((end,b)=>b.start >= row.end ? Math.min(end,b.start) : end,now.end) - base) / 60000);
+}
+function familyReach(day){
+  const settings = typeof sortSettings !== 'undefined' && sortSettings || loadSortSettings(), blocked = agendaBlockedIntervals(familyDayKey(day.dayBase),settings,day.dayBase,dayEndOf(day.dayBase));
+  const rows = (Array.isArray(day.timeline) ? day.timeline : []).filter(row=>row && row.start && row.end).slice().sort((a,b)=>a.start - b.start || a.end - b.end), out = {};
+  const doing = typeof getDoingNow === 'function' ? getDoingNow() : null, minutes = ms=>Math.ceil(ms / 60000);
+  let limit = 1440, way = 0, after = null;
+  for(const row of rows.reverse()){
+    const start = Math.floor((row.start - day.dayBase) / 60000), length = minutes(row.end - row.start);
+    if(row.kind === 'travel'){ limit -= length; way += length; continue; }
+    if(after) after[1] = way;
+    way = 0; after = null;
+    if(row.kind === 'fill' && !row.hard && !agendaRowHasFixedStart(row) && !(doing && row.h && doing.hid === row.h.hid && isDoingNowActive(doing))){
+      const give = row.h && row.h.breakable ? Math.max(0,Math.min(FAMILY_GIVE,length - clampMinChunk(row.h.minChunkMinutes))) : 0;
+      let last = limit - length + give;
+      const until = familyOpenUntil(row,day,settings,blocked);
+      if(until != null) last = Math.min(last,until - length + give);
+      else if(Number.isFinite(row.dropAt)) last = Math.min(last,Math.floor((row.dropAt - 1 - day.dayBase) / 60000));
+      limit = Math.max(start,last);
+      after = out[familyRowKey(row)] = give ? [limit,0,give] : [limit,0];
+    }else if(row.kind === 'fill' || row.kind === 'scheduled' || row.kind === 'blocked'){
+      if(row.kind !== 'blocked') out[familyRowKey(row)] = [-1,0];
+      limit = Math.min(limit,start);
+    }
+  }
+  if(after) after[1] = way;
+  return out;
+}
+// The plan with everything the planner needs to carry on from it, for the
+// screen only. Items are named, since their places in the list may change.
+function familyTrail(week,data,at){
+  const lean = rows=>(rows || []).map(row=>{ const out = Object.assign({},row,{hid:data[row.i] && data[row.i].hid || ''}); delete out.h; return out; });
+  const later = {};
+  (week.days || []).forEach((day,n)=>{ for(const row of day.timeline || []) if(row.kind === 'fill' && data[row.i]){
+    const hid = data[row.i].hid;
+    if(n < FAMILY_DAYS) later[hid] = ''; else if(later[hid] == null) later[hid] = familyDayKey(day.dayBase);
+  } });
+  for(const hid of Object.keys(later)) if(!later[hid]) delete later[hid];
+  return {at,later,days:(week.days || []).slice(0,FAMILY_DAYS).map(day=>({dayBase:day.dayBase,plannedAt:day.plannedAt,usedMinutes:day.usedMinutes,remainingMinutes:day.remainingMinutes,
+    travelSeconds:day.travelSeconds || 0,timeline:lean(day.timeline),agendaItems:lean(day.agendaItems).map(item=>({i:item.i,hid:item.hid,scarcity:item.scarcity}))}))};
+}
 function familyBuildPlan(week,data){
-  const bridge = familyBridge(), days = {}, fam = {}, settings = typeof loadSortSettings === 'function' ? loadSortSettings() : {}, round = minute=>Math.max(0,Math.min(1435,Math.round(minute / 5) * 5));
+  const bridge = familyBridge(), days = {}, fam = {}, settings = typeof loadSortSettings === 'function' ? loadSortSettings() : {}, round = minute=>Math.max(0,Math.min(1435,Math.round(minute / 5) * 5)), today = familyTodayKey();
   const items = {}, state = familyState(), byId = familyIndex(state.items);
   for(const id of Object.keys(bridge.items)) items[bridge.items[id].hid] = id;
   const extras = {};
   for(const slot of Object.keys(bridge.extra)) extras[bridge.extra[slot]] = slot;
   for(const day of (week.days || []).slice(0,FAMILY_DAYS)){
-    const key = familyDayKey(day.dayBase), cells = days[key] = [], seen = {};
+    const key = familyDayKey(day.dayBase), cells = days[key] = [], seen = {}, reach = key === today ? familyReach(day) : {};
     const minuteIn = ts=>Math.round((ts - day.dayBase) / 60000);
     for(const row of familyPlanRows(day,settings)){
       if(!row.start || !row.end) continue;
@@ -559,17 +616,21 @@ function familyBuildPlan(week,data){
       }
       const h = familyRowHabit(row,data);
       if(!h) continue;
+      // To the minute, as on the phone's own list.
+      const from = Math.max(0,Math.min(1435,minuteIn(row.start))), to = Math.max(from + 1,Math.min(1440,minuteIn(row.end))), till = reach[familyRowKey(row)] || [];
       const slot = extras[h.hid] || (items[h.hid] && byId[items[h.hid]] ? `${items[h.hid]}|${byId[items[h.hid]].repeat === 'once' ? byId[items[h.hid]].date : key}` : '');
       if(slot){
         const item = byId[slot.split('|')[0]];
-        if(!fam[slot] && item && slot.slice(slot.lastIndexOf('|') + 1) <= key) fam[slot] = [start,end,familyEditedAt(item,byId)];
+        if(!fam[slot] && item && slot.slice(slot.lastIndexOf('|') + 1) <= key) fam[slot] = [from,to,familyEditedAt(item,byId)].concat(till.slice(0,2));
         continue;
       }
-      if(!bridge.share || h.showOnSharedDisplay === false) continue;
+      if(!bridge.share) continue;
+      // Not shown, but it takes its time in between the others.
+      if(h.showOnSharedDisplay === false){ if(till.length && !isEventItem(h) && !completedOnDay(h,day.dayBase)) cells.push(['gap',`g${cells.length}`,'','',from,to,0,'',...till]); continue; }
       const event = isEventItem(h), canDone = !event && h.type !== 'zero' && h.allowSharedDisplayCompletion !== false;
       const id = seen[h.hid] ? `${h.hid}~${seen[h.hid]}` : h.hid;
       seen[h.hid] = (seen[h.hid] || 0) + 1;
-      cells.push([event ? 'event' : 'job',id,familyText(h.name,60),h.emoji || '',start,end,(completedOnDay(h,day.dayBase) ? 1 : 0) | (canDone && id === h.hid ? 2 : 0) | (h.type === 'task' && !event ? 4 : 0),'']);
+      cells.push([event ? 'event' : 'job',id,familyText(h.name,60),h.emoji || '',from,to,(completedOnDay(h,day.dayBase) ? 1 : 0) | (canDone && id === h.hid ? 2 : 0) | (h.type === 'task' && !event ? 4 : 0),''].concat(event ? [] : till));
     }
     // What I already did today stays on the list, ticked.
     if(bridge.share && key === familyTodayKey()) for(const h of data){
@@ -595,6 +656,20 @@ function scheduleFamilyPlan(week){
   if(_familyPlanTimer) clearTimeout(_familyPlanTimer);
   _familyPlanTimer = setTimeout(()=>{ _familyPlanTimer = null; void familyPublishPlan(week); },1500);
 }
+// Everybody's screen moves things along with the clock too, so a plan that only
+// did that is no news.
+function familyShownSame(sent,plan,keys,now){
+  const nothing = ()=>false, times = (p,key)=>{
+    const slid = familySlid(p,key,now,nothing), out = {};
+    for(const c of p.days[key] || []) if(c[0] !== 'gap') out[c[0] === 'busy' ? `busy ${c[2]} ${c[4]}` : c[1]] = slid[c[1]] ? slid[c[1]].at : c[4];
+    for(const slot of Object.keys(p.fam)) if(slot.slice(slot.lastIndexOf('|') + 1) <= key) out[slot] = slid[slot] ? slid[slot].at : p.fam[slot][0];
+    return out;
+  };
+  return keys.every(key=>{
+    const a = times(sent,key), b = times(plan,key), ids = Object.keys(a);
+    return ids.length === Object.keys(b).length && ids.every(id=>Math.abs(a[id] - b[id]) <= 2);
+  });
+}
 async function familyPublishPlan(week){
   if(!familyBridgeOn() || !familyMe()) return false;
   const bridge = familyBridge(), plan = familyBuildPlan(week,load());
@@ -606,21 +681,24 @@ async function familyPublishPlan(week){
   const stale = Boolean(sent) && !familyPlanIsCurrent(sent.data,familyMe(),familyState());
   // Somebody else's agenda hangs on when these are done.
   const waited = familyState().items.filter(i=>i.before).map(i=>Object.keys(plan.fam).filter(slot=>slot.indexOf(`${i.id}|`) === 0).sort().slice(0,3).map(slot=>Math.ceil(plan.fam[slot][1] / 15)));
-  const firm = familyJson([Object.keys(plan.days),Object.values(plan.days).map(cells=>cells.map(c=>[c[1],c[2],c[6]]).sort()),Object.keys(plan.fam).sort(),waited,plan.defs,plan.open,familyState().items.map(i=>i.edited)]);
+  const firm = familyJson([Object.keys(plan.days),Object.values(plan.days).map(cells=>cells.filter(c=>c[0] !== 'gap').map(c=>[c[1],c[2],c[6],c[8] === -1]).sort()),Object.keys(plan.fam).sort(),waited,plan.defs,plan.open,familyState().items.map(i=>i.edited),familyPlanOrder(plan,familyTodayKey())]);
   // Times further off are sent along with the next real change. So are busy
   // times: the screen has my list, or they moved because something above did.
   const soon = [familyTodayKey(),familyAddDays(familyTodayKey(),1)];
   const exact = familyJson([soon.map(key=>plan.days[key]),Object.keys(plan.fam).filter(slot=>soon.indexOf(slot.slice(slot.lastIndexOf('|') + 1)) >= 0).sort().map(slot=>plan.fam[slot]),bridge.share ? 0 : plan.busy]);
+  // The screen carried on alone and came to another order than this list has.
+  const shown = familyState().plans[familyMe().id], differs = Boolean(shown && shown.over) && familyPlanOrder(shown,familyTodayKey()) !== familyPlanOrder(plan,familyTodayKey());
+  const moved = Boolean(sent && sent.data) && familyShownSame(sent.data,plan,soon,Date.now());
   const wait = bridge.planAt + FAMILY_PLAN_EVERY_MS - Date.now();
-  if(!stale && firm === bridge.planFirm && dayStart(bridge.planAt) === dayStart(Date.now()) && (exact === bridge.planSig || wait > 0)){
-    if(exact !== bridge.planSig && !_familyPlanTimer) _familyPlanTimer = setTimeout(()=>{
+  if(!stale && !differs && firm === bridge.planFirm && dayStart(bridge.planAt) === dayStart(Date.now()) && (exact === bridge.planSig || wait > 0 || moved)){
+    if(exact !== bridge.planSig && !moved && !_familyPlanTimer) _familyPlanTimer = setTimeout(()=>{
       _familyPlanTimer = null;
       const latest = typeof weekSnapshotForExport === 'function' ? weekSnapshotForExport() : null;
       if(latest) void familyPublishPlan(latest);
     },Math.max(5000,wait));
     return false;
   }
-  Object.assign(bridge,{planFirm:firm,planSig:exact,planAt:Date.now()});
+  Object.assign(bridge,{planFirm:firm,planSig:exact,planAt:Date.now(),trail:bridge.share ? familyTrail(week,load(),plan.at) : null});
   saveFamilyBridge();
   familyPut(await familyRecordId(`plan|${familyStore().principalId}`),'plan',plan);
   return true;

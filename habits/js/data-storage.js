@@ -97,7 +97,7 @@ function agendaPlannerForcedFast(){
   }
 }
 
-// Workers (and dynamic import of glpk.mjs) are blocked on file://. Main-thread
+// Workers (and dynamic import of the solver) are blocked on file://. Main-thread
 // GLPK preload only pays off in that fallback; otherwise the worker warms its own.
 function agendaPlannerWorkerAvailable(){
   try{
@@ -455,7 +455,7 @@ function loadSortSettings(){
 
 function saveSortSettings(settings){
   const cloneTracked = typeof onCloneSettingsSaved === 'function' && !globalThis.TingsNative?.isHeadless
-    && (cloneEdits() || replicaEnrollmentActive());
+    && (cloneEdits() || (typeof replicaEnrollmentActive === 'function' && replicaEnrollmentActive()));
   const beforeCloneSave = cloneTracked ? loadSortSettings() : null;
   const next = {...DEFAULT_SORT_SETTINGS,...SORT_PRESETS.todayFirst,...settings,preset:'todayFirst'};
   if(!Object.prototype.hasOwnProperty.call(settings,'defaultAutoMarkMode'))next.defaultAutoMarkMode = null;

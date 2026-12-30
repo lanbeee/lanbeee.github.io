@@ -22,9 +22,9 @@ const AGENDA_OPTIMIZER_LOAD_TIMEOUT_MS = 12000;
 // Shared background solve budget. The UI renders a fast preview while this
 // worker runs, so do not abandon an exact day solve merely to meet a foreground
 // paint deadline. Near days take a larger share; unused time rolls forward.
-const AGENDA_OPTIMIZER_WEEK_SOLVE_BUDGET_MS = 45000;
+let AGENDA_OPTIMIZER_WEEK_SOLVE_BUDGET_MS = 45000;
 const AGENDA_OPTIMIZER_DAY_SOLVE_MIN_MS = 1000;
-const AGENDA_OPTIMIZER_DAY_SOLVE_MAX_MS = 12000;
+let AGENDA_OPTIMIZER_DAY_SOLVE_MAX_MS = 12000; // The shared display (family-planner-worker.js) allows itself more.
 const AGENDA_PLANNER_WORKER_REQUEST_TIMEOUT_MS = 65000;
 const AGENDA_PLANNER_WORKER_ASSET_VERSION = 'v130';
 const AGENDA_OPTIMIZER_REFINEMENT_BUDGET_MS = 40000;
@@ -39,14 +39,14 @@ function glpkCandidateUrls(){
   const urls = [];
   try{
     const el = document.querySelector('script[src*="agenda-optimizer.js"]');
-    if(el && el.src)urls.push(new URL('../lib/js/glpk.mjs',el.src).href);
+    if(el && el.src)urls.push(new URL('../lib/js/highs.mjs',el.src).href);
   }catch(_){}
   try{
     if(typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope){
-      urls.push(new URL('../lib/js/glpk.mjs',self.location.href).href);
+      urls.push(new URL('../lib/js/highs.mjs',self.location.href).href);
     }
   }catch(_){}
-  try{ urls.push(new URL('./lib/js/glpk.mjs',location.href).href); }catch(_){}
+  try{ urls.push(new URL('./lib/js/highs.mjs',location.href).href); }catch(_){}
   // De-dupe while preserving order.
   return urls.filter((url,i)=>url && urls.indexOf(url) === i);
 }
@@ -79,7 +79,7 @@ function plannerWorkerStorageSnapshot(){
 function ensureAgendaPlannerWorker(){
   if(_plannerWorker)return _plannerWorker;
   if(typeof Worker !== 'function')return null;
-  // Workers (and dynamic import of glpk.mjs) are blocked on file:// — fall back
+  // Workers (and dynamic import of the solver) are blocked on file:// — fall back
   // to the main-thread heuristic. Serve over http(s) for the full planner.
   if(typeof agendaPlannerWorkerAvailable === 'function' && !agendaPlannerWorkerAvailable())return null;
   plannerPerfMark('planner-worker-spawn-start');
@@ -301,6 +301,40 @@ function buildWeekAgendaOffMain(data,settings,numDays = 7,mode = 'fast',opts = {
   });
 }
 
+// HiGHS (MIT, built by Tings/scripts/build-solver.sh), spoken to the way glpk.js
+// is: the planner builds its problems in that form. `run` takes the problem as
+// text (see Tings/solver/solver.cpp) and answers "status value column amount …".
+function plannerSolver(run){
+  const G = {GLP_MIN:1,GLP_MAX:2,GLP_FR:1,GLP_LO:2,GLP_UP:3,GLP_DB:4,GLP_FX:5,GLP_MSG_OFF:0,
+    GLP_UNDEF:1,GLP_FEAS:2,GLP_INFEAS:3,GLP_NOFEAS:4,GLP_OPT:5};
+  G.solve = async(problem,options = {})=>{
+    const at = new Map(),names = [],cost = [],whole = new Set(problem.binaries || []),rows = [];
+    const column = name=>{
+      let i = at.get(name);
+      if(i === undefined){ at.set(name,i = names.length); names.push(name); cost.push(0); }
+      return i;
+    };
+    for(const v of problem.objective.vars)cost[column(v.name)] += v.coef;
+    let entries = 0;
+    for(const row of problem.subjectTo){
+      const {type,lb,ub} = row.bnds;
+      const parts = [type === G.GLP_LO || type === G.GLP_DB || type === G.GLP_FX ? lb : '-',
+        type === G.GLP_UP || type === G.GLP_DB ? ub : type === G.GLP_FX ? lb : '-',row.vars.length];
+      for(const v of row.vars)parts.push(column(v.name),v.coef);
+      entries += row.vars.length;
+      rows.push(parts.join(' '));
+    }
+    const text = [names.length,rows.length,entries,...names.map((name,i)=>`${cost[i]} ${whole.has(name) ? 1 : 0}`),...rows].join(' ');
+    const out = String(await run(text,Number(options.tmlim) || 4) || '').split(' ').map(Number);
+    if(out.length < 2 || !Number.isFinite(out[0]))throw new Error('the solver could not read the problem');
+    const vars = {};
+    for(const name of names)vars[name] = 0;
+    for(let i = 2;i + 1 < out.length;i += 2)vars[names[out[i]]] = out[i + 1];
+    return {name:problem.name,result:{status:out[0],z:out[1],vars}};
+  };
+  return G;
+}
+
 function ensureGlpk(){
   if(_glpkInstance)return Promise.resolve(_glpkInstance);
   if(_glpkPromise)return _glpkPromise;
@@ -308,13 +342,13 @@ function ensureGlpk(){
     let lastErr = null;
     for(const url of glpkCandidateUrls()){
       try{
-        const mod = await import(url);
-        const GLPK = await (mod.default || mod)();
-        if(!GLPK || typeof GLPK.solve !== 'function'){
-          throw new Error('GLPK module missing solve()');
-        }
-        _glpkInstance = GLPK;
-        return GLPK;
+        const wasm = await (await import(url)).default();
+        return _glpkInstance = plannerSolver((text,seconds)=>{
+          const at = wasm.stringToNewUTF8(text);
+          try{ return wasm.UTF8ToString(wasm._tings_solve(at,seconds)); }
+          catch(err){ _glpkInstance = _glpkPromise = null; throw err; }   // a crashed one cannot be used again
+          finally{ try{ wasm._free(at); }catch(_){ } }
+        });
       }catch(err){
         lastErr = err;
         console.warn('[agenda-optimizer] GLPK load failed for',url,err && err.message || err);

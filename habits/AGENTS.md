@@ -54,7 +54,7 @@ Scripts are globals, loaded in `index.html` order. That order, the worker `impor
 |---|---|
 | Persistence, normalization, schedules, logs | `js/data-*.js` (`load` in `data-storage.js`, `save` in `data-normalize.js`, key `tings_v2`) |
 | Fast planner | `js/today-view-fits.js`, `today-view-reservations.js`, `today-view-week.js`, `today-view-today.js` |
-| GLPK planner | `js/agenda-optimizer.js`, `agenda-optimizer-ilp.js`, `agenda-planner-worker.js` |
+| GLPK planner (solved by HiGHS, `lib/js/highs.*`; see `docs/planner.md`) | `js/agenda-optimizer.js`, `agenda-optimizer-ilp.js`, `agenda-planner-worker.js` |
 | Shared planner helpers | `js/agenda-fast-graph.js`, `agenda-order.js`, `scoring.js` |
 | Home UI | `js/list-view-home.js`, `list-view-sections.js`, `list-view-planner.js`, `list-view-actions.js` |
 | Boot, sheets, timers | `js/main-boot.js`, `main-input.js`, `main-runtime.js` |

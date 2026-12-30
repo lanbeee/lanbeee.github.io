@@ -550,6 +550,8 @@ function optimizerLocationVariants(fill,state){
 // after a far pin) instead of only the independent ASAP probe. Without these,
 // two nearby stores each get the same post-window start and the second is
 // forced onto the far side of a later location pin.
+// While one day's options are listed its state stays as it is.
+let _chainProbes = null;
 function optimizerClusterChainEdges(state,fill,dayCandidates){
   const edges = [];
   const push = ts=>{ if(Number.isFinite(Number(ts)))edges.push(Number(ts)); };
@@ -601,12 +603,19 @@ function optimizerClusterChainEdges(state,fill,dayCandidates){
   for(const seed of uniqueSeeds){
     for(const c of others){
       if(probes >= MAX_PROBES)return edges;
-      const clone = clonePlacementState(state);
-      clone.startClock = Math.max(Number(state.startClock) || 0,seed);
       probes += 1;
-      const probe = tryPlaceOnDay(clone,{
-        h:c.h,i:c.i,priority:c.priority,scarcity:c.scarcity
-      },{allowNetwork:false});
+      // The answer does not depend on whose options are being listed.
+      const known = _chainProbes && _chainProbes.state === state ? _chainProbes.fits : null;
+      const probeKey = `${c.i}|${seed}`;
+      let probe = known && known.get(probeKey);
+      if(probe === undefined || !known){
+        const clone = clonePlacementState(state);
+        clone.startClock = Math.max(Number(state.startClock) || 0,seed);
+        probe = tryPlaceOnDay(clone,{
+          h:c.h,i:c.i,priority:c.priority,scarcity:c.scarcity
+        },{allowNetwork:false});
+        if(known)known.set(probeKey,probe);
+      }
       if(!probe || !Number.isFinite(Number(probe.placeEnd)))continue;
       push(probe.placeEnd);
       if(fillLoc)push(Number(probe.placeEnd) + travelMs(probe.locId,fillLoc));
@@ -1062,11 +1071,12 @@ function fitsExclusiveClash(a,b,state){
   // options were selected. Its actual inbound leg must leave after every hard
   // reservation carved out before its open slot, even if a meeting has no
   // location. A located reservation also replaces the earlier fill's place.
+  const toLoc = late.locId || null;
+  if(!toLoc)return false;
   const departureFloor = Math.max(early.placeEnd,Number(late.slotStart) || 0);
   const fromLoc = (departureFloor > early.placeEnd
     ? locationPresenceAt(state,departureFloor,[{fit:early}]) : null)
     || fitPresenceLocId(early);
-  const toLoc = late.locId || null;
   if(!fromLoc || !toLoc || fromLoc === toLoc)return false;
   if(typeof travelEdgeBetweenIds !== 'function')return false;
   const edge = travelEdgeBetweenIds(
@@ -1256,7 +1266,7 @@ function solveDayPackingIlp(GLPK,state,dayCandidates,allCandidates,deferrable,so
         .flatMap(e=>[e.beforeHid,e.afterHid].filter(Boolean)))
     : new Set();
   const candidateBoundaryEdges = [];
-  for(const c of dayCandidates){
+  if(!solveOptions.listedFits)for(const c of dayCandidates){
     if(!c || !c.h || c.h.breakable)continue;
     const probeFill = {h:c.h,i:c.i,priority:c.priority,scarcity:c.scarcity};
     const probe = tryPlaceOnDay(state,probeFill,{allowNetwork:false});
@@ -1290,9 +1300,9 @@ function solveDayPackingIlp(GLPK,state,dayCandidates,allCandidates,deferrable,so
   // set at all, relax its hard rows, and maximize item count over minutes —
   // dropping long due work while reporting an optimal short-item pack.
   // Injected per candidate so dense capped days keep their ordinary options.
-  const seedByIndex = new Map(optimizerSeedPackStarts(
+  const seedByIndex = new Map((solveOptions.listedFits ? [] : optimizerSeedPackStarts(
     state,fixedCandidates,requiredOccurrenceIndices,dayPrior
-  ).map(entry=>[entry.i,entry.start]));
+  )).map(entry=>[entry.i,entry.start]));
   const fitsByIndex = new Map();
   const mergeFits = (index,incoming,chainEnds = null)=>{
     const current = fitsByIndex.get(index) || [];
@@ -1319,7 +1329,11 @@ function solveDayPackingIlp(GLPK,state,dayCandidates,allCandidates,deferrable,so
     fitsByIndex.set(index,current);
     return added;
   };
-  for(const c of fixedCandidates){
+  // The relaxed retry changes weights and bounds only; its options are the same.
+  const listed = solveOptions.listedFits;
+  if(listed)for(const [i,fits] of listed)fitsByIndex.set(i,fits);
+  else _chainProbes = {state,fits:new Map()};
+  if(!listed)for(const c of fixedCandidates){
     const seedStart = seedByIndex.get(c.i);
     mergeFits(c.i,optimizerFitsForFill(
       state,fillByIndex.get(c.i),dayCandidates,
@@ -1334,7 +1348,7 @@ function solveDayPackingIlp(GLPK,state,dayCandidates,allCandidates,deferrable,so
         || (edge.adjacency === 'sometime' && edge.requiresPair))
       && candidateByHid.has(edge.beforeHid) && candidateByHid.has(edge.afterHid));
   const maxLinkRounds = Math.min(8,Math.max(1,linkedEdges.length));
-  for(let round = 0;round < maxLinkRounds;round += 1){
+  for(let round = 0;round < maxLinkRounds && !listed;round += 1){
     let added = 0;
     for(const edge of linkedEdges){
       const predecessor = candidateByHid.get(edge.beforeHid);
@@ -1378,6 +1392,7 @@ function solveDayPackingIlp(GLPK,state,dayCandidates,allCandidates,deferrable,so
     }
     if(!added)break;
   }
+  _chainProbes = null;
   for(const c of dayCandidates){
     // Breakable budgets are continuous resources, not one all-or-nothing event.
     // They are fitted after this exact fixed-duration solve has reserved narrow
@@ -1521,14 +1536,28 @@ function solveDayPackingIlp(GLPK,state,dayCandidates,allCandidates,deferrable,so
   // the conflict to the greedy fallback).
   const relaxRequiredOccurrences = solveOptions.relaxRequiredOccurrences === true;
   if(relaxRequiredOccurrences && requiredOccurrenceIndices.size){
+    // The shared display is slow, and rewards of 100^5 make the search slow too.
+    // The smallest ones that still put each priority above everything below it
+    // choose the same way.
+    const reward = p=>Math.pow(100,5 - p),priorityOf = c=>Math.max(0,Math.min(5,Number(c.priority) || 0));
+    const rewards = [0,1,2,3,4,5].map(reward);
+    if(Number(solveOptions.deskLimitSeconds) > 4){
+      const most = new Map();
+      for(const o of opts)most.set(o.c,Math.max(most.get(o.c) || 0,Math.abs(o.weight)));
+      let below = 5000 + [...most.values()].reduce((sum,w)=>sum + w,0);
+      for(let p = 5;p >= 0;p -= 1){
+        const count = [...most.keys()].filter(c=>requiredOccurrenceIndices.has(c.i) && priorityOf(c) === p).length;
+        rewards[p] = Math.min(rewards[p],Math.ceil(below * 1.5));
+        below += count * rewards[p];
+      }
+    }
     for(const option of opts){
       if(!option || !option.c || !requiredOccurrenceIndices.has(option.c.i))continue;
-      const priority = Math.max(0,Math.min(5,Number(option.c.priority) || 0));
       // Lexicographic: one higher-priority required occurrence outranks any
       // number of lower-priority ones that fit in its place. Same priority
       // still keeps the larger compatible set. 100^5 stays exact in the
       // solver's doubles for the option counts this day model generates.
-      option.weight += Math.pow(100, 5 - priority);
+      option.weight += rewards[priorityOf(option.c)];
     }
   }
 
@@ -2079,7 +2108,7 @@ function solveDayPackingIlp(GLPK,state,dayCandidates,allCandidates,deferrable,so
   };
 
   // Keep each day bounded inside GLPK itself. An outer Promise timeout cannot
-  // cancel glpk.js's nested Worker; without the native limit a timed-out solve
+  // cancel the solver; without the native limit a timed-out solve
   // kept running and every later day queued behind it, routinely consuming the
   // full 45-second week budget.
   // Cold open / ordinary solves stay at 4s — that wait is already the product
@@ -2100,18 +2129,18 @@ function solveDayPackingIlp(GLPK,state,dayCandidates,allCandidates,deferrable,so
       ? Math.max(4,Math.min(10,Math.round(Number(solveOptions.glpkLimitSeconds)
         || (typeof HOME_AGENDA_TICK_GLPK_LIMIT_SECONDS === 'number'
           ? HOME_AGENDA_TICK_GLPK_LIMIT_SECONDS : 10))))
-      : (ordinaryLimitOverride > 0 ? Math.max(1,Math.min(4,ordinaryLimitOverride)) : 4));
+      : (ordinaryLimitOverride > 0 ? Math.max(1,Math.min(Math.max(4,Number(solveOptions.deskLimitSeconds) || 0),ordinaryLimitOverride)) : (Number(solveOptions.deskLimitSeconds) > 4 ? Number(solveOptions.deskLimitSeconds) : 4)));
   const result = GLPK.solve(problem,{
     msglev:GLPK.GLP_MSG_OFF,
     presol:true,
     tmlim:nativeLimitSeconds
   });
-  // glpk.js may return a Promise or a sync result depending on build.
   return {
     result,opts,problem,
     candidateOptionNames:[...byCand.entries()],
     routeObjectiveVars,
-    nativeLimitSeconds
+    nativeLimitSeconds,
+    fitsByIndex
   };
 }
 
@@ -2143,12 +2172,14 @@ async function packDayWithOptimizer(state,dayCandidates,allCandidates,deferrable
     && solveOptions.requiredOccurrenceIndices.size){
     const now = (typeof performance !== 'undefined' && performance.now)
       ? performance.now() : Date.now();
-    const remainingSeconds = Math.floor(Math.max(0,4000 - (now - solveStarted)) / 1000);
+    const deskSeconds = Number(solveOptions.deskLimitSeconds) || 0;
+    const remainingSeconds = deskSeconds || Math.floor(Math.max(0,4000 - (now - solveStarted)) / 1000);
     if(remainingSeconds >= 1){
       const retry = solveDayPackingIlp(
         GLPK,state,dayCandidates,allCandidates,deferrable,{
           ...solveOptions,
           relaxRequiredOccurrences:true,
+          listedFits:packed.fitsByIndex,
           nativeLimitSecondsOverride:remainingSeconds
         }
       );
@@ -2504,6 +2535,7 @@ async function assignWeekCandidatesOptimized(candidates,dayStates,settings,solve
     }
     const requiredOccurrenceIndices = new Set();
     if(typeof mustPlaceOccurrenceByDay === 'function'){
+      const known = {};
       for(const c of dayCands){
         const hasVirtual = virtualLogs.has(c.i);
         const reference = hasVirtual ? virtualLogs.get(c.i) : undefined;
@@ -2511,7 +2543,7 @@ async function assignWeekCandidatesOptimized(candidates,dayStates,settings,solve
         if(typeof weatherShouldDeferCandidate === 'function'
           && weatherShouldDeferCandidate(c,state,settings,dayStates))continue;
         if((typeof requiredOccurrenceCanClaimDay === 'function'
-          && requiredOccurrenceCanClaimDay(c,state,candidates,reference,completionOffset))
+          && requiredOccurrenceCanClaimDay(c,state,candidates,reference,completionOffset,false,known))
           || (typeof requiredOccurrenceCanClaimDay !== 'function'
             && mustPlaceOccurrenceByDay(c,state.dayBase,reference,completionOffset))){
           requiredOccurrenceIndices.add(c.i);

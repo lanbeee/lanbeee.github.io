@@ -96,5 +96,33 @@ const shop = {id:'shop',name:'Buy food',kind:'job',repeat:'weekly',days:all,date
   const loop = [{id:'a',kind:'job',repeat:'weekly',days:all,before:'b'},{id:'b',kind:'job',repeat:'weekly',days:all,before:'a'}];
   assert(m.familyDay(state(loop),today,at(today,9)).anytime.length === 2,'two jobs waiting on each other do not hang');
 }
+{
+  // ---- a plan nobody follows moves along with the clock, as on the phone ----
+  const row = (id,start,end,till,lead = 0,flags = 2)=>['job',id,id,'',start,end,flags,'',till,lead];
+  const plan = cells=>({plans:{dad:{t:'plan',at:at(today,8),days:{[today]:cells},fam:{},defs:[]}}});
+  const seen = (cells,h,min,extra = {})=>{ const s = state([],{...plan(cells),...extra}); return Object.fromEntries(m.familyDay(s,today,at(today,h,min) + 2000).timed.map(r=>[r.name,r.start]).concat([['wake',m.familyWakeKey(s,at(today,h,min) + 2000)]])); };
+  let d = seen([row('beard',660,690,720),row('lunch',750,765,900)],11,10);
+  assert(d.beard === 671 && d.lunch === 750,'nobody started it at 11:00: at 11:10 it is for 11:11, and lunch stays',d);
+  d = seen([row('beard',660,690,900),row('call',690,720,930),row('shop',727,760,960,7),['event','zuhr','zuhr','',1000,1010,0,'']],11,12);
+  assert(d.beard === 675 && d.call === 705 && d.shop === 742,'with no room in between they all move, in the same order, from the coming five minutes',d);
+  const before = seen([row('beard',660,690,900)],11,0).wake;
+  assert(seen([row('beard',660,690,900)],11,30).wake === before,'and nothing has to be planned again for it');
+  d = seen([row('beard',660,690,665),row('zuhr',690,700,-1)],11,10);
+  assert(d.beard === 671 && d.zuhr === 690 && d.wake !== before,'without room it is never in the past either, but the day is planned again',d);
+  d = seen([row('prayer',660,690,-1)],11,10);
+  assert(d.prayer === 660 && !/prayer/.test(d.wake),'what has its own time, or was started, stays',d);
+  assert(/prayer!/.test(seen([row('prayer',660,690,-1)],11,30).wake),'until it is over');
+  d = seen([row('beard',660,690,900),['gap','g0','','',690,720,0,'',930,0],row('call',720,740,950)],11,14);
+  assert(d.call === 735 && !('' in d),'something kept private takes its time, and is not shown',d);
+  d = seen([row('beard',660,690,900,0,3),row('call',690,720,930)],11,14);
+  assert(d.beard === 660 && d.call === 690,'what is done holds nothing up',d);
+  // Work that can be split fills the time until something fixed: 11:40 to 4 pm.
+  const fill = [row('beard',660,690,685),row('work',700,960,715,0,2).concat(15),row('maghrib',960,970,-1)];
+  const at2 = (h,min)=>m.familyDay(state([],plan(fill)),today,at(today,h,min) + 2000).timed.find(r=>r.name === 'work');
+  d = seen(fill,11,12);
+  assert(d.work === 705 && at2(11,12).end === 960 && d.wake === seen(fill,11,0).wake,'work gets a few minutes shorter instead of needing a new plan',[d,at2(11,12)]);
+  assert(at2(11,2).end === 960 && at2(11,2).start === 700,'and stays as it is while there is room');
+  assert(seen(fill,11,26).wake !== before,'after a quarter of an hour the day is planned again');
+}
 console.log(`\nfamily-model-test: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1,4 +1,4 @@
-const CACHE = 'tings-v1208';
+const CACHE = 'tings-v1209';
 const MAPS_CACHE = 'tings-maps-v3';
 // Map tiles accumulate forever in a cache-first cache; this is the ceiling
 // where the oldest tiles get dropped (bounded, insertion-order eviction).
@@ -154,7 +154,8 @@ const PRECACHE = [
   './js/agenda-forecast.js',
   './js/agenda-planner-worker.js',
   './js/agenda-order.js',
-  './lib/js/glpk.mjs',
+  './lib/js/highs.mjs',
+  './lib/js/highs.wasm',
   './js/push-client.js',
   './js/reminders.js',
   './js/native-reminders.js',
@@ -383,18 +384,21 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // GLPK module: network-first so a poisoned HTML cache entry cannot stick.
-  if (/\/lib\/js\/glpk\.mjs(\?|$)/i.test(req.url)) {
+  // The planner's solver is big and only changes with CACHE: the saved copy first.
+  // A saved error page never counts.
+  if (/\/lib\/js\/highs\.(mjs|wasm)(\?|$)/i.test(req.url)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      try {
-        const res = await fetch(req, { cache: 'no-cache' });
-        await cachePutResponse(cache, req, res);
-        if (res && res.ok && !responseLooksLikeHtml(res)) return res;
-      } catch (_) {}
       const cached = await cache.match(req);
       if (cached && !responseLooksLikeHtml(cached)) return cached;
-      return new Response('GLPK unavailable', { status: 503, statusText: 'Service Unavailable' });
+      try {
+        const res = await fetch(req, { cache: 'no-cache' });
+        if (res && res.ok && !responseLooksLikeHtml(res)) {
+          await cachePutResponse(cache, req, res);
+          return res;
+        }
+      } catch (_) {}
+      return new Response('Solver unavailable', { status: 503, statusText: 'Service Unavailable' });
     })());
     return;
   }

@@ -700,8 +700,8 @@ function locationTiedBlockedIntervals(state){
   if(typeof agendaBlockedIntervals !== 'function' || typeof dateKey !== 'function')return [];
   const dayKey = dateKey(state.dayBase);
   const dayEnd = dayEndOf(state.dayBase);
-  return agendaBlockedIntervals(dayKey,state.settings,state.dayBase,dayEnd)
-    .filter(b=>b && b.locationId);
+  return solveFact('busyPlaces',state.settings,state.dayBase,()=>agendaBlockedIntervals(dayKey,state.settings,state.dayBase,dayEnd)
+    .filter(b=>b && b.locationId));
 }
 
 /**
@@ -1008,6 +1008,8 @@ let _plannerAnchorCache = new Map();
 let _plannerSolveData = null;
 
 function beginPlannerSolveCaches(data = null){
+  _solveFacts = new Map();
+  _solveDay = null;
   _plannerWindowCache = new WeakMap();
   _plannerBlockedCache = new WeakMap();
   _plannerRegistryIdsCache = new WeakMap();
@@ -1032,6 +1034,8 @@ function plannerSolveHabits(){
 }
 
 function endPlannerSolveCaches(){
+  _solveFacts = null;
+  _solveDay = null;
   _plannerWindowCache = null;
   _plannerBlockedCache = null;
   _plannerRegistryIdsCache = null;
@@ -1994,7 +1998,7 @@ function buildPlannerDecisionTrace(data,settings,context){
       inputs,
       engine:rows.length
         ? (Number.isFinite(scoreRow && scoreRow.optimizerWeight)
-          ? 'GLPK option optimizer'
+          ? 'option optimizer'
           : (h.breakable ? 'continuous gap fill' : plannerEngine))
         : plannerEngine,
       score:Number.isFinite(scoreRow && scoreRow.plannerScore) ? scoreRow.plannerScore : null,
@@ -2415,12 +2419,12 @@ function buildDayCapacityScorecard(data,settings,dayBase = dayStart(Date.now()),
   const plannerEngine = week
     ? (week.optimized
       ? (week.refined
-        ? `GLPK background refinement (fixed-pack ${solveStatus || 'feasible'}) + complete-day route`
+        ? `background refinement (fixed-pack ${solveStatus || 'feasible'}) + complete-day route`
         : (solveStatus === 'feasible'
-          ? `GLPK feasible fixed-item incumbent + complete-day route; refinement ${plannerRuntime && plannerRuntime.state === 'refining' ? 'running' : 'not yet incorporated'}`
+          ? `feasible fixed-item incumbent + complete-day route; refinement ${plannerRuntime && plannerRuntime.state === 'refining' ? 'running' : 'not yet incorporated'}`
           : (solveStatus === 'fallback'
-            ? 'GLPK requested; heuristic day fallback + complete-day route'
-            : 'GLPK optimal fixed-item pack + complete-day route')))
+            ? 'exact planner requested; heuristic day fallback + complete-day route'
+            : 'optimal fixed-item pack + complete-day route')))
       : (week.fastPlannerAlgorithm === 'bounded-state-graph'
         ? (plannerIsPreview ? 'fast graph preview/fallback' : 'fast bounded graph planner')
         : (plannerIsPreview ? 'fast preview/fallback' : 'fast scarcity planner')))
@@ -2985,15 +2989,16 @@ function orderConstraintPenalty(fill,fit,state){
   const edges = plannerOrderConstraintsForDay(state.dayBase);
   if(!edges.length)return 0;
   const hid = fill.h.hid;
+  if(!edges.some(e=>e.afterHid === hid || e.beforeHid === hid && e.adjacency === 'direct'))return 0;
   const placedByHid = new Map();
   for(const entry of state.fills || []){
     const h = entry && entry.fill && entry.fill.h;
     if(h && h.hid && entry.fit)placedByHid.set(h.hid,entry.fit);
   }
-  const habitByHid = (()=>{
+  const habitByHid = solveFact('byHid',_plannerSolveData,'',()=>{
     const items = _plannerSolveData || (typeof load === 'function' ? load() : []);
     return new Map((items || []).filter(h=>h && h.hid).map(h=>[h.hid,h]));
-  })();
+  });
   let pen = 0;
   for(const e of edges){
     if(e.afterHid === hid){

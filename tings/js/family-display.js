@@ -440,40 +440,88 @@ let screenDesk = null;
 let screenDeskSeen = '';
 let screenDeskNews = 1;
 let screenDeskTimer = null;
+let screenDeskRest = {until:0,news:0};
 function screenDeskStore(){
   try{ return JSON.parse(localStorage.getItem(SCREEN_DESK_KEY) || 'null') || {}; }catch(_){ return {}; }
+}
+// Times moving along with the clock are shown here at once; phones get them with
+// the next real change, or after half an hour.
+const SCREEN_DRIFT_MS = 30 * 60000;
+const screenToldAt = {};
+function screenFirm(plan){
+  const waited = familyState().items.filter(i=>i.before).map(i=>Object.keys(plan.fam || {}).filter(slot=>slot.indexOf(`${i.id}|`) === 0).sort().map(slot=>[slot,Math.ceil(plan.fam[slot][1] / 15)]));
+  return JSON.stringify([Object.keys(plan.days || {}).sort().map(key=>[key,plan.days[key].filter(c=>c[0] !== 'busy' && c[0] !== 'gap').map(c=>JSON.stringify([c[1],c[2],c[3],c[6]])).sort()]),Object.keys(plan.fam || {}).sort(),waited,plan.defs,plan.open,familyPlanOrder(plan,familyDayKey(Date.now()))]);
 }
 // A plan that came out the same is kept, but is no news for the phones.
 function screenSettled(rid,data){
   const f = familyStore(), had = f.records[rid], plain = d=>JSON.stringify(Object.assign({},d,{at:0,sig:''}));
   if(data.t === 'plan' && had && had.data && !f.outbox[rid] && plain(had.data) === plain(data)){ had.data = data; familySave(); return; }
+  if(data.t === 'plan'){
+    if(had && had.data && !f.outbox[rid] && Date.now() - screenToldAt[rid] < SCREEN_DRIFT_MS && screenFirm(had.data) === screenFirm(data)){ had.data = data; familySave(); return; }
+    screenToldAt[rid] = Date.now();
+  }
   familyPut(rid,'desk',data);
 }
-// The planner is big, so it only lives while there is something to work out.
+// The planner is big, so it only lives while there is something to work out. When
+// things will stop fitting in a few minutes, it works that out ahead; that plan
+// takes over at its minute, unless something changed until then.
+const SCREEN_AHEAD_MAX = 10;
+let screenDeskTook = 60000;
+let screenDeskNext = null;
+const screenWake = at=>`${screenDeskNews}|${familyWakeKey(familyState(),at)}`;
+function screenDue(){
+  const now = Date.now();
+  if(screenWake(now) !== screenDeskSeen) return {at:now,ahead:false};
+  if(screenDeskNext) return null;
+  for(let n = 1;n <= Math.min(SCREEN_AHEAD_MAX,Math.ceil(screenDeskTook * 1.3 / 60000));n++){
+    const at = (Math.floor(now / 60000) + n) * 60000 + 1;
+    if(screenWake(at) !== screenDeskSeen) return {at,ahead:true};
+  }
+  return null;
+}
 function screenPlan(){
-  const f = familyStore();
-  if(!f || screenDesk || screenDeskTimer || typeof Worker !== 'function') return;
-  const key = `${screenDeskNews}|${familyWakeKey(familyState(),Date.now())}`;
-  if(key === screenDeskSeen) return;
+  if(!familyStore() || typeof Worker !== 'function') return;
+  if(screenDeskNext && screenDeskNext.news !== screenDeskNews) screenDeskNext = null;
+  if(screenDesk && screenDesk.ahead && screenDesk.news !== screenDeskNews) screenDesk.stop();
+  if(screenDesk || screenDeskTimer) return;
+  if(screenDeskNext && screenDeskNext.at <= Date.now() + 1000){
+    const next = screenDeskNext;
+    screenDeskNext = null;
+    for(const put of next.puts) screenSettled(put.rid,put.data);
+    screenDeskSeen = screenWake(next.at);
+    draw();
+  }
+  // A slow device that needs a minute or two rests in between, unless something really changed.
+  if(performance.now() < screenDeskRest.until && screenDeskNews === screenDeskRest.news || !screenDue()) return;
   screenDeskTimer = setTimeout(()=>{
     screenDeskTimer = null;
-    if(!familyStore()) return;
-    screenDeskSeen = `${screenDeskNews}|${familyWakeKey(familyState(),Date.now())}`;
-    try{ screenDesk = new Worker('./js/family-planner-worker.js'); }catch(_){ return; }
-    const stop = ()=>{ clearTimeout(limit); if(screenDesk) screenDesk.terminate(); screenDesk = null; };
-    const limit = setTimeout(stop,5 * 60000);
-    screenDesk.onerror = stop;
-    screenDesk.onmessage = event=>{
+    const due = familyStore() && screenDue();
+    if(!due) return;
+    const {at,ahead} = due, news = screenDeskNews, began = performance.now(), puts = [];
+    if(!ahead) screenDeskSeen = screenWake(at);
+    let desk = null;
+    try{ desk = screenDesk = new Worker('./js/family-planner-worker.js'); }catch(_){ return; }
+    const stop = ()=>{ clearTimeout(limit); desk.terminate(); if(screenDesk === desk) screenDesk = null; };
+    const limit = setTimeout(stop,10 * 60000);
+    Object.assign(desk,{ahead,news,stop});
+    desk.onerror = stop;
+    desk.onmessage = event=>{
       const message = event.data || {};
-      if(!familyStore()) return stop();
-      if(message.put){ screenSettled(message.put.rid,message.put.data); draw(); return; }
+      if(!familyStore() || screenDesk !== desk) return stop();
+      if(message.put){ if(ahead) puts.push(message.put); else{ screenSettled(message.put.rid,message.put.data); draw(); } return; }
       if(!message.done) return;
       if(message.weather) try{ localStorage.setItem(SCREEN_DESK_KEY,JSON.stringify(message.weather)); }catch(_){ }
       if(message.error) console.warn('[family] planning failed',message.error);
       stop();
+      const took = performance.now() - began;
+      if((message.log || []).length) screenDeskTook = took;
+      screenDeskRest = {until:performance.now() + 3 * took,news};
+      if(ahead) screenDeskNext = message.error ? null : {at,news,puts};
+      // What is still late now cannot move; looking again would change nothing.
+      else if(!message.error) screenDeskSeen = `${news}|${familyWakeKey(familyState(),at)}`;
       screenPlan();
     };
-    screenDesk.postMessage({family:familyStore(),weather:screenDeskStore(),online:navigator.onLine !== false,now:Date.now()});
+    desk.postMessage({family:familyStore(),weather:screenDeskStore(),online:navigator.onLine !== false,now:ahead ? at : Date.now(),ahead});
   },3000);
 }
 

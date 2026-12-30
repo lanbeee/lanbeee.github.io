@@ -57,12 +57,13 @@ function scheduledOpportunityRate(h){
   const key=JSON.stringify([general,options.map(o=>[o.weekdays,o.ordinalWeekdays]),hasGeneral]);
   if(SCHEDULE_OPPORTUNITY_RATE_CACHE.has(key))return SCHEDULE_OPPORTUNITY_RATE_CACHE.get(key);
   if(!options.length && !general.monthDays.length && !general.ordinalWeekdays.length)return general.weekdays.length ? general.weekdays.length/7 : 1;
-  let count=0;
+  let count=0,wd=5;                                    // the day before Saturday, January 1, 2000
   for(let year=2000;year<2400;year++)for(let month=0;month<12;month++){
-    const last=new Date(year,month+1,0).getDate();
+    const last=month===1 ? (year%4 || !(year%100) && year%400 ? 28 : 29) : [3,5,8,10].includes(month) ? 30 : 31;
     for(let day=1;day<=last;day++){
-      const d=new Date(year,month,day,12),wd=d.getDay(),ts=d.getTime();
-      const hit=(weekdays,monthDays,rules)=>(!weekdays.length || weekdays.includes(wd)) && (!monthDays.length || monthDays.includes(day)) && matchesOrdinalWeekdays(rules,ts);
+      wd=(wd+1)%7;
+      const nth=rules=>!rules.length || rules.some(r=>r.weekday===wd && (r.ordinal===-1 ? day+7>last : Math.floor((day-1)/7)+1===r.ordinal));
+      const hit=(weekdays,monthDays,rules)=>(!weekdays.length || weekdays.includes(wd)) && (!monthDays.length || monthDays.includes(day)) && nth(rules);
       if((hasGeneral && hit(general.weekdays,general.monthDays,general.ordinalWeekdays)) || options.some(o=>hit(o.weekdays,[],o.ordinalWeekdays)))count++;
     }
   }
@@ -73,6 +74,9 @@ function scheduledOpportunityRate(h){
 // 1 and 2. In these cases calendar-gap spacing must yield to the constrained
 // schedule, including adjacent eligible dates.
 function rhythmFillsEveryEligibleDay(h){
+  return solveFact('everyDay',h,'',()=>rhythmTakesEveryEligibleDay(h));
+}
+function rhythmTakesEveryEligibleDay(h){
   if(isOpportunityHabit(h))return false;
   if(!h || (h.type !== 'keepup' && h.type !== 'reduce'))return false;
   const target = Number(h.target);

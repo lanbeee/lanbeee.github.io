@@ -115,17 +115,17 @@ function homePlannerRuntimeState(week = _homeRenderedWeek){
   if(_optimizerHomeRequestKey){
     return {
       state:'planning',label:'planning',running:true,
-      detail:'GLPK is building a new agenda; the visible plan may still change.'
+      detail:'The planner is building a new agenda; the visible plan may still change.'
     };
   }
   if(_optimizerHomeRefinementKey){
     return {
       state:'refining',label:'refining',running:true,
-      detail:'GLPK is refining the current feasible agenda in the background.'
+      detail:'The planner is refining the current feasible agenda in the background.'
     };
   }
   if(!week || !Array.isArray(week.days)){
-    return {state:'planning',label:'planning',running:true,detail:'GLPK is preparing the agenda.'};
+    return {state:'planning',label:'planning',running:true,detail:'The planner is preparing the agenda.'};
   }
   let refinementFinished = Boolean(week.refined);
   try{
@@ -136,7 +136,7 @@ function homePlannerRuntimeState(week = _homeRenderedWeek){
   if(week.optimized && status === 'optimal'){
     return {
       state:'optimal',label:'optimal',running:false,
-      detail:'GLPK proved the fixed-item agenda optimal; breakable gap fill and route reconciliation are complete.'
+      detail:'The planner proved the fixed-item agenda optimal; breakable gap fill and route reconciliation are complete.'
     };
   }
   if(week.optimized && refinementFinished){
@@ -148,12 +148,12 @@ function homePlannerRuntimeState(week = _homeRenderedWeek){
   if(week.optimized && status === 'feasible'){
     return {
       state:'feasible',label:'feasible',running:false,
-      detail:'A valid GLPK agenda is ready, but optimality was not proved within the foreground time budget.'
+      detail:'A valid agenda is ready, but optimality was not proved within the foreground time budget.'
     };
   }
   return {
     state:'fallback',label:'fallback',running:false,
-    detail:'GLPK did not return a usable result for every day, so part or all of this agenda used the fast fallback.'
+    detail:'The planner did not return a usable result for every day, so part or all of this agenda used the fast fallback.'
   };
 }
 

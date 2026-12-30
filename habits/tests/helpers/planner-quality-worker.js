@@ -12,7 +12,7 @@ try{self.importScripts(auditConfig.workerUrl);}catch(error){
   self.postMessage({error:'planner audit import: '+(error.stack || error.message || String(error))});
   throw error;
 }
-glpkCandidateUrls = ()=>[new URL('../lib/js/glpk.mjs',auditConfig.workerUrl).href];
+glpkCandidateUrls = ()=>[new URL('../lib/js/highs.mjs',auditConfig.workerUrl).href];
 // Every travel edge is synthetic/manual. Fail visibly on unexpected external IO.
 const auditFetch = self.fetch.bind(self);
 self.fetch = (url,options)=>{

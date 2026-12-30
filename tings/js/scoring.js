@@ -330,7 +330,7 @@ function locationSignal(h,settings,affinity = null){
     : normalizeLocationIds(h.locationIds,registry);
   if(!ids.length)return 0;                                // anywhere → neutral
   const weekday = new Date().getDay();
-  const aff = affinity || locationAffinityMap(typeof load === 'function' ? load() : [],settings);
+  const aff = affinity || locationAffinityMap(typeof plannerSolveHabits === 'function' ? plannerSolveHabits() : typeof load === 'function' ? load() : [],settings);
   let signal = 0;
   let anyOpen = false, allClosed = true;
   for(const id of ids){

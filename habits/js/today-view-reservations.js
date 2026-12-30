@@ -727,14 +727,16 @@ function compareWeekClaimPriority(a,b,dayStates){
 // open time and protected-window spare. It may displace the reservation only
 // when it has strictly higher priority; otherwise the occurrence remains a
 // visible miss/catch-up instead of silently shortening an equal/higher daily.
-function requiredOccurrenceCanClaimDay(c,state,candidates,lastLogTs,completionOffset = 0,allowPlan = false){
+// `known` carries the day's spare minutes between calls that change nothing.
+function requiredOccurrenceCanClaimDay(c,state,candidates,lastLogTs,completionOffset = 0,allowPlan = false,known = null){
   if(!state || !c || !c.h)return false;
   if(!mustPlaceOccurrenceByDay(c,state.dayBase,lastLogTs,completionOffset)
     && !(allowPlan && fillIsPlannedOnDay(c.h,state.dayBase,state.settings)))return false;
   const reservations = dailyBreakableReservations(state,candidates);
   if(!reservations.length)return true;
   const dur = clampDuration(c && c.h && c.h.durationMinutes);
-  const cap = movableCapacityForDay(state,candidates);
+  const cap = known && known.cap != null ? known.cap : movableCapacityForDay(state,candidates);
+  if(known)known.cap = cap;
   if(!Number.isFinite(cap) || dur <= cap)return true;
   if(typeof movableFitsOutsideReservations === 'function'
     && movableFitsOutsideReservations(c,state,candidates))return true;

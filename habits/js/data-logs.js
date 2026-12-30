@@ -4,6 +4,38 @@
 // {ts,value?,minutes?,note?} (see typedef).
 // ─────────────────────────────────────────────────────────────────────────
 
+// Facts that cannot change while one plan is being made, kept until it is done.
+// On between beginPlannerSolveCaches and endPlannerSolveCaches; off, nothing is kept.
+let _solveFacts = null;
+function solveFact(name,owner,key,make){
+  if(!_solveFacts || !owner)return make();
+  let byOwner = _solveFacts.get(name);
+  if(!byOwner)_solveFacts.set(name,byOwner = new WeakMap());
+  let facts = byOwner.get(owner);
+  if(!facts)byOwner.set(owner,facts = new Map());
+  if(facts.has(key))return facts.get(key);
+  const value = make();
+  facts.set(key,value);
+  return value;
+}
+// The local day around a time, as {start,end,key}. Most questions are about the same few days.
+let _solveDay = null;
+function solveDay(ts){
+  if(!_solveFacts || typeof ts !== 'number')return null;
+  if(_solveDay && ts >= _solveDay.start && ts < _solveDay.end)return _solveDay;
+  let days = _solveFacts.get('days');
+  if(!days)_solveFacts.set('days',days = []);
+  for(const day of days)if(ts >= day.start && ts < day.end)return _solveDay = day;
+  const d = new Date(ts),y = d.getFullYear(),m = d.getMonth(),n = d.getDate();
+  if(!Number.isFinite(y))return null;
+  const day = {start:new Date(y,m,n).getTime(),end:new Date(y,m,n + 1).getTime(),
+    key:`${y}-${String(m + 1).padStart(2,'0')}-${String(n).padStart(2,'0')}`};
+  if(!(ts >= day.start && ts < day.end))return null;
+  if(days.length > 40)days.length = 0;
+  days.push(day);
+  return _solveDay = day;
+}
+
 function logTime(log){
   return typeof log === 'number' ? log : Number(log?.ts) || 0;
 }
@@ -30,19 +62,20 @@ function makePlanLog(ts,opts = {}){
 }
 /** PURE: normalized plan log objects (preserves timed / locationId). */
 function planLogEntries(logs){
-  return normalizeLogs(logs).filter(isPlanLog);
+  return solveFact('planLogs',Array.isArray(logs) ? logs : null,'',()=>normalizeLogs(logs).filter(isPlanLog)).slice();
 }
 /** PURE: first timed plan on a calendar day, or null. */
 function timedPlanLogForDay(h,key){
   if(!h || !key)return null;
-  return planLogEntries(h.logs || []).find(log=>planTimed(log) && dateKey(logTime(log)) === key) || null;
+  return solveFact('timedPlan',h.logs,key,()=>planLogEntries(h.logs || []).find(log=>planTimed(log) && dateKey(logTime(log)) === key) || null);
 }
 /** PURE: first plan log on a calendar day (prefer timed). */
 function planLogForDay(h,key){
   if(!h || !key)return null;
-  const plans = planLogEntries(h.logs || []).filter(log=>dateKey(logTime(log)) === key);
-  if(!plans.length)return null;
-  return plans.find(planTimed) || plans[0];
+  return solveFact('dayPlan',h.logs,key,()=>{
+    const plans = planLogEntries(h.logs || []).filter(log=>dateKey(logTime(log)) === key);
+    return plans.find(planTimed) || plans[0] || null;
+  });
 }
 /** PURE: one-day location override from a day plan (timed or untimed). */
 function dayPlanLocationId(h,key){
@@ -368,6 +401,8 @@ function offsetCalendarDay(ts,offset){
   return date.getTime();
 }
 function dayStart(ts){
+  const known = solveDay(ts);
+  if(known)return known.start;
   const d = new Date(ts);
   return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();
 }
@@ -526,6 +561,8 @@ function todayIso(){
   return `${y}-${m}-${day}`;
 }
 function dateKey(ts){
+  const known = solveDay(ts);
+  if(known)return known.key;
   const d = new Date(ts);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2,'0');

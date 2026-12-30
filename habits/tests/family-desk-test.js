@@ -85,7 +85,7 @@ function assert(value,message,detail){
   const people = await screen.evaluate(()=>familyState().members.map(m=>[m.name,Boolean(m.pid),familyIsChild(m)]));
   assert(JSON.stringify(people.sort()) === JSON.stringify([['Ali',true,true],['Noor',true,false],['Sam',true,false]]),'the child joins with their own device and stays a child',people);
   const selfOf = page=>page.evaluate(()=>Object.values(familyStore().records).filter(r=>r.scope === 'self' && r.data).length);
-  assert(await selfOf(screen) === 18,'the screen holds Sam’s and Ali’s own lists, not Noor’s, who did not choose to',await selfOf(screen));
+  assert(await selfOf(screen) === 20,'the screen holds Sam’s and Ali’s own lists, not Noor’s, who did not choose to',await selfOf(screen));
   assert(await selfOf(noor) === 0 && await selfOf(sam) === 0,'no phone is ever sent another person’s list');
   const text = await screen.evaluate(()=>JSON.stringify(familyStore().records));
   assert(!/secret note|Diary/.test(text) && /Private/.test(text),'notes stay on the phone, and a hidden item has no name on the screen');
@@ -161,6 +161,14 @@ function assert(value,message,detail){
   await sync(sam);
   assert((await row(sam,'Dinner')).needs[0].done,'and so does his phone');
 
+  // ---- how far things may move along ----
+  const reach = await noor.evaluate(()=>{
+    const base = dayStart(Date.now()), at = m=>dayClock(base,m), [read,prayer] = normalize([{name:'Read',type:'keepup',target:1,durationMinutes:30,logs:[]},{name:'Prayer',type:'keepup',target:1,durationMinutes:10,allowedTimeStart:840,allowedTimeEnd:930,logs:[]}]);
+    const row = (h,i,start,end)=>({kind:'fill',i,h,start:at(start),end:at(end),dropAt:at(start) + 1});
+    return Object.values(familyReach({dayBase:base,timeline:[row(read,0,840,870),row(prayer,1,870,880)]}));
+  });
+  assert(JSON.stringify(reach) === '[[920,0],[890,0]]','they go by their own hours, not by whether the rest could stay where it is',reach);
+
   // ---- days later, still alone ----
   relay.offline = true;
   await to('2027-01-07T08:00:00');
@@ -201,10 +209,89 @@ function assert(value,message,detail){
   await desk();
   assert(await screen.evaluate(rid=>familyStore().records[rid].writer === familyStore().principalId,rid),'a screen just added takes over at once');
 
+  // ---- nobody started it: it moves along with the clock, without any news ----
+  // Only the gym is left to do, planned by his phone for 9:40.
+  await screen.evaluate(()=>familyMark('trash','2027-01-07',{done:Date.now()}));
+  await sync(screen); await sync(sam);
+  await sam.clock.setSystemTime(new Date('2027-01-07T21:00:00'));
+  await sam.evaluate(async()=>{
+    const d = load(); d.find(x=>x.name === 'Oil change').logs.push(Date.now()); save(d);
+    await familySyncNow();
+    const base = dayStart(Date.now()), h = load().find(x=>x.name === 'Gym');
+    await familyPublishPlan({days:Array.from({length:7},(_,n)=>({dayBase:familyKeyDate(familyAddDays(familyDayKey(base),n)).getTime(),timeline:n ? [] : [{kind:'fill',h,start:base + 1300 * 60000,end:base + 1345 * 60000}]}))});
+    await familySyncNow(); await familySyncNow();
+  });
+  await screen.clock.setSystemTime(new Date('2027-01-07T21:01:00'));
+  await sync(screen); await desk();
+  // Only the clock moves here: no "something changed", as on a wall with the phones away.
+  const clock = async(time,day = '2027-01-07')=>{
+    await screen.clock.setSystemTime(new Date(`${day}T${time}`));
+    await screen.evaluate(()=>{ if(!window.RealWorker){ window.RealWorker = Worker; window.runs = 0; window.Worker = class extends RealWorker{ constructor(...a){ super(...a); window.runs += 1; } }; } window.runs = 0; screenPlan(); });
+    for(let n = 0;n < 20;n++){
+      await screen.clock.runFor(3100);
+      await screen.waitForFunction(()=>!screenDesk,null,{polling:20,timeout:60000});
+      if(await screen.evaluate(()=>!screenDeskTimer)) break;
+    }
+    const gym = await row(screen,'Gym'), minute = await screen.evaluate(()=>familyMinuteOf(Date.now()));
+    return {start:gym && gym.start,minute,runs:await screen.evaluate(()=>window.runs),waiting:await screen.evaluate(()=>Object.keys(familyStore().outbox).length)};
+  };
+  let at = await clock('21:39:00');
+  assert(at.start === 1300 && at.runs <= 1,'planned for 9:40: at 9:39 it says so',at);
+  at = await clock('21:41:00');
+  assert(at.start === 1302 && at.runs === 0,'at 9:41, not started: it moved along like on the phone, without planning again',at);
+  await screen.evaluate(()=>familySyncNow().catch(()=>{}));
+  at = await clock('21:44:00');
+  assert(at.runs === 0,'nor a little later',at);
+  at = await clock('21:57:00');
+  assert(at.start === 1318 && at.runs === 0 && at.waiting === 0,'at 9:57 it moved again, and nothing went over the internet for it',at);
+  await sam.clock.setSystemTime(new Date('2027-01-07T21:58:00'));
+  await sam.evaluate(async()=>{ setDoingNow(load().find(h=>h.name === 'Gym').hid,{startedAt:Date.now()}); await familySyncNow(); await familySyncNow(); });
+  await sync(screen); await desk();
+  const began = (await row(screen,'Gym')).start;
+  assert(await screen.evaluate(()=>Boolean(familyRecords('self').some(r=>/doingNow/.test(r.data.j)))),'the screen knows what he is doing now');
+  at = await clock('22:10:00');
+  assert(began >= 1315 && at.start === began,'started on the phone: it stays where it is',[began,at]);
+
+  // ---- it works out ahead what comes when things no longer fit ----
+  // The gym can start until 9:55, then it is too late for it and the reading before sleep.
+  const eve = '2027-01-08', soon = ()=>screen.evaluate(()=>({ready:screenDeskNext && familyMinuteOf(screenDeskNext.at),puts:screenDeskNext && screenDeskNext.puts.length,at:familyState().plans[familyState().members.find(m=>m.name === 'Sam').id].at}));
+  await sam.clock.setSystemTime(new Date(`${eve}T21:00:00`));
+  await sam.evaluate(async()=>{
+    clearDoingNow();
+    await familySyncNow();
+    const base = dayStart(Date.now()), h = load().find(x=>x.name === 'Gym');
+    await familyPublishPlan({days:Array.from({length:7},(_,n)=>({dayBase:familyKeyDate(familyAddDays(familyDayKey(base),n)).getTime(),timeline:n ? [] : [{kind:'fill',h,start:base + 1300 * 60000,end:base + 1345 * 60000}]}))});
+    await familySyncNow(); await familySyncNow();
+  });
+  await screen.clock.setSystemTime(new Date(`${eve}T21:01:00`));
+  await sync(screen); await desk();
+  // As on a slow tablet: a plan takes minutes. The rest after the last one is over.
+  const slow = ()=>screen.evaluate(()=>{ screenDeskTook = 180000; screenDeskRest.until = 0; });
+  await clock('21:50:00',eve);
+  const before = await soon();
+  await slow();
+  at = await clock('21:53:00',eve);
+  let next = await soon();
+  assert(at.runs === 1 && next.ready === 1315 && next.puts && at.start >= at.minute && next.at === before.at && at.waiting === 0,'minutes before the gym no longer fits, the next plan is ready; nothing shown or sent yet',[at,before,next]);
+  const minute = next.ready;
+  at = await clock('21:54:00',eve);
+  assert(at.runs === 0 && (await soon()).ready === minute,'and it is made once',at);
+  await screen.evaluate(day=>{ screenDeskNews += 1; screenPlan(); });
+  await slow();
+  assert((await soon()).ready == null,'something changed: that plan is dropped');
+  await clock('21:54:20',eve);
+  await slow();
+  at = await clock('21:54:40',eve);
+  next = await soon();
+  assert(next.ready === minute && at.start >= at.minute,'and made again with the change',[at,next]);
+  at = await clock(`21:${minute - 1260}:01`,eve);
+  next = await soon();
+  assert(at.runs === 0 && next.ready == null && next.at > before.at && (at.start == null || at.start >= at.minute),'at that minute it takes over at once, without planning',[at,next]);
+
   // ---- changing one's mind ----
   await sam.evaluate(async()=>{ familySetShare(false); await familySyncNow(); });
   await sync(screen);
-  assert(await selfOf(screen) === 9,'stop showing my plans, and my list leaves the screen',await selfOf(screen));
+  assert(await selfOf(screen) === 10,'stop showing my plans, and my list leaves the screen',await selfOf(screen));
   console.log(`\nfamily-desk-test: ${pass} passed, ${fail} failed`);
   await browser.close();
   process.exit(fail ? 1 : 0);

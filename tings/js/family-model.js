@@ -36,6 +36,54 @@ function familyDayNumber(key){
   return Math.round(Date.UTC(p[0],p[1] - 1,p[2]) / 86400000);
 }
 function familyMinuteOf(ts){ const d = new Date(ts); return d.getHours() * 60 + d.getMinutes(); }
+// The minute something can start at, now that this one has begun.
+function familyNextMinute(ts){ return familyMinuteOf(ts) + (ts % 60000 ? 1 : 0); }
+// What nobody started moves along with the clock and pushes what comes after it,
+// in the same order, as on the phone's own list. rows, in time order, each
+// {start, end, till, lead, give}: `till` is the last minute it can start with
+// everything after it still fitting (-1 stays where it is, null is not known),
+// `lead` the way to it, `give` the minutes it can lose (work that fills a gap).
+// Sets `at` and `to`, and `stuck` when the day has to be planned again:
+// what is overdue is at now all the same, and the rest goes as far as it can.
+function familySlide(rows,next){
+  let free = null;
+  // How long it still is when it starts then.
+  const long = (row,at)=>{ const all = row.end - row.start, least = all - (row.give || 0); return Math.max(least,Math.min(all,row.till + least - at)); };
+  for(const row of rows){ row.at = row.start; row.to = row.end; row.stuck = false; }
+  for(let n = 0;n < rows.length;n++){
+    const row = rows[n], after = rows[n + 1];
+    if(row.till == null || row.till < 0) continue;
+    let at = Math.max(row.start,next,free == null ? 0 : free + row.lead);
+    // Where it pushes the next one, the phone goes to the coming five minutes.
+    if(at === next && at > row.start && at <= row.till && after && at + long(row,at) + after.lead > after.start) at = Math.min(row.till,Math.ceil(at / 5) * 5);
+    if(at > row.till && at > row.start){
+      row.stuck = true;
+      if(row.start >= next) at = Math.max(row.start,row.till);
+    }
+    row.at = at;
+    if(at > row.start) row.to = at + long(row,at);
+    free = at > row.start ? row.to : null;
+  }
+  return rows;
+}
+// One person's day as it stands now: {cell or slot: its row}. Only the day it
+// was planned on; done(row) is what needs no more time.
+function familySlid(plan,key,now,done){
+  const out = {}, rows = [];
+  if(!plan || familyDayKey(plan.at) !== key || familyDayKey(now) !== key) return out;
+  const add = (id,start,end,till,lead,own,give)=>{ if(till != null && start != null) rows.push({id,own,start,end,till,lead:lead || 0,give:give || 0}); };
+  for(const c of plan.days && plan.days[key] || []) if((c[0] === 'job' || c[0] === 'gap') && !(c[6] & 1)) add(c[1],c[4],c[5],c[8],c[9],true,c[10]);
+  for(const slot of Object.keys(plan.fam || {})) add(slot,plan.fam[slot][0],plan.fam[slot][1],plan.fam[slot][3],plan.fam[slot][4],false);
+  const open = rows.filter(row=>!done(row)).sort((a,b)=>a.start - b.start || (a.id < b.id ? -1 : 1));
+  for(const row of familySlide(open,familyNextMinute(now))) out[row.id] = row;
+  return out;
+}
+// What is still to be done on a day, in the order it was planned.
+function familyPlanOrder(plan,key){
+  const out = (plan && plan.days && plan.days[key] || []).filter(c=>c[0] === 'job' && !(c[6] & 1) && c[4] != null).map(c=>[c[4],c[1]]);
+  for(const slot of Object.keys(plan && plan.fam || {})) if(slot.slice(slot.lastIndexOf('|') + 1) === key) out.push([plan.fam[slot][0],slot]);
+  return out.sort((a,b)=>a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map(x=>x[1]).join(' ');
+}
 function familyMinuteTs(key,minute){
   const d = familyKeyDate(key);
   d.setHours(Math.floor(minute / 60),minute % 60,0,0);
@@ -350,7 +398,7 @@ function familyDay(state,key,now){
   const nowMinute = isToday ? familyMinuteOf(now) : -1;
   const timed = [], anytime = [], jobs = [], busy = {};
   const block = (memberId,start,end)=>{ if(memberId){ (busy[memberId] = busy[memberId] || []).push([start,end]); } };
-  const plans = {};
+  const plans = {}, slides = {};
   for(const member of state.members){
     const plan = state.plans[member.id];
     if(plan && plan.days && plan.days[key]) plans[member.id] = plan;
@@ -392,7 +440,12 @@ function familyDay(state,key,now){
   // Each person's own plan, as their phone made it.
   for(const member of state.members){
     const plan = plans[member.id];
+    const slid = slides[member.id] = familySlid(plan,key,now,row=>{
+      const mark = familyMarkOf(state,row.own ? `p:${member.id}:${row.id}` : row.id.slice(0,row.id.lastIndexOf('|')),row.own ? key : row.id.slice(row.id.lastIndexOf('|') + 1));
+      return familySkipped(mark,key) || Boolean(mark && mark.done && (!row.own || mark.at > plan.at));
+    });
     for(const cell of plan ? plan.days[key] : []){
+      if(cell[0] === 'gap') continue;
       const id = `p:${member.id}:${cell[1]}`, mark = familyMarkOf(state,id,key);
       if(familySkipped(mark,key)) continue;
       const row = {
@@ -402,6 +455,8 @@ function familyDay(state,key,now){
         by:'',before:'',beforeName:'',needs:[],moved:null,latest:null,own:true
       };
       if(mark && !mark.done && mark.at > plan.at) row.done = false;
+      const now2 = row.done ? null : slid[cell[1]];
+      if(now2){ row.till = now2.till; row.stuck = now2.stuck; row.start = now2.at; row.end = now2.to; }
       (row.start == null ? anytime : timed).push(row);
       if(row.start != null) block(member.id,row.start,row.end);
     }
@@ -459,6 +514,12 @@ function familyDay(state,key,now){
     const plan = !row.own && plans[doer], cell = plan && plan.fam && plan.fam[`${item.id}|${on}`];
     if(cell && cell[2] >= familyEditedAt(item,byId) && (row.done || win.after == null || cell[0] >= win.after || (win.to != null && !win.open))){
       row.start = cell[0]; row.end = cell[1];
+      const now2 = row.done || !slides[doer] ? null : slides[doer][`${item.id}|${on}`];
+      if(now2){
+        row.till = now2.till; row.stuck = now2.stuck;
+        const by = now2.at - now2.start;
+        if(win.to == null || win.open || row.end + by <= win.to){ row.start += by; row.end += by; }
+      }
       block(doer,row.start,row.end);
     }else if(win.to != null || win.from != null || win.near != null){
       let from = win.from == null ? FAMILY_DAY_START : win.from;
@@ -577,13 +638,17 @@ function familyAlertText(state,day,now,hour24){
 }
 
 // Changes when a screen should plan again without any news: a new day, fresh
-// weather, something left undone past its time, or a job that holds up dinner.
+// weather, something nobody started when its time came, or a job that holds up
+// dinner. What stays late after planning again is not asked about over and over.
 function familyWakeKey(state,now){
   const today = familyDayKey(now), minute = familyMinuteOf(now), day = familyDay(state,today,now), late = [];
   let holding = '';
   for(const row of day.timed){
-    if(row.done || !row.canDone) continue;
-    if(row.end <= minute - 15) late.push(row.id);
+    if(row.done || row.kind !== 'job') continue;
+    if(row.till === -1 ? row.end <= minute : row.stuck || row.start < minute) late.push(row.end <= minute ? row.id + '!' : row.id);
+    // Somebody waits for this one: theirs may have to move too, now and then.
+    if(row.before && row.till != null && row.till >= 0 && row.start <= minute + 1) holding = String(Math.floor(minute / 5));
+    if(!row.canDone) continue;
     const target = row.before && state.items.find(i=>i.id === row.before);
     if(row.urgent && target && target.latest != null && minute <= target.latest) holding = String(Math.floor(minute / 5));
   }
@@ -602,6 +667,6 @@ function familyUses24(){
 
 if(typeof module !== 'undefined') module.exports = {
   FAMILY_COLORS,FAMILY_DAY_START,FAMILY_DAY_END,familyDayKey,familyAddDays,familyDayNumber,familyMinuteTs,familyNormalizeItem,familyNormalizeMember,
-  FAMILY_DAYS,familyIsChild,familyAttachDesk,familyDeskFor,familyTouches,familyForAnyone,familyPickPlan,familySkipped,familyMinuteOf,familyPlace,familyDateOf,familyStartOn,familyDurationOn,familyLatestEnd,familyMarkOf,
+  FAMILY_DAYS,familyIsChild,familyAttachDesk,familyDeskFor,familyTouches,familyForAnyone,familyPickPlan,familySkipped,familyMinuteOf,familySlide,familySlid,familyPlanOrder,familyPlace,familyDateOf,familyStartOn,familyDurationOn,familyLatestEnd,familyMarkOf,
   familyOccursOn,familyDoerOn,familyIncludes,familyConcerns,familyDay,familyWakeKey,familyRowText,familySpanText,familyNeedsText,familyAlertText,familyRowPeople,familyClock,familyWindow,familyAfter,familyContext,familyIndex
 };

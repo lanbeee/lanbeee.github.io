@@ -143,7 +143,7 @@ function assert(value,message,detail){
   await phone.evaluate(()=>{ familySetShare(true); });
   await advance(4 * 60000,60000); await settle(phone);
   const lists = ()=>screen.evaluate(()=>Object.values(familyStore().records).filter(r=>r.scope === 'self' && r.data).length);
-  assert(await lists() === 9,'my own list is on the screen',await lists());
+  assert(await lists() === 10,'my own list is on the screen',await lists());
   before = relay.messages;
   for(let n = 0;n < 6;n++){
     await phone.evaluate(n=>{ const data = load(); data.push(...normalize([{name:`Thing ${n}`,type:'keepup',target:1,durationMinutes:10,logs:[]}])); save(data); },n);

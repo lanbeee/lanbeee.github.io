@@ -3715,7 +3715,7 @@ function formatDayCapacityScorecardText(report,title = '',sub = ''){
     push(formatSharedDisplayAuditText(report.sharedDisplay).trim());
   }
   if(report.plannerIsPreview){
-    push('FAST PREVIEW — GLPK optimizer is still running; placements and totals may change');
+    push('FAST PREVIEW — optimizer is still running; placements and totals may change');
   }
   push('');
   push('ELIGIBLE WORK');
@@ -3746,7 +3746,7 @@ function formatDayCapacityScorecardText(report,title = '',sub = ''){
   if(report.plannerRuntimeDetail)push(report.plannerRuntimeDetail);
   push(`background refinement ${report.plannerWasRefined ? 'incorporated' : (report.plannerIsRunning && report.plannerRuntimeState === 'refining' ? 'in progress' : 'not incorporated')}`);
   if(report.plannerDiagnostics){
-    push(`GLPK solve ${Math.round(Number(report.plannerDiagnostics.solveDurationMs) || 0)}ms; requested refinement ${report.plannerDiagnostics.requestedRefinement ? 'yes' : 'no'}`);
+    push(`Solve ${Math.round(Number(report.plannerDiagnostics.solveDurationMs) || 0)}ms; requested refinement ${report.plannerDiagnostics.requestedRefinement ? 'yes' : 'no'}`);
     for(const solve of report.plannerDiagnostics.daySolves || []){
       const detail = [
         solve.selectionStatus ? `selection ${solve.selectionStatus}` : '',
@@ -3780,7 +3780,7 @@ function formatDayCapacityScorecardText(report,title = '',sub = ''){
   push(`${(report.plannerTrace || []).length} decisions`);
   push(`engine ${report.plannerEngine || 'planner'}`);
   if(report.plannerIsPreview){
-    push('snapshot status fast preview; the GLPK optimizer may replace these placements when ready');
+    push('snapshot status fast preview; the optimizer may replace these placements when ready');
   }
   push('generated on demand when this audit opened; no continuous solver log');
   push('earliest clock fit ignores location, travel, ordering, budget, and cross-item objective');
@@ -4110,7 +4110,7 @@ function renderDayCapacityScorecard(report){
   const revisits = (report.routeRevisitedLocations || []).join(', ') || 'none';
   content.innerHTML = `
     ${report.plannerIsPreview
-      ? '<p class="capacity-note capacity-preview-note"><b>Fast preview:</b> the GLPK optimizer is still running, so placements and totals may change.</p>'
+      ? '<p class="capacity-note capacity-preview-note"><b>Fast preview:</b> the optimizer is still running, so placements and totals may change.</p>'
       : ''}
     <div class="capacity-export-hint">
       <span>copy / download = entire week placements</span>
@@ -4139,7 +4139,7 @@ function renderDayCapacityScorecard(report){
         <span>visible snapshot <b>${escapeHtml(report.plannerSolveStatus || (report.plannerIsPreview ? 'fast preview' : 'fast'))}</b></span>
         <span>runtime <b>${escapeHtml(report.plannerRuntimeState || 'not recorded')}${report.plannerIsRunning ? ' · running' : ''}</b></span>
         <span>background refinement <b>${report.plannerWasRefined ? 'incorporated' : (report.plannerIsRunning && report.plannerRuntimeState === 'refining' ? 'in progress' : 'not incorporated')}</b></span>
-        ${report.plannerDiagnostics ? `<span>GLPK solve <b>${Math.round(Number(report.plannerDiagnostics.solveDurationMs) || 0)}ms</b></span>` : ''}
+        ${report.plannerDiagnostics ? `<span>Solve <b>${Math.round(Number(report.plannerDiagnostics.solveDurationMs) || 0)}ms</b></span>` : ''}
         ${daySolveRows}
         <span>route legs <b>${(report.routeLegs || []).length}</b></span>
         <span>location runs <b>${escapeHtml(routeSequence)}</b></span>
@@ -4154,7 +4154,7 @@ function renderDayCapacityScorecard(report){
     </section>
     <section class="capacity-section">
       <div class="capacity-section-head"><h3>planner decision trace</h3><span>${(report.plannerTrace || []).length}</span></div>
-      <p class="capacity-note">${report.plannerIsPreview ? 'This is the fast preview/fallback snapshot; the GLPK optimizer may replace it when ready. ' : ''}Built only when this audit opens. It shows the planner’s inputs, resolved constraints, scores, and outcomes—not a continuous GLPK branch log. “Earliest clock-only fit” intentionally excludes location, travel, ordering, budget, and whole-day competition.</p>
+      <p class="capacity-note">${report.plannerIsPreview ? 'This is the fast preview/fallback snapshot; the optimizer may replace it when ready. ' : ''}Built only when this audit opens. It shows the planner’s inputs, resolved constraints, scores, and outcomes—not a continuous GLPK branch log. “Earliest clock-only fit” intentionally excludes location, travel, ordering, budget, and whole-day competition.</p>
       <div class="capacity-trace">${traceRows}</div>
     </section>
     <section class="capacity-section">

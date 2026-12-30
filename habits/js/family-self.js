@@ -33,6 +33,8 @@ function familySelfParts(){
   const items = {};
   for(const id of Object.keys(bridge.items)) items[id] = {hid:bridge.items[id].hid,skip:bridge.items[id].skip || []};
   const parts = {main:{settings,storage,order:data.map(h=>h.hid),bridge:{items,extra:bridge.extra,done:bridge.done,skip:bridge.skip,at:bridge.at}}};
+  // The plan it goes with, so the screen carries on from it instead of starting over.
+  parts.week = bridge.trail || {};
   for(let n = 0;n < FAMILY_SELF_BUCKETS;n++) parts[`h${n}`] = [];
   for(const h of data) parts[`h${parseInt(familySelfHash(h.hid),36) % FAMILY_SELF_BUCKETS}`].push(h);
   return parts;
@@ -40,7 +42,7 @@ function familySelfParts(){
 async function familySelfSeal(f,rid,part,value,revision){
   let bytes = null, envelope = null;
   for(const logs of [FAMILY_SELF_LOGS,25,8]){
-    bytes = new TextEncoder().encode(JSON.stringify({t:'self',part,j:JSON.stringify(part === 'main' ? value : value.map(h=>familySelfItem(h,logs)))}));
+    bytes = new TextEncoder().encode(JSON.stringify({t:'self',part,j:JSON.stringify(part === 'main' || part === 'week' ? value : value.map(h=>familySelfItem(h,logs)))}));
     envelope = await familySeal(f,rid,bytes,revision);
     if(envelope.ciphertext.length <= FAMILY_SELF_MAX) break;
   }
@@ -53,7 +55,7 @@ async function familySelfChanges(f){
   const known = f.self = f.self || {}, wanted = familySelfWanted(), out = [];
   if(!wanted && !Object.values(known).some(sent=>sent.revision && !sent.gone)) return out;
   const parts = wanted ? familySelfParts() : {};
-  for(const part of ['main'].concat(Array.from({length:FAMILY_SELF_BUCKETS},(_,n)=>`h${n}`))){
+  for(const part of ['main','week'].concat(Array.from({length:FAMILY_SELF_BUCKETS},(_,n)=>`h${n}`))){
     const rid = await familyRecordId(`self|${f.principalId}|${part}`), sent = known[rid] || {revision:0,gone:true};
     const hash = wanted ? familySelfHash(JSON.stringify(parts[part])) : '';
     if(wanted ? sent.gone || sent.hash !== hash : !sent.gone) out.push({rid,part,value:parts[part],hash,wanted,revision:sent.revision || 0});

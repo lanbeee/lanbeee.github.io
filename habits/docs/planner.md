@@ -45,6 +45,8 @@ Keep `scheduledDay` and reminder identity on the occurrence's original date, inc
 | **GLPK ILP optimizer** (default) | `agenda-optimizer*.js` | `buildWeekAgendaAsync` | `?planner=` not `fast`; tests `PLANNER_MODE=default` | fixed items first (ILP), daily breakables after, rescue pass, breakable gap-fill |
 | **Fast bounded graph planner** | `today-view-*.js` | `buildWeekAgenda` | `?planner=fast`, optimizer off, GLPK fallback/preview | **movables first**, daily breakables last |
 
+The exact planner's solver is HiGHS 1.11 (`lib/js/highs.mjs`, `highs.wasm`, built from `Tings/solver` by `Tings/scripts/build-solver.sh`; the shared display runs the same source as native code). It took over from glpk.js in December 2026. The code still says GLPK for the exact planner: the problems keep glpk.js's shape and status names (`GLP_OPT`, `GLP_FEAS`), and `plannerSolver` in `agenda-optimizer.js` translates.
+
 GLPK is the production planner: slower than Fast, and better at respecting constraints and preferences. Fast is the quality-parity track (preview, optimizer-off, fallback). It becomes the main engine only when it can replicate those results. Do not switch the app default before then.
 
 ## Vocabulary
