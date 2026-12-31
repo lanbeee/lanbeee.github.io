@@ -1827,6 +1827,21 @@ function assert(value,message){
     }
   }
 
+  console.log('\n[Z] a time chosen by hand is the only one that day');
+  for(const [direction,adjacency] of [['before','sometime'],['after','sometime'],['before','direct'],['after','direct']]){
+    const days = await page.evaluate(async({direction,adjacency,fast})=>{
+      const base = dayStart(Date.now()), at = (n,minute)=>{ const d = new Date(base); d.setDate(d.getDate() + n); return d.getTime() + minute * 60000; };
+      save(normalize([
+        {hid:'set',name:'Set',type:'keepup',target:1,durationMinutes:30,logs:[1,2].map(n=>({ts:at(n,600),plan:true,timed:true}))},
+        {hid:'tied',name:'Tied',type:'keepup',target:1,durationMinutes:20,logs:[],scheduleLinks:[{anchorHid:'set',direction,adjacency,requireSameDay:true,minGapMinutes:0}]}
+      ]));
+      const week = fast ? buildWeekAgenda(load(),sortSettings,3) : await buildWeekAgendaAsync(load(),sortSettings,3,{dirtyKey:`once-${direction}-${adjacency}`});
+      return week.days.slice(1,3).map(day=>['set','tied'].map(hid=>(day.timeline || []).filter(row=>row.h && row.h.hid === hid).map(row=>[row.start,row.end])));
+    },{direction,adjacency,fast:FAST_ONLY});
+    assert(days.every(([set,tied])=>set.length === 1 && tied.length === 1 && (direction === 'before' ? tied[0][1] <= set[0][0] : tied[0][0] >= set[0][1])),
+      `${direction} ${adjacency}: planned once, and in order (${JSON.stringify(days)})`);
+  }
+
   assert(errors.length === 0,'no page errors' + (errors.length ? ': ' + errors.join('; ') : ''));
   await browser.close();
   console.log(`\n${pass} passed, ${fail} failed`);

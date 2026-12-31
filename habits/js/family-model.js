@@ -14,6 +14,7 @@ const FAMILY_NAME_MAX = 60;
 const FAMILY_BEFORE_WINDOW = 180;      // a "before" job starts at most this long ahead
 // Today, tomorrow and the day after: what is planned, shared and shown.
 const FAMILY_DAYS = 3;
+const FAMILY_FIRM = 180;              // minutes before it, when a time found for everybody stops moving
 const FAMILY_DAY_START = 7 * 60;
 const FAMILY_DAY_END = 21 * 60;
 
@@ -103,6 +104,11 @@ function familyMinute(value){
   const n = value === '' || value == null ? NaN : Number(value);
   return Number.isInteger(n) && n >= 0 && n < 1440 ? n : null;
 }
+function familyMinutes(value){
+  const out = {};
+  for(const key of Object.keys(value || {})) if(familyKeyOrEmpty(key) && familyMinute(value[key]) != null) out[key] = familyMinute(value[key]);
+  return out;
+}
 function familyKeyOrEmpty(value){
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : '';
 }
@@ -118,6 +124,11 @@ function familyNormalizeMember(raw){
 // well have a device of their own.
 function familyIsChild(member){ return member.care == null ? !member.pid : member.care; }
 
+function familyOnly(raw){
+  const list = (value,from,to)=>(Array.isArray(value) ? value : []).map(Number).filter((d,i,all)=>Number.isInteger(d) && d >= from && d <= to && all.indexOf(d) === i).sort((a,b)=>a - b);
+  const w = list(raw && raw.w,0,6), m = list(raw && raw.m,1,31);
+  return w.length || m.length ? {w,m} : null;
+}
 function familyNormalizeItem(raw){
   const start = familyMinute(raw.start);
   const kind = raw.kind === 'event' && start != null ? 'event' : 'job';
@@ -135,7 +146,8 @@ function familyNormalizeItem(raw){
     if(Object.keys(entry).length) changes[key] = entry;
   }
   return {
-    t:'item',id:String(raw.id || ''),name:familyText(raw.name,FAMILY_NAME_MAX) || 'Something',emoji:familyText(raw.emoji,8),
+    // A ghost goes by its own kind: an app from before it would take it for the real thing.
+    t:Number(raw.ghost) > 0 ? 'ghost' : 'item',id:String(raw.id || ''),name:familyText(raw.name,FAMILY_NAME_MAX) || 'Something',emoji:familyText(raw.emoji,8),
     kind,who:familyIds(raw.who),doers:familyIds(raw.doers),
     repeat:repeat === 'weekly' && !days.length ? 'once' : repeat,
     date:familyKeyOrEmpty(raw.date),until:familyKeyOrEmpty(raw.until),days,
@@ -159,8 +171,19 @@ function familyNormalizeItem(raw){
     // A start tied to prayer or sun times is worked out by a phone, for the
     // next few months, so a screen needs no such maths.
     ...(raw.rule ? {rule:raw.rule,times:raw.times || {}} : {}),
+    // Only on these weekdays, or these days of the month.
+    ...(familyOnly(raw.only) ? {only:familyOnly(raw.only)} : {}),
+    // What its owner set for it that a screen cannot work out: hours that go with the
+    // sun (and what those come to, day by day), the time they like, the weather it needs.
+    ...(raw.hours !== undefined ? {hours:raw.hours || null,froms:familyMinutes(raw.hours && raw.froms),tos:familyMinutes(raw.hours && raw.tos)} : {}),
+    ...(raw.pref !== undefined ? {pref:raw.pref || null} : {}),
+    ...(raw.weather !== undefined ? {weather:raw.weather && Array.isArray(raw.weather.rules) ? {name:familyText(raw.weather.name,32),rules:raw.weather.rules.slice(0,8)} : null} : {}),
+    ...(raw.more && typeof raw.more === 'object' ? {more:raw.more} : {}),   // the rest, for the other phones (family-bridge.js)
     // Which item on which phone it was made from, to find it again after a restore.
-    ...(raw.src && raw.src.hid ? {src:{pid:String(raw.src.pid || ''),hid:String(raw.src.hid)}} : {})
+    ...(raw.src && raw.src.hid ? {src:{pid:String(raw.src.pid || ''),hid:String(raw.src.hid)}} : {}),
+    // Only on somebody's own list, and here for its order (family-bridge.js): 1 to see,
+    // 2 not to be shown, 3 to see but not to tick.
+    ...(Number(raw.ghost) > 0 ? {ghost:Math.min(3,Math.round(Number(raw.ghost)))} : {})
   };
 }
 
@@ -178,7 +201,7 @@ function familyOccursOn(item,key,ctx){
   if(item.date && key < item.date) return false;
   if(item.until && key > item.until) return false;
   if(item.repeat === 'weekly') return item.days.indexOf(familyKeyDate(key).getDay()) >= 0;
-  if(item.repeat === 'monthly') return familyMatchesOrdinals(item.ordinals,familyKeyDate(key));
+  if(item.repeat === 'monthly') return familyMatchesOrdinals(item.ordinals,familyKeyDate(key)) || Boolean(item.only && item.only.m.length && familyMayOn(item,key));
   // Every N days counts from the last time it was done, never piling up.
   const done = ctx && ctx.lastDone ? ctx.lastDone(item) : item.last;
   if(done === key) return true;
@@ -186,7 +209,16 @@ function familyOccursOn(item,key,ctx){
   if(key < today) return false;
   let due = done ? familyAddDays(done,item.every) : (item.date || today);
   if(due < today) due = today;
-  return key >= due && (familyDayNumber(key) - familyDayNumber(due)) % item.every === 0;
+  if(key < due || !familyMayOn(item,key)) return false;
+  // On a day it may not be done, it waits for the next one that it may.
+  for(let gap = familyDayNumber(key) - familyDayNumber(due),back = 0;back <= gap && back < 62;back++){
+    if(back && familyMayOn(item,familyAddDays(key,-back))) return false;
+    if((gap - back) % item.every === 0) return true;
+  }
+  return false;
+}
+function familyMayOn(item,key){
+  return !item.only || (!item.only.w.length || item.only.w.indexOf(familyKeyDate(key).getDay()) >= 0) && (!item.only.m.length || item.only.m.indexOf(Number(key.slice(8))) >= 0);
 }
 
 // A one-off thing's day: the one the screen found, or the one it was given.
@@ -197,6 +229,22 @@ function familyStartOn(item,key){
   if(item.deskStart && item.deskStart[key] != null) return item.deskStart[key];
   return item.times && item.times[key] != null ? item.times[key] : item.start;
 }
+// A window of many hours is told as its hours alone.
+function familyHourOf(item,field){ const hours = item.hours, at = hours && !hours[`${field}Anchor`] ? familyMinute(hours[field]) : null; return at === 0 || at === 1439 ? null : at; }
+function familyFromOn(item,key){ return item.froms && item.froms[key] != null ? item.froms[key] : item.from != null ? item.from : familyHourOf(item,'allowedTimeStart'); }
+// What it comes before that day. When its own hours are later than that ever is, it is
+// for the next time: the bag packed at eight in the evening, school at eight.
+function familyBeforeOn(item,key,byId){
+  const target = item.before && byId[item.before];
+  if(!target) return null;
+  const from = item.kind === 'event' ? familyStartOn(item,key) : familyFromOn(item,key), by = target.kind === 'event' ? Math.max(familyStartOn(target,key),target.latest || 0) : familyToOn(target,key);
+  const against = (item.repeat !== 'once' || target.repeat !== 'once') && from != null && by != null && from + familyDurationOn(item,key) > by - (target.kind === 'event' ? 0 : familyDurationOn(target,key));
+  return against ? null : target;
+}
+function familyToOn(item,key){ return item.tos && item.tos[key] != null ? item.tos[key] : item.to != null ? item.to : familyHourOf(item,'allowedTimeEnd'); }
+// When something done together was settled to be, or somebody set for that day.
+function familyPinOn(item,key){ const patch = item.kind === 'job' && item.changes[key]; return patch && patch.start != null ? patch.start : null; }
+function familyAtOn(item,key){ return item.deskAt && item.deskAt[key] != null ? item.deskAt[key] : familyPinOn(item,key); }
 function familyDurationOn(item,key){
   const patch = item.changes[key];
   return patch && patch.duration ? patch.duration : item.duration;
@@ -214,6 +262,11 @@ function familyDoerOn(item,key,mark){
   if(item.doers[0] === 'auto') return 'any';
   if(item.doers.length === 1 || !key) return item.doers[0];
   return item.doers[familyDayNumber(key) % item.doers.length];
+}
+// Nobody in particular does it: they do it with each other, such as lunch. The
+// shared display finds the time.
+function familyTogether(item,members){
+  return item.kind === 'job' && !item.doers.length && (item.who.length ? members.filter(m=>item.who.indexOf(m.id) >= 0) : members).length > 1;
 }
 function familyForAnyone(item){ return item.doers.indexOf('any') >= 0 || item.doers.indexOf('auto') >= 0; }
 function familyIncludes(item,memberId){
@@ -277,11 +330,12 @@ function familySkipped(mark,today){ return Boolean(mark && !mark.done && mark.sk
 // When a job has to be finished on this day, following "before" links. Null
 // when nothing bounds it.
 function familyLatestEnd(item,key,byId,ctx,startOf,seen){
-  let latest = item.to;
-  const target = item.before && byId[item.before];
+  let latest = familyToOn(item,key);
+  const target = familyBeforeOn(item,key,byId);
   const trail = seen || [];
   if(target && trail.indexOf(target.id) < 0 && familyOccursOn(target,key,ctx)){
     let bound = target.kind === 'event' ? familyStartOn(target,key) : (startOf ? startOf(target) : null);
+    if(bound == null && target.kind === 'job') bound = familyAtOn(target,key);
     if(bound == null){
       const end = familyLatestEnd(target,key,byId,ctx,startOf,trail.concat(item.id));
       if(end != null) bound = end - familyDurationOn(target,key);
@@ -302,9 +356,9 @@ function familyEditedAt(item,byId){
 // The other way round: the earliest this can start, given what comes before it.
 // A job counts until the time its person's plan says; an event until it ends.
 function familyAfter(state,item,key,ctx){
-  let at = null, right = false;
+  let at = null, right = false, sure = 0;
   for(const other of state.items){
-    if(other.before !== item.id || other.id === item.id) continue;
+    if(other.before !== item.id || other.id === item.id || !familyBeforeOn(other,key,{[item.id]:item})) continue;
     const late = other.kind === 'job' && other.repeat === 'once' && other.date && other.date < key && key === ctx.today;
     const on = familyOccursOn(other,key,ctx) ? key : (late ? other.date : '');
     if(!on) continue;
@@ -315,13 +369,16 @@ function familyAfter(state,item,key,ctx){
       if(mark && mark.done || familySkipped(mark,key)) continue;
       const plan = state.plans[doer], cell = plan && plan.fam && plan.fam[`${other.id}|${on}`];
       if(cell && cell[2] >= other.edited) end = cell[1];
+      else if(familyAtOn(other,key) != null) end = familyAtOn(other,key) + familyDurationOn(other,key);
     }
+    // What fits nowhere that day does not push back what has its time.
+    if(end != null && !(state.desk && (state.desk.stuck || []).indexOf(`${other.id}|${on}`) >= 0)) sure = Math.max(sure,end);
     if(end == null || (at != null && end < at)) continue;
     at = end; right = other.right;
   }
   // In quarters of an hour, so it does not creep along with somebody else's plan.
   const step = right ? 5 : 15;
-  return at == null ? null : {at:Math.min(1425,Math.ceil(at / step) * step),right};
+  return at == null ? null : {at:Math.min(1425,Math.ceil(at / step) * step),right,end:sure};
 }
 
 // Before something that has no time of its own: early enough that all of it
@@ -329,7 +386,7 @@ function familyAfter(state,item,key,ctx){
 function familyOpenEnd(item,key,byId,ctx){
   let end = FAMILY_DAY_END;
   const seen = [item.id];
-  for(let at = byId[item.before];at && familyOccursOn(at,key,ctx);at = byId[at.before]){
+  for(let at = familyBeforeOn(item,key,byId);at && familyOccursOn(at,key,ctx);at = familyBeforeOn(at,key,byId)){
     if(seen.indexOf(at.id) >= 0) return null;
     seen.push(at.id); end -= familyDurationOn(at,key);
   }
@@ -339,26 +396,27 @@ function familyOpenEnd(item,key,byId,ctx){
 
 function familyWindow(item,key,byId,ctx,startOf){
   const duration = familyDurationOn(item,key);
-  const chained = Boolean(item.before && byId[item.before] && familyOccursOn(byId[item.before],key,ctx));
+  const target = familyBeforeOn(item,key,byId), chained = Boolean(target && familyOccursOn(target,key,ctx));
   let to = familyLatestEnd(item,key,byId,ctx,startOf);
   const open = to == null && chained;
   if(open) to = familyOpenEnd(item,key,byId,ctx);
-  let from = item.from;
+  const own = familyFromOn(item,key);
+  let from = own;
   const wait = ctx.after ? ctx.after(item,key) : null, after = wait ? wait.at : null;
   if(after != null && (from == null || after > from)) from = to == null ? after : Math.max(from || 0,Math.min(after,to - duration));
   if(from == null && to != null && !open) from = chained ? Math.max(0,to - Math.max(FAMILY_BEFORE_WINDOW,duration)) : Math.min(FAMILY_DAY_START,Math.max(0,to - duration));
   // The time to aim for: straight after the one before it, or exactly where the
   // screen found room for both, until that has gone by.
   let near = wait && wait.right ? after : null, firm = false;
-  const desk = item.deskAt ? item.deskAt[key] : null;
+  const desk = familyAtOn(item,key);
   if(desk != null && !(key === ctx.today && ctx.minute > desk + duration + 15)){
     firm = true;
-    near = from = Math.max(after || 0,desk);
+    near = from = Math.max(wait && wait.end || 0,desk);
     to = to == null ? Math.min(1440,near + duration + 30) : Math.max(near + duration,Math.min(to,near + duration + 30));
   }
   // With only a deadline, aim for the last good moment: that time stays put all
   // day, where "as soon as possible" would creep along with the clock.
-  return {from,to,duration,chained,after,near,firm,open,late:near == null && !open && (chained || (to != null && item.from == null))};
+  return {from,to,duration,chained,after,near,firm,open,late:near == null && !open && (chained || (to != null && own == null))};
 }
 
 function familyPlace(duration,from,to,busy,late){
@@ -409,7 +467,7 @@ function familyDay(state,key,now){
     return {
       id:item.id,key:on,kind:item.kind,name:item.name,emoji:item.emoji,who:item.who,place:item.place,note:item.note,uses:item.uses,
       doer:familyDoerOn(item,on,mark),duration:familyDurationOn(item,on),done:Boolean(mark && mark.done),
-      by:mark && mark.by || '',before:'',beforeName:'',needs:[],moved:null,start:null,end:null,latest:null,canDone:item.kind === 'job',item
+      by:mark && mark.by || '',before:'',beforeName:'',needs:[],moved:null,start:null,end:null,latest:null,canDone:item.kind === 'job' && item.ghost !== 3,item
     };
   };
 
@@ -512,7 +570,7 @@ function familyDay(state,key,now){
     if(win.chained){ row.before = item.before; row.beforeName = byId[item.before].name; row.right = item.right; }
     const doer = row.doer && row.doer !== 'any' ? row.doer : (item.who.length === 1 ? item.who[0] : '');
     const plan = !row.own && plans[doer], cell = plan && plan.fam && plan.fam[`${item.id}|${on}`];
-    if(cell && cell[2] >= familyEditedAt(item,byId) && (row.done || win.after == null || cell[0] >= win.after || (win.to != null && !win.open))){
+    if(cell && cell[2] >= familyEditedAt(item,byId) && (row.done || win.after == null || cell[0] >= (win.firm ? win.near : win.after) || (win.to != null && !win.open))){
       row.start = cell[0]; row.end = cell[1];
       const now2 = row.done || !slides[doer] ? null : slides[doer][`${item.id}|${on}`];
       if(now2){
@@ -530,6 +588,12 @@ function familyDay(state,key,now){
       row.end = row.start + win.duration;
       block(doer,row.start,row.end);
     }
+    if(win.firm && !row.done && familyTogether(item,state.members)){
+      // Like an appointment: it does not move along with the clock.
+      row.start = win.near; row.end = win.near + win.duration;
+      row.till = -1;
+      row.loose = familyPinOn(item,key) == null && !(isToday && row.start - nowMinute <= FAMILY_FIRM);
+    }
     if(row.start != null) placed[item.id] = row.start;
     (row.start == null ? anytime : timed).push(row);
   }
@@ -543,7 +607,7 @@ function familyDay(state,key,now){
   }
   // An event is out of the way once it is over.
   for(const row of timed.slice()){
-    const target = row.kind === 'event' && !row.own && row.item && row.item.before && all[row.item.before];
+    const target = row.kind === 'event' && !row.own && row.item && familyBeforeOn(row.item,key,byId) && all[row.item.before];
     if(!target || target.id === row.id) continue;
     row.before = target.id; row.beforeName = target.name; row.right = row.item.right;
     target.needs.push({name:row.name,right:row.right,doer:row.doer || (row.who.length === 1 ? row.who[0] : ''),done:key < ctx.today || (isToday && nowMinute >= row.end),by:''});
@@ -557,6 +621,8 @@ function familyDay(state,key,now){
     row.late = isToday && !row.done && row.canDone && row.latest != null && nowMinute >= row.latest;
     row.clash = !row.done && row.canDone && row.latest != null && row.end > row.latest;
   }
+  // Kept in order, but not for others to see.
+  for(const list of [timed,anytime]) for(let i = list.length;i--;) if(!list[i].own && list[i].item && list[i].item.ghost === 2) list.splice(i,1);
   // Two people at work at the same hours are one line.
   const slots = {};
   for(let i = 0;i < timed.length;i++){
@@ -591,6 +657,7 @@ function familyRowText(row,state,hour24,show){
   else if(state.members.length > 1) parts.push(row.who.map(id=>names[id]).filter(Boolean).join(', '));
   if(row.kind === 'event' && row.doer === 'any') parts.push('someone needs to take this');
   else if(row.kind === 'event' && row.doer && names[row.doer] && row.who.indexOf(row.doer) < 0) parts.push(`with ${names[row.doer]}`);
+  if(row.loose) parts.push('may still move');
   if(row.moved != null) parts.push(`moved from ${familyClock(row.moved,hour24)}`);
   const waits = familyNeedsText(row,state,show);
   if(waits) parts.push(waits);
@@ -635,9 +702,10 @@ function familyAlertText(state,day,now,hour24){
   // Something that fits nobody's day.
   for(const slot of state.desk && state.desk.stuck || []){
     const cut = slot.lastIndexOf('|'), item = slot.slice(cut + 1) === day.key && state.items.find(i=>i.id === slot.slice(0,cut));
-    if(!item || (familyMarkOf(state,item.id,day.key) || {}).done) continue;
+    if(!item || item.ghost === 2 || (familyMarkOf(state,item.id,day.key) || {}).done) continue;
     const when = day.today ? 'today' : 'that day';
     if(item.by) return `No time suits everyone for ${item.name}.`;
+    if(familyTogether(item,state.members)) return `No time suits everyone for ${item.name} ${when}.`;
     if(item.kind === 'event' && item.latest != null) return `${item.name} does not fit ${when}. Not everything before it can be done in time.`;
     if(item.uses) return `${item.name} does not fit ${when}: no time with the ${item.uses} free.`;
     return `Nobody is free for ${item.name} ${when}.`;
@@ -675,6 +743,6 @@ function familyUses24(){
 
 if(typeof module !== 'undefined') module.exports = {
   FAMILY_COLORS,FAMILY_DAY_START,FAMILY_DAY_END,familyDayKey,familyAddDays,familyDayNumber,familyMinuteTs,familyNormalizeItem,familyNormalizeMember,
-  FAMILY_DAYS,familyIsChild,familyAttachDesk,familyDeskFor,familyTouches,familyForAnyone,familyPickPlan,familySkipped,familyMinuteOf,familySlide,familySlid,familyPlanOrder,familyPlace,familyDateOf,familyStartOn,familyDurationOn,familyLatestEnd,familyMarkOf,
+  FAMILY_DAYS,familyIsChild,familyAttachDesk,familyDeskFor,familyTouches,familyForAnyone,familyTogether,familyFromOn,familyToOn,familyBeforeOn,familyPinOn,familyAtOn,familyMayOn,FAMILY_FIRM,familyPickPlan,familySkipped,familyMinuteOf,familySlide,familySlid,familyPlanOrder,familyPlace,familyDateOf,familyStartOn,familyDurationOn,familyLatestEnd,familyMarkOf,
   familyOccursOn,familyDoerOn,familyIncludes,familyConcerns,familyDay,familyWakeKey,familyRowText,familyRowHtml,familySpanText,familyNeedsText,familyAlertText,familyRowPeople,familyClock,familyWindow,familyAfter,familyContext,familyIndex
 };

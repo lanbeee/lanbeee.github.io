@@ -127,6 +127,8 @@ async function familyRemovePerson(person){
   if(person.pid) await familyRemoveDevice(person.pid);
   for(const item of familyState().items){
     if(item.who.indexOf(person.id) < 0 && item.doers.indexOf(person.id) < 0) continue;
+    // What only they had goes with them.
+    if(item.ghost){ familyDeleteItem(item.id); continue; }
     const who = item.who.filter(id=>id !== person.id), doers = item.doers.filter(id=>id !== person.id);
     if(item.who.length && !who.length && !doers.length) familyDeleteItem(item.id);
     else await familyPutItem(Object.assign({},item,{who,doers:doers.length || !item.doers.length ? doers : ['any']}));
@@ -199,7 +201,7 @@ async function openFamilyApproval(pairing){
 
 function openFamilySheet(opts = {}){
   if(!familyIsMember()) return;
-  Object.assign(familyUi,{mode:'days',item:null,day:'',person:''});
+  Object.assign(familyUi,{mode:'days',item:null,day:'',person:'',fold:Boolean(opts.fold)});
   $('family-sheet').inert = false;
   renderFamilySheet();
   openSheet('family-sheet',{reopen:()=>openFamilySheet(opts)});
@@ -219,7 +221,7 @@ function familyBack(){
 // A card as on Home: the emoji is the button for done, the time is on the right.
 function familyCard(row,state,hour24,key,today){
   const people = familyRowPeople(row,state.members), one = people.length === 1 && state.members.find(m=>m.id === people[0]);
-  const open = row.own ? 'disabled' : `data-open="${familyEsc(row.id)}" data-day="${key}"`, mark = row.done ? '<b class="ti ti-check"></b>' : familyEsc(row.emoji || (row.kind === 'event' ? '📅' : ''));
+  const open = row.own || row.item && row.item.ghost ? 'disabled' : `data-open="${familyEsc(row.id)}" data-day="${key}"`, mark = row.done ? '<b class="ti ti-check"></b>' : familyEsc(row.emoji || (row.kind === 'event' ? '📅' : ''));
   return `<div class="family-row${row.done ? ' done' : ''}${row.urgent ? ' urgent' : ''}"${one ? ` style="--who:${familyEsc(one.color)}"` : ''}>`
     + `<button type="button" class="family-tile" ${row.canDone && key === today ? `data-tick="${familyEsc(row.id)}" data-day="${familyEsc(row.key)}" data-done="${row.done ? 1 : ''}" aria-label="${row.done ? 'Not done' : 'Done'}: ${familyEsc(row.name)}"` : `${open} aria-hidden="true" tabindex="-1"`}><i${mark ? '' : ' class="todo"'}>${mark}</i></button>`
     + `<button type="button" class="family-what" ${open}><span><b>${familyEsc(row.name)}</b><small>${familyRowHtml(row,state,hour24,familyEsc)}</small></span>`
@@ -264,31 +266,72 @@ function familyEdit(item,day){
 const familyTimeText = minute=>minute == null ? '' : `${familyPad(Math.floor(minute / 60))}:${familyPad(minute % 60)}`;
 const familyReadTime = id=>{ const m = /^(\d{1,2}):(\d{2})/.exec($(id) && $(id).value || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 
+// What came along from the item itself: "after sunset", "weather: Dry".
+function familyHoursText(rule,hour24){
+  const side = (f,word)=>{
+    if(!rule || rule[`${f}Anchor`] == null) return rule && rule[f] != null ? `${word} ${familyClock(rule[f],hour24)}` : '';
+    const name = (anchor,offset,day,fixed)=>anchor === 'fixed' ? familyClock(fixed || 0,hour24) : prayerAnchorLabel(anchor,offset || 0,'',day || 0);
+    const one = name(rule[`${f}Anchor`],rule[`${f}OffsetMin`],rule[`${f}DayOffset`]), two = rule[`${f}Anchor2`] ? name(rule[`${f}Anchor2`],rule[`${f}OffsetMin2`],rule[`${f}DayOffset2`],rule[`${f}FixedMin2`]) : '';
+    return `${word} ${one}${two ? ` or ${two}, whichever is ${rule[`${f}Combine`] === 'earlier' ? 'earlier' : 'later'}` : ''}`;
+  };
+  return [side('allowedTimeStart','after'),side('allowedTimeEnd','until')].filter(Boolean).join(', ');
+}
+function familyKeptText(it,event){
+  const more = it.more || {}, order = event ? [] : familyOwnOrder(it);
+  return [familyHoursText(it.hours,familyUses24()),more.options ? 'its own times for some days or places' : '',it.weather ? `weather: ${it.weather.name}` : '',more.breakable ? 'in parts' : ''].concat(order.map(o=>o.text)).filter(Boolean).join(' · ');
+}
+// Not shared, or only its place in an order is.
+function familyOnlyMine(hid){ const id = familyItemIdOf(hid), item = id && familyState().items.find(i=>i.id === id); return !item || Boolean(item.ghost); }
+// What I keep right before or after it that only my own list has.
+function familyOwnOrder(it){
+  const link = familyBridge().items[it.id], data = link ? load() : [], h = link && data.find(x=>x.hid === link.hid), out = [];
+  if(!h) return out;
+  const add = (hid,word,l)=>{ const other = data.find(x=>x.hid === hid); if(other && familyOnlyMine(hid)) out.push({name:other.name,shown:familyGhostSight(other) !== 2,text:`${l.adjacency === 'direct' ? 'right ' : ''}${word} ${other.name}`}); };
+  for(const l of normalizeScheduleLinks(h.scheduleLinks,h.hid)) add(l.anchorHid,l.direction,l);
+  for(const other of data) for(const l of normalizeScheduleLinks(other.scheduleLinks,other.hid)) if(l.anchorHid === h.hid && !out.some(o=>o.name === other.name)) add(other.hid,l.direction === 'after' ? 'before' : 'after',l);
+  return out;
+}
+function familyPlanText(it){
+  const only = it.only ? [it.only.w.map(d=>WEEKDAY_LABELS[d]).join(', '),it.only.m.length ? `on the ${it.only.m.join(', ')}.` : ''].filter(Boolean).join(' ') : '';
+  const days = it.days.length === 7 ? 'every day' : it.days.map(d=>WEEKDAY_LABELS[d]).join(', '), hour24 = familyUses24();
+  const when = it.kind === 'event' ? familyClock(it.start,hour24) : it.hours ? '' : [it.from == null ? '' : `after ${familyClock(it.from,hour24)}`,it.to == null ? '' : `until ${familyClock(it.to,hour24)}`].filter(Boolean).join(', ');
+  return [it.repeat === 'weekly' ? days : it.repeat === 'every' ? `every ${it.every} days` : it.repeat === 'monthly' ? 'monthly' : 'once',only,`${it.duration} min`,when,familyKeptText(it)].filter(Boolean).join(' · ');
+}
+
 function renderFamilyEditor(){
   const it = familyUi.item, state = familyState(), members = state.members, job = it.kind === 'job', isNew = !it.id;
   const field = (label,body,id)=>`<div class="family-field"><${id ? `label for="${id}"` : 'span'} class="field-label">${label}</${id ? 'label' : 'span'}>${body}</div>`;
   const chips = (name,list,extra)=>`<div class="topic-chip-row" role="group" data-chips="${name}">${extra}${members.map(m=>familyChip(`data-id="${familyEsc(m.id)}"`,list.indexOf(m.id) >= 0,`${familyFace(m)}${familyEsc(m.name)}`)).join('')}</div>`;
-  const others = state.items.filter(i=>i.id !== it.id && !familyLeadsTo(i,it.id,state.items) && (i.repeat !== 'once' || i.date >= familyTodayKey()));
+  const screens = (familyStore().devices || []).some(d=>d.role === 'display');
+  const others = state.items.filter(i=>i.id !== it.id && (i.ghost !== 2 || i.id === it.before) && !familyLeadsTo(i,it.id,state.items) && (i.repeat !== 'once' || i.date >= familyTodayKey()));
   const mineToo = familyOwnOf(state);
   const link = (id,first,value,list)=>`<select id="${id}" class="settings-select">${first}${list.map(i=>`<option value="${familyEsc(i.id)}"${value === i.id ? ' selected' : ''}>${familyEsc(i.name)}${familyWhoseText(i,members)}</option>`).join('')}${mineToo.map(own=>`<optgroup label="${familyEsc(own.member.name)}’s own">${own.items.slice().sort((a,b)=>a.name < b.name ? -1 : 1).map(d=>{ const v = `own:${own.member.id}:${d.id}`; return `<option value="${familyEsc(v)}"${value === v ? ' selected' : ''}>${familyEsc(d.name)}</option>`; }).join('')}</optgroup>`).join('')}</select>`;
   const after = it.after == null ? familyUi.afterWas : it.after;
   const tight = (name,on,word)=>`<div class="topic-chip-row" role="group" data-chips="${name}">${familyChip('data-id=""',!on,word)}${familyChip('data-id="1"',on,`right ${word}`)}</div>`;
-  const befores = state.items.filter(i=>i.id !== it.id && (!i.before || i.before === it.id) && !familyLeadsTo(it,i.id,state.items) && (i.repeat !== 'once' || i.date >= familyTodayKey()));
-  const deadline = it.before ? it.before : (it.to != null ? 'time' : '');
+  const befores = state.items.filter(i=>i.id !== it.id && (i.ghost !== 2 || i.before === it.id) && (!i.before || i.before === it.id || !state.items.some(o=>o.id === i.before)) && !familyLeadsTo(it,i.id,state.items) && (i.repeat !== 'once' || i.date >= familyTodayKey()));
+  const deadline = it.before ? it.before : (it.to != null && !it.hours ? 'time' : ''), group = familyTogether(it,members), kept = familyKeptText(it);
+  if($('family-set') && $('family-set').open) familyUi.fold = false;
+  const known = !isNew && familyUi.fold;
   let html = '';
   if(!isNew && familyUi.day){
     const key = familyUi.day, on = it.repeat === 'once' ? familyDateOf(it) : key, doer = familyDoerOn(it,on,state.marks[`${it.id}|${on}`]), adults = members.filter(m=>!familyIsChild(m) || it.doers.indexOf(m.id) >= 0);
     const label = key === familyTodayKey() ? 'Only today' : `Only ${familyKeyDate(key).toLocaleDateString(undefined,{weekday:'long'})}`;
-    const pass = adults.length > 1 && (job || it.doers.length);
-    if(pass || it.repeat !== 'once') html += `<div class="family-once"><b>${familyEsc(label)}</b><div class="topic-chip-row">${pass ? adults.map(m=>familyChip(`data-pass="${familyEsc(m.id)}"`,doer === m.id,`${familyEsc(m.name)} ${job ? 'does it' : 'takes it'}`)).join('') : ''}${it.repeat !== 'once' ? familyChip('data-skip',false,'skip this day') : ''}</div></div>`;
+    const pass = adults.length > 1 && (job ? !group : it.doers.length), set = group && screens, told = it.changes[key] && it.changes[key].start != null ? it.changes[key].start : it.deskAt && it.deskAt[key];
+    if(pass || set || it.repeat !== 'once') html += `<div class="family-once"><b>${familyEsc(label)}</b><div class="topic-chip-row">${pass ? adults.map(m=>familyChip(`data-pass="${familyEsc(m.id)}"`,doer === m.id,`${familyEsc(m.name)} ${job ? 'does it' : 'takes it'}`)).join('') : ''}${it.repeat !== 'once' ? familyChip('data-skip',false,'skip this day') : ''}</div>${set ? `<div class="family-at"><label for="family-at">Time</label><input type="time" id="family-at" class="plan-time-input" step="300" value="${familyTimeText(told)}" />${it.changes[key] && it.changes[key].start != null ? familyChip('data-unset',false,'let the display choose') : ''}</div>` : ''}</div>`;
   }
   html += `<div class="seg" role="group" aria-label="What is it?"><button type="button" class="seg-opt${job ? '' : ' on'}" data-kind="event" aria-pressed="${!job}">event</button><button type="button" class="seg-opt${job ? ' on' : ''}" data-kind="job" aria-pressed="${job}">job</button></div>`;
   html += field('Name',`<div class="family-name-row"><input type="text" id="family-item-emoji" class="emoji-input" maxlength="8" placeholder="🙂" aria-label="Emoji, optional" value="${familyEsc(it.emoji)}" autocomplete="off" /><input type="text" id="family-item-name" maxlength="${FAMILY_NAME_MAX}" placeholder="${job ? 'e.g. Dinner prep' : 'e.g. Dinner'}" value="${familyEsc(it.name)}" autocomplete="off" autocapitalize="sentences" /></div>`,'family-item-name');
   html += field(job ? 'For' : 'Who’s it for',chips('who',it.who,familyChip('data-id=""',!it.who.length,'everyone')));
-  const alone = it.who.length && it.who.every(id=>{ const m = members.find(x=>x.id === id); return !m || familyIsChild(m); }), free = !job && it.repeat === 'once' && Boolean(it.by), screens = (familyStore().devices || []).some(d=>d.role === 'display');
-  if(job || alone || it.doers.length) html += field(job ? 'Who does it' : 'Who takes them',chips('doers',it.doers,familyChip('data-id="any"',it.doers.indexOf('any') >= 0,'anyone') + familyChip('data-id="auto"',it.doers.indexOf('auto') >= 0,'whoever is free'))
+  const lost = job && it.doers.length && !familyForAnyone(it) && it.doers.indexOf((familyMe() || {}).id) < 0 ? familyOwnOrder(it) : [];
+  const alone = it.who.length && it.who.every(id=>{ const m = members.find(x=>x.id === id); return !m || familyIsChild(m); }), free = !job && it.repeat === 'once' && Boolean(it.by);
+  if(job || alone || it.doers.length) html += field(job ? 'Who does it' : 'Who takes them',chips('doers',it.doers,(job ? familyChip('data-id="all"',!it.doers.length,'together') : '') + familyChip('data-id="any"',it.doers.indexOf('any') >= 0,'anyone') + familyChip('data-id="auto"',it.doers.indexOf('auto') >= 0,'whoever is free'))
     + (it.doers.length > 1 ? '<p class="field-hint">They take turns, day by day.</p>' : it.doers[0] === 'any' ? `<p class="field-hint">${job ? 'On everyone’s list until one of you does it.' : 'On everyone’s list until one of you takes it.'}</p>`
-      : it.doers[0] === 'auto' ? `<p class="field-hint">${screens ? 'The shared display gives it to the grown-up with the most time.' : 'Needs a shared display to choose. Until then it is on everyone’s list.'}</p>` : ''));
+      : it.doers[0] === 'auto' ? `<p class="field-hint">${screens ? 'The shared display gives it to the grown-up with the most time.' : 'Needs a shared display to choose. Until then it is on everyone’s list.'}</p>`
+      : group ? `<p class="field-hint">${screens ? 'The shared display finds a time that suits everyone. It may still move, until about three hours before.' : 'Needs a shared display to find a time that suits everyone.'}</p>` : ''));
+  if(lost.length) html += `<p class="field-hint">${familyEsc(lost.map(o=>o.name).join(', '))} ${lost.length > 1 ? 'stay' : 'stays'} on your list, and the order is kept.${lost.some(o=>o.shown) ? ' Others see the name and time.' : ''}</p>`;
+  const gone = job ? '' : familyKeptText(it,true);
+  if(gone) html += `<p class="field-hint">An event has one set time, so this no longer counts: ${familyEsc(gone)}. As a job done together, it does.</p>`;
+  const settings = html.length;
   html += field('Repeats',`<select id="family-repeat" class="settings-select">${[['once','once']].concat(job ? [] : [['free','once, when everyone is free']]).concat([['weekly','on chosen days'],['every','every few days']]).concat(it.repeat === 'monthly' ? [['monthly','monthly']] : []).map(([v,l])=>`<option value="${v}"${(free ? 'free' : it.repeat) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`,'family-repeat');
   if(it.repeat === 'weekly') html += `<div class="topic-chip-row family-days" role="group" aria-label="Days" data-chips="days">${WEEKDAY_LABELS.map((l,d)=>familyChip(`data-id="${d}"`,it.days.indexOf(d) >= 0,familyEsc(l))).join('')}</div>`;
   if(it.repeat === 'every') html += field('Every',`<label class="range-value"><input type="number" id="family-every" min="2" max="183" inputmode="numeric" value="${Math.max(2,it.every)}" /><span>days</span></label>`,'family-every');
@@ -297,9 +340,12 @@ function renderFamilyEditor(){
   html += `<div class="family-two">${field(free ? 'From' : it.repeat === 'once' ? 'Date' : 'From',`<input type="date" id="family-date" class="plan-date-input" value="${familyEsc(it.date)}" />`,'family-date')}${free ? field('Until',`<input type="date" id="family-by" class="plan-date-input" value="${familyEsc(it.by)}" />`,'family-by') : ''}`
     + (job ? '' : field(free ? 'Not before' : 'Start',`<input type="time" id="family-start" class="plan-time-input" step="300" value="${familyTimeText(it.start == null ? 18 * 60 : it.start)}" />`,'family-start') + (free ? field('Start by',latest,'family-latest') : ''))
     + field('Takes',`<label class="range-value"><input type="number" id="family-duration" min="5" max="1440" step="5" inputmode="numeric" value="${it.duration}" /><span>min</span></label>`,'family-duration') + '</div>';
-  if(job) html += `<div class="family-two">${field('Done before',link('family-before',`<option value="">no deadline</option><option value="time"${deadline === 'time' ? ' selected' : ''}>a time…</option>`,deadline,others) + (it.before ? tight('before-right',it.right,'before') : ''),'family-before')}${deadline === 'time' ? field('Time',`<input type="time" id="family-to" class="plan-time-input" step="300" value="${familyTimeText(it.to == null ? 18 * 60 : it.to)}" />`,'family-to') : ''}</div>`;
+  if(job && kept) html += `<p class="field-hint family-kept">Kept from the item: ${familyEsc(kept)}.</p>${it.hours ? '<button type="button" class="mini-text-btn" data-hours>use other hours</button>' : ''}`;
+  if(job) html += `<div class="family-two">${it.hours ? '' : field('Not before <span class="field-optional">(optional)</span>',`<input type="time" id="family-from" class="plan-time-input" step="300" value="${familyTimeText(it.from)}" />`,'family-from')}${field('Done before',link('family-before',`<option value="">no deadline</option>${it.hours ? '' : `<option value="time"${deadline === 'time' ? ' selected' : ''}>a time…</option>`}`,deadline,others) + (it.before ? tight('before-right',it.right,'before') : ''),'family-before')}${deadline === 'time' ? field('Time',`<input type="time" id="family-to" class="plan-time-input" step="300" value="${familyTimeText(it.to == null ? 18 * 60 : it.to)}" />`,'family-to') : ''}</div>`;
   const things = state.items.map(i=>i.uses).filter((v,i,all)=>v && all.indexOf(v) === i);
   html += `<details class="family-more"${it.place || it.note || it.uses || after || (!job && it.before) || (it.latest != null && !free) ? ' open' : ''}><summary>more <i class="ti ti-chevron-down" aria-hidden="true"></i></summary>${job || free ? '' : field('If things run late, start by <span class="field-optional">(optional)</span>',latest,'family-latest')}${field('Waits for',link('family-after','<option value="">nothing</option>',after,befores) + (after ? tight('after-right',it.afterRight == null ? familyUi.afterRight : it.afterRight,'after') : ''),'family-after')}${job ? '' : field('Comes before',link('family-before','<option value="">nothing</option>',it.before,others) + (it.before ? tight('before-right',it.right,'before') : ''),'family-before')}${field('Needs the <span class="field-optional">(one of you at a time)</span>',`<input type="text" id="family-uses" maxlength="20" placeholder="e.g. car" list="family-things" value="${familyEsc(it.uses)}" autocomplete="off" autocapitalize="none" /><datalist id="family-things">${things.map(t=>`<option value="${familyEsc(t)}"></option>`).join('')}</datalist>`,'family-uses')}${field('Place',`<input type="text" id="family-place" maxlength="60" value="${familyEsc(it.place)}" autocomplete="off" />`,'family-place')}${field('Note',`<input type="text" id="family-note" maxlength="200" value="${familyEsc(it.note)}" autocomplete="off" />`,'family-note')}</details>`;
+  // Shared from the item itself: how often, how long and when are known already.
+  if(known) html = `${html.slice(0,settings)}<details class="family-more" id="family-set"><summary><span>${familyEsc(familyPlanText(it))}</span> <i class="ti ti-chevron-down" aria-hidden="true"></i></summary>${html.slice(settings)}</details>`;
   html += `<p class="field-hint family-error" id="family-error" role="alert"></p><div class="btn-row"><button type="button" class="btn primary" data-save>${isNew ? 'add' : 'save'}</button><button type="button" class="btn" data-cancel>cancel</button></div>`;
   if(!isNew) html += '<button type="button" class="mini-text-btn family-danger" data-delete>delete for everyone</button>';
   $('family-body').innerHTML = html;
@@ -323,6 +369,7 @@ function familyReadEditor(){
   if($('family-after')) next.after = $('family-after').value;
   if($('family-before') && !next.before) next.right = false;
   if($('family-uses')) next.uses = familyText($('family-uses').value,20).toLowerCase();
+  if(next.repeat !== it.repeat) next.only = null;
   if(next.repeat === 'free'){
     next.repeat = 'once';
     next.by = $('family-by') ? $('family-by').value : familyAddDays(next.date || familyTodayKey(),6);
@@ -335,9 +382,12 @@ function familyReadEditor(){
   if($('family-before')){
     const before = $('family-before').value;
     next.before = before === 'time' ? '' : before;
-    next.to = before === 'time' ? (familyReadTime('family-to') == null ? 18 * 60 : familyReadTime('family-to')) : null;
-    if(next.to == null || (next.from != null && next.from >= next.to)) next.from = null;
+    next.to = before === 'time' ? (familyReadTime('family-to') == null ? 18 * 60 : familyReadTime('family-to')) : it.hours ? it.to : null;
+    if($('family-from')) next.from = familyReadTime('family-from');
+    if(!it.hours && next.to != null && next.from != null && next.from >= next.to) next.from = null;
   }
+  const at = familyReadTime('family-at'), day = familyUi.day, now = $('family-at') && (it.changes[day] && it.changes[day].start != null ? it.changes[day].start : it.deskAt && it.deskAt[day]);
+  if(at != null && at !== now) next.changes = Object.assign({},it.changes,{[day]:Object.assign({},it.changes[day],{start:at})});
   return next;
 }
 async function familySaveEditor(){
@@ -374,7 +424,7 @@ function familyChipTap(chip){
   else if(group === 'who') it.who = !id ? [] : (it.who.indexOf(id) >= 0 ? it.who.filter(x=>x !== id) : it.who.concat(id));
   else if(group === 'doers'){
     const open = id === 'any' || id === 'auto';
-    it.doers = it.doers.indexOf(id) >= 0 ? it.doers.filter(x=>x !== id) : open ? [id] : it.doers.filter(x=>x !== 'any' && x !== 'auto').concat(id);
+    it.doers = id === 'all' ? [] : it.doers.indexOf(id) >= 0 ? it.doers.filter(x=>x !== id) : open ? [id] : it.doers.filter(x=>x !== 'any' && x !== 'auto').concat(id);
   }
   renderFamilyEditor();
 }
@@ -414,7 +464,9 @@ function bindFamilyUi(){
       void familyMark(d.tick,d.day,{done:d.done ? null : Date.now(),by}).then(()=>{ familyApply(); renderFamilySheet(); });
     }
     else if('open' in d) familyEdit(d.open,d.day);
-    else if('kind' in d){ familyUi.item = Object.assign(familyReadEditor(),{kind:d.kind}); if(d.kind === 'event' && familyUi.item.start == null) familyUi.item.start = 18 * 60; renderFamilyEditor(); }
+    else if('hours' in d){ familyUi.item = Object.assign(familyReadEditor(),{hours:null,froms:{},tos:{}}); renderFamilyEditor(); }
+    else if('unset' in d){ const it = familyReadEditor(), day = Object.assign({},it.changes[familyUi.day]); delete day.start; it.changes = Object.assign({},it.changes,{[familyUi.day]:day}); void familyPutItem(it).then(()=>{ familyApply(); familyBack(); }); }
+    else if('kind' in d){ familyUi.item = Object.assign(familyReadEditor(),{kind:d.kind}); familyUi.fold = false; if(!familyUi.item.id) familyUi.item.doers = d.kind === 'job' ? ['any'] : []; if(d.kind === 'event' && familyUi.item.start == null) familyUi.item.start = 18 * 60; renderFamilyEditor(); }
     else if('pass' in d){ const on = familyUi.item.repeat === 'once' ? familyDateOf(familyUi.item) : familyUi.day; void familyMark(familyUi.item.id,on,{doer:d.pass}).then(()=>{ familyApply(); familyBack(); }); }
     else if('skip' in d){
       const it = familyUi.item;
@@ -486,7 +538,7 @@ function familyTakeAdd(record){
   const mine = familyIsMine(familyNormalizeItem(Object.assign(familyFromHabit(h),fields)),me.id);
   familyResetAdd();
   if(mine){ setTimeout(()=>{ const saved = load().find(x=>x.hid === h.hid); if(saved) void familyShareHabit(saved,fields); },0); return false; }
-  void familyPutItem(Object.assign(familyFromHabit(h),{t:'item',id:shareRandomHex(6)},fields));
+  void familyPutItem(Object.assign(familyFromHabit(h),{t:'item',id:shareRandomHex(6)},familyHourTimes(h),fields));
   return true;
 }
 
@@ -496,7 +548,7 @@ function syncFamilyDetail(h){
   const button = $('detail-family');
   if(!button) return;
   button.hidden = !h || !familyBridgeOn() || !familyMe();
-  const id = button.hidden ? '' : familyItemIdOf(h.hid);
+  const id = button.hidden || familyOnlyMine(h.hid) ? '' : familyItemIdOf(h.hid);
   button.querySelector('span').textContent = id ? 'shared calendar details' : 'add to shared calendar';
   const own = document.querySelector('.detail-shared-display-control');
   if(own) own.hidden = !(familyIsMember() && familyBridge().share && !id);
@@ -539,12 +591,12 @@ function familyReadyNews(){
 async function familyFromDetail(){
   const h = detailIdx == null ? null : load()[detailIdx];
   if(!h) return;
-  let id = familyItemIdOf(h.hid);
+  let id = familyOnlyMine(h.hid) ? '' : familyItemIdOf(h.hid);
   if(!id){
     const me = familyMe();
     id = (await familyShareHabit(h,h.appointment ? {who:[],doers:[]} : {who:[],doers:[me.id]})).id;
     syncFamilyDetail(h);
   }
-  openFamilySheet({item:id});
+  openFamilySheet({item:id,fold:true});
 }
 document.addEventListener('DOMContentLoaded',bindFamilyUi);

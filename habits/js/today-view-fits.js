@@ -51,7 +51,9 @@ function scheduledBreakableMinutes(events){
 // Explicit clocks still obey allowed days, windows and places. Appointments
 // own their calendar rule (including per-date exceptions and overnight carry).
 function scheduledEventAllowed(ev,settings){
-  const h = ev.h;
+  // A time the shared display settled was checked there. The hours on it now may be
+  // those of another day, when something else comes first.
+  const h = ev.held && !hasHabitScheduleOptions(ev.h) ? {...ev.h,allowedTimeStart:null,allowedTimeEnd:null,allowedTimeStartAnchor:null,allowedTimeEndAnchor:null,allowedTimeFixedStart:false} : ev.h;
   if(isLocalAppointment(h))return true;
   const start = scheduledEventStart(ev), base = dayStart(start);
   if(typeof habitHasSnoozedDate === 'function' && habitHasSnoozedDate(h,base))return false;
@@ -137,6 +139,7 @@ function collectScheduledAgendaEvents(data,dayKey,settings){
       eventTime:logTime(plan),
       locationId:typeof planLocationId === 'function' ? planLocationId(plan) : null,
       fromTimedPlan:true,
+      ...(plan.held ? {held:true} : {}),
       breakableStart:Boolean(h.breakable)
     });
   });

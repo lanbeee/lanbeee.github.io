@@ -28,6 +28,8 @@ family-desk-test.js	data	once
 family-order-test.js	data	once
 family-screen-test.js	data	once
 family-look-test.js	data	once
+family-shared-job-test.js	data	once
+family-ghost-test.js	data	once
 share-live-test.js	data	once
 clone-two-way-test.js	data	once
 clone-traffic-test.js	data	once

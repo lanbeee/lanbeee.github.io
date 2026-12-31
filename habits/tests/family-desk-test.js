@@ -132,6 +132,14 @@ function assert(value,message,detail){
   // Nobody's clock may reach the next five minutes meanwhile: that is something new.
   await screen.clock.setSystemTime(new Date('2026-12-29T10:05:01'));
   await desk();
+  // The phones' first plans are news, and on a busy computer they come late: have them all here first.
+  for(const phone of phones){
+    await phone.waitForFunction(()=>!familyPlanPending() && weekSnapshotForExport(),null,{polling:50,timeout:60000});
+    await phone.evaluate(()=>familyPublishPlan(weekSnapshotForExport()));
+  }
+  await all();
+  assert(await screen.evaluate(()=>new Set(familyRecords('plan').filter(r=>r.scope === 'plan').map(r=>r.writer)).size) === phones.length,'every phone has sent its plan');
+  for(let n = 0;n < 3 && (await said(desk)).wrote;n++);
   const idle = await said(async()=>{ await screen.evaluate(()=>{ for(const r of familyRecords('plan')) if(r.scope === 'desk') r.data.sig = familyStore().records[r.rid].data.sig = 'old'; }); await desk(); });
   // One whose phone has sent its own by now is not planned here any more.
   assert(idle.wrote === 0 && await screen.evaluate(()=>familyRecords('plan').filter(r=>r.scope === 'desk').every(r=>r.data.sig !== 'old' || familyState().plans[r.data.member].at !== r.data.at)),'a plan that comes out the same is not sent again',idle);

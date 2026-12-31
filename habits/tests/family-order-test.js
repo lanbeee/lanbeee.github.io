@@ -116,7 +116,7 @@ function assert(value,message,detail){
   const settle = (minute,name = 'cook3')=>sam.evaluate(async([minute,name])=>{ const f = familyStore(), t = familyAddDays(familyTodayKey(),1);
     if(!familyState().items.some(i=>i.id === name)) await familyPutItem({id:name,name:'Make soup',kind:'job',doers:[familyMe().id],duration:45,date:familyTodayKey(),repeat:'weekly',days:[0,1,2,3,4,5,6]});
     const item = familyState().items.find(i=>i.id === name);
-    f.records.desktest = {scope:'desk',revision:1,writer:'x',updatedAt:1,data:{t:'desk',at:Date.now(),starts:{},doers:{},times:minute == null ? {} : {[`${name}|${t}`]:[minute,item.edited]},dates:{},gaps:[],stuck:[]}};
+    f.records.desktest = {scope:'desk',revision:1,writer:'x',updatedAt:1,data:{t:'desk',at:Date.now(),starts:{},doers:{},times:minute == null ? {} : {[`${name}|${t}`]:[familyPinOn(item,t) == null ? minute : familyPinOn(item,t),item.edited]},dates:{},gaps:[],stuck:[]}};
     _familyStateCache = null; familyApply();
     const h = load().find(x=>x.name === 'Make soup'), w = buildWeekAgenda(load(),sortSettings,3,{fastGraph:true});
     return {plans:planLogEntries(h.logs).map(l=>familyMinuteOf(l.ts)),window:[h.allowedTimeStart,h.allowedTimeEnd],days:w.days.map(d=>d.timeline.filter(r=>r.h && r.h.name === 'Make soup' && r.start).map(r=>familyMinuteOf(r.start)))}; },[minute,name]);

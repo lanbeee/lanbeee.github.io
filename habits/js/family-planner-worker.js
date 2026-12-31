@@ -29,6 +29,11 @@ familyPut = ()=>{};
 familyMark = async()=>'';
 scheduleFamilySync = ()=>{};
 familyNoteItems = ()=>{};
+familyRemove = ()=>{};
+familyGhosts = async()=>{};
+familyApplySoon = ()=>{};
+familySyncSoon = ()=>{};
+familyPlanFollows = ()=>{};
 saveFamilyBridge = ()=>{};
 save = data=>{ Storage.write(KEY,normalize(data)); bumpPlannerDataRevision(); return true; };
 
@@ -77,7 +82,7 @@ function deskOpen(member,self,weather,share){
   Storage.write(SORT_SETTINGS_KEY,self.settings);
   sortSettings = loadSortSettings();
   setPlannerCurrentCoord(null);
-  _familyBridge = Object.assign({items:{},extra:{},done:{},skip:{},at:{},gone:{},parked:{}},JSON.parse(JSON.stringify(self.bridge)),{share,planSig:'',planAt:0});
+  _familyBridge = Object.assign({items:{},extra:{},done:{},skip:{},at:{},gone:{},parked:{},ties:{}},JSON.parse(JSON.stringify(self.bridge)),{share,planSig:'',planAt:0});
   Storage.write(KEY,normalize(JSON.parse(JSON.stringify(self.data))));
   familyApply();
 }
@@ -110,7 +115,7 @@ function deskPlaced(trail,data){
 // What moved along with the clock since, moved here too.
 function deskSlid(day,now){
   if(!day || day.dayBase !== dayStart(now)) return;
-  const reach = familyReach(day), minute = ts=>Math.floor((ts - day.dayBase) / 60000);
+  const reach = familyReach(day), minute = ts=>Math.floor(dayMinute(day.dayBase,ts));
   const rows = day.timeline.filter(row=>row.kind === 'fill' && reach[familyRowKey(row)]).sort((a,b)=>a.start - b.start)
     .map(row=>({row,start:minute(row.start),end:minute(row.start) + Math.ceil((row.end - row.start) / 60000),till:reach[familyRowKey(row)][0],lead:reach[familyRowKey(row)][1],give:reach[familyRowKey(row)][2] || 0}));
   for(const {row,at,to,start,end} of familySlide(rows,familyNextMinute(now))) if(at > start){ row.start += (at - start) * 60000; row.end += (to - end) * 60000; }
@@ -143,6 +148,74 @@ async function deskWeek(count,prior,clockOnly,now){
   }
   if(!week) week = replayAgendaClockWeek(data,sortSettings,count,opts) || buildWeekAgenda(data,sortSettings,count,Object.assign({fastGraph:true},opts));
   return rehydrateAgendaWeekHabits(week,data);
+}
+
+// Where in one person's day something done together could go, by their own item and
+// the phone's own rules, in steps of five minutes: what it costs, or null where it
+// cannot be. Everybody has to be able to get there; the hours, places, weather and
+// order count as its owner set them. null: this person leaves it out that day.
+function deskRoom(h,item,key,cells,data,owner,now){
+  // Its own hours, not those that what comes before or after it leaves for now.
+  if(item.hours || item.from != null || item.to != null || item.before || familyState().items.some(i=>i.before === item.id)){
+    h = Object.assign({},h);
+    familyPutRule(h,FAMILY_HOURS,item.hours || (item.from == null && item.to == null ? null : {allowedTimeStart:item.from || 0,allowedTimeEnd:item.to == null ? FAMILY_OPEN_END : item.to}));
+  }
+  const base = familyKeyDate(key).getTime(), weekday = new Date(base).getDay(), length = familyDurationOn(item,key), registry = normalizeLocationRegistry(sortSettings.locations), minute = ts=>Math.round(dayMinute(base,ts));
+  if((h.snoozedDates || []).indexOf(key) >= 0) return null;
+  const settled = new Set(Object.values(_familyBridge.at || {}).map(x=>x.hid));   // those are placed anew
+  const blocked = agendaBlockedIntervals(key,sortSettings,base,dayEndOf(base)), events = collectScheduledAgendaEvents(data,key,sortSettings).filter(e=>e.h.hid !== h.hid && !(e.fromTimedPlan && settled.has(e.h.hid)));
+  const firm = blocked.map(b=>({start:minute(b.start),end:minute(b.end),place:b.locationId})).concat(events.map(e=>({start:minute(e.eventTime),end:minute(e.end || e.eventTime + scheduledEventDuration(e) * 60000),place:e.locationId || (e.h.locationIds || [])[0] || null})));
+  const held = firm.map(f=>[f.start,f.end]), floor = key === familyDayKey(now) ? familyMinuteOf(now) : 0;
+  // The way from where they are before it, and to where they have to be after it.
+  const ways = {}, way = (from,to)=>{ const id = `${from}>${to}`; return ways[id] == null ? ways[id] = Math.ceil((Number(travelEdgeBetweenIds(from,to,registry,normalizeTravelMode(sortSettings.defaultTravelMode),{allowNetwork:false}).seconds) || 0) / 60) : ways[id]; };
+  const placed = firm.filter(f=>f.place).sort((a,b)=>a.start - b.start), road = (place,at)=>{
+    if(!place) return 0;
+    let last = null, next = null;
+    for(const f of placed){ if(f.start < at) last = f; else if(!next) next = f; }
+    const there = last ? way(last.place,place) : 0, back = next ? way(place,next.place) : 0;
+    return last && last.end + there > at || next && at + length + back > next.start ? null : (there + back) / 2;
+  };
+  // Its own hours: the usual ones, and those for certain days and places.
+  const variants = !hasHabitScheduleOptions(h) ? [h] : habitScheduleOptionsForDay(h,base).map(o=>habitBoundToScheduleOption(h,o)).concat(hasGeneralAllowedSchedule(h,registry) && isDateEligibleForGeneralSchedule(h,base) ? [habitBoundToGeneralSchedule(h)] : []);
+  const at = new Array(288).fill(null);
+  for(const own of variants.length ? variants : [h]){
+    const places = habitLocationIdsForDay(own,base,registry), sky = {};
+    for(const place of places.length && !own.anywhereAllowed ? places : [null].concat(places)){
+      const loc = place ? registry.find(l=>l.id === place) : null, exact = own.allowedTimeFixedStart === true ? resolveHabitTimeField(own,'allowedTimeStart',base) : null;
+      let open = effectiveLocationWindow(exact == null ? own : Object.assign({},own,{allowedTimeFixedStart:false,allowedTimeStart:null,allowedTimeEnd:null,allowedTimeStartAnchor:null,allowedTimeEndAnchor:null}),loc,weekday,base);
+      if(exact != null) open = open.filter(w=>w.start <= exact && w.end >= exact + length).map(()=>({start:exact,end:exact + length + 4}));
+      for(const win of open) for(let t = Math.ceil(win.start / 5) * 5;t < 1440 && t + length <= win.end;t += 5){
+        const drive = road(place,t);
+        if(drive == null) continue;
+        const q = Math.floor(t / 15), start = dayClock(base,q * 15);
+        if(sky[q] === undefined){ const seen = weatherFitAssessment({h:own,durationMinutes:length,locationId:place},{placeStart:start,placeEnd:start + length * 60000,locId:place},{dayBase:base},sortSettings); sky[q] = !seen ? 0 : seen.hardFail ? null : Math.min(100,(seen.penalty || 0) / 10); }
+        if(sky[q] == null) continue;
+        const cost = drive + (owner ? sky[q] : 0);
+        if(at[t / 5] == null || cost < at[t / 5]) at[t / 5] = cost;
+      }
+    }
+  }
+  // What they do before or after it on their own list has to fit on that side too.
+  const beside = [], links = normalizeScheduleLinks(h.scheduleLinks,h.hid).map(l=>({hid:l.anchorHid,first:l.direction === 'after',direct:l.adjacency === 'direct',gap:l.minGapMinutes || 0}));
+  for(const other of data) if(other.hid !== h.hid) for(const l of normalizeScheduleLinks(other.scheduleLinks,other.hid)) if(l.anchorHid === h.hid) links.push({hid:other.hid,first:l.direction === 'before',direct:l.adjacency === 'direct',gap:l.minGapMinutes || 0});
+  for(const link of links){
+    const cell = cells.find(c=>String(c[1]).split('~')[0] === link.hid && c[4] != null && !(c[6] & 1)), other = cell && data.find(x=>x.hid === link.hid);
+    if(!other) continue;
+    beside.push(link.hid);
+    const long = cell[5] - cell[4], fixed = cell[0] === 'event', open = fillDayWindows(other,base) || [{start:base,end:dayEndOf(base)}];
+    const early = from=>open.reduce((best,w)=>{ const t = familyFirstFree(held,Math.max(from,minute(w.start)),minute(w.end),long); return t == null || best != null && best <= t ? best : t; },null);
+    const ready = fixed ? cell[4] : early(floor);
+    for(let n = 0;n < 288;n++){
+      if(at[n] == null) continue;
+      const t = n * 5, end = t + length;
+      const fits = fixed ? (link.first ? cell[5] + link.gap <= t && (!link.direct || t - cell[5] - link.gap <= 15) : end + link.gap <= cell[4] && (!link.direct || cell[4] - end - link.gap <= 15))
+        : link.direct ? (link.first ? t - link.gap - long >= floor && familyFreeFor(held,t - link.gap - long,t) : familyFreeFor(held,end,end + link.gap + long))
+        : link.first ? ready != null && ready + long + link.gap <= t : early(end + link.gap) != null;
+      if(!fits) at[n] += 100;
+    }
+  }
+  const likes = owner ? resolveHabitTimeField(h,'preferredTimeStart',base) : null;
+  return {at,likes:likes == null ? null : Math.max(0,Math.min(1435,likes)),beside,bound:hasTimeWindow(h)};
 }
 
 // What they said on their phone they are doing right now, and the plan does not know yet.
@@ -235,14 +308,38 @@ async function familyDeskRun(message){
   // Another look, only for people it changes something for: someone's plan had no
   // room for what others wait for, or moved it.
   let asked = null;
+  // Where in their day each could do what is done together, or straight after
+  // something else (deskRoom).
+  const rooms = {};
+  const deskRooms = (m,plan)=>{
+    const list = load(), links = _familyBridge.items || {}, ctx = familyContext(familyState(),now);
+    sortSettings._weatherContext = weatherPlannerContext(sortSettings);
+    for(const item of familyState().items){
+      const both = familyTogether(item,members);
+      if(!both && !(item.kind === 'job' && (item.right || familyTied(item,familyState().items))) || both && !familyIncludes(item,m.id)) continue;
+      const h = links[item.id] && list.find(x=>x.hid === links[item.id].hid);
+      if(h) for(let n = 0;n < FAMILY_DAYS;n++){
+        const key = familyAddDays(familyDayKey(now),n), slot = `${item.id}|${key}`;
+        if(!familyOccursOn(item,key,ctx) && !(n === 0 && item.repeat === 'once' && item.date < key)) continue;
+        const seen = deskRoom(h,item,key,plan && plan.days && plan.days[key] || [],list,item.src && item.src.pid === m.pid,now), all = rooms[slot] = rooms[slot] || {at:new Array(288).fill(0),likes:null,out:[],beside:{},by:{}};
+        if(!seen){ all.out.push(m.id); continue; }
+        seen.at.forEach((cost,at)=>{ all.at[at] = cost == null || all.at[at] == null ? null : all.at[at] + cost; });
+        if(seen.likes != null) all.likes = seen.likes;
+        if(seen.bound) all.bound = true;
+        all.beside[m.id] = seen.beside; all.by[m.id] = seen.at;
+      }
+    }
+  };
   for(let pass = 1;pass <= 3;pass++){
   reread();
   // ---- between people ----
   const busy = {};
+  for(const slot of Object.keys(rooms)) delete rooms[slot];
   for(const m of members){
     const own = selves[m.id], plan = familyPickPlan(phonePlans[m.id] && phonePlans[m.id].data,deskPlans[m.id]);
     if(own){
-      deskOpen(m,own,null,true);
+      deskOpen(m,own,weather[m.id] || null,true);
+      deskRooms(m,plan);
       busy[m.id] = familyBusy(load(),sortSettings,null,FAMILY_DAYS);
       for(const key of Object.keys(plan && plan.busy || {})) busy[m.id][key] = (busy[m.id][key] || []).concat(plan.busy[key].filter(slot=>slot[2] === 2));
     }else if(plan && plan.busy) busy[m.id] = plan.busy;
@@ -255,7 +352,7 @@ async function familyDeskRun(message){
     for(const key of Object.keys(busy[id])) fixed[id][key] = busy[id][key];
   }
   const knows = (m,plan)=>plan.sig ? Boolean(selves[m.id]) && plan.sig.split('.')[0] === deskSignature(m,familyState(),selves[m.id],now).split('.')[0] : familyPlanIsCurrent(plan,m,familyState());
-  const settled = familyCoordinate(familyState(),fixed,now,knows), before = deskRecord();
+  const settled = familyCoordinate(familyState(),fixed,now,knows,(item,key)=>rooms[`${item.id}|${key}`] || null), before = deskRecord();
   if(!before || before.writer !== me || now - before.data.at > DESK_KEEP_MS || ['starts','doers','times','dates','gaps','stuck'].some(k=>JSON.stringify(before.data[k]) !== JSON.stringify(settled[k]))){
     put(before ? before.rid : await familyRecordId('desk'),Object.assign({t:'desk',at:now},settled));
   }

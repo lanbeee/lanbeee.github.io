@@ -10,7 +10,7 @@ const FAMILY_HORIZON_DAYS = 35;
 const FAMILY_PLAN_EVERY_MS = 10 * 60 * 1000;
 const FAMILY_WIDE_WINDOW = 600;   // a window this wide is "any time", not a wish
 const FAMILY_OPEN_END = 1439;          // "from seven", with no end
-const FAMILY_FIELDS = ['name','emoji','duration','kind','repeat','date','until','days','ordinals','every','start','rule','times','from','to'];
+const FAMILY_FIELDS = ['name','emoji','duration','kind','repeat','date','until','days','ordinals','every','start','rule','times','from','to','only','hours','pref','weather','place'];
 let _familyBridge = null;
 let _familyApplying = false;
 let _familyApplyTimer = null;
@@ -22,7 +22,7 @@ function familyBridge(){
   if(_familyBridge) return _familyBridge;
   let saved = null;
   try{ saved = JSON.parse(localStorage.getItem(FAMILY_BRIDGE_KEY) || 'null'); }catch(_){ }
-  return _familyBridge = Object.assign({items:{},extra:{},done:{},skip:{},at:{},gone:{},parked:{},share:false,planSig:'',planAt:0},saved || {});
+  return _familyBridge = Object.assign({items:{},extra:{},done:{},skip:{},at:{},gone:{},parked:{},ties:{},share:false,planSig:'',planAt:0},saved || {});
 }
 function saveFamilyBridge(){
   try{ localStorage.setItem(FAMILY_BRIDGE_KEY,JSON.stringify(_familyBridge)); }catch(_){ }
@@ -44,9 +44,89 @@ const familyTodayKey = ()=>familyDayKey(Date.now());
 
 // ---- an ordinary item, said the family way --------------------------------------
 
+// Hours that go with the sun or a prayer, as a rule another phone can follow. One
+// tied to something else on my own list stays here.
+const FAMILY_TIME_PARTS = ['','Anchor','OffsetMin','DayOffset','Combine','Anchor2','OffsetMin2','FixedMin2','DayOffset2'];
+function familyTimeRule(h,fields,anchored){
+  const out = {}, anchors = fields.reduce((all,f)=>all.concat(h[`${f}Anchor`],h[`${f}Anchor2`]),[]).filter(Boolean);
+  // Plain hours are said as from and to, unless they are exact or too wide for that.
+  const exact = anchored && h.allowedTimeFixedStart === true, from = h[fields[0]], to = h[fields[1]], wide = anchored && from != null && to != null && to - from >= FAMILY_WIDE_WINDOW && !(from === 0 && to >= FAMILY_OPEN_END - 1);
+  if(anchored && !exact && !wide && !fields.some(f=>h[`${f}Anchor`]) || anchors.indexOf('habit') >= 0) return null;
+  if(exact) out.allowedTimeFixedStart = true;
+  for(const f of fields) for(const part of FAMILY_TIME_PARTS) if(h[f + part] != null && (h[f + part] || part === '')) out[f + part] = h[f + part];
+  return Object.keys(out).length ? out : null;
+}
+function familyPutRule(h,fields,rule){
+  for(const f of fields) for(const part of FAMILY_TIME_PARTS) h[f + part] = rule && rule[f + part] != null ? rule[f + part] : (/Offset/.test(part) ? 0 : null);
+  if(fields === FAMILY_HOURS) h.allowedTimeFixedStart = Boolean(rule && rule.allowedTimeFixedStart);
+}
+const FAMILY_HOURS = ['allowedTimeStart','allowedTimeEnd'], FAMILY_PREF = ['preferredTimeStart','preferredTimeEnd'];
+function familyWeatherOf(h){
+  if(typeof weatherProfileById !== 'function' || h.weatherProfileMode === 'none') return null;
+  const settings = typeof sortSettings !== 'undefined' && sortSettings || loadSortSettings(), place = (h.locationIds || []).length === 1 && (settings.locations || []).find(l=>l.id === h.locationIds[0]);
+  const id = h.weatherProfileMode === 'profile' ? h.weatherProfileId : place && place.weatherProfileId, found = id && weatherProfileById(id,settings);
+  return found ? {name:found.name,rules:JSON.parse(JSON.stringify(found.rules))} : null;
+}
+// The rule as one of my own: the one I have, or a copy.
+function familyKeepWeather(h,want,id){
+  if(!want){ h.weatherProfileMode = 'inherit'; h.weatherProfileId = null; return; }
+  const settings = typeof sortSettings !== 'undefined' && sortSettings || loadSortSettings(), mine = normalizeWeatherProfiles(settings.weatherProfiles), rules = familyJson(want.rules);
+  let found = mine.find(p=>p.name === want.name && familyJson(p.rules) === rules);
+  if(!found){
+    found = {id:`fam-${id}`,name:want.name || 'Shared',rules:want.rules};
+    const next = normalizeWeatherProfiles(mine.filter(p=>p.id !== found.id).concat(found));
+    if(!next.some(p=>p.id === found.id)) return;   // no room for another
+    saveSortSettings(Object.assign({},settings,{weatherProfiles:next}));
+  }
+  h.weatherProfileMode = 'profile'; h.weatherProfileId = found.id;
+}
+
+// The rest of how and where it is done, for the other phones: split into parts, how
+// much it matters, kinds of places, and its own times for certain days and places.
+// Places go by name, since each phone has its own list. Tags, reminders, colour and
+// history stay mine.
+const FAMILY_MORE = {breakable:false,minChunkMinutes:null,minGapMinutes:null,priority:null,repeatMode:'routine',conditionTrigger:null,conditionRadiusM:null,locationTypes:[]};
+const familyPlaces = ()=>((typeof sortSettings !== 'undefined' && sortSettings || loadSortSettings()).locations || []).filter(Boolean);
+const familyPlaceName = id=>(familyPlaces().find(l=>l.id === id) || {}).name || '';
+const familyPlaceId = name=>(name && familyPlaces().find(l=>String(l.name || '').trim().toLowerCase() === name.trim().toLowerCase()) || {}).id || null;
+function familyMoreOf(h){
+  const out = {}, plain = familyMorePlain();
+  for(const field of Object.keys(FAMILY_MORE)) if(h[field] != null && familyJson(h[field]) !== familyJson(plain[field])) out[field] = h[field];
+  if(!out.breakable){ delete out.minChunkMinutes; delete out.minGapMinutes; }
+  if(!out.repeatMode){ delete out.conditionTrigger; delete out.conditionRadiusM; }
+  const options = normalizeHabitScheduleOptions(h.scheduleOptions);
+  if(options.length) out.options = options.map(o=>{ const row = Object.assign({},o,{place:familyPlaceName(o.locationId)}); for(const f of ['locationId','weatherProfileMode','weatherProfileId','pref']) delete row[f]; return row; });
+  const places = (h.locationIds || []).map(familyPlaceName).filter(Boolean);
+  if(places.length > 1 || places.length && h.anywhereAllowed) out.places = {names:places,anywhere:Boolean(h.anywhereAllowed)};
+  return Object.keys(out).length ? out : null;
+}
+let _familyMorePlain = null;
+function familyMorePlain(){
+  if(!_familyMorePlain){ const h = normalize([{name:'x',type:'keepup',target:2}])[0]; _familyMorePlain = {}; for(const field of Object.keys(FAMILY_MORE)) _familyMorePlain[field] = h[field]; }
+  return _familyMorePlain;
+}
+function familyPutMore(h,want,place){
+  const now = familyMoreOf(h) || {}, next = want || {}, plain = familyMorePlain(), same = field=>familyJson(now[field]) === familyJson(next[field]);
+  for(const field of Object.keys(FAMILY_MORE)) if(!same(field)) h[field] = next[field] == null ? plain[field] : next[field];
+  if(!same('options')) h.scheduleOptions = normalizeHabitScheduleOptions((next.options || []).map(o=>{
+    const mine = (h.scheduleOptions || []).find(x=>x.id === o.id) || {}, row = Object.assign({},o,{locationId:o.place ? familyPlaceId(o.place) || mine.locationId || null : null,weatherProfileMode:mine.weatherProfileMode || 'inherit',weatherProfileId:mine.weatherProfileId || null,pref:mine.pref});
+    delete row.place;
+    return row;
+  }));
+  if(!same('places') && next.places){
+    const ids = next.places.names.map(familyPlaceId).filter(Boolean);
+    // None of them is a place I have: then not where it was either.
+    h.locationIds = ids; h.anywhereAllowed = next.places.anywhere || !ids.length;
+  }else if(!same('places')){
+    const id = familyPlaceId(place);
+    h.locationIds = id ? [id] : []; h.anywhereAllowed = !id;
+  }
+}
+
 function familyFromHabit(h){
   const out = {name:familyText(h.name,FAMILY_NAME_MAX),emoji:h.emoji || '',duration:Number(h.durationMinutes) || 30,
-    kind:'job',repeat:'once',date:'',until:'',days:[],ordinals:[],every:1,start:null,rule:null,times:null,from:null,to:null,changes:{}};
+    kind:'job',repeat:'once',date:'',until:'',days:[],ordinals:[],every:1,start:null,rule:null,times:null,from:null,to:null,changes:{},only:null,hours:null,pref:null,weather:null,more:null};
+  if(!h.appointment) out.place = (h.locationIds || []).map(familyPlaceName).filter(Boolean)[0] || '';
   const a = h.appointment;
   if(a){
     Object.assign(out,{kind:'event',repeat:a.repeat,date:a.startDate,until:a.until || '',days:a.repeat === 'weekly' ? a.weekdays.slice() : [],
@@ -69,17 +149,19 @@ function familyFromHabit(h){
       out.date = familyDayKey(h.eventTime);
       out.from = familyMinuteOf(h.eventTime);
       out.to = Math.min(1439,out.from + out.duration);
-      return out;
+      return Object.assign(out,{weather:familyWeatherOf(h),more:familyMoreOf(h)});
     }
     out.date = h.dueDate ? familyDayKey(h.dueDate) : '';
   }else{
-    const target = Number(h.target) || 1, days = h.allowedWeekdays || [];
+    const target = Number(h.target) || 1, days = h.allowedWeekdays || [], dates = h.allowedMonthDays || [];
     if((h.allowedOrdinalWeekdays || []).length){ out.repeat = 'monthly'; out.ordinals = h.allowedOrdinalWeekdays; }
+    else if(dates.length && target <= 31){ out.repeat = 'monthly'; out.only = familyOnly({w:days,m:dates}); }
     else if(target <= 1 || (days.length === 1 && target <= 7)){ out.repeat = 'weekly'; out.days = days.length ? days.slice() : [0,1,2,3,4,5,6]; }
-    else{ out.repeat = 'every'; out.every = Math.max(1,Math.round(target)); }
+    else{ out.repeat = 'every'; out.every = Math.max(1,Math.round(target)); out.only = familyOnly({w:days,m:dates}); }
   }
   const from = h.allowedTimeStartAnchor || (h.allowedTimeStart === 0 && h.allowedTimeEnd) ? null : h.allowedTimeStart, to = h.allowedTimeEndAnchor || (h.allowedTimeStart && h.allowedTimeEnd === FAMILY_OPEN_END) ? null : h.allowedTimeEnd;
-  Object.assign(out,familyTidyWindow(from,to));
+  const exact = h.allowedTimeFixedStart === true && from != null;
+  Object.assign(out,exact ? {from,to:Math.min(1439,from + out.duration)} : familyTidyWindow(from,to),{hours:familyTimeRule(h,FAMILY_HOURS,true),pref:familyTimeRule(h,FAMILY_PREF,false),weather:familyWeatherOf(h),more:familyMoreOf(h)});
   return out;
 }
 function familyTidyWindow(from,to){
@@ -100,17 +182,58 @@ function familyRuleTimes(h){
   return times;
 }
 
+// The same for hours: {froms, tos}, minutes by day.
+function familyHourTimes(h){
+  const froms = {}, tos = {};
+  const exact = h && h.allowedTimeFixedStart === true;
+  if(h && !h.appointment && h.type !== 'zero' && familyTimeRule(h,FAMILY_HOURS,true)) for(let n = 0;n < 90;n++){
+    const key = familyAddDays(familyTodayKey(),n), base = familyKeyDate(key).getTime(), read = f=>h[`${f}Anchor`] ? resolveHabitTimeField(h,f,base) : null, from = read(FAMILY_HOURS[0]), to = read(FAMILY_HOURS[1]);
+    if(from != null) froms[key] = Math.max(0,Math.min(1435,Math.ceil(from / 5) * 5));
+    if(exact){ if(froms[key] != null) tos[key] = Math.min(1439,froms[key] + (Number(h.durationMinutes) || 30)); }
+    else if(to != null) tos[key] = to <= (from == null ? h.allowedTimeStart || 0 : from) ? 1439 : Math.min(1439,Math.floor(to / 5) * 5);
+  }
+  return {froms,tos};
+}
+
 // ---- the family's item, said the ordinary way -------------------------------------
 
+// Without the time it was given for a day: that is a plan, not one of its rules.
+function familyUnsettled(item){
+  const changes = {};
+  for(const key of Object.keys(item.changes)){ changes[key] = Object.assign({},item.changes[key]); if(item.kind === 'job') delete changes[key].start; }
+  return Object.assign({},item,{deskAt:null,changes});
+}
 function familyLocalShape(item,view){
   // A time the screen settled becomes a plan for that day (familySyncSlots), so
   // the rules of the item itself stay as they were.
-  const ref = view.ref, win = item.kind === 'job' ? familyWindow(Object.assign({},item,{deskAt:null}),ref,view.byId,view.ctx,null) : {from:null,to:null};
+  const ref = view.ref, win = item.kind === 'job' ? familyWindow(familyUnsettled(item),ref,view.byId,view.ctx,null) : {from:null,to:null};
   const out = {name:item.name,emoji:item.emoji,duration:item.duration,kind:item.kind,repeat:item.repeat,date:item.repeat === 'once' || item.kind === 'event' ? familyDateOf(item) : '',
     until:item.kind === 'event' ? item.until : '',days:item.repeat === 'weekly' ? item.days : [],ordinals:item.repeat === 'monthly' ? item.ordinals : [],
-    every:item.repeat === 'every' ? item.every : 1,start:item.kind === 'event' ? item.start : null,rule:item.rule || null,times:null,from:null,to:null,changes:{}};
-  out.near = win.near == null ? null : win.near;
-  Object.assign(out,familyTidyWindow(win.from == null ? null : Math.max(0,win.from),win.to == null ? null : Math.max(5,win.to)));
+    every:item.repeat === 'every' ? item.every : 1,place:item.place,start:item.kind === 'event' ? item.start : null,rule:item.rule || null,times:null,from:null,to:null,changes:{},only:item.kind === 'job' && item.repeat !== 'once' && item.repeat !== 'weekly' && item.only || null};
+  // Something else it has to come before or after decides the hours for now.
+  // Unless all it says is "in time for the rest of the day", and it has hours of its own
+  // or I keep that order on my own list anyway. Its own times for certain days always count.
+  const order = familyBridge().order || {}, near = Object.keys(view.byId).filter(id=>view.byId[id].before === item.id).map(id=>`${id}>${item.id}`).concat(item.before && view.byId[item.before] ? `${item.id}>${item.before}` : []);
+  // Kept on my own list as long as both are on it.
+  const links = familyBridge().items, me = familyMe(), here = id=>Boolean(links[id]) && (!me || view.byId[id].repeat === 'once' || familyIsMine(view.byId[id],me.id));
+  const mine = pair=>order[pair] !== undefined && pair.split('>').every(id=>view.byId[id] && here(id));
+  const own = near.length > 0 && near.every(mine) || win.after == null && win.near == null && (item.more && item.more.options || view.options || win.open && (item.hours || item.from != null || mine(`${item.id}>${item.before}`))) || view.fixed;
+  // What is done together has its time from the display, which saw to all that.
+  // So has what somebody else's work goes by, from the next day it is still to do.
+  const days = Array.from({length:FAMILY_DAYS},(_,n)=>familyAddDays(view.ctx.today,n)).filter(key=>familyOccursOn(item,key,view.ctx) && !(familyMarkOf(familyState(),item.id,key) || {}).done);
+  const settled = item.kind === 'job' && (familyTogether(item,view.members) ? days.some(key=>familyAtOn(item,key) != null) : days.length > 0 && familyAtOn(item,days[0]) != null);
+  const tied = !own && !settled && (win.chained || win.after != null || win.near != null);
+  out.near = settled || view.fixed || win.near == null ? null : win.near;
+  if(item.kind === 'job'){
+    if(item.hours !== undefined) out.hours = tied ? null : item.hours;
+    if(item.pref !== undefined && !tied && !win.late) out.pref = item.pref;
+    if(item.weather !== undefined) out.weather = item.weather;
+    if(item.more !== undefined || item.weather !== undefined) out.more = item.more || null;
+  }
+  // Wide or not, a deadline is a deadline.
+  const from = win.from == null ? null : Math.max(0,win.from), to = win.to == null ? null : Math.max(5,win.to), none = from != null && to != null && to <= from;
+  Object.assign(out,out.hours || own || settled ? familyTidyWindow(item.from,item.to) : {from:none ? null : from,to:none ? null : to});
+  out.waits = Boolean(tied);
   if(item.kind === 'event'){
     if(!out.date) out.date = familyTodayKey();
     for(const key of Object.keys(item.changes)) out.changes[key] = Object.assign({},item.changes[key]);
@@ -123,12 +246,12 @@ function familyLocalShape(item,view){
 }
 
 // Writes only the parts that differ, so everything else I set on it stays.
-function familyWriteHabit(h,want,late,wasNear){
+function familyWriteHabit(h,want,late,wasNear,id){
   const now = familyFromHabit(h), differs = fields=>fields.some(field=>familyJson(now[field]) !== familyJson(want[field]));
   if(differs(['name'])) h.name = want.name;
   if(differs(['emoji'])) h.emoji = want.emoji;
   if(differs(['duration'])) h.durationMinutes = want.duration;
-  const schedule = ['kind','repeat','date','until','days','ordinals','every'];
+  const schedule = ['kind','repeat','date','until','days','ordinals','every','only'];
   if(want.kind === 'event'){
     if(differs(schedule.concat(['start','rule','changes']))){
       const prior = h.appointment && h.appointment.exceptions || {}, exceptions = {};
@@ -150,33 +273,104 @@ function familyWriteHabit(h,want,late,wasNear){
     }
     return h;
   }
-  const windowChanged = differs(['from','to']);
+  if(want.weather !== undefined && differs(['weather'])) familyKeepWeather(h,want.weather,id);
+  const hoursChanged = want.hours !== undefined && differs(['hours']);
+  if(hoursChanged) familyPutRule(h,FAMILY_HOURS,want.hours);
+  if(want.more !== undefined && differs(['more'])) familyPutMore(h,want.more,want.place);
+  const windowChanged = !want.hours && (hoursChanged || differs(['from','to']));
   if(differs(schedule) || (h.eventTime && windowChanged)){
     h.appointment = null;
-    h.allowedTimeFixedStart = false;
+    if(!want.hours) h.allowedTimeFixedStart = false;
     h.allowSharedDisplayCompletion = true;
     // Its date is the day it is for, not only a last day to have it done by.
-    if(want.repeat === 'once') Object.assign(h,{type:'task',target:null,earlyWindowDays:0,flexibilityDays:0,dueDate:want.date ? familyKeyDate(want.date).getTime() : null,eventTime:null,allowedWeekdays:[],allowedOrdinalWeekdays:[]});
-    else Object.assign(h,{type:'keepup',repeatMode:'routine',dueDate:null,eventTime:null,
+    if(want.repeat === 'once') Object.assign(h,{type:'task',target:null,earlyWindowDays:0,flexibilityDays:0,dueDate:want.date ? familyKeyDate(want.date).getTime() : null,eventTime:null,allowedWeekdays:[],allowedOrdinalWeekdays:[],allowedMonthDays:[]});
+    else Object.assign(h,{type:'keepup',repeatMode:want.more && want.more.repeatMode || 'routine',dueDate:null,eventTime:null,
       target:want.repeat === 'every' ? want.every : (want.repeat === 'monthly' ? 28 : (want.days.length === 1 ? 7 : 1)),
-      allowedWeekdays:want.repeat === 'weekly' && want.days.length < 7 ? want.days : [],allowedOrdinalWeekdays:want.ordinals});
+      allowedWeekdays:want.repeat === 'weekly' && want.days.length < 7 ? want.days : want.only ? want.only.w : [],allowedOrdinalWeekdays:want.ordinals,allowedMonthDays:want.only ? want.only.m : []});
   }
   if(windowChanged || (want.near == null ? null : want.near) !== (wasNear == null ? null : wasNear)){
     // The planner only heeds hours with both ends.
-    h.allowedTimeStart = want.from == null && want.to != null ? 0 : want.from; h.allowedTimeEnd = want.to == null && want.from != null ? FAMILY_OPEN_END : want.to;
-    h.allowedTimeStartAnchor = null; h.allowedTimeEndAnchor = null;
+    if(!want.hours){ h.allowedTimeFixedStart = false; h.allowedTimeStart = want.from == null && want.to != null ? 0 : want.from; h.allowedTimeEnd = want.to == null && want.from != null ? FAMILY_OPEN_END : want.to;
+      h.allowedTimeStartAnchor = null; h.allowedTimeEndAnchor = null; }
     // Aim for shortly before the deadline, like the shared display does.
+    familyPutRule(h,FAMILY_PREF,null);
     if(want.near != null){ h.preferredTimeStart = want.near; h.preferredTimeEnd = Math.min(1439,want.near + want.duration + 15); return h; }
     h.preferredTimeStart = late && want.to != null ? Math.max(want.from || 0,want.to - want.duration - 30) : null;
     h.preferredTimeEnd = late && want.to != null ? want.to : null;
   }
+  if(want.pref !== undefined && familyJson(familyTimeRule(h,FAMILY_PREF,false)) !== familyJson(want.pref)) familyPutRule(h,FAMILY_PREF,want.pref);
   return h;
+}
+
+// While something waits for somebody else its hours are not its own: those are kept
+// as I set them, down to the last detail, and come back when it no longer waits.
+// Returns them while it does.
+const FAMILY_TIME_FIELD = /^(allowed|preferred)Time/;
+// The days I set a time for myself, as changes to the family's item.
+function familyPins(h,item){
+  const out = {}, today = familyTodayKey();
+  if(item.kind !== 'job') return out;
+  for(let n = 0;n < 7;n++){
+    const day = familyDateOf(item), key = item.repeat === 'once' ? (day < today ? today : day) : familyAddDays(today,n), log = timedPlanLogForDay(h,key);
+    if(log && !log.held && !familyLocalDone(h,key,item.repeat === 'once')) out[key] = Object.assign({},item.changes && item.changes[key],{start:Math.min(1435,familyMinuteOf(logTime(log)))});
+    if(item.repeat === 'once') break;
+  }
+  return out;
+}
+// Does somebody else's work go by when this is done, or this by theirs?
+function familyOthers(item,state){
+  const me = familyMe();
+  return Boolean(me) && state.items.some(i=>i.id !== item.id && (i.before === item.id || item.before === i.id) && (!familyIsMine(i,me.id) || i.doers.some(id=>id !== me.id)));
+}
+const familyHoursSaid = x=>familyJson([x.from,x.to,x.hours || null]);
+function familyOwnHours(h,own){
+  for(const field of Object.keys(h)) if(FAMILY_TIME_FIELD.test(field)) delete h[field];
+  Object.assign(h,JSON.parse(familyJson(own.fields)));
+}
+function familyHoursWhile(h,item,shape,own){
+  if(item.kind !== 'job') return null;
+  const said = familyHoursSaid;
+  // Somebody set other hours meanwhile: those are its own now.
+  if(own && own.said !== said(item)) own = null;
+  if(!shape.waits){
+    if(own) familyOwnHours(h,own);
+    // Tied to something on my own list, which the others cannot be told: it stays so.
+    if(FAMILY_HOURS.some(f=>h[`${f}Anchor`] === 'habit' || h[`${f}Anchor2`] === 'habit') && said(familyFromHabit(h)) === said(item)) Object.assign(shape,{from:item.from,to:item.to});
+    return null;
+  }
+  if(own || said(familyFromHabit(h)) !== said(item)) return own;
+  const fields = {};
+  for(const field of Object.keys(h)) if(FAMILY_TIME_FIELD.test(field)) fields[field] = h[field];
+  return {said:said(item),fields:JSON.parse(familyJson(fields))};
+}
+
+// Hours I set while it waits: that end of its own hours is new, the other stays.
+function familyOwnEdited(h,own,patch){
+  const ends = [];
+  if('from' in patch || 'hours' in patch) ends.push('allowedTimeStart','allowedTimeFixedStart');
+  if('to' in patch || 'hours' in patch) ends.push('allowedTimeEnd');
+  if('pref' in patch) ends.push('preferredTime');
+  for(const field of Object.keys(h)) if(ends.some(end=>field.indexOf(end) === 0)) own.fields[field] = h[field];
+  const as = Object.assign({},h);
+  familyOwnHours(as,own);
+  own.said = familyHoursSaid(familyFromHabit(as));
+  return as;
 }
 
 function familyLocalPlace(h,item){
   if(!item.place) return;
-  const known = ((typeof sortSettings !== 'undefined' && sortSettings || {}).locations || []).find(l=>l && String(l.name || '').trim().toLowerCase() === item.place.toLowerCase());
-  if(known){ h.locationIds = [known.id]; h.anywhereAllowed = false; }
+  const known = familyPlaceId(item.place);
+  if(known){ h.locationIds = [known]; h.anywhereAllowed = false; }
+}
+
+// Moved to another place since I last looked. A place I do not have is no reason to
+// stay where it was.
+function familyMovePlace(h,item,was){
+  const same = (a,b)=>String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(), ids = h.locationIds || [], now = ids.map(familyPlaceName)[0] || '';
+  if(was === undefined || same(was,item.place) || item.more && item.more.places || ids.length > 1 || same(now,item.place)) return;
+  const known = familyPlaceId(item.place);
+  if(known){ h.locationIds = [known]; h.anywhereAllowed = false; }
+  else if(same(now,was)){ h.locationIds = []; h.anywhereAllowed = true; }
 }
 
 // ---- done or not ------------------------------------------------------------------------
@@ -252,14 +446,16 @@ function familySyncSlots(slots,find){
   const bridge = familyBridge();
   for(const slot of new Set(Object.keys(bridge.at).concat(Object.keys(slots)))){
     const want = slots[slot], known = bridge.at[slot], ts = want ? want.ts : 0;
-    if(known && known.ts === ts && known.hid === want.hid) continue;
+    // Still there, unless a backup without it was put back.
+    const kept = known && known.ts === ts && known.hid === want.hid && find(want.hid);
+    if(kept && (known.off || timedPlanLogForDay(kept,familyDayKey(ts)))) continue;
     const old = known && find(known.hid);
     if(old) old.logs = (old.logs || []).filter(log=>!(planTimed(log) && logTime(log) === known.ts));
     delete bridge.at[slot];
     if(!want) continue;
     bridge.at[slot] = want;
     const h = find(want.hid), key = familyDayKey(ts);
-    if(!timedPlanLogForDay(h,key)) h.logs = normalizeLogs((h.logs || []).concat(makePlanLog(ts,{timed:true})));
+    if(!timedPlanLogForDay(h,key)) h.logs = normalizeLogs((h.logs || []).concat(makePlanLog(ts,{timed:true,held:true})));
   }
 }
 
@@ -272,8 +468,13 @@ function familyApply(){
   const data = load(), drop = new Set(), before = familyJson(data);
   const find = hid=>data.find(h=>h.hid === hid);
   const park = hid=>{
-    const h = find(hid);
-    if(h && h.logs && h.logs.length) bridge.parked[hid] = h;
+    const h = find(hid), was = Object.values(bridge.items).find(l=>l.hid === hid && l.own);
+    if(h && was) familyOwnHours(h,was.own);
+    // One put back from a backup is older than what I kept.
+    if(h && !bridge.parked[hid] && (h.logs && h.logs.length || String(hid).indexOf('fam-') !== 0)) bridge.parked[hid] = h;
+    // What I keep before or after it, for when it is mine again: the list forgets.
+    const links = data.reduce((all,x)=>all.concat((x.scheduleLinks || []).filter(l=>l.anchorHid === hid).map(l=>[x.hid,l])),[]).concat((h && h.scheduleLinks || []).map(l=>['',l]));
+    if(links.length && !bridge.ties[hid]) bridge.ties[hid] = links;
     drop.add(hid);
   };
   const blank = hid=>{
@@ -281,10 +482,23 @@ function familyApply(){
     delete bridge.parked[hid];
     return back || {hid,name:'',type:'task',logs:[],createdAt:Date.now(),anywhereAllowed:true};
   };
+  // Everything back on the list first, then what belonged to it.
+  const retie = ()=>{
+    for(const hid of Object.keys(bridge.ties)){
+      const back = find(hid);
+      if(!back || drop.has(hid)) continue;
+      for(const [from,link] of bridge.ties[hid]){
+        const h = from ? find(from) : back;
+        if(h && find(link.anchorHid) && !(h.scheduleLinks || []).some(l=>l.anchorHid === link.anchorHid && l.direction === link.direction)) h.scheduleLinks = (h.scheduleLinks || []).concat(link);
+      }
+      delete bridge.ties[hid];
+    }
+  };
   _familyApplyDay = today;
   const slots = {};
   const hold = (h,item,key,mark)=>{
-    if(item.kind !== 'job' || !item.deskAt || item.deskAt[key] == null || key < today || mark && (mark.done || mark.skip)) return;
+    // Left out by me for that day: the others go ahead.
+    if(item.kind !== 'job' || familyAtOn(item,key) == null || key < today || mark && (mark.done || mark.skip) || (h.snoozedDates || []).indexOf(key) >= 0) return;
     const win = familyWindow(item,key,byId,ctx,null);
     if(win.firm) slots[`${item.id}|${key}`] = {hid:h.hid,ts:familyMinuteTs(key,win.near)};
   };
@@ -297,21 +511,43 @@ function familyApply(){
     const mine = occurs.filter(key=>familyConcerns(item,key,me.id,markOf(key)));
     const wanted = once ? mine.length > 0 : familyIsMine(item,me.id);
     const over = once && date && date < today && (item.kind === 'event' || (markOf(date) || {}).done);
-    let h = link && find(link.hid);
+    let h = link && find(link.hid), back;   // back: where it was done when it left my list
+    if(item.ghost && !h){
+      // A ghost is of something I have. It never makes anything.
+      h = item.src && item.src.pid === familyStore().principalId && find(item.src.hid);
+      if(!h){ delete bridge.items[item.id]; continue; }
+    }
     if(!wanted){
-      if(h) park(link.hid);
+      if(h && !item.ghost) park(link.hid); else if(h && link.own) familyOwnHours(h,link.own);
       delete bridge.items[item.id];
     }else if(h || !over){
       if(!h){
         // Made on this phone and restored from a backup, or new here.
         const own = item.src && item.src.pid === familyStore().principalId ? item.src.hid : '';
         h = own && find(own);
-        if(!h){ h = blank(own || `fam-${item.id}`); data.push(h); familyLocalPlace(h,item); }
+        if(!h){
+          h = blank(own || `fam-${item.id}`); data.push(h);
+          if(h.name) back = familyPlaceName((h.locationIds || [])[0]);
+          familyLocalPlace(h,item);
+        }
       }
       const skip = once ? [] : occurs.filter(key=>mine.indexOf(key) < 0), oldSkip = link && link.skip || [];
       const ref = once ? (date || today) : (mine[0] || today);
-      const win = item.kind === 'job' ? familyWindow(Object.assign({},item,{deskAt:null}),ref,byId,ctx,null) : null;
-      familyWriteHabit(h,familyLocalShape(item,{ref,byId,ctx,skip}),win && win.late,link && link.near);
+      const win = item.kind === 'job' ? familyWindow(familyUnsettled(item),ref,byId,ctx,null) : null;
+      const shape = familyLocalShape(item,{ref,byId,ctx,skip,members:state.members,options:Boolean(item.ghost) && normalizeHabitScheduleOptions(h.scheduleOptions).length > 0,
+        fixed:h.eventTime != null && !h.appointment});   // a set time does not wait for anything
+      // The others do not get to know all of a ghost: here it stays what it is.
+      // and only its hours follow, for as long as it waits.
+      const own = familyHoursWhile(h,item,shape,link && link.own);
+      if(item.ghost){
+        const mine = familyFromHabit(h), hours = own ? {from:shape.from,to:shape.to,near:shape.near,hours:shape.hours} : {near:null};
+        for(const field of Object.keys(shape)) if(field in mine) shape[field] = mine[field];
+        Object.assign(shape,hours);
+        delete shape.weather; delete shape.more; delete shape.pref;
+      }
+      familyWriteHabit(h,shape,win && win.late && (own || !item.ghost),own || !(link && link.own) ? link && link.near : null,item.id);
+      if(item.kind === 'job' && !item.ghost && link) familyMovePlace(h,item,link.place);
+      else if(back !== undefined && item.kind === 'job' && !item.ghost) familyMovePlace(h,item,back);
       if(item.kind === 'job' && !once){
         const cut = oldSkip.filter(key=>skip.indexOf(key) < 0);
         h.snoozedDates = (h.snoozedDates || []).filter(key=>cut.indexOf(key) < 0).concat(skip.filter(key=>(h.snoozedDates || []).indexOf(key) < 0));
@@ -320,7 +556,7 @@ function familyApply(){
         if(item.repeat === 'every' && last && !actualLogs(h.logs || []).length) h.logs = [makeActualLog(familyMinuteTs(last,12 * 60),{source:'shared_display'})];
         if(!link && last && item.repeat === 'every') bridge.done[`${item.id}|${last}`] = familyMinuteTs(last,12 * 60);
       }
-      bridge.items[item.id] = {hid:h.hid,skip,...(win && win.near != null ? {near:win.near} : {})};
+      bridge.items[item.id] = {hid:h.hid,skip,place:item.place,...(shape.near != null ? {near:shape.near} : {}),...(own ? {own} : {}),...(item.ghost ? {ghost:familyTied(item,state.items) ? 1 : 2} : {})};
       // Something overdue is planned today.
       for(const key of mine) hold(h,item,once && key < today ? today : key,markOf(key));
       if(item.kind === 'job') for(const key of familyTickKeys(item,today)){ familySyncTick(h,item.id,key,state,once); familySyncSkip(h,`${item.id}|${key}`,markOf(key)); }
@@ -331,9 +567,9 @@ function familyApply(){
         const slot = `${item.id}|${key}`, hid = `fam-${item.id}-${key.replace(/-/g,'')}`;
         let extra = find(hid);
         if(!extra){ extra = {hid,name:item.name,type:'task',logs:[],createdAt:Date.now(),anywhereAllowed:true}; data.push(extra); familyLocalPlace(extra,item); }
-        const win = familyWindow(Object.assign({},item,{deskAt:null}),key,byId,ctx,null);
+        const win = familyWindow(familyUnsettled(item),key,byId,ctx,null);
         hold(extra,item,key,markOf(key));
-        familyWriteHabit(extra,Object.assign(familyLocalShape(item,{ref:key,byId,ctx,skip:[]}),{repeat:'once',date:key,days:[],ordinals:[],every:1}),win.late,extra.preferredTimeStart);
+        familyWriteHabit(extra,Object.assign(familyLocalShape(item,{ref:key,byId,ctx,skip:[],members:state.members}),{repeat:'once',date:key,days:[],ordinals:[],every:1}),win.late,extra.preferredTimeStart,item.id);
         bridge.extra[slot] = hid;
       }
     }
@@ -348,11 +584,19 @@ function familyApply(){
   // Gone from the family: gone here, unless it is simply over.
   for(const id of Object.keys(bridge.items)){
     if(byId[id]) continue;
-    const h = find(bridge.items[id].hid), date = h && familyFromHabit(h);
-    if(h && !(date.repeat === 'once' && date.date && date.date < today)) park(h.hid);
+    const {hid,own,ghost} = bridge.items[id], h = find(hid), date = h && familyFromHabit(h);
+    if(h && own) familyOwnHours(h,own);
+    if(h && !ghost && !(date.repeat === 'once' && date.date && date.date < today)) park(hid);
     delete bridge.items[id];
   }
   familySyncSlots(slots,find);
+  retie();
+  // Both on my list again, and the family has them in that order too: it is mine to keep.
+  const orders = familyOrderOf(data.filter(h=>!drop.has(h.hid)),bridge.items), had = bridge.order || {};
+  for(const pair of Object.keys(orders)){
+    const [first,then] = pair.split('>');
+    if(had[pair] === undefined && byId[first] && byId[first].before === then){ bridge.order = Object.assign({},bridge.order,{[pair]:orders[pair]}); familyApplySoon(); }
+  }
   // Ticks someone made on the screen for my own things.
   const prefix = `p:${me.id}:`;
   for(const slot of Object.keys(state.marks)){
@@ -366,6 +610,8 @@ function familyApply(){
   }
   const oldest = familyAddDays(today,-FAMILY_MARK_KEEP_DAYS);
   for(const slots of [bridge.done,bridge.skip]) for(const slot of Object.keys(slots)){ const key = slot.slice(slot.lastIndexOf('|') + 1); if(key && key < oldest) delete slots[slot]; }
+  const ties = Object.keys(bridge.ties);
+  for(const hid of ties.slice(0,Math.max(0,ties.length - 40))) delete bridge.ties[hid];
   const parked = Object.keys(bridge.parked);
   for(const hid of parked.slice(0,Math.max(0,parked.length - 40))) delete bridge.parked[hid];
 
@@ -375,9 +621,39 @@ function familyApply(){
     try{ save(next); }finally{ _familyApplying = false; }
   }
   familyRemember(changed ? load() : next);
+  familyFillIn(changed ? load() : next,state,today);
   saveFamilyBridge();
   if(changed && typeof render === 'function') render();
+  void familyGhosts();
+  familyPlanFollows();
   return changed;
+}
+
+// Something of mine is shared now, or no longer: my plan tells it the other way from
+// then on, even when nothing on the list itself changed.
+function familyPlanShares(){ return Object.keys(familyBridge().items).filter(id=>familyState().items.some(i=>i.id === id)).sort().join(); }
+function familyPlanFollows(){
+  const bridge = familyBridge(), week = bridge.planShares !== undefined && bridge.planShares !== familyPlanShares() && typeof weekSnapshotForExport === 'function' ? weekSnapshotForExport() : null;
+  if(week) scheduleFamilyPlan(week);
+}
+
+// My phone knows the rules of what I shared and where the sun is: it adds what an
+// item from before lacks, and more days when they run out.
+function familyFillIn(data,state,today){
+  if(typeof document === 'undefined' || typeof resolveHabitTimeField !== 'function') return;
+  const bridge = familyBridge(), soon = familyAddDays(today,30);
+  const fresh = bridge.filled !== today;
+  bridge.filled = today;
+  for(const item of state.items){
+    if(!fresh && (item.kind !== 'job' || item.weather !== undefined)) continue;
+    const link = bridge.items[item.id], h = link && item.src && item.src.pid === familyStore().principalId && data.find(x=>x.hid === link.hid);
+    if(!h) continue;
+    const now = familyFromHabit(h), patch = {}, ends = map=>{ const keys = Object.keys(map || {}).sort(); return keys.length > 0 && keys[keys.length - 1] < soon; };
+    if(item.kind === 'job' && item.weather === undefined && (now.hours || now.pref || now.weather || now.only || now.more)) Object.assign(patch,{hours:now.hours,pref:now.pref,weather:now.weather,only:now.only,more:now.more},familyHourTimes(h));
+    else if(now.hours && item.hours && (ends(item.froms) || ends(item.tos))) Object.assign(patch,familyHourTimes(h));
+    else if(item.rule && ends(item.times)) patch.times = familyRuleTimes(h);
+    if(Object.keys(patch).length) void familyPutItem(Object.assign({},item,patch));
+  }
 }
 
 // What each linked item looks like now, so a later edit here stands out.
@@ -392,7 +668,7 @@ function familyRemember(data){
 // ---- phone to family ---------------------------------------------------------------------
 
 function familyFindRid(type,id){
-  const found = familyRecords(type).find(r=>r.data.id === id);
+  const found = familyRecords(...(type === 'item' ? ['item','ghost'] : [type])).find(r=>r.data.id === id);
   return found && found.rid;
 }
 async function familyPutItem(item){
@@ -426,8 +702,10 @@ function familyNoteItems(next){
     if(!item || !link.d) continue;
     const now = familyFromHabit(h), patch = {}, times = familyRuleTimes(h);
     for(const field of FAMILY_FIELDS){
-      if(field !== 'times' && familyJson(now[field]) !== familyJson(link.d[field])) patch[field] = now[field];
+      if(field !== 'times' && field in link.d && familyJson(now[field]) !== familyJson(link.d[field])) patch[field] = now[field];
     }
+    const as = link.own && ['from','to','hours','pref'].some(field=>field in patch) ? familyOwnEdited(h,link.own,patch) : h;
+    if(as !== h){ const own = familyFromHabit(as); for(const field of ['from','to','hours']){ delete patch[field]; if(familyJson(own[field]) !== familyJson(item[field])) patch[field] = own[field]; } }
     const keys = new Set(Object.keys(now.changes).concat(Object.keys(link.d.changes)));
     let changes = null;
     for(const key of keys){
@@ -435,11 +713,40 @@ function familyNoteItems(next){
       changes = changes || Object.assign({},item.changes);
       if(now.changes[key]) changes[key] = now.changes[key]; else delete changes[key];
     }
+    // Only the parts of the rest that I changed: another phone may not know all of my places.
+    if('more' in link.d && familyJson(now.more) !== familyJson(link.d.more)){
+      const a = now.more || {}, b = link.d.more || {}, more = Object.assign({},item.more);
+      for(const f of new Set(Object.keys(a).concat(Object.keys(b)))) if(familyJson(a[f]) !== familyJson(b[f])){ if(a[f] === undefined) delete more[f]; else more[f] = a[f]; }
+      patch.more = Object.keys(more).length ? more : null;
+    }
+    // Somewhere else now, and I knew only one of its places: it is there and nowhere else.
+    const rest = patch.more === undefined ? item.more : patch.more;
+    if('place' in patch && rest && rest.places && familyJson((now.more || {}).places) === familyJson((link.d.more || {}).places)){
+      const more = Object.assign({},rest);
+      delete more.places;
+      patch.more = Object.keys(more).length ? more : null;
+    }
+    // A time I gave it by hand, or took off again, is everyone's when we do it together,
+    // or when somebody else's work goes by it.
+    const ours = familyTogether(item,state.members) || familyOthers(item,state);
+    if(item.kind === 'job') for(let n = 0;n < 7;n++){
+      // Something overdue has its time today.
+      const day = familyDateOf(item), key = item.repeat === 'once' ? (day < today ? today : day) : familyAddDays(today,n), slot = `${id}|${key}`, log = timedPlanLogForDay(h,key), at = log ? logTime(log) : 0, was = bridge.at[slot] ? bridge.at[slot].ts : 0, on = changes || item.changes, pin = on[key] && on[key].start != null;
+      if(at !== was && (ours || was || pin) && (at || pin) && !familyLocalDone(h,key,item.repeat === 'once')){
+        const entry = Object.assign({},on[key]);
+        if(at) entry.start = Math.min(1435,familyMinuteOf(at)); else delete entry.start;
+        changes = Object.assign({},on,{[key]:entry});
+        if(at) bridge.at[slot] = {hid:h.hid,ts:at}; else delete bridge.at[slot];
+      }else if(was) bridge.at[slot].off = !at;   // taken off my day by me
+      if(item.repeat === 'once') break;
+    }
     if(changes) patch.changes = changes;
+    if(item.ghost) for(const field of FAMILY_GHOST_KEEPS.concat(item.ghost === 2 ? ['name','emoji'] : [])) delete patch[field];
     // Drop days long past instead of carrying them for ever.
     if(patch.changes) for(const key of Object.keys(patch.changes)) if(key < familyAddDays(today,-30)) delete patch.changes[key];
     if(Object.keys(patch).length){
       if('rule' in patch || 'start' in patch) patch.times = times;
+      if('hours' in patch) Object.assign(patch,familyHourTimes(as));
       // Someone chose the day or the time themselves: no more looking for one.
       if(item.by && ('date' in patch || 'start' in patch)) Object.assign(patch,{by:'',date:now.date,start:now.start});
       link.d = now;
@@ -448,6 +755,7 @@ function familyNoteItems(next){
     }
     if(item.kind === 'job') for(const key of familyTickKeys(item,today)) familySyncTick(h,id,key,state,item.repeat === 'once');
   }
+  if(familyNoteOrder(next,bridge)) touched = true;
   for(const slot of Object.keys(bridge.extra)){
     const at = slot.lastIndexOf('|'), h = next.find(x=>x.hid === bridge.extra[slot]);
     if(h) familySyncTick(h,slot.slice(0,at),slot.slice(at + 1),state,true);
@@ -464,16 +772,149 @@ function familyNoteItems(next){
   }
   saveFamilyBridge();
   if(touched) familyNotify('local');
+  void familyGhosts();
+}
+
+// Which of the things we share I keep in order on my own list: "first>then", and
+// whether straight after each other. The family's items follow what I change there.
+function familyOrderOf(data,items){
+  const ids = {}, out = {};
+  for(const id of Object.keys(items)) ids[items[id].hid] = id;
+  for(const h of data) if(ids[h.hid]) for(const link of normalizeScheduleLinks(h.scheduleLinks,h.hid)){
+    const other = ids[link.anchorHid];
+    if(other) out[link.direction === 'after' ? `${other}>${ids[h.hid]}` : `${ids[h.hid]}>${other}`] = link.adjacency === 'direct';
+  }
+  return out;
+}
+function familyNoteOrder(data,bridge){
+  const now = familyOrderOf(data,bridge.items), was = bridge.order || {};
+  let touched = false;
+  if(familyJson(now) === familyJson(was)) return false;
+  bridge.order = now;
+  // What went first, so there is room for what came instead.
+  const pairs = Array.from(new Set(Object.keys(was).concat(Object.keys(now)))).sort((a,b)=>(now[a] === undefined ? 0 : 1) - (now[b] === undefined ? 0 : 1));
+  for(const pair of pairs){
+    if(now[pair] === was[pair]) continue;
+    // As it is by now: the same save may have changed more than the order.
+    const items = familyState().items, byId = familyIndex(items), [first,then] = pair.split('>'), item = byId[first];
+    if(!item || !byId[then]) continue;
+    // One of them is on somebody else's list now: they are still in that order.
+    if(now[pair] === undefined && !(bridge.items[first] && bridge.items[then])) continue;
+    if(now[pair] === undefined ? item.before !== then : item.before === then ? item.right === now[pair] : byId[item.before] || familyLeadsTo(byId[then],first,items)) continue;
+    void familyPutItem(Object.assign({},item,now[pair] === undefined ? {before:'',right:false} : {before:then,right:now[pair]}));
+    touched = true;
+  }
+  return touched;
+}
+
+// ---- ghosts ----
+// Something only on my list that comes before or after a shared thing is a ghost for
+// everybody else: whose it is, when, and whether it is done, so every phone keeps the
+// same order. It is changed and taken away from my list only, and my list never
+// changes because of it, except to wait for what somebody else does first.
+const FAMILY_GHOSTS = 20;
+// Nobody else plans a ghost, so where and in what weather is not told.
+const FAMILY_GHOST_KEEPS = ['more','weather','place','note'];
+function familyTied(item,items){ return items.some(i=>i.id === item.before || i.before === item.id); }
+// Mine alone, or done together: my phone and the screen know my whole list, nothing to tell.
+function familyCrosses(item,me,state){
+  if(item.ghost) return false;
+  return !familyIsMine(item,me) || item.kind === 'job' && item.doers.some(id=>id !== me)
+    || Object.values(state.marks).some(m=>m.id === item.id && m.doer && m.doer !== me && !m.done && m.key >= familyAddDays(familyTodayKey(),-1));
+}
+function familyGhostSight(h){ return h.showOnSharedDisplay === false || !familyBridge().share ? 2 : h.allowSharedDisplayCompletion === false ? 3 : 1; }
+function familyGhostName(h,ghost){ return ghost === 2 ? {name:'something else',emoji:''} : {name:h.name,emoji:h.emoji || ''}; }
+let _familyGhosting = false;
+async function familyGhosts(){
+  if(_familyGhosting || !familyBridgeOn() || !familyMe()) return;
+  _familyGhosting = true;
+  let touched = false;
+  try{
+    const bridge = familyBridge(), data = load(), pid = familyStore().principalId, me = familyMe().id;
+    const now = ()=>familyState().items, one = id=>now().find(i=>i.id === id), of = hid=>data.find(h=>h.hid === hid);
+    const ids = {}, extra = new Set(Object.values(bridge.extra));
+    for(const id of Object.keys(bridge.items)) if(one(id)) ids[bridge.items[id].hid] = id;
+    // Those I gave away are not on my list any more: what they were tied to is kept.
+    const links = data.reduce((all,h)=>all.concat(normalizeScheduleLinks(h.scheduleLinks,h.hid).map(link=>[h.hid,link])),[]);
+    for(const hid of Object.keys(bridge.ties)) if(!of(hid)){
+      const item = now().find(i=>!i.ghost && (i.src && i.src.pid === pid && i.src.hid === hid || hid === `fam-${i.id}`));
+      if(!item) continue;
+      ids[hid] = item.id;
+      for(const [from,link] of bridge.ties[hid]) for(const l of normalizeScheduleLinks([link],from || hid)) links.push([from || hid,l]);
+    }
+    const pairs = [];
+    for(const [hid,link] of links){
+      const [first,then] = link.direction === 'after' ? [link.anchorHid,hid] : [hid,link.anchorHid], shared = [first,then].filter(hid=>ids[hid] && !one(ids[hid]).ghost);
+      const own = shared[0] === first ? then : first;
+      if(shared.length === 1 && of(own) && !extra.has(first) && !extra.has(then) && familyCrosses(one(ids[shared[0]]),me,familyState())) pairs.push({first,then,right:link.adjacency === 'direct',hid:own,shared:one(ids[shared[0]])});
+    }
+    let count = now().filter(i=>i.ghost && i.src && i.src.pid === pid).length;
+    for(const {first,then,right,hid,shared} of pairs){
+      const h = of(hid), a = one(ids[first]);
+      if(a && (one(a.before) || ids[then] && familyLeadsTo(one(ids[then]),a.id,now()))) continue;
+      if(h.type === 'task' && isTaskDone(h) || shared.repeat === 'once' && (familyState().marks[`${shared.id}|${familyDateOf(shared)}`] || {}).done) continue;
+      if(!ids[hid]){
+        if(count >= FAMILY_GHOSTS) break;
+        const id = shareRandomHex(6), ghost = familyGhostSight(h), item = Object.assign(familyFromHabit(h),{more:null,weather:null,place:'',note:''});
+        await familyPutItem(Object.assign(item,{id,times:familyRuleTimes(h),...familyHourTimes(h),src:{pid,hid},last:h.lastLog && h.type !== 'task' ? familyDayKey(h.lastLog) : '',ghost,
+          who:item.kind === 'event' ? [me] : [],doers:item.kind === 'event' ? [] : [me]},familyGhostName(h,ghost),{changes:Object.assign({},item.changes,familyPins(h,item))},hid === first ? {before:ids[then],right} : {}));
+        if(!bridge.items[id]) bridge.items[id] = {hid,skip:[],d:familyFromHabit(h),ghost:1};
+        ids[hid] = id; count += 1; touched = true;
+      }
+      const from = one(ids[first]);
+      if(from && from.before !== ids[then]){ await familyPutItem(Object.assign({},from,{before:ids[then],right})); touched = true; }
+    }
+    if(touched) bridge.order = familyOrderOf(load(),bridge.items);
+    for(const item of now().filter(i=>i.ghost && i.src && i.src.pid === pid)){
+      const h = of(item.src.hid), link = bridge.items[item.id];
+      const tied = now().filter(i=>i.id === item.before || i.before === item.id);
+      if(tied.length && !tied.some(i=>familyCrosses(i,me,familyState()))){
+        // Mine again, or done together now.
+        for(const i of tied) if(i.before === item.id) await familyPutItem(Object.assign({},i,{before:'',right:false}));
+        const again = one(item.id);
+        if(again && again.before) await familyPutItem(Object.assign({},again,{before:'',right:false}));
+        bridge.order = familyOrderOf(load(),bridge.items); touched = true;
+      }
+      if(!h || !familyTied(one(item.id),now())){
+        // First back to its own hours (familyApply), then it goes.
+        if(h && link && link.ghost !== 2){ familyApplySoon(); continue; }
+        familyDeleteItem(item.id); delete bridge.items[item.id]; touched = true;
+      }else if(familyGhostSight(h) !== item.ghost){
+        await familyPutItem(Object.assign({},one(item.id),{ghost:familyGhostSight(h)},familyGhostName(h,familyGhostSight(h)))); touched = true;
+      }
+    }
+    if(touched){ saveFamilyBridge(); familyPlanFollows(); }
+  }finally{ _familyGhosting = false; }
+  if(touched) familyNotify('local');
 }
 
 // Shares one of my items, or adds a new one that may not be mine at all.
 async function familyShareHabit(h,fields){
-  const id = shareRandomHex(6), me = familyStore().principalId;
-  const item = await familyPutItem(Object.assign(familyFromHabit(h),{t:'item',id,times:familyRuleTimes(h),src:{pid:me,hid:h.hid}},
-    {place:((typeof sortSettings !== 'undefined' && sortSettings || {}).locations || []).filter(l=>(h.locationIds || []).indexOf(l.id) >= 0).map(l=>l.name)[0] || '',last:h.lastLog && h.type !== 'task' ? familyDayKey(h.lastLog) : ''},fields));
+  // Waiting for somebody just now: what is shared are its own hours, not those.
+  const waits = Object.values(familyBridge().items).find(link=>link.hid === h.hid && link.own);
+  if(waits){
+    const data = load(), mine = data.find(x=>x.hid === h.hid);
+    if(mine){
+      familyOwnHours(mine,waits.own); delete waits.own;
+      _familyApplying = true;
+      try{ save(data); }finally{ _familyApplying = false; }
+      h = load().find(x=>x.hid === h.hid);
+    }
+  }
+  const known = familyState().items.find(i=>i.ghost && i.id === familyItemIdOf(h.hid)), id = known ? known.id : shareRandomHex(6), me = familyStore().principalId;
+  const item = await familyPutItem(Object.assign(familyFromHabit(h),{t:'item',id,times:familyRuleTimes(h),...familyHourTimes(h),src:{pid:me,hid:h.hid}},
+    {place:((typeof sortSettings !== 'undefined' && sortSettings || {}).locations || []).filter(l=>(h.locationIds || []).indexOf(l.id) >= 0).map(l=>l.name)[0] || '',last:h.lastLog && h.type !== 'task' ? familyDayKey(h.lastLog) : ''},known ? {before:known.before,right:known.right} : {},fields));
   const bridge = familyBridge();
-  bridge.items[id] = {hid:h.hid,skip:[],d:familyFromHabit(h)};
+  // News may have come in between, and it waits again already.
+  const since = bridge.items[id];
+  bridge.items[id] = {hid:h.hid,skip:[],place:item.place,d:familyFromHabit(h),...(since && since.own ? {own:since.own,d:since.d} : {})};
+  // A time I had set for it already holds for everybody.
+  const pins = familyPins(h,item);
+  if(Object.keys(pins).length && (familyTogether(item,familyState().members) || familyOthers(item,familyState()))) await familyPutItem(Object.assign({},item,{changes:Object.assign({},item.changes,pins)}));
+  familyNoteOrder(load(),bridge);
   saveFamilyBridge();
+  // Before it may leave my list, and its order with it.
+  await familyGhosts();
   familyApplySoon();
   return item;
 }
@@ -506,7 +947,7 @@ function familyBusy(data,settings,week,count){
   for(let n = 0;n < count;n++){
     const key = familyAddDays(today,n), base = familyKeyDate(key).getTime(), slots = [];
     const add = (start,end,how)=>{
-      const from = Math.max(0,Math.round((start - base) / 60000)), to = Math.min(1440,Math.round((end - base) / 60000));
+      const from = Math.max(0,Math.round(dayMinute(base,start))), to = Math.min(1440,Math.round(dayMinute(base,end)));
       if(to > from) slots.push([from,to,how]);
     };
     for(const row of agendaBlockedIntervals(key,settings,base,dayEndOf(base))) add(row.start,row.end,familySleepRow(row) ? 0 : 1);
@@ -558,7 +999,7 @@ function familyOpenUntil(row,day,settings,blocked){
   const open = loc ? effectiveLocationWindow(h,loc,new Date(base).getDay(),base).map(w=>({start:dayClock(base,w.start),end:dayClock(base,w.end)})) : fillDayWindows(h,base) || [{start:base,end:dayEndOf(base)}];
   const now = open.find(w=>w.start <= row.start && w.end >= row.end);
   if(!now) return null;
-  return Math.floor((blocked.reduce((end,b)=>b.start >= row.end ? Math.min(end,b.start) : end,now.end) - base) / 60000);
+  return Math.floor(dayMinute(base,blocked.reduce((end,b)=>b.start >= row.end ? Math.min(end,b.start) : end,now.end)));
 }
 function familyReach(day){
   const settings = typeof sortSettings !== 'undefined' && sortSettings || loadSortSettings(), blocked = agendaBlockedIntervals(familyDayKey(day.dayBase),settings,day.dayBase,dayEndOf(day.dayBase));
@@ -566,7 +1007,7 @@ function familyReach(day){
   const doing = typeof getDoingNow === 'function' ? getDoingNow() : null, minutes = ms=>Math.ceil(ms / 60000);
   let limit = 1440, way = 0, after = null;
   for(const row of rows.reverse()){
-    const start = Math.floor((row.start - day.dayBase) / 60000), length = minutes(row.end - row.start);
+    const start = Math.floor(dayMinute(day.dayBase,row.start)), length = minutes(row.end - row.start);
     if(row.kind === 'travel'){ limit -= length; way += length; continue; }
     if(after) after[1] = way;
     way = 0; after = null;
@@ -575,7 +1016,7 @@ function familyReach(day){
       let last = limit - length + give;
       const until = familyOpenUntil(row,day,settings,blocked);
       if(until != null) last = Math.min(last,until - length + give);
-      else if(Number.isFinite(row.dropAt)) last = Math.min(last,Math.floor((row.dropAt - 1 - day.dayBase) / 60000));
+      else if(Number.isFinite(row.dropAt)) last = Math.min(last,Math.floor(dayMinute(day.dayBase,row.dropAt - 1)));
       limit = Math.max(start,last);
       after = out[familyRowKey(row)] = give ? [limit,0,give] : [limit,0];
     }else if(row.kind === 'fill' || row.kind === 'scheduled' || row.kind === 'blocked'){
@@ -607,7 +1048,7 @@ function familyBuildPlan(week,data){
   for(const slot of Object.keys(bridge.extra)) extras[bridge.extra[slot]] = slot;
   for(const day of (week.days || []).slice(0,FAMILY_DAYS)){
     const key = familyDayKey(day.dayBase), cells = days[key] = [], seen = {}, reach = key === today ? familyReach(day) : {};
-    const minuteIn = ts=>Math.round((ts - day.dayBase) / 60000);
+    const minuteIn = ts=>Math.round(dayMinute(day.dayBase,ts));   // by the clock, also when it is changed
     for(const row of familyPlanRows(day,settings)){
       if(!row.start || !row.end) continue;
       const start = round(minuteIn(row.start)), end = Math.max(start + 5,Math.min(1440,Math.round(minuteIn(row.end) / 5) * 5));
@@ -642,12 +1083,14 @@ function familyBuildPlan(week,data){
       cells.push(['job',h.hid,familyText(h.name,60),h.emoji || '',Math.max(0,end - Math.min(60,h.durationMinutes || 15)),Math.max(5,end),1 | (h.allowSharedDisplayCompletion !== false ? 2 : 0),'']);
     }
   }
+  // The screen has these with my list; the others need no more than the days.
+  const lean = d=>{ delete d.hours; delete d.pref; delete d.weather; delete d.more; delete d.place; return d; };
   const defs = !bridge.share ? [] : data.filter(h=>!items[h.hid] && !extras[h.hid] && h.showOnSharedDisplay !== false && (h.appointment || (h.type === 'keepup' && h.repeatMode !== 'opportunity'))
     && !(h.appointment && h.appointment.repeat === 'once' && h.appointment.startDate < familyTodayKey())).slice(0,80)
-    .map(h=>Object.assign(familyFromHabit(h),{t:'item',id:h.hid,times:familyRuleTimes(h),last:h.lastLog ? familyDayKey(h.lastLog) : ''}));
+    .map(h=>Object.assign(lean(familyFromHabit(h)),{t:'item',id:h.hid,times:familyRuleTimes(h),last:h.lastLog ? familyDayKey(h.lastLog) : ''}));
   // Things still to do once, so somebody can put theirs before or after mine.
   const open = !bridge.share ? [] : data.filter(h=>h.type === 'task' && !h.appointment && !isTaskDone(h) && !items[h.hid] && !extras[h.hid] && h.showOnSharedDisplay !== false).slice(0,60)
-    .map(h=>Object.assign(familyFromHabit(h),{t:'item',id:h.hid}));
+    .map(h=>Object.assign(lean(familyFromHabit(h)),{t:'item',id:h.hid}));
   const me = familyMe();
   return {t:'plan',at:Date.now(),days,fam,defs,open,busy:familyBusy(data,settings,week,FAMILY_DAYS),seen:familyStore().seen || 0,desk:me ? familyDeskFor(state,me.id) : ''};
 }
@@ -676,7 +1119,8 @@ function familyShownSame(sent,plan,keys,now){
   const nothing = ()=>false, times = (p,key)=>{
     const slid = familySlid(p,key,now,nothing), out = {};
     for(const c of p.days[key] || []) if(c[0] !== 'gap') out[c[0] === 'busy' ? `busy ${c[2]} ${c[4]}` : c[1]] = slid[c[1]] ? slid[c[1]].at : c[4];
-    for(const slot of Object.keys(p.fam)) if(slot.slice(slot.lastIndexOf('|') + 1) <= key) out[slot] = slid[slot] ? slid[slot].at : p.fam[slot][0];
+    // Left from an earlier day counts today, not again tomorrow.
+    for(const slot of Object.keys(p.fam)){ const day = slot.slice(slot.lastIndexOf('|') + 1); if(day === key || day < key && key === familyDayKey(now)) out[slot] = slid[slot] ? slid[slot].at : p.fam[slot][0]; }
     return out;
   };
   return keys.every(key=>{
@@ -695,7 +1139,8 @@ async function familyPublishPlan(week){
   // Sent while the app was closed, or not the one this phone remembers sending.
   const other = Boolean(sent) && bridge.planOf !== sent.data.at, stale = Boolean(sent) && (other || !familyPlanIsCurrent(sent.data,familyMe(),familyState()));
   // Somebody else's agenda hangs on when these are done.
-  const waited = familyState().items.filter(i=>i.before).map(i=>Object.keys(plan.fam).filter(slot=>slot.indexOf(`${i.id}|`) === 0).sort().slice(0,3).map(slot=>Math.ceil(plan.fam[slot][1] / 15)));
+  const self = familyMe().id, theirs = id=>{ const then = familyState().items.find(i=>i.id === id); return Boolean(then) && !(then.kind === 'job' && then.doers.length === 1 && then.doers[0] === self); };
+  const waited = familyState().items.filter(i=>theirs(i.before)).map(i=>Object.keys(plan.fam).filter(slot=>slot.indexOf(`${i.id}|`) === 0).sort().slice(0,3).map(slot=>Math.ceil(plan.fam[slot][1] / 15)));
   const firm = familyJson([Object.keys(plan.days),Object.values(plan.days).map(cells=>cells.filter(c=>c[0] !== 'gap').map(c=>[c[1],c[2],c[6],c[8] === -1]).sort()),Object.keys(plan.fam).sort(),waited,plan.defs,plan.open,familyState().items.map(i=>i.edited),familyPlanOrder(plan,familyTodayKey())]);
   // Times further off are sent along with the next real change. So are busy
   // times: the screen has my list, or they moved because something above did.
@@ -714,7 +1159,7 @@ async function familyPublishPlan(week){
     return false;
   }
   if(stale || differs || firm !== bridge.planFirm) _familyPlanNews = true;
-  Object.assign(bridge,{planFirm:firm,planSig:exact,planAt:Date.now(),planOf:plan.at,trail:bridge.share ? familyTrail(week,load(),plan.at) : null});
+  Object.assign(bridge,{planShares:familyPlanShares(),planFirm:firm,planSig:exact,planAt:Date.now(),planOf:plan.at,trail:bridge.share ? familyTrail(week,load(),plan.at) : null});
   saveFamilyBridge();
   familyPut(await familyRecordId(`plan|${familyStore().principalId}`),'plan',plan);
   return true;
@@ -725,6 +1170,7 @@ function familySetShare(on){
   bridge.planFirm = '';
   saveFamilyBridge();
   if(typeof familySelfSoon === 'function') familySelfSoon();
+  void familyGhosts();   // they lose or get their names
   const week = typeof weekSnapshotForExport === 'function' ? weekSnapshotForExport() : null;
   if(week) void familyPublishPlan(week);
 }
@@ -781,13 +1227,57 @@ async function familyRemoveDevice(deviceId){
 // Finished one-off things leave the family calendar after a month.
 function familyClean(){
   const oldest = familyAddDays(familyTodayKey(),-30), marks = familyState().marks;
-  for(const r of familyRecords('item')){
+  for(const r of familyRecords('item','ghost')){
     const item = familyNormalizeItem(r.data), mark = marks[`${item.id}|${item.date}`];
     if(item.repeat === 'once' ? (item.date && (item.by || item.date) < oldest && (item.kind === 'event' || mark && mark.done)) : item.until && item.until < oldest) familyRemove(r.rid);
   }
 }
+// A list put back from a backup is no news for the others: what we share stays as it
+// is by now, done or not.
+function familyRestore(write){
+  let ok = false;
+  _familyApplying = true;
+  try{ ok = write(); }finally{ _familyApplying = false; }
+  if(!ok || !familyBridgeOn()) return ok;
+  const bridge = familyBridge(), today = familyTodayKey(), pid = familyStore().principalId, state = familyState();
+  let data = load();
+  bridge.done = {}; bridge.skip = {};
+  // Something handed to me for a day that is not mine any more, and times the display
+  // gave me then: those are what it says now.
+  const extra = new Set(Object.values(bridge.extra)), ghosts = new Set(state.items.filter(i=>i.ghost && bridge.items[i.id]).map(i=>bridge.items[i.id].hid));
+  const planned = new Set(Object.keys(bridge.at).filter(slot=>!ghosts.has(bridge.at[slot].hid)).map(slot=>`${bridge.at[slot].hid}|${slot.slice(slot.lastIndexOf('|') + 1)}`));
+  bridge.at = {};
+  data = data.filter(h=>!/^fam-.+-\d{8}$/.test(h.hid) || extra.has(h.hid));
+  for(const h of data){ const logs = (h.logs || []).filter(log=>!(planTimed(log) && (log.held || planned.has(`${h.hid}|${familyDayKey(logTime(log))}`)))); if(logs.length !== (h.logs || []).length) h.logs = logs; }
+  for(const item of state.items){
+    // Given away since: it leaves my list again (familyApply).
+    const hid = item.src && item.src.pid === pid ? item.src.hid : `fam-${item.id}`;
+    if(!item.ghost && !bridge.items[item.id] && data.some(x=>x.hid === hid)) bridge.items[item.id] = {hid,skip:[]};
+    const link = bridge.items[item.id], h = link && data.find(x=>x.hid === link.hid);
+    if(link) delete link.own;   // the backup has its own hours
+    if(h && !item.ghost && familyTogether(item,state.members)) h.logs = (h.logs || []).filter(log=>!(planTimed(log) && familyDayKey(logTime(log)) >= today));
+    // Those only I have are told again the way they are now.
+    if(item.ghost && item.src && item.src.pid === pid){ familyDeleteItem(item.id); delete bridge.items[item.id]; continue; }
+    if(h && item.kind === 'job') for(const key of familyTickKeys(item,today)){ const at = familyLocalDone(h,key,item.repeat === 'once'); if(at) bridge.done[`${item.id}|${key}`] = at; }
+    if(h) link.d = familyFromHabit(h);
+  }
+  _familyApplying = true;
+  try{ save(data); }finally{ _familyApplying = false; }
+  saveFamilyBridge();
+  familyApplySoon();
+  return ok;
+}
+// My list with everybody's own hours, for a backup or when I leave.
+function familyOwnList(data){
+  for(const link of Object.values(familyBridge().items)){ const h = link.own && data.find(x=>x.hid === link.hid); if(h) familyOwnHours(h,link.own); }
+  return data;
+}
 // Everything stays on this phone; it just stops being shared.
 function familyBridgeForget(){
+  if(Object.values(familyBridge().items).some(link=>link.own)){
+    _familyApplying = true;
+    try{ save(familyOwnList(load())); }finally{ _familyApplying = false; }
+  }
   _familyBridge = null;
   try{ localStorage.removeItem(FAMILY_BRIDGE_KEY); }catch(_){ }
 }

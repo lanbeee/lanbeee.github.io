@@ -117,7 +117,7 @@ const slot = `dinner|${today}`;
   // Her full day left it out: the one he waits for gets a time all the same.
   const plan = (id,fam)=>({t:'plan',at:at(8,59),days:{[today]:[['job','a','Chores','',600,660,0,'']]},fam}), slot1 = `cut|${today}`, slot2 = `cook|${today}`;
   const st3 = state([{...cut,right:false},cook],{plans:{mum:plan('mum',{}),dad:plan('dad',{[slot2]:[1000,1045,5]})}}), full = {...busy,mum:{[today]:[[540,660,1],[660,720,2]]}}, made = run(st3,full,at(9)).times;
-  assert(made[slot1] && made[slot1][0] === 720 && !made[slot2],'a job somebody waits for is not lost in a full day',made);
+  assert(made[slot1] && made[slot1][0] === 720 && made[slot2][0] === 1000,'a job somebody waits for is not lost in a full day, and he does his when his own plan says',made);
   st3.plans.mum = plan('mum',{[slot1]:[720,750,5]});
   assert(run(st3,full,at(9,10)).times[slot1][0] === 720,'and keeps that time once her planner has it');
   const st4 = state([{...cut,right:false},cook],{plans:{mum:plan('mum',{}),dad:plan('dad',{})}}), pair = run(st4,full,at(9)).times;
@@ -174,5 +174,161 @@ const slot = `dinner|${today}`;
   const phone = {at:10}, desk = {at:99,over:10};
   assert(m.familyPickPlan(phone,desk) === desk && m.familyPickPlan({at:11},desk).at === 11 && m.familyPickPlan(null,desk) === desk,'the screen’s plan counts until the phone sends a new one');
 }
+// ---- done together ----
+{
+  const lunch = {id:'lunch',name:'Lunch',kind:'job',repeat:'weekly',days:all,date:'2026-01-01',duration:45,from:11 * 60,to:16 * 60,who:['dad','mum']}, spot = `lunch|${today}`, tomorrow = m.familyAddDays(today,1), next = `lunch|${tomorrow}`;
+  const busy = {dad:{[today]:[[540,720,1]],[tomorrow]:[[540,720,1]]},mum:{[today]:[[750,780,1]],[tomorrow]:[[750,780,1]]},kid:{}};
+  const st = state([lunch]);
+  let desk = run(st,busy,at(8));
+  assert(desk.times[spot][0] === 780 && desk.times[next][0] === 780,'lunch together goes where both are free',desk.times);
+  const row = find(m.familyDay(st,today,at(8)),'lunch');
+  assert(row.start === 780 && row.loose && /may still move/.test(m.familyRowText(row,st,true)),'the display says it may still move',row);
+  assert(!find(m.familyDay(st,today,at(10,30)),'lunch').loose,'but not from three hours before');
+  const clear = {dad:{},mum:{},kid:{}};
+  desk = run(st,clear,at(8,5));
+  assert(desk.times[spot][0] === 780,'a little better is no reason to tell everyone another time today',desk.times);
+  const plans = {dad:{days:{[today]:[['job','x','X','',780,840,0,'',900]],[tomorrow]:[]},fam:{}}};
+  st.plans = plans;
+  desk = run(st,clear,at(8,10));
+  assert(desk.times[spot][0] === 780,'nor is something that can move itself, when it is this near',desk.times);
+  plans.dad.days[today] = [['job','x','X','',780,840,0,'',-1]];
+  desk = run(st,clear,at(8,10));
+  assert(desk.times[spot][0] < 736,'something that cannot move is, early in the day',desk.times);
+  st.desk = Object.assign({},desk,{times:{[spot]:[780,5]}});
+  desk = run(st,clear,at(10,30));
+  assert(desk.times[spot][0] === 780,'and three hours before nothing like that moves it any more',desk.times);
+  desk = run(st,{dad:{[today]:[[770,830,1]]},mum:{},kid:{}},at(10,30));
+  assert(desk.times[spot][0] !== 780 && !desk.stuck.length,'only when one of them really cannot',desk.times);
+  desk = run(st,{dad:{[today]:[[600,960,1]]},mum:{},kid:{}},at(8));
+  assert(!desk.times[spot] && desk.stuck[0] === spot,'no time at all: said so',desk);
+  assert(/No time suits everyone for Lunch today/.test(m.familyAlertText(st,m.familyDay(st,today,at(8)),at(8),true)),'in words');
+}
+{
+  const lunch = {id:'lunch',name:'Lunch',kind:'job',repeat:'once',date:today,duration:45,who:['dad','mum']}, cook = {id:'cook',name:'Cook',kind:'job',repeat:'once',date:today,duration:60,doers:['mum'],before:'lunch'};
+  const st = state([lunch,cook]);
+  let desk = run(st,{dad:{},mum:{[today]:[[420,720,1]]},kid:{}},at(8));
+  assert(desk.times[`lunch|${today}`][0] >= 780,'it waits for what comes before it',desk.times);
+  const pinned = state([{...lunch,changes:{[today]:{start:1000}}},cook]);
+  desk = run(pinned,free,at(8));
+  assert(desk.times[`lunch|${today}`][0] === 1000 && !find(m.familyDay(pinned,today,at(8)),'lunch').loose,'a time chosen by hand holds',desk.times);
+  // Her phone runs a few minutes ahead of this screen, which planned her day just now.
+  const wash = {id:'wash',name:'Wash',kind:'job',repeat:'once',date:today,duration:30,doers:['mum'],before:'dry',edited:at(8,5)}, dry = {id:'dry',name:'Dry',kind:'job',repeat:'once',date:today,duration:30,doers:['dad'],edited:at(8,5)}, ahead = state([wash,dry]);
+  for(const [id,own] of [['mum','wash'],['dad','dry']]) ahead.plans[id] = {at:at(8),sig:'a.b',days:{[today]:[]},fam:{[`${own}|${today}`]:own === 'wash' ? [600,630,at(8,5)] : [660,690,at(8,5)]}};
+  desk = run(ahead,free,at(8));
+  assert(desk.times[`wash|${today}`] && desk.times[`dry|${today}`],'a clock that runs ahead does not hold up a time for both',desk.times);
+  const st2 = state([lunch]), costs = new Array(288).fill(0).map((_,n)=>n < 180 ? null : n < 200 ? 50 : 0);
+  desk = familyCoordinate(st2,free,at(8),undefined,()=>({at:costs,likes:null,out:[],beside:{}}));
+  assert(desk.times[`lunch|${today}`][0] === 1005,'rain keeps it off, bad weather puts it off',desk.times);
+  desk = familyCoordinate(st2,{dad:{},mum:{[today]:[[420,1200,1]]},kid:{}},at(8),undefined,()=>({at:new Array(288).fill(0),likes:720,out:['mum'],beside:{}}));
+  assert(desk.times[`lunch|${today}`][0] === 720,'one who leaves it out is not waited for, and it goes by the time it is liked',desk.times);
+}
+
+{
+  // Two things at the best moment: whoever was told first keeps it, run after run.
+  const a = {id:'a',name:'A',kind:'job',repeat:'once',date:today,duration:90}, b = {id:'b',name:'B',kind:'job',repeat:'once',date:today,duration:90}, st = state([a,b]);
+  st.desk = {times:{[`b|${today}`]:[720,5],[`a|${today}`]:[1080,5]},starts:{},doers:{},dates:{},gaps:[],stuck:[]};
+  const seen = [];
+  for(let n = 0;n < 4;n++){ const desk = run(st,free,at(8,n * 5)); seen.push([desk.times[`a|${today}`][0],desk.times[`b|${today}`][0]].join()); }
+  assert(new Set(seen).size === 1 && seen[0].endsWith(',720'),'two things done together do not swap places back and forth',seen);
+  const pinned = state([a,{...b,changes:{[today]:{start:500}}}]), desk = run(pinned,free,at(8));
+  assert(desk.times[`b|${today}`][0] === 500 && desk.times[`a|${today}`][0] >= 590,'and nothing takes a time chosen by hand',desk.times);
+}
+
+{
+  // One can be done any time, the other only this morning: the morning goes to that one.
+  const wide = {id:'any',name:'Wide',kind:'job',repeat:'once',date:today,duration:60}, tight = {id:'tight',name:'Tight',kind:'job',repeat:'once',date:today,duration:45};
+  // The place is only open until ten.
+  const open = item=>item.id === 'tight' ? {at:new Array(288).fill(0).map((c,n)=>n >= 108 && n * 5 + 45 <= 600 ? 0 : null),likes:null,out:[],beside:{},bound:true} : null;
+  const st = state([wide,tight]), afternoon = {dad:{[today]:[[600,1080,1]]},mum:{[today]:[[600,1080,1]]},kid:{}};
+  let desk = familyCoordinate(st,afternoon,at(8,55),undefined,open);
+  assert(desk.times[`tight|${today}`] && desk.times[`any|${today}`] && !desk.stuck.length,'what can only be done this morning gets the morning',desk);
+  // But somebody who was told a time that is near is not sent away for it.
+  st.desk = {times:{[`any|${today}`]:[540,5]},starts:{},doers:{},dates:{},gaps:[],stuck:[]};
+  desk = familyCoordinate(st,afternoon,at(8,30),undefined,open);
+  assert(desk.times[`any|${today}`][0] === 540 && desk.stuck[0] === `tight|${today}`,'a time that is near is not given to another',desk);
+}
+
+{
+  // Evening is the only time everybody has: late, but not later than eleven, and it stays.
+  const film = {id:'film',name:'Film',kind:'job',repeat:'once',date:today,duration:90}, st = state([film]), slot = `film|${today}`;
+  const till = end=>({dad:{[today]:[[420,end,1]]},mum:{},kid:{}}), any = ()=>({at:new Array(288).fill(0),likes:null,out:[],beside:{}});
+  let desk = familyCoordinate(st,till(1230),at(8),undefined,any);
+  assert(desk.times[slot] && desk.times[slot][0] === 1230,'late rather than not at all',desk);
+  st.desk = desk;
+  desk = familyCoordinate(st,till(1230),at(8,10),undefined,any);
+  assert(desk.times[slot] && desk.times[slot][0] === 1230,'and it is still there the next time',desk);
+  desk = familyCoordinate(state([film]),till(1320),at(8),undefined,any);
+  assert(!desk.times[slot] && desk.stuck[0] === slot,'but not in the middle of the night',desk);
+}
+
+{
+  // Straight after each other, and one of them has a time chosen by hand.
+  const cook = {id:'cook',name:'Cook',kind:'job',repeat:'once',date:today,duration:60,doers:['mum'],before:'lunch',right:true}, lunch = {id:'lunch',name:'Lunch',kind:'job',repeat:'once',date:today,duration:45,changes:{[today]:{start:1000}}};
+  const desk = run(state([cook,lunch]),free,at(8));
+  assert(desk.times[`lunch|${today}`][0] === 1000 && desk.times[`cook|${today}`][0] === 940,'a time chosen by hand holds for what comes right before it as well',desk.times);
+}
+
+{
+  // Her cooking waits for his shopping: one time for everybody, from their own plans.
+  const shop = {id:'shop',name:'Shop',kind:'job',repeat:'once',date:today,duration:30,doers:['dad'],before:'cook'}, cook = {id:'cook',name:'Cook',kind:'job',repeat:'once',date:today,duration:45,doers:['mum']};
+  const plan = fam=>({t:'plan',at:at(8,59),days:{[today]:[]},fam}), S = `shop|${today}`, C = `cook|${today}`, day = {dad:{},mum:{},kid:{}};
+  const st = state([shop,cook],{plans:{dad:plan({[S]:[1020,1050,5]}),mum:plan({[C]:[1000,1045,5]})}});
+  let desk = run(st,day,at(9));
+  assert(desk.times[S][0] === 1020 && desk.times[C][0] === 1050,'he shops when his plan says, she cooks once he is back',desk.times);
+  st.desk = desk; st.plans.dad = plan({[S]:[900,930,5]});
+  desk = run(st,day,at(9,5));
+  assert(desk.times[S][0] === 1020 && desk.times[C][0] === 1050,'and that stays, whatever a planner thinks of next',desk.times);
+  desk = run(st,{...day,dad:{[today]:[[1000,1100,1]]}},at(9,10));
+  assert(desk.times[S][0] + 30 <= desk.times[C][0] && (desk.times[S][0] >= 1100 || desk.times[S][0] + 30 <= 1000),'until he cannot: then both move, in order',desk.times);
+  const moved = run(state([{...shop,changes:{[today]:{start:1200}}},cook],{plans:st.plans}),day,at(9));
+  assert(moved.times[S][0] === 1200 && moved.times[C][0] >= 1230,'a time he chose himself counts for her too',moved.times);
+}
+
+{
+  // Setting the table is right before dinner, and dinner waits for the shopping too.
+  const table = {id:'table',name:'Table',kind:'job',repeat:'once',date:today,duration:10,doers:['dad'],before:'meal',right:true}, meal = {id:'meal',name:'Meal',kind:'job',repeat:'once',date:today,duration:30,doers:['dad']};
+  const shop = {id:'shop',name:'Shop',kind:'job',repeat:'once',date:today,duration:20,from:1170,to:1190,doers:['mum'],before:'meal'}, desk = run(state([table,meal,shop]),{dad:{},mum:{},kid:{}},at(9));
+  assert(desk.times[`meal|${today}`][0] >= 1190 && desk.times[`table|${today}`][0] === desk.times[`meal|${today}`][0] - 10,'two that go together also wait for a third',desk.times);
+}
+
+{
+  // The bag is packed at eight in the evening, for school at eight the next morning.
+  const daily = {kind:'job',repeat:'weekly',days:all,date:'2026-01-01'};
+  const school = {id:'school',name:'School',...daily,duration:30,from:450,to:510,doers:['dad']}, bag = {id:'bag',name:'Bag',...daily,duration:10,from:1200,to:1260,doers:['mum'],before:'school'};
+  const st = state([school,bag]), desk = run(st,free,at(6)), day = m.familyDay(st,today,at(6)), byId = m.familyIndex(st.items), ctx = m.familyContext(st,at(6));
+  const win = m.familyWindow(st.items[1],today,byId,ctx,null), then = m.familyWindow(st.items[0],today,byId,ctx,null);
+  assert(win.from === 1200 && win.to === 1260 && then.from === 450 && then.to === 510,'both keep their own hours',[win,then]);
+  assert(!desk.stuck.length && !find(day,'bag').before && !find(day,'school').needs.length,'and today\'s school does not wait for tonight\'s bag',desk);
+  const same = state([school,{...bag,from:420,to:480}]), row = find(m.familyDay(same,today,at(6)),'bag');
+  assert(row.before === 'school','packed in the morning it does',row);
+  const once = state([{...school,repeat:'once',date:today},{...bag,repeat:'once',date:today}]);
+  assert(find(m.familyDay(once,today,at(6)),'bag').before === 'school','with no next time it still has to come first');
+}
+{
+  // Anyone may open the oven, but nobody can before seven: straight after it comes the baking.
+  const oven = {id:'oven',name:'Oven',kind:'job',repeat:'once',date:today,duration:10,doers:['any'],before:'bake',right:true}, bake = {id:'bake',name:'Bake',kind:'job',repeat:'once',date:today,duration:30,doers:['dad']};
+  const cells = from=>Array.from({length:288},(_,n)=>n * 5 >= from ? 0 : null), rooms = {oven:{at:cells(1140),likes:null,out:[],beside:{},by:{dad:cells(1200),mum:cells(1140)}},bake:{at:cells(0),likes:null,out:[],beside:{},by:{dad:cells(0)}}};
+  const desk = familyCoordinate(state([oven,bake]),{dad:{},mum:{},kid:{}},at(9),()=>true,item=>rooms[item.id] || null);
+  assert(desk.times[`oven|${today}`][0] === 1140 && desk.times[`bake|${today}`][0] === 1150,'what anyone may do is set for when somebody can',desk.times);
+  // Lunch for all can only be at one: what waits for it is not planned before.
+  const lunch = {id:'lunch',name:'Lunch',kind:'job',repeat:'once',date:today,duration:30,before:'coffee'}, coffee = {id:'coffee',name:'Coffee',kind:'job',repeat:'once',date:today,duration:10,doers:['mum'],before:'',right:false}, cups = {id:'cups',name:'Cups',kind:'job',repeat:'once',date:today,duration:5,doers:['dad'],before:'coffee',right:true};
+  const late = {lunch:{at:cells(780),likes:null,bound:true,out:[],beside:{},by:{dad:cells(780),mum:cells(780),kid:cells(780)}}};
+  const set = familyCoordinate(state([lunch,coffee,cups]),{dad:{},mum:{},kid:{}},at(9),()=>true,item=>late[item.id] || null);
+  assert(set.times[`lunch|${today}`][0] >= 780 && set.times[`coffee|${today}`][0] >= set.times[`lunch|${today}`][0] + 30 && set.times[`cups|${today}`][0] + 5 === set.times[`coffee|${today}`][0],'what waits for something done together is set after it',set.times);
+}
+
+{
+  // He puts the second of two at ten past ten, at ten, with the first still to do.
+  const wash = {id:'wash',name:'Wash',kind:'job',repeat:'once',date:today,duration:30,doers:['dad'],before:'dry',right:true}, dry = {id:'dry',name:'Dry',kind:'job',repeat:'once',date:today,duration:30,doers:['dad'],changes:{[today]:{start:610}}};
+  let desk = run(state([wash,dry]),{dad:{},mum:{},kid:{}},at(10));
+  assert(desk.times[`wash|${today}`][0] >= 600 && desk.times[`dry|${today}`][0] === desk.times[`wash|${today}`][0] + 30,'nothing still to do is set for a time gone by',desk.times);
+  const later = state([wash,{...dry,changes:{[today]:{start:660}}}]);
+  desk = run(later,{dad:{},mum:{},kid:{}},at(10));
+  assert(desk.times[`wash|${today}`][0] === 630 && desk.times[`dry|${today}`][0] === 660,'with time enough it is as he said',desk.times);
+  later.desk = desk;
+  desk = run(later,{dad:{},mum:{},kid:{}},at(10,40));
+  assert(desk.times[`wash|${today}`][0] === 630 && desk.times[`dry|${today}`][0] === 660,'and it stays while he is at it',desk.times);
+}
+
 console.log(`\nfamily-coordinate-test: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

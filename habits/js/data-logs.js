@@ -56,6 +56,7 @@ function planLocationId(log){
 function makePlanLog(ts,opts = {}){
   const entry = {ts,plan:true};
   if(opts.timed)entry.timed = true;
+  if(opts.timed && opts.held)entry.held = true;   // settled by the shared display
   const loc = opts.locationId != null ? String(opts.locationId).trim() : '';
   if(loc)entry.locationId = loc;
   return entry;
@@ -118,6 +119,7 @@ function normalizeLogs(logs){
       if(isPlanLog(log) || (typeof log === 'number' && ts > Date.now())){
         const entry = {ts,plan:true};
         if(isPlanLog(log) && log.timed)entry.timed = true;
+        if(entry.timed && log.held)entry.held = true;
         const locId = isPlanLog(log) ? planLocationId(log) : null;
         if(locId)entry.locationId = locId;
         return entry;

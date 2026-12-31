@@ -508,6 +508,8 @@ function scheduleLinkFlexAllowsDay(h,dayBase,weekday,settings,opts){
   if(isOpportunityHabit(h))return hasPlannedForDay(h,dayBase);
   if(!h || dayBase == null)return false;
   if(h.type === 'zero')return false;
+  // It has its time that day already: a link must not add it a second time.
+  if(!h.breakable && hasTimedPlanForDay(h,dayBase))return false;
   if(typeof habitIsSnoozedOnDay === 'function' ? habitIsSnoozedOnDay(h,dayBase) : (h.snoozedUntil && Date.now() < h.snoozedUntil))return false;
   if(hasDaySchedule(h)){
     const schedule = scheduledDays(h);

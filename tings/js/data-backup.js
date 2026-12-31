@@ -23,7 +23,7 @@ function buildBackup(){
     exportedAt,
     // Phone sync can rebuild its current window, even when the provider IDs
     // or event times change after a reinstall. Keep historical rows and file imports.
-    habits:load().filter(h=>!isPhoneCalendarSnapshotRow(h,today)),
+    habits:(typeof familyOwnList === 'function' ? familyOwnList(load()) : load()).filter(h=>!isPhoneCalendarSnapshotRow(h,today)),
     settings:loadSortSettings(),
     calendarDeviceSourceId:typeof deviceCalendarPreferences==='function' ? deviceCalendarPreferences().sourceId : ''
   };
@@ -62,7 +62,8 @@ function restoreBackup(raw,{keepCalendarHides=true,keepPhoneCalendarCopies=true}
   if(creditHabitId && typeof rebuildCalendarCredits==='function'){
     rebuildCalendarCredits(parsed.habits,creditHabitId,{settings:{...settings,calendarIgnores:normalizeCalendarIgnores(settings.calendarIgnores)},preserveBefore:dayStart(Date.now())});
   }
-  if(!save(parsed.habits))return {ok:false,reason:'Could not save that backup on this device.'};
+  const write = ()=>save(parsed.habits);
+  if(!(typeof familyRestore === 'function' ? familyRestore(write) : write()))return {ok:false,reason:'Could not save that backup on this device.'};
   if(parsed.settings)saveSortSettings(settings);
   // A restore starts a fresh visit session; old native commands cannot credit
   // an occurrence from the restored history. Device evidence stays local.

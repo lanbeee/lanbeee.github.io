@@ -26,12 +26,30 @@ function familySelfItem(h,logs){
   if(h.showOnSharedDisplay === false){ out.name = 'Private'; out.emoji = ''; out.topics = []; }
   return out;
 }
+// Planning needs to know where a hidden thing is and what weather it needs, not what
+// those are called.
+function familySelfHide(data,settings,bridge){
+  const shared = new Set(Object.values(bridge.items).filter(link=>!link.ghost).map(link=>link.hid)), of = h=>[h].concat(h.scheduleOptions || []), seen = {place:new Set(),sky:new Set()}, kept = {place:new Set(),sky:new Set()};
+  for(const h of data){
+    const to = h.showOnSharedDisplay === false && !shared.has(h.hid) ? kept : seen;
+    for(const id of (h.locationIds || []).concat(of(h).map(x=>x.locationId))) if(id) to.place.add(id);
+    for(const x of of(h)) if(x.weatherProfileId) to.sky.add(x.weatherProfileId);
+  }
+  for(const block of settings.blockedTimes || []) if(block && block.locationId) seen.place.add(block.locationId);
+  const hide = (list,on)=>(list || []).map(x=>kept[on].has(x.id) && !seen[on].has(x.id) ? Object.assign({},x,{name:'Private'},x.emoji ? {emoji:''} : {}) : x);
+  settings.locations = hide(settings.locations,'place');
+  for(const place of settings.locations) if(place.weatherProfileId) (place.name === 'Private' ? kept : seen).sky.add(place.weatherProfileId);
+  if(settings.weatherProfiles) settings.weatherProfiles = hide(settings.weatherProfiles,'sky');
+}
 function familySelfParts(){
   const data = load(), settings = JSON.parse(JSON.stringify(loadSortSettings())), bridge = familyBridge(), storage = plannerWorkerStorageSnapshot();
   for(const key of Object.keys(settings)) if(key[0] === '_' || /^(localAssistant|show(?!Due|Planned|Scheduled)|minimalShow|color|font|theme|sound|push|map|reminders|focus$|lastRetention)/.test(key)) delete settings[key];
   settings.locations = (settings.locations || []).map(place=>{ const copy = Object.assign({},place); delete copy.address; delete copy.notes; return copy; });
+  // Nor does what was planned before say what it was.
+  for(const key of Object.keys(storage)) try{ storage[key] = JSON.stringify(JSON.parse(storage[key],(field,value)=>field === 'name' ? undefined : value)); }catch(_){ }
+  familySelfHide(data,settings,bridge);
   const items = {};
-  for(const id of Object.keys(bridge.items)) items[id] = {hid:bridge.items[id].hid,skip:bridge.items[id].skip || []};
+  for(const id of Object.keys(bridge.items)) items[id] = {hid:bridge.items[id].hid,skip:bridge.items[id].skip || [],...(bridge.items[id].own ? {own:bridge.items[id].own} : {})};
   const parts = {main:{settings,storage,order:data.map(h=>h.hid),bridge:{items,extra:bridge.extra,done:bridge.done,skip:bridge.skip,at:bridge.at}}};
   // The plan it goes with, so the screen carries on from it instead of starting over.
   parts.week = bridge.trail || {};

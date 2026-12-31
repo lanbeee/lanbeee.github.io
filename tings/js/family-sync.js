@@ -53,12 +53,12 @@ function familyIsMember(){ const f = familyStore(); return Boolean(f && f.role =
 function onFamilyChange(listener){ _familyListeners.push(listener); }
 function familyNotify(reason){ for(const listener of _familyListeners){ try{ listener(reason); }catch(_){ } } }
 
-function familyRecords(type){
+function familyRecords(...types){
   const f = familyStore(), out = [];
   if(!f) return out;
   for(const rid of Object.keys(f.records)){
     const record = f.records[rid];
-    if(record.data && record.data.t === type) out.push(Object.assign({rid},record));
+    if(record.data && types.indexOf(record.data.t) >= 0) out.push(Object.assign({rid},record));
   }
   return out;
 }
@@ -87,7 +87,7 @@ function familyState(){
   }
   const info = familyRecords('info')[0], desk = familyRecords('desk')[0];
   return _familyStateCache = {
-    members,items:familyAttachDesk(familyRecords('item').map(r=>familyNormalizeItem(r.data)),desk && desk.data),marks,plans,lastDone,
+    members,items:familyAttachDesk(familyRecords('item','ghost').map(r=>familyNormalizeItem(r.data)),desk && desk.data),marks,plans,lastDone,
     desk:desk ? desk.data : null,info:info ? info.data : {}
   };
 }
@@ -104,8 +104,8 @@ function familyPlanIsCurrent(plan,member,state){
   const byId = familyIndex(state.items), own = `p:${member.id}:`;
   for(const rid of Object.keys(f.records)){
     const r = f.records[rid], data = r.data, waiting = Boolean(f.outbox[rid]);
-    if(!data || (data.t !== 'item' && data.t !== 'mark') || (!waiting && (r.writer === member.pid || !(r.updatedAt > (plan.seen || 0))))) continue;
-    const item = data.t === 'item' ? data : byId[data.id];
+    if(!data || (data.t !== 'item' && data.t !== 'ghost' && data.t !== 'mark') || (!waiting && (r.writer === member.pid || !(r.updatedAt > (plan.seen || 0))))) continue;
+    const item = data.t !== 'mark' ? data : byId[data.id];
     if(data.t === 'mark' && String(data.id).indexOf(own) === 0) return false;
     if(item && familyTouches({who:item.who || [],doers:item.doers || []},member.id)) return false;
   }
@@ -153,6 +153,9 @@ function familyMerge(base,mine,theirs){
   for(const field of Object.keys(mine)){
     if(JSON.stringify(mine[field]) !== JSON.stringify(base[field])) out[field] = mine[field];
   }
+  // Taken off here: a ghost that became the real thing stays that. What a newer app
+  // added and this one does not know is not mine to take off.
+  for(const field of ['ghost','rule','times','only','more']) if(field in base && !(field in mine)) delete out[field];
   if(mine.edited || theirs.edited) out.edited = Math.max(mine.edited || 0,theirs.edited || 0);
   return out;
 }
