@@ -40,7 +40,7 @@ const SETTINGS_SEARCH_ALIASES = {
   'theme-mode-seg':'theme dark light system mode',
   'settings-appearance-body':'theme dark light night mode font text size palette color colour sound compact',
   'settings-replica-chrome':'display bar clock sync lock paired screen',
-  'settings-family-body':'family people shared display fridge frame wall tablet screen wife husband partner kids child toddler household calendar chores',
+  'settings-family-body':'family people shared display fridge frame wall tablet screen wife husband partner household calendar chores',
   'settings-agenda-body':'pair tablet sync qr clone second phone mirror',
   'settings-prayer-body':'prayer sunrise sunset dawn dusk salah namaz fajr',
   'setting-prayer-method':'prayer calculation convention method university',

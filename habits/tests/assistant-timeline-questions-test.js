@@ -60,7 +60,9 @@ const NOT_OURS=['next week','the next 2 weeks','plan it for friday','do it next 
     const page=await browser.newPage({serviceWorkers:'block',timezoneId:'America/New_York',locale:'en-US',viewport:{width:320,height:700}});
     page.errors=[];page.on('pageerror',e=>page.errors.push(e.message));
     await page.addInitScript(now=>{
-      if(now){const Real=Date,stamp=new Real(now).getTime();window.Date=class extends Real{constructor(...args){super(...(args.length?args:[stamp]));}static now(){return stamp;}};}
+      if(now){const Real=Date,stamp=new Real(now).getTime();window.Date=class extends Real{constructor(...args){super(...(args.length?args:[stamp]));}static now(){return stamp;}};
+        // The preview planner has a clock of its own; give it the same one.
+        const post=Worker.prototype.postMessage;Worker.prototype.postMessage=function(message,...rest){return post.call(this,message&&message.data&&message.settings?{...message,nowTs:stamp}:message,...rest);};}
       localStorage.setItem('tings_coach_install_v2','done');localStorage.setItem('tings_coach_essentials_v2','done');
     },real?null:NOW);
     await page.goto(BASE);await waitForAssistant(page);

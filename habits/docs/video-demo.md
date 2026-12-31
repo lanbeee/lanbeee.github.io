@@ -59,7 +59,7 @@ Use a few of these as quick inserts or separate short videos. They are proposed 
 | Relatable wish | What Tings can use | Sales line / visual payoff |
 |---|---|---|
 | “I want some daylight after a day indoors.” | A relative sunset window, duration, forecast preferences, calendar reservations | “Give that walk a place before the daylight goes.” |
-| “I'd like to get outside with the kids while it's comfortable.” | Feels-like temperature, rain, wind, UV preferences or limits, eligible windows | “Make room for a good afternoon outside.” |
+| “I'd like to get outside with the family while it's comfortable.” | Feels-like temperature, rain, wind, UV preferences or limits, eligible windows | “Make room for a good afternoon outside.” |
 | “I want to run when it's cooler.” | Relative preference for lower temperature across eligible forecast intervals | “Find a cooler chance to get moving.” |
 | “I'd love a picnic when we get a good weekend.” | A weather-triggered opportunity, weekend eligibility, enough continuous time | “Keep the idea. Let the right conditions bring it into the plan.” |
 | “I want to garden in the morning light.” | Start relative to sunrise, duration, temperature and wind guidance | “A routine that follows the morning.” |

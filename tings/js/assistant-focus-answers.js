@@ -129,7 +129,7 @@ const ASSISTANT_FOCUS_EXPLAIN = [
   {id:'habitVsTask', re:/\b(?:difference|differ) between.{0,40}\b(?:habit|task|event)\b|\bwhat(?:'s| is|s) the difference between (?:a )?(?:habit|task|event)\b|\bhabit(?:,)? task(?:,)? (?:and|or) event\b/i, text:()=>
     'A habit repeats on a rhythm you keep up. A task is one-off with a due date. An event sits at a fixed time, on one date or a weekly series.'},
   {id:'whatIsTings', re:/\bwhat is tings (?:for|about)\b|\bwhat does tings do\b|\bwhat(?:'s| is|s) tings\b/i, text:()=>
-    'Tings is a day planner for habits, tasks, and events: it fits what you need into your real free time. Private by default — everything stays on this device.'},
+    'Tings is a day planner for habits, tasks, and events: it fits what you need into your real free time. Private by default — your list stays on this device unless you turn on sharing.'},
   {id:'swipe', re:/\bswipe\b.{0,40}\b(?:left|right|card)\b|\b(?:left|right) swipe\b|\bswiping\b/i, text:()=>
     'On a home card, swipe right for actions: start a session, plan or log, history (and ask AI). Swipe left for visibility: snooze or show, pin, quiet reminders, remove.'},
   {id:'settingsNav', re:/\b(?:where (?:are|do i find|can i find|do i change)|how do i change) (?:the )?app settings\b|\bapp settings\b|\bwhere(?:'s| is) (?:the )?settings\b/i, text:()=>

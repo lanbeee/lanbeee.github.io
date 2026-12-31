@@ -845,8 +845,8 @@
         progress:p,
         title:phone ? 'Put Tings on your home screen' : 'Install Tings as an app',
         copy:phone
-          ? 'Your browser can install Tings like a real app: its own icon, full screen, no browser bar. Everything you log stays on this device.'
-          : 'Your browser can install Tings as a desktop app with its own window and taskbar icon. Everything you log stays on this device.',
+          ? 'Your browser can install Tings like a real app: its own icon, full screen, no browser bar. No account needed.'
+          : 'Your browser can install Tings as a desktop app with its own window and taskbar icon. No account needed.',
         action:'Install',command:'installNow',later:'Not now',next:'iNext'
       };
     }
@@ -974,7 +974,7 @@
       aAppearance:{title:'Make it comfortable to read',copy:'Pick a color palette, toggle gentle sounds or compact mode, and choose font size and light, dark, or system theme. These change presentation only — never the plan.',target:['#settings-appearance-head'],...(hasReminders ? {action:'Next',next:'aReminders'} : {action:'Finish chapter',command:'chapterDone'}),back:'aDefaults'},
       aReminders:{title:'Reminders are only for commitments',copy:'Turn them on for dated tasks and fixed appointments. Tings does not nag about rhythm habits. Alerts can stay generic, or you can opt in to names, topics, and places in notification text.',target:['#settings-reminders-head'],action:'Finish chapter',command:'chapterDone',back:'aAppearance'},
       aBackup:{title:'Your data lives on this device',copy:'No account, no cloud — backups are the safety net. Export one now; importing replaces everything, and only after you confirm.',target:['#backup-export'],hint:'Tap export',locked:true,back:'aIntro'},
-      aCalendarImport:{title:'Import your calendar',copy:'Import .ics files from Google, Apple, or Outlook, a calendar PDF, or sync phone calendars in the phone app. Everything stays on this device as timed meetings the planner works around; meeting minutes can count toward a habit and all-day events can become tasks.',target:['#settings-calendar-head'],action:'Next',next:'aShare',back:'aBackup'},
+      aCalendarImport:{title:'Import your calendar',copy:'Import .ics files from Google, Apple, or Outlook, a calendar PDF, or sync phone calendars in the phone app. They become timed meetings the planner works around; meeting minutes can count toward a habit and all-day events can become tasks.',target:['#settings-calendar-head'],action:'Next',next:'aShare',back:'aBackup'},
       aShare:{title:'Share a screen, or share one Ting',copy:'Pair a second device by QR as a personal clone (two-way sync), shared items only, or a glance display for a fridge or tablet, and revoke anytime. Or invite one person to track a single Ting separately. Both are encrypted before leaving this device.',target:['#settings-agenda-head'],action:'Next',next:'aCleanup',back:'aCalendarImport'},
       aCleanup:{title:'Keep only what stays useful',copy:'Choose how long completed tasks and habit history remain, or clean now. Reset app settings restores defaults without deleting Tings or entries, and Find in settings searches any option. About → Privacy explains every cloud-up mark; Help and samples are always there too.',target:['#settings-cleanup-head'],action:'Finish chapter',command:'chapterDone',back:'aShare'}
     };

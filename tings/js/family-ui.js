@@ -29,6 +29,7 @@ function syncFamilySettings(){
   $('settings-family-screens').innerHTML = screens.map(d=>`<div class="settings-agenda-device"><div><strong>Shared display</strong><p class="field-hint">${d.lastSeenAt ? `Seen ${householdAgendaAgeLabel(d.lastSeenAt)}` : ''}</p></div><button type="button" class="btn danger-soft" data-family-screen="${familyEsc(d.id)}">remove</button></div>`).join('');
   const share = $('settings-family-share');
   share.setAttribute('aria-pressed',String(familyBridge().share));
+  if(typeof renderFamilyCalendars === 'function') void renderFamilyCalendars();
 }
 
 function familyToast(text){ if(typeof showToast === 'function') showToast(text); }
@@ -61,7 +62,7 @@ function familyAsk(options){
 }
 const familyPersonFields = m=>`<label class="field-label" for="family-name">Name</label><input type="text" id="family-name" maxlength="30" autocomplete="off" value="${familyEsc(m.name)}" />
   <label class="field-label" for="family-emoji">Emoji <span class="field-optional">(optional)</span></label><input type="text" id="family-emoji" class="emoji-input" maxlength="8" placeholder="🙂" autocomplete="off" value="${familyEsc(m.emoji)}" />
-  <div class="topic-chip-row" id="family-care" role="group" aria-label="Grown-up or child">${familyChip('data-care=""',!familyIsChild(m),'grown-up')}${familyChip('data-care="1"',familyIsChild(m),'child')}</div>
+  <div class="topic-chip-row" id="family-care" role="group" aria-label="Jobs and company">${familyChip('data-care=""',!familyIsChild(m),'can do jobs')}${familyChip('data-care="1"',familyIsChild(m),'needs someone with them')}</div>
   <div class="family-colors" role="group" aria-label="Colour">${FAMILY_COLORS.map((c,i)=>`<button type="button" class="${c === m.color ? 'on' : ''}" data-family-color="${c}" style="background:${c}" aria-label="Colour ${i + 1}" aria-pressed="${c === m.color}"></button>`).join('')}</div>`;
 const familyColorClick = event=>{
   const care = event.target.closest('[data-care]');
@@ -111,7 +112,7 @@ async function familyEditPerson(id){
   const f = familyStore(), old = familyState().members.find(m=>m.id === id), m = old || familyNewMember('');
   const mine = old && old.pid === f.principalId, asked = {remove:false};
   const saved = await familyAsk({title:old ? old.name : 'Add a person',ok:old ? 'save' : 'add',
-    html:`${old ? '' : '<p>If they have Tings on a phone or tablet, add that after this. A child needs no device.</p>'}${familyPersonFields(m)}${old && !mine ? '<button type="button" class="mini-text-btn family-danger" data-family-remove>remove from the calendar</button>' : ''}`,
+    html:`${old ? '' : '<p>If they have Tings on a phone or tablet, add that after this. Without a phone, a name is enough.</p>'}${familyPersonFields(m)}${old && !mine ? '<button type="button" class="mini-text-btn family-danger" data-family-remove>remove from the calendar</button>' : ''}`,
     click:event=>{
       familyColorClick(event);
       const remove = event.target.closest('[data-family-remove]');
@@ -245,7 +246,7 @@ function renderFamilySheet(){
     const label = n === 0 ? 'Today' : (n === 1 ? 'Tomorrow' : familyKeyDate(key).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'}));
     html += `<h3 class="family-day">${familyEsc(label)}</h3>${alert ? `<p class="family-alert">${familyEsc(alert)}</p>` : ''}${rows.map(row=>familyCard(row,state,hour24,key,today)).join('')}`;
   }
-  if(!any) html += '<p class="field-hint family-empty">Nothing here yet. Add dinner, a job or your child’s plans.</p>';
+  if(!any) html += '<p class="field-hint family-empty">Nothing here yet. Add dinner, a job or somebody’s plans.</p>';
   $('family-body').innerHTML = html;
 }
 
@@ -326,7 +327,7 @@ function renderFamilyEditor(){
   const alone = it.who.length && it.who.every(id=>{ const m = members.find(x=>x.id === id); return !m || familyIsChild(m); }), free = !job && it.repeat === 'once' && Boolean(it.by);
   if(job || alone || it.doers.length) html += field(job ? 'Who does it' : 'Who takes them',chips('doers',it.doers,(job ? familyChip('data-id="all"',!it.doers.length,'together') : '') + familyChip('data-id="any"',it.doers.indexOf('any') >= 0,'anyone') + familyChip('data-id="auto"',it.doers.indexOf('auto') >= 0,'whoever is free'))
     + (it.doers.length > 1 ? '<p class="field-hint">They take turns, day by day.</p>' : it.doers[0] === 'any' ? `<p class="field-hint">${job ? 'On everyone’s list until one of you does it.' : 'On everyone’s list until one of you takes it.'}</p>`
-      : it.doers[0] === 'auto' ? `<p class="field-hint">${screens ? 'The shared display gives it to the grown-up with the most time.' : 'Needs a shared display to choose. Until then it is on everyone’s list.'}</p>`
+      : it.doers[0] === 'auto' ? `<p class="field-hint">${screens ? 'The shared display gives it to the person with the most time.' : 'Needs a shared display to choose. Until then it is on everyone’s list.'}</p>`
       : group ? `<p class="field-hint">${screens ? 'The shared display finds a time that suits everyone. It may still move, until about three hours before.' : 'Needs a shared display to find a time that suits everyone.'}</p>` : ''));
   if(lost.length) html += `<p class="field-hint">${familyEsc(lost.map(o=>o.name).join(', '))} ${lost.length > 1 ? 'stay' : 'stays'} on your list, and the order is kept.${lost.some(o=>o.shown) ? ' Others see the name and time.' : ''}</p>`;
   const gone = job ? '' : familyKeptText(it,true);
@@ -444,6 +445,8 @@ function bindFamilyUi(){
     syncFamilySettings();
   });
   $('settings-family-share').addEventListener('click',()=>{ familySetShare(!familyBridge().share); syncFamilySettings(); });
+  $('settings-family-calendar-list').addEventListener('click',event=>{ const b = event.target.closest('[data-family-calendar]'); if(b) void toggleFamilyCalendar(b); });
+  $('settings-family-calendar-connect').addEventListener('click',()=>openSettingsSection('settings-calendar-head'));
   $('settings-family-leave').addEventListener('click',async()=>{
     const last = !familyState().members.some(m=>m.pid && m.pid !== familyStore().principalId);
     if(!window.confirm(last ? 'Delete the shared calendar? Your own copies stay on this phone, and any screen stops.' : 'Leave the shared calendar? Your copies stay on this phone but stop matching.')) return;
@@ -549,7 +552,7 @@ function syncFamilyDetail(h){
   if(!button) return;
   button.hidden = !h || !familyBridgeOn() || !familyMe();
   const id = button.hidden || familyOnlyMine(h.hid) ? '' : familyItemIdOf(h.hid);
-  button.querySelector('span').textContent = id ? 'shared calendar details' : 'add to shared calendar';
+  button.querySelector('span').textContent = id ? 'shared calendar details' : h && h.source === 'device' ? 'choose who it is for' : 'add to shared calendar';
   const own = document.querySelector('.detail-shared-display-control');
   if(own) own.hidden = !(familyIsMember() && familyBridge().share && !id);
 }

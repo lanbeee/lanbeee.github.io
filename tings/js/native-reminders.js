@@ -1062,8 +1062,8 @@ function nativeBackgroundSnapshot(){
   }
   // Last-refresh display text is not a planner input.
   if(typeof deviceCalendarPreferences==='function'){
-    const {enabled,calendarIds,sourceId,adoptLegacy}=deviceCalendarPreferences({ensureSourceId:true});
-    storage.tings_device_calendars_v1=JSON.stringify({enabled,calendarIds,sourceId,adoptLegacy});
+    const {enabled,calendarIds,sourceId,adoptLegacy,sharedIds}=deviceCalendarPreferences({ensureSourceId:true});
+    storage.tings_device_calendars_v1=JSON.stringify({enabled,calendarIds,sourceId,adoptLegacy,sharedIds});
   }
   const data=load(),mounted=typeof _homeRenderedWeek !== 'undefined' ? _homeRenderedWeek : null;
   // Memoized future days are safe only when this agenda matches saved inputs.
@@ -1111,7 +1111,7 @@ function nativeBackgroundSnapshotKey(){
     JSON.stringify(loadTodaySuggested()),
     JSON.stringify(prefs.items||{}),
     typeof deviceCalendarPreferences==='function'
-      ? JSON.stringify([deviceCalendarPreferences().enabled,deviceCalendarPreferences().calendarIds,deviceCalendarStyles()]) : '',
+      ? JSON.stringify([deviceCalendarPreferences().enabled,deviceCalendarPreferences().calendarIds,deviceCalendarPreferences().sharedIds,deviceCalendarStyles()]) : '',
     typeof _optimizerHomeReadyDirtyKey!=='undefined'?_optimizerHomeReadyDirtyKey:'',
     sortSettings?._weatherContext?.revision||'',
     mounted && typeof homeAgendaPlanSignature==='function'?homeAgendaPlanSignature(mounted,data):''

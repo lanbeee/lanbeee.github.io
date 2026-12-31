@@ -1156,9 +1156,9 @@
       <div class="about-hero privacy-hero">
         <span class="privacy-hero-icon" aria-hidden="true"><i class="ti ti-shield-lock"></i></span>
         <div>
-          <span class="sheet-eyebrow">stays on this device</span>
+          <span class="sheet-eyebrow">your data</span>
           <p class="sheet-title">Privacy</p>
-          <p class="about-copy">Open source, no account. Your data stays on this device.</p>
+          <p class="about-copy">Open source, no account. Your list stays on this device unless you turn on sharing.</p>
         </div>
         <button type="button" class="icon-btn about-hero-close" id="privacy-head-close" aria-label="close privacy"><i class="ti ti-x" aria-hidden="true"></i></button>
       </div>
@@ -1717,7 +1717,7 @@
             <span data-ui-leave="family"></span>
           </div>
           <div class="settings-collapse-body" id="settings-family-body" hidden>
-            <div data-settings-help-title="how it works" data-settings-help-id="settings-family-help"><p class="field-hint">Everyone keeps their own Tings. Shared items appear in the plan of whoever they concern, and on a screen at home. Tick something on a phone or on the screen and it is done everywhere. An old Android tablet or photo frame works as the screen. It keeps planning for weeks without the phones: dinner waits for dinner prep, and a job for “whoever is free” goes to someone with time. A child can have Tings on their own tablet, or just a name here.</p><p class="field-hint">Your phone tells the others when you are busy, never with what. With “show my own plans” on, they see your plans too, and the screen gets your list so it can plan your day while your phone is off, without your notes, links and addresses. Items you hide from shared screens stay hidden. Everything is encrypted before it leaves your phone.</p></div>
+            <div data-settings-help-title="how it works" data-settings-help-id="settings-family-help"><p class="field-hint">Everyone keeps their own Tings. Shared items appear in the plan of whoever they concern, and on a screen at home. Tick something on a phone or on the screen and it is done everywhere. An old Android tablet or photo frame works as the screen. It keeps planning for weeks without the phones: dinner waits for dinner prep, and a job for “whoever is free” goes to someone with time. Someone without a phone can be on it too, with just a name.</p><p class="field-hint">Your phone tells the others when you are busy, never with what. With “show my own plans” on, they see your plans too, and the screen gets your list so it can plan your day while your phone is off, without your notes, links and addresses. Items you hide from shared screens stay hidden. Everything is encrypted before it leaves your phone.</p></div>
             <div id="settings-family-empty">
               <p class="field-hint">One calendar for everyone, on your phones and on a screen at home.</p>
               <div class="btn-row" style="flex-wrap:wrap">
@@ -1733,6 +1733,12 @@
               <div id="settings-family-screens"></div>
               <button type="button" class="btn" id="settings-family-scan"><i class="ti ti-scan" aria-hidden="true"></i> add a phone or screen</button>
               <button type="button" class="setting-toggle setting-switch compact-toggle" id="settings-family-share" aria-pressed="false"><span>show my own plans to everyone on it</span><span class="switch-ui" aria-hidden="true"></span></button>
+              <div id="settings-family-calendars" hidden>
+                <p class="settings-sublabel">events from my phone calendar</p>
+                <p class="field-hint" id="settings-family-calendar-hint">Off: the others see only that you are busy. On: everyone on it sees event names and times.</p>
+                <div id="settings-family-calendar-list"></div>
+                <button type="button" class="mini-text-btn" id="settings-family-calendar-connect">connect my phone calendar</button>
+              </div>
               <p class="field-hint" id="settings-family-status" role="status"></p>
               <button type="button" class="mini-text-btn family-danger" id="settings-family-leave">leave shared calendar</button>
             </div>

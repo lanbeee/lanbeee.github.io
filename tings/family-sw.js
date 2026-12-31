@@ -1,6 +1,6 @@
 // Keeps the small family screen working in a browser without the internet.
 // It covers only that page; the main app has its own service worker.
-const CACHE = 'tings-family-v12';
+const CACHE = 'tings-family-v13';
 const FILES = ['./family-display.html','./css/family-display.css','./js/config.js','./js/share-crypto.js','./js/share-live.js','./js/share-client.js',
   './js/family-model.js','./js/family-sync.js','./js/family-scene.js','./js/family-display.js','./lib/js/qrcode-generator.js','./favicon.svg',
   // The planner, for when phones are away.

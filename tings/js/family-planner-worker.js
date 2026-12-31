@@ -71,6 +71,17 @@ function deskStandIn(member,state,phonePlan){
   return {data,settings:data.length ? {blockedTimes:[]} : {},bridge:{},storage:{},updated:0,version:'none'};
 }
 
+// Phone calendar events they do show keep their names in the plan made here.
+function deskKeepEvents(plan,phonePlan){
+  plan.defs = phonePlan.defs || [];
+  for(const key of Object.keys(plan.days)){
+    const told = phonePlan.days && phonePlan.days[key];
+    const cells = told ? told.filter(c=>c[0] !== 'busy' && c[0] !== 'gap')
+      : plan.defs.filter(d=>d.kind === 'event' && d.date === key).map(d=>['event',d.id,d.name,d.emoji || '',d.start,Math.min(1440,d.start + d.duration),0,'']);
+    plan.days[key] = plan.days[key].concat(cells);
+  }
+}
+
 // Puts one person's things in place of the last person's, then brings them up
 // to date the way their phone would.
 function deskOpen(member,self,weather,share){
@@ -395,6 +406,7 @@ async function familyDeskRun(message){
     weather[`${kept}|before`] = mine || null;
     weather[kept] = Object.assign(familyTrail(week,load(),plan.at),{later:prior.later});
     delete plan.seen; delete plan.desk;
+    if(!selves[job.m.id] && job.phone) deskKeepEvents(plan,job.phone.data);
     if(!job.rid) job.rid = await familyRecordId(`deskplan|${job.m.id}`);
     _family.principalId = me;
     put(job.rid,plan);

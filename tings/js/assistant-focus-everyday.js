@@ -1634,8 +1634,8 @@ function assistantEverydayRules(t, ctx, flags, raw){
     const board = '(?:shared|family|kitchen|kiosk|wall)(?: (?:display|screen|board|view|tablet|calendar))?';
     if(is(`(?:hide|remove|take|keep)(?: ${IT})?(?: (?:from|off|off of))?(?: the| our)? ${board}|(?:don't|do not|stop) show(?:ing)?(?: ${IT})? on(?: the| our)? ${board}|not on(?: the| our)? ${board}|(?:keep|make) ${IT} private|private`))return set('sharedDisplay', 'hidden');
     if(is(`(?:show|put|add|display|include)(?: ${IT})? (?:on|to|in)(?: the| our)? ${board}`))return set('sharedDisplay', kind === 'event' || record.allowSharedDisplayCompletion === false ? 'view' : 'complete');
-    if(is(`(?:people|others|everyone|anyone|the family|they|my family|the kids)(?: can| should(?: be able to)?)? (?:only )?(?:see|view)(?: ${IT})?(?: only)?(?:,? but (?:not|can't|cannot|shouldn't|don't let them) (?:check|mark|complete|tick|change|finish|log)(?: ${IT})?(?: off| (?:as )?(?:done|complete))?| (?:on|only on)(?: the| our)? ${board})?|(?:view|see|read)[- ]only(?: on(?: the| our)? ${board})?`))return set('sharedDisplay', 'view');
-    if(kind !== 'event' && is(`(?:(?:let|allow) )?(?:people|others|everyone|anyone|the family|them|my family|the kids)(?: can| to)? (?:check|mark|complete|tick|finish)(?: ${IT})?(?: off| (?:as )?(?:done|complete))(?: (?:on|from)(?: the| our)? ${board})?`))return set('sharedDisplay', 'complete');
+    if(is(`(?:people|others|everyone|anyone|the family|they|my family)(?: can| should(?: be able to)?)? (?:only )?(?:see|view)(?: ${IT})?(?: only)?(?:,? but (?:not|can't|cannot|shouldn't|don't let them) (?:check|mark|complete|tick|change|finish|log)(?: ${IT})?(?: off| (?:as )?(?:done|complete))?| (?:on|only on)(?: the| our)? ${board})?|(?:view|see|read)[- ]only(?: on(?: the| our)? ${board})?`))return set('sharedDisplay', 'view');
+    if(kind !== 'event' && is(`(?:(?:let|allow) )?(?:people|others|everyone|anyone|the family|them|my family)(?: can| to)? (?:check|mark|complete|tick|finish)(?: ${IT})?(?: off| (?:as )?(?:done|complete))(?: (?:on|from)(?: the| our)? ${board})?`))return set('sharedDisplay', 'complete');
   }
 
   return assistantEverydayEventRules(t, ctx, flags) || assistantEverydayReminderRules(t, ctx, native) || null;
@@ -2662,7 +2662,7 @@ function assistantEverydayRephrase(raw, ctx){
     to(`(?:go|be|run|have ${IT}) (up to|at most) (.+ days?) (late|early)`, '$1 $2 $3');
     to(`(?:i'm |i am )?(?:taking|take|having|have|need|want) (.+?) off(?: (?:from|of) (?:${IT}|the .+))?`, (all, span) => new RegExp(`^(?:an?|${N}|(?:a )?couple(?: of)?|(?:a )?few) (?:days?|weeks?|months?)$`).test(span) ? `snooze it for ${span}` : all);
     to(`(?:the |my |our )?[\\w']+(?:'s| is| will be) (?:closed|shut|unavailable|under (?:construction|renovation|repair)|out of order|broken) (until|till|til|for) (.+)`, 'snooze it $1 $2');
-    to(`let (people|others|everyone|anyone|the family|them|my family|the kids|my \\w+) (.+)`, '$1 can $2');
+    to(`let (people|others|everyone|anyone|the family|them|my family|my \\w+) (.+)`, '$1 can $2');
     to(`(?:don't|do not|stop|no longer) (?:depend|depending|wait|waiting|rely|relying|base ${IT}) (?:on|for) (.+)`, 'unlink it from $1');
     to(`(?:don't let me|make sure i don't|help me not) forget(?: (?:${IT}|about ${IT}|to do ${IT}))?`, 'set a reminder');
     const swap = t.match(/^(?:forget|never ?mind|scrap|ditch|lose|no more) (?:about )?(?:the |my )?(.+?)(?:,| and| -)? (any ?where.*|at .+|do .+|use .+|go .+)$/);

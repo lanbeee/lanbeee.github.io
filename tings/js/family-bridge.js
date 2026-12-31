@@ -822,7 +822,10 @@ function familyCrosses(item,me,state){
   return !familyIsMine(item,me) || item.kind === 'job' && item.doers.some(id=>id !== me)
     || Object.values(state.marks).some(m=>m.id === item.id && m.doer && m.doer !== me && !m.done && m.key >= familyAddDays(familyTodayKey(),-1));
 }
-function familyGhostSight(h){ return h.showOnSharedDisplay === false || !familyBridge().share ? 2 : h.allowSharedDisplayCompletion === false ? 3 : 1; }
+// Whether the others see the name of something that is only mine: all of it when I
+// show my own plans, and phone calendar events I chose to show in any case.
+function familyShows(h){ return h.showOnSharedDisplay !== false && (Boolean(familyBridge().share) || h.source === 'device'); }
+function familyGhostSight(h){ return !familyShows(h) ? 2 : h.allowSharedDisplayCompletion === false ? 3 : 1; }
 function familyGhostName(h,ghost){ return ghost === 2 ? {name:'something else',emoji:''} : {name:h.name,emoji:h.emoji || ''}; }
 let _familyGhosting = false;
 async function familyGhosts(){
@@ -923,7 +926,7 @@ async function familyShareHabit(h,fields){
 function familyOwnOf(state){
   return state.members.map(member=>{
     const plan = state.plans[member.id];
-    return {member,items:!plan || !member.pid ? [] : (plan.defs || []).concat(plan.open || []).filter(d=>d.id && !state.items.some(i=>i.src && i.src.pid === member.pid && i.src.hid === d.id))};
+    return {member,items:!plan || !member.pid ? [] : (plan.defs || []).concat(plan.open || []).filter(d=>d.id && String(d.id).indexOf('device:') !== 0 && !state.items.some(i=>i.src && i.src.pid === member.pid && i.src.hid === d.id))};
   }).filter(own=>own.items.length);
 }
 // One person's own thing becomes a family item that is still theirs to do. Their
@@ -1066,13 +1069,13 @@ function familyBuildPlan(week,data){
         if(!fam[slot] && item && slot.slice(slot.lastIndexOf('|') + 1) <= key) fam[slot] = [from,to,familyEditedAt(item,byId)].concat(till.slice(0,2));
         continue;
       }
-      if(!bridge.share) continue;
+      if(!bridge.share && !familyShows(h)) continue;
       // Not shown, but it takes its time in between the others.
       if(h.showOnSharedDisplay === false){ if(till.length && !isEventItem(h) && !completedOnDay(h,day.dayBase)) cells.push(['gap',`g${cells.length}`,'','',from,to,0,'',...till]); continue; }
       const event = isEventItem(h), canDone = !event && h.type !== 'zero' && h.allowSharedDisplayCompletion !== false;
       const id = seen[h.hid] ? `${h.hid}~${seen[h.hid]}` : h.hid;
       seen[h.hid] = (seen[h.hid] || 0) + 1;
-      cells.push([event ? 'event' : 'job',id,familyText(h.name,60),h.emoji || '',from,to,(completedOnDay(h,day.dayBase) ? 1 : 0) | (canDone && id === h.hid ? 2 : 0) | (h.type === 'task' && !event ? 4 : 0),''].concat(event ? [] : till));
+      cells.push([event ? 'event' : 'job',id,familyText(h.name,60),h.emoji || '',from,to,(completedOnDay(h,day.dayBase) ? 1 : 0) | (canDone && id === h.hid ? 2 : 0) | (h.type === 'task' && !event && h.source !== 'device' ? 4 : 0),''].concat(event ? [] : till));
     }
     // What I already did today stays on the list, ticked.
     if(bridge.share && key === familyTodayKey()) for(const h of data){
@@ -1088,8 +1091,12 @@ function familyBuildPlan(week,data){
   const defs = !bridge.share ? [] : data.filter(h=>!items[h.hid] && !extras[h.hid] && h.showOnSharedDisplay !== false && (h.appointment || (h.type === 'keepup' && h.repeatMode !== 'opportunity'))
     && !(h.appointment && h.appointment.repeat === 'once' && h.appointment.startDate < familyTodayKey())).slice(0,80)
     .map(h=>Object.assign(lean(familyFromHabit(h)),{t:'item',id:h.hid,times:familyRuleTimes(h),last:h.lastLog ? familyDayKey(h.lastLog) : ''}));
+  // Events from my phone calendar, for the days after the ones above.
+  for(const h of data.filter(h=>h.source === 'device' && Number.isFinite(h.eventTime) && familyShows(h) && !items[h.hid] && !extras[h.hid] && familyDayKey(h.eventTime) >= today && !(typeof isCalendarIgnored === 'function' && isCalendarIgnored(h,settings)))
+    .sort((a,b)=>a.eventTime - b.eventTime || (a.hid < b.hid ? -1 : 1)).slice(0,60))
+    defs.push(Object.assign(lean(familyFromHabit(h)),{t:'item',id:h.hid,kind:'event',date:familyDayKey(h.eventTime),start:familyMinuteOf(h.eventTime),from:null,to:null}));
   // Things still to do once, so somebody can put theirs before or after mine.
-  const open = !bridge.share ? [] : data.filter(h=>h.type === 'task' && !h.appointment && !isTaskDone(h) && !items[h.hid] && !extras[h.hid] && h.showOnSharedDisplay !== false).slice(0,60)
+  const open = !bridge.share ? [] : data.filter(h=>h.type === 'task' && h.source !== 'device' && !h.appointment && !isTaskDone(h) && !items[h.hid] && !extras[h.hid] && h.showOnSharedDisplay !== false).slice(0,60)
     .map(h=>Object.assign(lean(familyFromHabit(h)),{t:'item',id:h.hid}));
   const me = familyMe();
   return {t:'plan',at:Date.now(),days,fam,defs,open,busy:familyBusy(data,settings,week,FAMILY_DAYS),seen:familyStore().seen || 0,desk:me ? familyDeskFor(state,me.id) : ''};
@@ -1167,7 +1174,11 @@ async function familyPublishPlan(week){
 function familySetShare(on){
   const bridge = familyBridge();
   bridge.share = Boolean(on);
-  bridge.planFirm = '';
+  familyShowsChanged();
+}
+// What the others may see of mine is different now: tell them at once.
+function familyShowsChanged(){
+  familyBridge().planFirm = '';
   saveFamilyBridge();
   if(typeof familySelfSoon === 'function') familySelfSoon();
   void familyGhosts();   // they lose or get their names
@@ -1280,6 +1291,7 @@ function familyBridgeForget(){
   }
   _familyBridge = null;
   try{ localStorage.removeItem(FAMILY_BRIDGE_KEY); }catch(_){ }
+  if(typeof forgetDeviceCalendarSharing === 'function') forgetDeviceCalendarSharing();
 }
 
 function startFamilyBridge(){

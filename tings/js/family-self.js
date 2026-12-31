@@ -57,6 +57,8 @@ function familySelfParts(){
   for(const h of data){
     const own = Object.assign({},h);
     for(const field of FAMILY_SELF_KEPT_HERE) delete own[field];
+    // A phone calendar event that is shown stays an event on the screen.
+    if(h.source === 'device' && h.showOnSharedDisplay !== false) own.source = 'device';
     parts[`h${parseInt(familySelfHash(h.hid),36) % FAMILY_SELF_BUCKETS}`].push(own);
   }
   return parts;

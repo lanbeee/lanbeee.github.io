@@ -404,9 +404,14 @@ async function chooseOption(page,selector){
     assert(await page.evaluate(()=>localStorage.getItem('tings_v2')) === saved,'display changes do not rewrite habits');
     await setOptionsOpen(page,false);
 
-    // Existing rows always open their own editor; returning restores focus.
-    const event = page.locator('#week-view-body [data-wv-event]').first();
-    const eventId = await event.getAttribute('data-wv-event');
+    // Existing rows open their own editor; returning restores focus. A row too
+    // short to show its done mark opens the quick menu instead, and which rows
+    // are short depends on the time of day.
+    const eventId = await page.evaluate(()=>[...document.querySelectorAll('#week-view-body [data-wv-event]')].find(el=>{
+      const mark = el.parentElement.querySelector('[data-wv-done]');
+      return !mark || mark.getClientRects().length;
+    })?.dataset.wvEvent);
+    const event = page.locator(`#week-view-body [data-wv-event="${eventId}"]`).first();
     await event.click();
     await page.waitForFunction(()=>document.querySelector('#detail-sheet').classList.contains('open') || document.querySelector('.pane-detail')?.dataset.activeSheet === 'detail-sheet');
     assert(await page.evaluate(()=>document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('.sheet-wrap')?.id === 'detail-sheet'),'habit/event detail paints above the calendar');

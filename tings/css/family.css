@@ -78,6 +78,8 @@ body.native-ios[data-pane-count="1"] #family-sheet{inset:0;height:100%;backgroun
 .family-dialog .agenda-pair-approval-card{max-height:calc(var(--keyboard-viewport-bottom,100dvh) - 40px);overflow-y:auto;}
 .family-dialog{bottom:auto;height:var(--keyboard-viewport-bottom,100dvh);}
 .family-dialog input[type=text]:not(#family-code){font:inherit;font-size:16px;min-height:48px;letter-spacing:normal;text-align:start;border-color:var(--border);}
+#family-dialog-body p + p{margin-top:10px;}
+#family-dialog-body:not(:has(input,button)){margin-bottom:14px;}
 .family-colors{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;}
 .family-colors button{width:44px;height:44px;border-radius:50%;border:4px solid var(--bg);box-shadow:0 0 0 1px var(--border);}
 .family-colors button.on{box-shadow:0 0 0 3px var(--text);}

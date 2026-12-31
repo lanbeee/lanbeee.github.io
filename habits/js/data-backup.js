@@ -56,6 +56,8 @@ function restoreBackup(raw,{keepCalendarHides=true,keepPhoneCalendarCopies=true}
     const today=dayStart(Date.now());
     parsed.habits=parsed.habits.filter(h=>!isPhoneCalendarSnapshotRow(h,today));
   }
+  // Which phone events a shared calendar shows is chosen again on this phone.
+  for(const h of parsed.habits)if(h.source==='device')h.showOnSharedDisplay=false;
   const settings=parsed.settings ? {...parsed.settings} : loadSortSettings();
   if(parsed.settings && !keepCalendarHides)settings.calendarIgnores=normalizeCalendarIgnores(settings.calendarIgnores).filter(r=>r.scope==='item');
   const creditHabitId=cleanHabitId(settings.calendarCreditHabitId);
