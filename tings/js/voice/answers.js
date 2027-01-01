@@ -376,15 +376,16 @@ export function answerOverdue(context,kinds=[]){
 }
 // "What did I do yesterday?" Null when the question is something else.
 export function answerDone(q,context){
-  const said=q.match(new RegExp(`^(?:how did i do|(?:what|which|how many)(?: all| (task|habit|thing|item)s?)? (?:did|have) i (?:already )?(?:do|done|finish|finished|complete|completed|get done|got done|gotten done|accomplish|accomplished))(?: so far)?(?: (${PAST_DAY}|this week))?(?: so far)?$`));
+  const said=q.match(new RegExp(`^(?:how did i do|(?:what|which|how many)(?: all| (task|habit|thing|item)s?)? (?:did|have) i (?:already )?(?:do|done|finish|finished|complete|completed|get done|got done|gotten done|accomplish|accomplished))(?: so far)?(?: (?:(?:in|over|during|for|on) )?(${PAST_DAY}|this week|(?:the )?(?:last|past) (?:week|weekend|(?:\\d+|two|three|four|five|six|seven|few|couple of) days)|(?:the|this) weekend))?(?: so far)?$`));
   if(!said || !said[2] && /^how did/.test(q))return null;
   const kind=/task|habit/.test(said[1]) ? said[1] : null;
-  const today=assistantDayBase(context.now), when=said[2] || 'today', week=/week/.test(when);
+  const today=assistantDayBase(context.now), when=said[2] || 'today', count=when.match(/(\w+|couple of) days$/)?.[1], span=count && ({two:2,three:3,four:4,five:5,six:6,seven:7,few:3,'couple of':2}[count] || Number(count));
+  const weekday=(new Date(today).getDay()+6)%7, ended=/weekend/.test(when) ? [weekday>4 ? weekday-5 : weekday+2,weekday>4 ? -1 : weekday] : when==='last week' ? [weekday+7,weekday] : null, week=!ended && /week/.test(when);
   const name=when.match(/\b(sun|mon|tues|wednes|thurs|fri|satur)day$/)?.[1];
   const back=name ? (new Date(today).getDay()-['sun','mon','tues','wednes','thurs','fri','satur'].indexOf(name)+7)%7 || 7 : /yesterday|last night/.test(when) ? 1 : 0;
-  const from=assistantAddCalendarDays(today,week ? -6 : -back), end=week ? context.now+1 : assistantAddCalendarDays(from,1);
+  const from=assistantAddCalendarDays(today,ended ? -ended[0] : span ? 1-span : week ? -6 : -back), end=ended ? Math.min(context.now+1,assistantAddCalendarDays(today,-ended[1])) : week || span ? context.now+1 : assistantAddCalendarDays(from,1);
   const names=speakable(context.data).filter(row=>!isEventItem(row.habit) && (!kind || kindOf(row)===kind) && doneLogs(row.habit).some(ts=>ts>=from && ts<end)).map(row=>row.name);
-  const label=week ? 'in the last 7 days' : back===0 ? 'today' : back===1 ? 'yesterday' : 'on '+new Date(from).toLocaleDateString('en-US',{weekday:'long'});
+  const label=ended ? /weekend/.test(when) ? weekday>4 ? 'this weekend' : 'last weekend' : 'last week' : span ? `in the last ${span} days` : week ? 'in the last 7 days' : back===0 ? 'today' : back===1 ? 'yesterday' : 'on '+new Date(from).toLocaleDateString('en-US',{weekday:'long'});
   return names.length ? sentence(label)+' you did '+sayList(names.slice(0,8).concat(names.length>8 ? [(names.length-8)+' more'] : []))+'.' : 'Nothing is marked done '+label+'.';
 }
 const doneToday=context=>speakable(context.data).filter(row=>!isEventItem(row.habit)

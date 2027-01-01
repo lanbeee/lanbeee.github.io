@@ -3,11 +3,11 @@
 // no wait, two thirty"). Taking these out first keeps every reader simple.
 import {phrases, tidy} from './words.js';
 
-const {DAY,PART,CLOCK_ANY,CLOCK_SURE,MANY}=phrases;
+const {DAY,PART,CLOCK_ANY,CLOCK_SURE,MANY,MONTH}=phrases;
 const COMMAND='add|put|throw|stick|pencil|write|note|jot|create|make|set|start|schedule|book|block|plan|remind|move|push|pull|slide|shift|bump|bring|switch|swap|turn|change|update|adjust|fix|edit|rename|call|reschedule|postpone|delay|extend|shorten|lengthen|cut|reduce|increase|decrease|raise|lower|mark|tick|check|cross|log|record|skip|cancel|delete|remove|drop|scrap|get rid|take|clear|hide|snooze|pause|stop|resume|pin|unpin|tag|file|label|give|let|undo|open|show|tell|read|list|find|search|run|walk|pull up|bring up|look|switch to|go';
 // These are never errands of their own, so "I need to push the report" means it.
 const EDITS='add|create|move|push|slide|shift|bump|reschedule|postpone|rename|mark|snooze|skip|hide|extend|shorten|undo|delete';
-const SOUND=/^(?:(?:yo|u+h+|u+m+|er+m*|h+m+|oh|ah|aw|well|alright|all right|listen|look|gosh|oops|whoops)[, ]+)+(?=\S)/i;
+const SOUND=/^(?:(?:yo|u+h+|u+m+|er+m*|h+m+|oh|ah|aw|well|alright|all right|listen|look(?! (?:at|for|up|into|over|after|through|around)\b)|gosh|oops|whoops)[, ]+)+(?=\S)/i;
 const ASKING=new RegExp(`^(?:(?:can|could|would|will) (?:you|we) (?:(?:please|just|maybe|possibly|also|help me) )*|(?:would|do) you mind |i(?:'d| would) like you to (?:please )?|i (?:just )?(?:want|need) you to (?:please )?|go ahead and |please (?:just |can you |could you )?|just |i(?:'d like| would like| (?:just )?want| (?:just )?need) to (?=(?:${EDITS})\\b))(?=(?:${COMMAND})\\b)`,'i');
 // "I think I need to push the report": said aloud, and meant.
 const THINK=new RegExp(`^(?:i think |i guess |i suppose )(?:i(?:'ll| will| should|'d better| need to| have to| want to)|we (?:should|need to|have to)|let's) (?=(?:${EDITS})\\b)`,'i');
@@ -31,6 +31,34 @@ function corrected(text){
   return out;
 }
 
+// A day that has been. Every reader knows "yesterday", "on Monday" and "9 days
+// ago", so the other ways to say when something was done become one of those.
+const WEEK=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const COUNT=['','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen'];
+const BEEN=`(?:yesterday|last night|\\d+ days ago|(?:on |last |on last )?(?:${WEEK.join('|')}))`;
+const REPORTS=/^(?:(?:i|we)(?:'ve| have)? (?!need\b|want\b|have\b|had to\b|will\b|would\b|should\b|must\b|can\b|could\b|plan\b|(?:an?|the|my|some|no|to|got)\b)|(?:it|that|this) was |(?:the )?last |(?:did|done|finished|completed) |(?:mark|log|record) )/i;
+export function pastDay(text,now=Date.now()){
+  const ago=days=>days===1 ? 'yesterday' : days+' days ago';
+  let out=text.replace(/\b(?:(?:a )?couple(?: of)? days ago|(?:the )?day before yesterday)$/i,'2 days ago').replace(/\b(?:an?|one) days? ago$/i,'yesterday').replace(/\b(?:an?|one) week ago(?: today)?$/i,'7 days ago')
+    .replace(new RegExp(`\\b(${COUNT.slice(2).join('|')}) days ago$`,'i'),(all,count)=>COUNT.indexOf(count.toLowerCase())+' days ago').replace(/\b(?:2|two) weeks ago$/i,'14 days ago');
+  const today=assistantDayBase(now), back=out.match(/ (\d+) days ago$/);
+  // "What did I do 2 days ago" has an answer by weekday.
+  if(back && back[1]>1 && back[1]<7 && /^(?:what|which|how|was|were|has|(?:did|have) (?:i|we|you)) /i.test(out))return out.slice(0,back.index)+' on '+WEEK[new Date(assistantAddCalendarDays(today,-back[1])).getDay()];
+  if(!REPORTS.test(out))return out;
+  out=out.replace(/ earlier(?: today)?$/i,' today')
+    // Said on a Wednesday, last Wednesday is a week ago.
+    .replace(new RegExp(` (?:on )?last ${WEEK[new Date(today).getDay()]}$`,'i'),' 7 days ago')
+    .replace(new RegExp(` on (?:the )?(${MONTH} \\d{1,2})(?:st|nd|rd|th)?$`,'i'),(all,date)=>{
+      const days=[0,1].map(years=>Math.round((today-new Date(`${date}, ${new Date(now).getFullYear()-years}`))/86400000)).find(days=>days>=0);
+      return days>0 && days<100 ? ' '+ago(days) : all;
+    });
+  // "I last watered the plants 5 days ago", "last time I went was Monday".
+  const last=out.match(new RegExp(`^(?:the )?last time(?: (?:i|we) (.+?))? was (${BEEN})$`,'i'));
+  if(last)return `i ${last[1] || 'did it'} ${last[2].replace(/^(?=\w+day$)(?!yesterday)/i,'on ')}`;
+  if(!new RegExp(` ${BEEN}$`,'i').test(out))return out;
+  return out.replace(/^((?:i|we)(?:'ve| have)?|it was|that was) last (?=\w)/i,'$1 ').replace(/^last (?:done|did|did it|done it) (?=\S+(?: \S+){0,2}$)/i,'i did it ').replace(/^last (?=(?:went|did|took|had|ran|made|paid|\w+ed) )/i,'i ');
+}
+
 const CHECK=/^(?:(?:please )?(?:check|see|look|tell me|find out|let me know|show me)|do you know|i wonder|i'm wondering|i(?: want|'d like| need) to (?:know|see|check)) (?:if|whether) (.+?) (is|are|am|was|were|will|has|does|can|have|need|got)((?: .+)?)$/i;
 // The request without its wrapping. `bare` keeps "can you" and "just", which
 // matter when something is being asked.
@@ -52,6 +80,7 @@ export function plainly(text){
     const what=add[1].replace(SELF,'');
     out='add '+(add[2] ? 'a '+add[2]+' to ' : '')+what;
   }
+  out=pastDay(out);
   return out.replace(/\bi wanna\b/gi,'i want to').replace(/\bgonna\b/gi,'going to').replace(/^(?:i'm |i am )?gotta (?=\S)/i,'i need to ').replace(/^(?:need|have) to (?=\S)/i,'i need to ')
     .replace(/^i (?:want|need) to (?=start \S)/i,'')
     // "Put down that I have to call Ana", "make a note to cancel it"

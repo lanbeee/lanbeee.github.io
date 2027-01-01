@@ -290,7 +290,7 @@ export async function runVoice(input,{planWeek}){
     const completion=!context && !needleAvailable() && readCompletion(command.text,before,'focus');
     if(completion){
       request={action:'complete',text:'it',completion,recent:{hid,at:Date.now(),locked:true}};
-      proposal='Mark '+h.name+' done'+(completion.date==='yesterday'?' for yesterday':'')+'?';
+      proposal='Mark '+h.name+' done'+(!completion.date || completion.date==='today' ? '' : ' for '+(/^\w+day$/.test(completion.date) && completion.date!=='yesterday' ? completion.date[0].toUpperCase()+completion.date.slice(1) : completion.date))+'?';
     }else if(deadline){
       if(deadline.askDate)return reply(deadline.answer,{hid,askDate:true});
       directAnswer=deadline.answer;

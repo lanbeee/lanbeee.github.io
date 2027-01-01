@@ -1783,8 +1783,17 @@ function solveDayPackingIlp(GLPK,state,dayCandidates,allCandidates,deferrable,so
       const cap = movableCapacityForDay(state,allCands);
       if(Number.isFinite(cap)){
         const movableRows = [];
+        // A hard occurrence (and the partner its link forces along) has to take
+        // this time. Capping it too would leave the model with no solution.
+        const hardHids = new Set(dayCandidates.filter(c=>c && c.h
+          && mustPlaceCriticalOccurrence(c)).map(c=>c.h.hid));
+        for(const edge of dayOrderEdges){
+          if(edge.persistent && edge.requiresPair && hardHids.has(edge.anchorHid)){
+            hardHids.add(edge.subjectHid);
+          }
+        }
         for(const o of opts){
-          if(!o.movable)continue;
+          if(!o.movable || hardHids.has(o.c.h.hid))continue;
           const hasCleanAlt = !!(deferrable && deferrable.has(o.c.i));
           const beats = typeof movablePriorityBeatsReservations === 'function'
             && movablePriorityBeatsReservations(o.c,reservations,o.fit);

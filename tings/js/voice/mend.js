@@ -99,11 +99,12 @@ export function createMending(t){
   }
 
   // "Change the priority": to what?
-  const PICKS={priority:['High priority','Normal priority','Low priority'],length:['15 minutes','30 minutes','1 hour'],often:['Every day','Twice a week','Every week']};
+  const PICKS={day:['Today','Tomorrow','Next week'],priority:['High priority','Normal priority','Low priority'],length:['15 minutes','30 minutes','1 hour'],often:['Every day','Twice a week','Every week']};
   function askPart(part,hids){
     if(part==='name'){t.naming(hids[0]);return reply('What should it be called?',{ask:true});}
     t.wait({value:part});
-    return reply(ASKS[part],{ask:true,choices:PICKS[part]?.map(label=>({label,say:'make it '+label.toLowerCase()}))});
+    const own=part==='topic' ? topicOptions().slice(0,6).map(name=>({label:name,say:'set the topic to '+name})) : part==='place' ? locationOptions().slice(0,6).map(({name})=>({label:name,say:'do it at '+name})) : null;
+    return reply(ASKS[part],{ask:true,choices:own ? own.length ? own : undefined : PICKS[part]?.map(label=>({label,say:label==='Next week' ? 'move it a week later' : 'make it '+label.toLowerCase()}))});
   }
 
   // "Low", "3", "the office": the same kind of value as before.
@@ -224,6 +225,8 @@ export function createMending(t){
     if(said.other)return null;
     if(!rest){
       if(!said.strong)return null;
+      // A filter was put on the list, and that was not it.
+      if(last.changed && (said.what==='all' || said.what==='item' || said.take))return t.takeBack() ? reply('Sorry. The list is back as it was. Say it another way.',{undone:true,ask:true}) : reply('That changed again since, so I left it.');
       t.keepAsking();
       const ask=said.what==='day' || said.not && readWhen(said.not,Date.now()) ? 'Okay. Which day?' : said.what==='place' ? 'Okay. Which place?' : said.what==='item' ? 'Okay. Which one?' : null;
       return ask ? reply(ask,{ask:true}) : said.what==='all' || said.take ? reply('Sorry. Nothing was changed. Say it another way.',{ask:true}) : null;

@@ -2,7 +2,10 @@
 // Only wording lives here. Each change goes through the same control a tap uses,
 // so a setting cannot behave differently by voice. A setting without its own
 // wording still opens at the right place through the settings search.
+// "Change the theme" says no value, so the values are shown as buttons. `about`
+// tells talk.js which setting it was, for "turn it off" and "no, light" after it.
 import {readRange, readWhen, sayClock, sayList, sayLength, splitLength, tidy} from './words.js';
+import {closePages} from './app.js';
 
 const ON='turn on|switch on|put on|enable|activate|start using|use|show|start showing|give me|i want|i\'d like|go to|switch to|change to|set to';
 const OFF='turn off|switch off|disable|deactivate|stop using|don\'t use|hide|stop showing|don\'t show|leave|exit|no more';
@@ -34,14 +37,14 @@ const say=(name,value)=>`The ${name} is ${value} now.`;
 // name: how the setting is asked for. values: what each choice is called.
 const CHOICES=[
   {key:'themeMode',title:'theme',name:'theme|appearance|app theme|color mode|colour mode',tap:value=>seg('theme-mode-seg',value),
-    values:{dark:'dark(?: mode| theme)?|night mode|black',light:'light(?: mode| theme)?|day mode|white|bright mode',system:'(?:system|automatic|auto|phone)(?: mode| theme)?|(?:same as|match|follow)(?: the| my)? (?:system|phone|device)'},
-    alone:'dark (?:mode|theme)|night mode|light (?:mode|theme)|day mode|system (?:mode|theme)', off:{dark:'light',light:'dark'}, done:{dark:'Dark mode is on.',light:'Light mode is on.',system:'The theme follows your device now.'}},
+    values:{dark:'dark(?: mode| theme)?|night(?: mode)?|black',light:'light(?: mode| theme)?|day(?: mode)?|white|bright(?: mode)?',system:'(?:system|automatic|auto|phone)(?: mode| theme)?|(?:same as|match|follow)(?: the| my)? (?:system|phone|device)'},
+    alone:'dark (?:mode|theme)|night mode|light (?:mode|theme)|day mode|system (?:mode|theme)', off:{dark:'light',light:'dark'}, fallback:'system', spoken:{system:'the same as your device'}, done:{dark:'Dark mode is on.',light:'Light mode is on.',system:'The theme follows your device now.'}},
   {key:'fontScale',title:'text size',name:'(?:text|font|letter|writing|words?) ?(?:size)?',tap:value=>seg('font-scale-seg',value),
     values:{small:'small|smallest|tiny',medium:'medium|normal|regular|default|standard',large:'large|largest|big|biggest|huge|extra large'},
     alone:'(?:small|medium|normal|large|big) (?:text|font|letters)', order:['small','medium','large'],
     bigger:/^(?:(?:make|set|turn) (?:the |my )?(?:text|font|letters|words|writing|everything|it all)(?: size)? (?:bigger|larger|up)|(?:bigger|larger) (?:text|font|letters|words)(?: size)?|(?:increase|raise|enlarge) (?:the |my )?(?:text|font)(?: size)?|zoom in|i can't (?:read|see) (?:this|it|that|the text)|(?:the |this )?(?:text|font) is too small|it's too small)$/,
     smaller:/^(?:(?:make|set|turn) (?:the |my )?(?:text|font|letters|words|writing|everything|it all)(?: size)? (?:smaller|down)|smaller (?:text|font|letters|words)(?: size)?|(?:decrease|reduce|lower) (?:the |my )?(?:text|font)(?: size)?|zoom out|(?:the |this )?(?:text|font) is too (?:big|large)|it's too big)$/},
-  {key:'colorPalette',title:'color',name:'(?:app )?(?:colou?rs?|colou?r (?:palette|scheme|theme)|palette|accent(?: colou?r)?)',tap:value=>seg('color-palette-picker',value,'paletteValue'),
+  {key:'colorPalette',title:'app color',spoken:{default:'the normal one',neutral:'gray',sage:'green',sky:'blue',lavender:'purple',sand:'sand'},name:'(?:app )?(?:colou?rs?|colou?r (?:palette|scheme|theme)|palette|accent(?: colou?r)?)',tap:value=>seg('color-palette-picker',value,'paletteValue'),
     values:{default:'default|normal|original|standard',neutral:'neutral|gr[ae]y',sage:'sage|green',sky:'sky|blue|sky blue',lavender:'lavender|purple|violet',sand:'sand|beige|brown|yellow'}},
   {key:'cardDetailLevel',title:'item detail',name:'(?:item|card)s?(?: details?| level)?|details? on (?:cards|items)|detail level',tap:value=>seg('card-detail-seg',value,'cardDetail'),
     values:{simple:'simple|less|fewer|basic|short',detailed:'detailed|full|more|all'},alone:'(?:simple|detailed) (?:cards|items|view)|(?:show )?(?:more|less|fewer) details?(?: on (?:the )?(?:cards|items))?'},
@@ -53,7 +56,7 @@ const CHOICES=[
   {key:'weatherWindUnit',title:'wind unit',alone:'miles(?: per hour)?|kilomet(?:er|re)s(?: per hour)?|mph|kmh',name:'wind(?: speed)?(?: units?)?',tap:value=>seg('weather-wind-unit-seg',value),values:{kmh:'(?:in )?(?:km ?\\/? ?h|kilomet(?:er|re)s(?: (?:per|an) hour)?)',mph:'(?:in )?(?:mph|miles(?: (?:per|an) hour)?)',auto:'automatic|auto'},spoken:{kmh:'kilometers per hour',mph:'miles per hour'}},
   {key:'defaultTravelMode',title:'usual way to travel',name:'(?:default |usual )?(?:travel|transport|commute)(?: mode)?|(?:how i|the way i) (?:travel|get around)',tap:value=>seg('travel-mode-seg',value,'travelMode'),
     values:{driving:'driv(?:e|ing)|car|by car',walking:'walk(?:ing)?|on foot|foot',bicycling:'(?:bik|cycl|bicycl)(?:e|ing)|by bike|bicycle',transit:'(?:by )?(?:(?:public )?(?:transit|transport)|bus|train|subway|metro)'},
-    alone:'i (?:usually|always|normally|mostly) (?:drive|walk|bike|cycle|(?:take|use) (?:the |public )?(?:bus|train|subway|metro|transport|transit))(?: (?:places|everywhere|around))?|public (?:transport|transit)',spoken:{driving:'driving',walking:'walking',bicycling:'cycling',transit:'public transit'}},
+    alone:'i (?:usually|always|normally|mostly) (?:drive|walk|bike|cycle|(?:take|use) (?:the |public )?(?:bus|train|subway|metro|transport|transit))(?: (?:places|everywhere|around))?|i (?:(?:drive|walk|bike|cycle) everywhere|(?:take|use) (?:the |public )?(?:bus|train|subway|metro|transport|transit))(?: everywhere)?|public (?:transport|transit)',spoken:{driving:'driving',walking:'walking',bicycling:'cycling',transit:'public transit'}},
   {key:'completedTaskRetentionDays',title:'cleanup of finished tasks',name:'(?:delete|remove|clean ?up|clear) (?:completed|finished|done|old) tasks(?: automatically)?(?: after)?',tap:value=>seg('completed-task-retention-seg',value),
     values:{0:'never|off|no',7:'(?:after )?(?:7 days|seven days|a week|1 week|one week)',3:'(?:after )?(?:3|three) days',2:'(?:after )?(?:2|two) days'},spoken:{0:'off',7:'after 7 days',3:'after 3 days',2:'after 2 days'}},
   {key:'prayerMadhab',title:'Asr calculation',name:'(?:asr(?: school| time| calculation)?|madhab|prayer school)',tap:value=>seg('prayer-madhab-seg',value,'prayerMadhab'),values:{shafi:'shafi\'?i?|standard|earlier',hanafi:'hanafi|later'},spoken:{shafi:'standard',hanafi:'Hanafi'}},
@@ -77,30 +80,90 @@ function flip(row,want){
   const now=Boolean(sortSettings[row.key]);
   const name=row.title.replace(/^(?:show|use) /,''), label=name.charAt(0).toUpperCase()+name.slice(1);
   const many=/[^s]s$/.test(name) && !/progress$|^weather /i.test(name), state=`${many?'are':'is'} ${want?'on':'off'}`;
-  if(now===want)return {say:`${label} ${many?'are':'is'} already ${want?'on':'off'}.`};
+  const about={kind:'setting',row};
+  if(now===want)return {say:`${label} ${many?'are':'is'} already ${want?'on':'off'}.`,about};
   const before=snapshot();
   toggleAppSettingButton({dataset:{settingToggle:row.key}});
   if(Boolean(sortSettings[row.key])!==want)return {say:`I couldn’t change ${name}.`};
   if(row.key==='showTrailOnCards' || row.key==='compactMode')applyAppearanceSettings();
-  return {say:`${label} ${state}.`,undo:undoOf(before)};
+  return {say:`${label} ${state}.`,undo:undoOf(before),about};
 }
 function choose(choice,value){
-  const spoken=choice.spoken?.[value] || value;
-  if(String(sortSettings[choice.key])===String(value))return {say:choice.done?.[value]?.replace(' is on',' is already on').replace(/ now\.$/,' already.') || `The ${choice.title} is already ${spoken}.`};
+  const spoken=choice.spoken?.[value] || value, about={kind:'setting',key:choice.key};
+  if(String(sortSettings[choice.key])===String(value))return {say:choice.done?.[value]?.replace(' is on',' is already on').replace(/ now\.$/,' already.') || `The ${choice.title} is already ${spoken}.`,about};
   const before=snapshot(), button=choice.tap(value);
   if(!button)return null;
   button.click();
-  return {say:choice.done?.[value] || say(choice.title,spoken),undo:undoOf(before)};
+  return {say:choice.done?.[value] || say(choice.title,spoken),undo:undoOf(before),about};
 }
 const valueOf=(choice,text)=>Object.entries(choice.values).find(([,words])=>new RegExp(`^(?:${words})$`).test(text))?.[0];
+
+// ------------------------------------------------- a setting without its value
+
+// words: how the setting is asked for. options: [button, what it says].
+const HALVES=[
+  {key:'themeMode',words:'themes?|appearance|app theme|colou?r mode|look(?: of (?:the )?(?:app|tings))?|mode',ask:'Which theme?',options:[['Light','light theme'],['Dark','dark theme'],['Same as my device','system theme']]},
+  {key:'colorPalette',words:'(?:app )?(?:colou?rs?|colou?r (?:palette|scheme|theme)|palette|accent(?: colou?r)?)(?: of (?:the )?(?:app|tings))?',ask:'Which color?',options:[['Green','set the color to green'],['Blue','set the color to blue'],['Purple','set the color to purple'],['Sand','set the color to sand'],['Gray','set the color to gray'],['Normal','set the color to normal']]},
+  {key:'fontScale',words:'(?:text|font|letter|letters|writing)(?: ?size)?|size of (?:the )?(?:text|font|letters)|fonts?',ask:'Which text size?',options:[['Small','small text'],['Medium','medium text'],['Large','large text']]},
+  {key:'cardDetailLevel',words:'(?:item|card)s? details?|details? on (?:the )?(?:cards|items)|detail level|how much (?:the )?(?:cards|items) show',ask:'How much should each item show?',options:[['Less','simple items'],['More','detailed items']]},
+  {key:'weatherTempUnit',words:'temperature units?|degrees',ask:'Which unit?',options:[['Celsius','use celsius'],['Fahrenheit','use fahrenheit']]},
+  {words:'(?:weather )?units?|measurements?|unit system|measurement units?',ask:'Which units?',options:[['Metric','use metric units'],['Imperial','use imperial units']]},
+  {key:'defaultTravelMode',words:'(?:travel|transport|commute) ?(?:mode|type|way)?|(?:usual )?way (?:to travel|i travel|i get around)|how i (?:travel|get around|commute)',ask:'How do you usually get around?',options:[['Drive','i usually drive'],['Public transit','i usually take the bus'],['Cycle','i usually bike'],['Walk','i usually walk']]},
+  {words:'default (?:length|duration|time)(?: (?:of|for) (?:new )?(?:items|tasks|habits))?|how long new (?:items|tasks|habits) (?:take|are)',now:()=>'New items take '+sayLength(sortSettings.taskDefaults?.durationMinutes || 30)+' now.',ask:'How long should new items take?',options:[15,30,45,60].map(n=>[sayLength(n).replace(/^\w/,c=>c.toUpperCase()),'set the default length to '+n+' minutes'])},
+  {words:'default (?:priority|importance)(?: (?:of|for) (?:new )?(?:items|tasks|habits))?',now:()=>'New items are '+PRIORITIES[sortSettings.taskDefaults?.priority ?? 2]+' priority now.',ask:'Which priority should new items get?',options:['high','normal','low'].map(name=>[name[0].toUpperCase()+name.slice(1),'set the default priority to '+name])},
+];
+// These are also things an item has, so with an item in use they are about it.
+const OF_ITEM=/^(?:colou?rs?|size|mode|time|details?|length|travel|transport|look)$/;
+const CHANGE='(?:change|set|switch|adjust|update|edit|pick|choose|modify|customi[sz]e|try|select|i want|give me|use|make)(?: to)?';
+function half(q,locked){
+  const told=HALVES.find(({words,now})=>now && new RegExp(`^(?:what(?:'s| is| are)|how long is)(?: the| my)? (?:${words})$`).test(q));
+  if(told)return {say:told.now(),choices:[{label:'Change it',say:`change the default ${/length/.test(told.words) ? 'length' : 'priority'}`}]};
+  const asked=q.match(new RegExp(`^${CHANGE}(?: (?:the|my|an?|another|a different|some|other|different|new|app's))* (.+)$`))?.[1] || q.match(/^(?:what|which) (.+?)s? (?:are there|can i (?:use|pick|choose|have)|do you have)$/)?.[1];
+  if(!asked || locked && OF_ITEM.test(asked))return null;
+  const row=HALVES.find(({words})=>new RegExp(`^(?:${words})$`).test(asked) || new RegExp(`^(?:${words})$`).test(asked+'s'));
+  const choice=row?.key && CHOICES.find(({key})=>key===row.key), value=choice && (sortSettings[choice.key] ?? choice.fallback);
+  const now=row?.now ? row.now() : choice && value!=null ? `It is ${choice.spoken?.[value] || value} now.` : '';
+  if(row)return {say:(now ? now+' ' : '')+row.ask,ask:true,about:{kind:'setting',key:row.key,asked:true},choices:row.options.map(([label,say])=>({label,say}))};
+  const take=(say,form)=>({say,ask:true,choices:[{label:'Never mind',say:'never mind'}],about:{kind:'take',take:text=>settingsCommand(form(tidy(text).replace(/^(?:(?:it's|it is|call it|from|called|um|uh)[, ]+)+/i,'').replace(/[.!]+$/,'')))}});
+  const block=label=>{const at=normalizeBlockedTimes(sortSettings.blockedTimes).find(block=>block.label.toLowerCase()===label);return at && !at.startAnchor && !at.endAnchor ? `${label==='sleep' ? 'Sleep' : 'Work'} is ${sayClock(at.start)} to ${sayClock(at.end)} now. ` : '';};
+  if(/^(?:sleep(?:ing)?(?: times?| hours?| schedule)?|bed ?time|wake[- ]?up time)$/.test(asked))return take(block('sleep')+'When do you go to bed and get up? Say it like “11 to 7”.',text=>/^(?:i |wake)/i.test(text) ? text : 'i sleep from '+text);
+  if(/^(?:work(?:ing)?(?: times?| hours?| schedule)|office hours)$/.test(asked))return take(block('work')+'When do you work? Say it like “9 to 5 on weekdays”.',text=>/^i /i.test(text) ? text : 'i work from '+text);
+  return null;
+}
+// "Add a topic": the next sentence is its name.
+function nameless(q){
+  const take=(say,form)=>({say,ask:true,choices:[{label:'Never mind',say:'never mind'}],about:{kind:'take',take:text=>settingsCommand(form(tidy(text).replace(/^(?:(?:it's|it is|call it|called|name it|um|uh)[, ]+)+/i,'').replace(/[.!]+$/,'')))}});
+  if(/^(?:add|create|make|new|i want|set up)(?: a| an| the| another| my)?(?: new)? (?:topic|tag|category)$/.test(q))return take('What should the topic be called?',text=>'add a topic called '+text);
+  if(/^(?:add|create|make|new|set up|set)(?: an?| the| another| my)?(?: new)? (?:busy|blocked|reserved) times?$/.test(q))return take('What is it for, and when? Say it like “lunch from 12 to 1”.',text=>/^i(?:'m)? /i.test(text) ? text : 'add a busy time for '+text);
+  return null;
+}
+// What is said right after a setting: "turn it off", "no, light", "even bigger".
+export function settingFollow(text,{key,row}){
+  const q=tidy(text).toLowerCase().replace(/[’]/g,"'").replace(/[.!?]+$/,'').replace(/ (?:please|then|again|now)$/,'');
+  const off=/^(?:no,? |actually,? )?(?:(?:turn|switch|put) (?:it|that|this|them) off|(?:turn|switch) off|disable (?:it|that)|off)$/.test(q), on=/^(?:no,? |actually,? )?(?:(?:turn|switch|put) (?:it|that|this|them)(?: back)? on|(?:turn|switch) (?:back )?on|enable (?:it|that)|(?:back )?on)$/.test(q);
+  if(row)return off || on ? flip(row,on) : null;
+  const choice=CHOICES.find(one=>one.key===key);
+  if(!choice)return null;
+  if(off || on){const value=off ? choice.off?.[sortSettings[key]] ?? (choice.onOff && choice.onOff.false) : choice.onOff?.true;return value ? choose(choice,value) : null;}
+  const more=choice.order && q.replace(/^(?:(?:no|make it|a|and|still|it's|that's|even|just|one|go|try)[, ]+)+/,'');
+  if(more){
+    const way=/^(?:(?:bit|little|lot|much) )*(?:bigger|larger|more|up|too small)(?: (?:still|size|up))?$/.test(more) ? 1 : /^(?:(?:bit|little|lot|much) )*(?:smaller|less|down|too (?:big|large))(?: (?:still|size|down))?$/.test(more) ? -1 : 0;
+    if(way){const at=choice.order.indexOf(sortSettings[key] || 'medium')+way;return choice.order[at] ? choose(choice,choice.order[at]) : {say:way>0 ? 'The text is already as large as it gets. Your phone’s own text size can make it larger.' : 'The text is already as small as it gets.',about:{kind:'setting',key}};}
+  }
+  const said=q.replace(/^(?:(?:no|nope|sorry|actually|i meant?|i said|make (?:it|that)|(?:change|set|switch) (?:it |that )?(?:back )?to|(?:go )?back to|what about|how about|and|now|try|use|rather|instead|go with|the|a)[, ]+)+/,'').replace(/ (?:one|instead|too)$/,''), value=valueOf(choice,said);
+  if(value!=null)return choose(choice,value);
+  // "Change the theme", "blue": the other half of the look.
+  const other=/^(?:themeMode|colorPalette)$/.test(key) && CHOICES.find(one=>one.key===(key==='themeMode' ? 'colorPalette' : 'themeMode')), look=other && valueOf(other,said);
+  return look ? choose(other,look) : null;
+}
 
 // A clock time that says which half of the day it is in. "10:30" does not.
 const EXACT=/[ap]m\b|noon|midnight|^(?:0\d|00|1[3-9]|2[0-3]):/;
 const WEEK=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 export function readDays(text){
   if(!text || /^(?:every ?day|daily|each day|all week)$/.test(text))return [];
-  if(/week ?days|monday (?:to|through) friday/.test(text))return [1,2,3,4,5];
-  if(/week ?ends?/.test(text))return [0,6];
+  if(/week ?days?\b|monday (?:to|through) friday/.test(text))return [1,2,3,4,5];
+  if(/week ?ends?\b/.test(text))return [0,6];
   const days=WEEK.map((day,index)=>new RegExp(`\\b${day}s?\\b`).test(text) ? index : -1).filter(index=>index>=0);
   return days.length ? days : null;
 }
@@ -115,7 +178,7 @@ function busyTimes(q){
     const before=snapshot();
     updateSortSetting({blockedTimes:next},{renderNow:false});
     renderBlockedTimeControls();render();
-    return {say:text,undo:undoOf(before)};
+    return JSON.stringify(normalizeBlockedTimes(sortSettings.blockedTimes))===JSON.stringify(normalizeBlockedTimes(JSON.parse(before).blockedTimes)) ? {say:text.replace(/^Sleep is now /,'Sleep is already ').replace(/^Busy time \w+: /,'You already have ')} : {say:text,undo:undoOf(before)};
   };
   const clock=text=>{const when=readWhen('at '+text.replace(/^(?:at|around|about) /,''),Date.now(),{repeats:true});return when?.minute ?? null;};
   if(/^(?:what are|what're|list|show(?: me)?|tell me|read)(?: my| the)? (?:busy|blocked|reserved) (?:times?|hours)$|^when am i (?:always |usually )?busy$/.test(q)){
@@ -266,29 +329,35 @@ const PAGES={
   appearance:'appearance|display|look|colou?rs?|themes?|fonts?',cards:'cards|item details|what shows on (?:each item|cards)',cleanup:'cleanup|clean up|storage',family:'shared calendar|family(?: sharing)?|sharing',
   agenda:'two devices|second device|link(?:ing)? (?:a |another )?device|sync',assistant:'(?:local )?assistant|ai|model',siri:'siri',backup:'backups?|back up|export|import',
 };
+const SAID={reminders:'the reminders',calendar:'your phone calendars',weather:'the weather rules',prayer:'the prayer times',blocked:'your busy times',locations:'your places',topics:'your topics',defaults:'the defaults for new items',
+  appearance:'the look of the app',cards:'what items show',cleanup:'the cleanup of finished tasks',family:'the shared calendar',agenda:'the link to a second device',assistant:'the assistant settings',siri:'Siri',backup:'your backup'};
 // Never by voice: these change or delete everything at once.
 const CAREFUL=/^(?:(?:please )?(?:delete|erase|clear|wipe|remove|reset|restore|start over|import|export|back ?up|save|download)(?: (?:all|my|the|of|everything|every|app|whole|entire|a|from))* (?:data|settings|app|everything|backup|tings|history)|(?:make|create)(?: me)? a backup|back ?up|factory reset|start over completely|clean(?: up)? now)$/;
 
+export const settingsPage=name=>Object.entries(PAGES).find(([,words])=>new RegExp(`^(?:${words})$`).test(name))?.[0];
 export function openSettings(name){
-  const shown=document.querySelector('.sheet-wrap.open')?.id;
-  if(!name){openSettingsSheet();return {say:'Here are the settings.'};}
-  if(shown!=='settings-sheet')openSettingsSheet();
-  ensureSettingsSectionHydrated('all');
-  const page=Object.entries(PAGES).find(([,words])=>new RegExp(`^(?:${words})$`).test(name))?.[0];
+  const shown=document.getElementById('settings-sheet').classList.contains('open') && 'settings-sheet';
+  if(!name){if(!shown){closePages();openSettingsSheet();}return {say:'Here are the settings.',about:{kind:'page'},choices:[{label:'Back',say:'go back',icon:'arrow-left'}]};}
+  const page=settingsPage(name);
   if(page==='reminders' && !window.TingsNative?.isNative)return {say:'Phone reminders work in the Tings app for iPhone and Android, not in a browser.'};
+  ensureSettingsSectionHydrated('all');
+  const opened={about:{kind:'page'},choices:[{label:'Back',say:'go back',icon:'arrow-left'}]};
   const head=page && document.getElementById('settings-'+page+'-head');
   const entry=head ? settingsSearchEntries().find(row=>row.target===head)
     : searchRankEntries(settingsSearchEntries(),detailSearchNormalize(name).split(' ').filter(Boolean),SETTINGS_SEARCH_RULES,true)[0]?.entry;
   if(!entry && (head || page) && isMinimalMode())return {say:'Minimal mode hides that part of settings. Say “turn off minimal mode” to see it.'};
   if(!entry)return head ? {say:'That part of settings isn’t available here.'} : null;
+  if(!shown){closePages();openSettingsSheet();}
   revealSettingsSearchEntry(entry);
-  return {say:`Here is ${entry.label}, in settings.`};
+  const own=SAID[page] || SAID[entry.target?.id?.match(/^settings-(\w+)-head$/)?.[1]];
+  return {say:own ? `Here ${/^(?:the cleanup|the shared|the look|what|the link|siri|your backup)/i.test(own) ? 'is' : 'are'} ${own}, in settings.` : `Here is “${entry.label}”, in settings.`,...opened};
 }
 
 // Returns {say, undo} for a settings sentence, or null when it is not one.
 export function settingsCommand(text,locked=false){
   const q=tidy(text).toLowerCase().replace(/[’]/g,"'").replace(/[.!?]+$/,'')
-    .replace(/^(?:(?:can|could|would|will) you (?:please )?|please |i want to |i'd like to |i need to |let's )/,'').replace(/ (?:please|for me|now|again|in the app|in tings|on this app)$/,'');
+    .replace(/^(?:(?:can|could|would|will) (?:you|i) (?:please )?|please |i want to |i'd like to |i need to |let's )/,'')
+    .replace(/^(?:make|keep)(?: the| my)? (?:cards|items) (?:simpler|simple|cleaner|smaller)$/,'simple items').replace(/^(?:make|show)(?: the| my)? (?:cards|items) (?:more detailed|with more details?)$/,'detailed items').replace(/^(?:it's|it is|this is|(?:the )?(?:screen|app|display) is|that's) (?:way |much )?too (?:bright|white|dark|light)$/,'change the theme').replace(/ (?:please|for me|now|again|in the app|in tings|on this app)$/,'');
   if(CAREFUL.test(q)){
     const reset=/reset|start over|factory/.test(q), wipe=/delete|erase|wipe|clear|remove/.test(q), clean=/^clean/.test(q);
     openSettings(clean ? 'cleanup' : 'backup');
@@ -299,8 +368,14 @@ export function settingsCommand(text,locked=false){
   }
   if(/^(?:log|sign) (?:out|in)(?: of tings)?$|^(?:what(?:'s| is) )?my account$/.test(q))return {say:'Tings has no account. Everything stays on this device.'};
   if(/^(?:(?:use|set|show|change to|switch to|turn on|turn off|make|make it|change|start)(?: the| my)? )?(?:(?:24|12|twenty[- ]four|twelve)[- ]hour (?:clock|time|format)|military time|(?:language|app language)(?: to \w+)?|(?:the )?week(?: to)? starts? on \w+day|(?:the )?week on \w+day|week(?: to)? start(?: on)? \w+day|haptics?|vibrations?)$/.test(q))return {say:'Tings has no setting for that. It follows your device.'};
-  const busy=busyTimes(q) || defaults(q) || topicsAndPlaces(q,locked);
+  if(!locked || / my /.test(q)){
+    if(/^(?:stop|don't|do not|turn off|disable|deactivate|allow|turn on|enable|start|never)(?: \w+){0,3} (?:my |live |device |phone )*location(?: (?:access|tracking|services?|requests?))?$/.test(q))return openSettings('live location') || openSettings('locations');
+  }
+  const busy=nameless(q) || busyTimes(q) || defaults(q) || topicsAndPlaces(q,locked) || half(q,locked);
   if(busy)return busy;
+  // "Make it dark" and "make the app blue": only what no item can be.
+  const look=q.match(/^(?:make|turn|set|change|switch)(?: (?:it|everything|this|(?:the |my )?(?:whole )?(?:app|screen|background|interface|(?:app )?theme)|tings|the app's color))(?: to| into)? (?:the )?(.+?)(?: mode| colou?r)?$/), dark=look && /^(?:dark|light|black|white|bright)$/.test(look[1]) && !/^(?:make|set) it light$/.test(q), tint=look && /^(?:gr[ae]y|green|blue|purple|violet|lavender|sage|sand|beige)$/.test(look[1]);
+  if((dark || tint) && (!locked || /^dark$/.test(look[1]) || !/^\w+ (?:it|this) /.test(q)))return choose(CHOICES[dark ? 0 : 2],valueOf(CHOICES[dark ? 0 : 2],look[1].replace('bright','light')));
 
   const ask=q.match(/^(?:is|are) (?:the |my )?(.+?) (on|off|enabled|disabled|showing|hidden)$/);
   const onOff=q.match(/^(?:turn|switch|put) (on|off) (?:the |my )?(.+)$/) || q.match(/^(?:turn|switch|put) (?:the |my )?(.+?) (on|off)$/)
@@ -336,7 +411,7 @@ export function settingsCommand(text,locked=false){
     const other=flipped && valueOf(choice,flipped[1]);
     if(other!=null)return choose(choice,other);
   }
-  const units=q.match(/^(?:use |switch to |change to |show |set (?:the )?units to )(metric|imperial)(?: units| system)?$/);
+  const units=q.match(/^(?:use |switch to |change to |show |(?:set|change|switch)(?: the| my)? units to )?(?:the )?(metric|imperial)(?: units| system)?$/);
   if(units){
     const before=snapshot(), metric=units[1]==='metric';
     for(const [key,value] of [['weatherTempUnit',metric?'c':'f'],['weatherPrecipUnit',metric?'mm':'in'],['weatherWindUnit',metric?'kmh':'mph']])CHOICES.find(row=>row.key===key).tap(value)?.click();
@@ -344,7 +419,7 @@ export function settingsCommand(text,locked=false){
   }
   if(ask || onOff || lead || SWITCH_WORDS.minimalMode && new RegExp(`^(?:${SWITCH_WORDS.minimalMode}|${SWITCH_WORDS.compactMode})$`).test(q)){
     // "Show duration" could be about the locked item. "On cards" or "on/off" is not.
-    const plain=!onOff && !ask && bare===name;
+    const plain=locked && !onOff && !ask && bare===name;
     const row=switches().find(row=>!(plain && /OnCards$/.test(row.key) && row.key!=='showTrailOnCards') && (row.title===bare || row.title.replace(/^(?:show|use) /,'')===bare || row.words && new RegExp(`^(?:${row.words})$`).test(bare)));
     if(row){
       const now=Boolean(sortSettings[row.key]);
@@ -359,9 +434,17 @@ export function settingsCommand(text,locked=false){
       void toggleReminders();
       return {say:want ? 'Turning reminders on.' : 'Reminders are off.',undo:()=>{void toggleReminders();return true;}};
     }
+    // "Turn off my calendar" has no switch of its own. That part of settings opens.
+    const part=(onOff || lead && /^(?:turn|switch|disable|deactivate|enable|activate|hide|stop)/.test(lead[1])) && !/^(?:places?|locations?|topics?|cards|defaults?|busy times?)$/.test(bare) && settingsPage(bare), opened=part && openSettings(bare);
+    if(opened)return /^Here (?:is|are) /.test(opened.say) ? {...opened,say:opened.say.replace(/\.$/,'')+'. You can change that there.'} : opened;
   }
 
   // Everything else in settings opens at the right place.
+  const find=q.match(/^(?:where (?:is|are|do i find|can i find|can i change|do i change|would i find)|how do i (?:get to|find|open))(?: the| my)? (.+?)(?: settings?| option| switch| button)?$/)?.[1];
+  if(/^(?:app |tings )?(?:settings?|preferences|options)$/.test(find || '') || /^what(?:'s| is| are)(?: in| all)?(?: the| my)? (?:app )?settings$|^what (?:can i (?:change|set)|settings are there)$/.test(q))return openSettings('');
+  // "Show weather on the cards" has no switch. What items show is one part of settings.
+  if(!locked && /^(?:show|hide|display|turn o(?:n|ff)) .+ on (?:the |my |each )?(?:cards?|items?)$/.test(q))return openSettings('cards');
+  if(find && (settingsPage(find) && !/^(?:places?|locations?|ai|model|look|calendars?)$/.test(find) || HALVES.some(({words})=>new RegExp(`^(?:${words})$`).test(find)) || switches().some(row=>row.title===find || row.words && new RegExp(`^(?:${row.words})$`).test(find)) || /^(?:dark|light|night) mode$/.test(find)))return openSettings(/mode$/.test(find) && !/minimal|compact/.test(find) ? 'theme' : find);
   const page=q.match(/^(?:open|show(?: me)?|go to|take me to|where (?:is|are)|find|change|edit|i want to change|how do i (?:change|set|find|turn (?:on|off))|see)(?: the| my)? (.+?)(?: settings?| in settings| options?| preferences?)$/)
     || q.match(/^(?:how do i|where (?:do|can) i) (?:change|set|find|turn on|turn off|edit|connect|import|add|manage)(?: the| my| an?)? (.+)$/) || q.match(/^(.+?) settings$/)
     || q.match(/^(?:connect|sync|import|link)(?: (?:to|with))?(?: my| the| a)? ((?:google |apple |outlook |phone |work )?calendars?)$/)

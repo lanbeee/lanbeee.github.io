@@ -951,11 +951,120 @@ function plannerPersistentLinksForDay(dayBase){
 function plannerOrderConstraintsForDay(dayBase,data = null){
   const key = String(dayStart(dayBase));
   if(data == null && _plannerOrderCache.has(key))return _plannerOrderCache.get(key);
-  const edges = typeof agendaOrderConstraintsForDay === 'function'
+  let edges = typeof agendaOrderConstraintsForDay === 'function'
     ? agendaOrderConstraintsForDay(dayBase,data != null ? data : _plannerSolveData)
     : (typeof orderConstraintsForDay === 'function' ? orderConstraintsForDay(dayBase) : []);
-  if(data == null)_plannerOrderCache.set(key,edges);
+  if(data == null){
+    const splits = _plannerLinkSplits.get(key);
+    if(splits){
+      const dropped = new Set([...splits.values()].flatMap(split=>split.dropped));
+      edges = edges.filter(edge=>!dropped.has(edge.id));
+    }
+    _plannerOrderCache.set(key,edges);
+  }
   return edges;
+}
+
+// Required partners are alternatives: "after A" or "before B" settles the
+// link (persistentLinkViolationsForState). Placement reads every edge as hard,
+// so when A can only finish after B must start, no slot satisfies both and the
+// exact model is infeasible. Pick one side per day before either engine packs.
+// The earlier chance wins, because missing it still leaves the later one.
+function resolveEitherOrScheduleLinks(candidates,dayStates){
+  _plannerLinkSplits = new Map();
+  if(!_plannerSolveData)return;
+  const byHid = new Map(candidates.filter(c=>c && c.h && c.h.hid).map(c=>[c.h.hid,c]));
+  for(const state of dayStates){
+    if(!state || !Array.isArray(state.slots))continue;
+    const key = String(dayStart(state.dayBase));
+    _plannerOrderCache.delete(key);
+    const bySubject = new Map();
+    for(const edge of plannerOrderConstraintsForDay(state.dayBase)){
+      if(!edge.persistent || !edge.requiresPair)continue;
+      if(!bySubject.has(edge.subjectHid))bySubject.set(edge.subjectHid,[]);
+      bySubject.get(edge.subjectHid).push(edge);
+    }
+    const splits = new Map();
+    for(const [subjectHid,edges] of bySubject){
+      const subject = byHid.get(subjectHid);
+      if(edges.length < 2 || !linkCandidateOpenOnDay(subject,state)
+        || scheduleAnchorCommitForDay(subjectHid,state.dayBase))continue;
+      const sides = {after:[],before:[]};
+      for(const edge of edges){
+        const limit = linkPartnerLimit(edge,subject,byHid.get(edge.anchorHid),state);
+        if(limit != null)sides[edge.direction].push({edge,limit});
+      }
+      const fits = (from,to)=>linkOpenSegments(subject.h,state,from,to).length > 0;
+      const clash = (a,b)=>!fits(a.limit,b.limit);
+      const after = sides.after.filter(a=>sides.before.some(b=>clash(a,b)));
+      const before = sides.before.filter(b=>sides.after.some(a=>clash(a,b)));
+      if(!after.length)continue;
+      const canBefore = before.every(b=>fits(state.startClock,b.limit));
+      const canAfter = after.every(a=>fits(a.limit,Infinity));
+      const dragged = side=>side.some(({edge})=>edge.temporaryUpgrade);
+      const followBefore = dragged(after) !== dragged(before)
+        ? dragged(before) : canBefore;
+      const ids = side=>side.map(({edge})=>edge.id);
+      splits.set(subjectHid,{
+        dropped:ids(followBefore ? after : before),
+        // Only an untouched pair with two workable sides may change its mind.
+        other:canBefore && canAfter && !dragged(after) && !dragged(before)
+          ? ids(followBefore ? before : after) : null
+      });
+    }
+    if(!splits.size)continue;
+    _plannerLinkSplits.set(key,splits);
+    _plannerOrderCache.delete(key);
+  }
+}
+
+// The chosen side can still turn out too crowded. Switch to the other one;
+// calling it again switches back.
+function switchEitherOrScheduleLink(subjectHid,dayBase){
+  const key = String(dayStart(dayBase));
+  const split = _plannerLinkSplits.get(key)?.get(subjectHid);
+  if(!split || !split.other)return false;
+  [split.dropped,split.other] = [split.other,split.dropped];
+  _plannerOrderCache.delete(key);
+  return true;
+}
+
+function linkCandidateOpenOnDay(c,state){
+  return Boolean(c && c.eligible && c.eligible.has(state.dayBase)
+    && !(c.h.snoozedUntil && Date.now() < c.h.snoozedUntil));
+}
+
+// PURE: open stretches long enough for one session of this item.
+function linkOpenSegments(h,state,from = state.startClock,to = Infinity){
+  const needed = (h.breakable ? clampMinChunk(h.minChunkMinutes) : clampDuration(h.durationMinutes)) * 60000;
+  const windows = fillDayWindows(h,state.dayBase,null) || [{start:state.dayBase,end:Infinity}];
+  return windows.flatMap(win=>freeSegmentsInWindow(state,
+    Math.max(win.start,from,state.startClock),Math.min(win.end,to)))
+    .filter(seg=>seg.end - seg.start >= needed)
+    .map(seg=>({firstEnd:seg.start + needed,lastStart:seg.end - needed}));
+}
+
+// The earliest clock the subject may start after this partner, or the latest
+// it may end before it. Null means the partner does not limit this day.
+function linkPartnerLimit(edge,subject,partner,state){
+  const gap = orderMinGapMs(edge);
+  const after = edge.direction === 'after';
+  const commit = scheduleAnchorCommitForDay(edge.anchorHid,state.dayBase);
+  if(commit){
+    if(after)return commit.end + gap;
+    return orderSuccessorCommitCapsFill(edge,edge.subjectHid,commit) ? commit.start - gap : null;
+  }
+  if(!linkCandidateOpenOnDay(partner,state))return null;
+  const open = linkOpenSegments(partner.h,state);
+  if(!open.length)return null;
+  const own = candidateLocationIdsForState(subject,state);
+  const theirs = candidateLocationIdsForState(partner,state);
+  const trips = own.flatMap(a=>theirs.map(b=>travelEdgeBetweenIds(
+    after ? b : a,after ? a : b,state.registry,state.mode,{allowNetwork:false}).seconds || 0));
+  const travel = trips.length ? Math.min(...trips) * 1000 : 0;
+  return after
+    ? Math.min(...open.map(seg=>seg.firstEnd)) + gap + travel
+    : Math.max(...open.map(seg=>seg.lastStart)) - gap - travel;
 }
 
 // A completed/active/fixed anchor is a committed boundary even when it is not
@@ -1008,6 +1117,8 @@ let _plannerWeatherCache = null;
 let _plannerWeatherCacheEntries = 0;
 let _plannerOrderCache = new Map();
 let _plannerAnchorCache = new Map();
+// dayStart -> subject hid -> the either/or link side this solve leaves out.
+let _plannerLinkSplits = new Map();
 let _plannerSolveData = null;
 
 function beginPlannerSolveCaches(data = null){
@@ -1023,6 +1134,7 @@ function beginPlannerSolveCaches(data = null){
   _plannerWeatherCacheEntries = 0;
   _plannerOrderCache = new Map();
   _plannerAnchorCache = new Map();
+  _plannerLinkSplits = new Map();
   _plannerSolveData = Array.isArray(data) ? data : (typeof load === 'function' ? load() : null);
 }
 
@@ -1049,6 +1161,7 @@ function endPlannerSolveCaches(){
   _plannerWeatherCacheEntries = 0;
   _plannerOrderCache = new Map();
   _plannerAnchorCache = new Map();
+  _plannerLinkSplits = new Map();
   _plannerSolveData = null;
 }
 

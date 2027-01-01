@@ -1114,6 +1114,7 @@ function applyPersistentLinkEligibility(candidates,dayStates,settings){
       if(burnsPartner)anchor.eligible.delete(dayBase);
     }
   }
+  resolveEitherOrScheduleLinks(candidates,dayStates);
   return candidates;
 }
 
@@ -3524,6 +3525,15 @@ function candidateWeekOccurrencesFit(c,dayStates){
     || candidateOccurrenceFitsOnDay(c,state,dayStates));
 }
 
+// A later occurrence that already misses its rhythm is no reason to refuse
+// one today. Only reject the addition when it breaks a day that was fine.
+function addedOccurrenceKeepsWeek(c,state,trial,dayStates){
+  const proposed = dayStates.map(day=>day === state ? trial : day);
+  return proposed.every((day,index)=>!day.fills.some(entry=>entry.fill.i === c.i)
+    || candidateOccurrenceFitsOnDay(c,day,proposed)
+    || (day !== trial && !candidateOccurrenceFitsOnDay(c,dayStates[index],dayStates)));
+}
+
 // A later OR partner may have claimed the same cadence cycle. Prefer the
 // first eligible partner only if completing it closes the later early window.
 // Keep distinct cycles, direct pairs, clock locks and all other rows intact.
@@ -3557,6 +3567,44 @@ function recoverEarlierLinkedCycle(c,state,trial,dayStates,settings){
   syncDayAgendaItemsFromFills(rest);
   applyPlacementState(later,rest);
   return true;
+}
+
+// The linked partner may have neighbours packed against it. Put the missing
+// item beside that partner, anything that merely follows the item behind it,
+// and move later fixed-length work along. Earlier rows and breakable sessions
+// keep their clocks, and all accepted work must survive.
+function slotBesideLinkedPartner(state,fill,settings){
+  const hid = fill.h.hid;
+  const edges = plannerOrderConstraintsForDay(state.dayBase);
+  const followers = new Set(edges.filter(e=>e.beforeHid === hid && !e.requiresPair).map(e=>e.afterHid));
+  const chron = state.fills.slice().sort((a,b)=>a.fit.placeStart - b.fit.placeStart);
+  const isLocked = ({fill:f})=>activeDoingNowHid() === f.h.hid
+    || habitHasMultipleDailyOccurrences(f.h) || weatherLockedPlacement(f,state,settings);
+  const before = persistentLinkViolationsForState(state);
+  for(const edge of edges){
+    if(edge.subjectHid !== hid || !edge.requiresPair)continue;
+    const anchor = chron.find(entry=>entry.fill.h.hid === edge.anchorHid);
+    if(!anchor)continue;
+    const moving = chron.filter(entry=>!entry.fill.h.breakable && (followers.has(entry.fill.h.hid)
+      || entry.fit.placeStart > anchor.fit.placeStart || (entry === anchor && edge.direction === 'before')));
+    if(moving.some(isLocked))continue;
+    const trailing = moving.filter(entry=>followers.has(entry.fill.h.hid));
+    const trial = placementStateKeepingClocks(state,new Set(moving.map(entry=>entry.fill.i)));
+    const placed = [fill,...[...trailing,...moving.filter(entry=>!trailing.includes(entry))]
+      .map(entry=>({...entry.fill}))].every(next=>{
+      const fit = tryPlaceOnDay(trial,next,{settings,allowNetwork:false});
+      if(fit)commitPlacement(trial,next,fit);
+      return Boolean(fit);
+    });
+    if(!placed || trial.usedMinutes > trial.totalMinutes
+      || dayFillMinuteSignature({fills:trial.fills.filter(entry=>entry.fill.i !== fill.i)})
+        !== dayFillMinuteSignature(state)
+      || dayWeatherPenaltySum(trial,settings) > dayWeatherPenaltySum(state,settings)
+      || [...persistentLinkViolationsForState(trial).keys()].some(key=>key === hid || !before.has(key)))continue;
+    syncDayAgendaItemsFromFills(trial);
+    return trial;
+  }
+  return null;
 }
 
 // Final invariant pass shared by Fast and GLPK. Repair/rescue stages are free
@@ -3603,13 +3651,20 @@ function enforcePersistentLinkInvariants(dayStates,candidates,settings){
           priority:cand.priority,scarcity:cand.scarcity
         };
         const scoreOpts = {settings,allowNetwork:false,candidates};
-        const fit = typeof tryPlaceOnDay === 'function'
-          ? tryPlaceOnDay(state,fill,scoreOpts)
-          : null;
-        if(fit){
+        const placeMissing = ()=>{
+          const fit = tryPlaceOnDay(state,fill,scoreOpts);
+          if(!fit)return slotBesideLinkedPartner(state,fill,settings);
           const trial = cloneFastGraphState(state);
           commitPlacement(trial,fill,fit);
-          if(!candidateWeekOccurrencesFit(cand,dayStates.map(day=>day === state ? trial : day))
+          return trial;
+        };
+        let trial = placeMissing();
+        if(!trial && switchEitherOrScheduleLink(hid,state.dayBase)){
+          trial = placeMissing();
+          if(!trial)switchEitherOrScheduleLink(hid,state.dayBase);
+        }
+        if(trial){
+          if(!addedOccurrenceKeepsWeek(cand,state,trial,dayStates)
             && !recoverEarlierLinkedCycle(cand,state,trial,dayStates,settings))continue;
           applyPlacementState(state,trial);
           syncDayAgendaItemsFromFills(state);

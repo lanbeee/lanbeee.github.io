@@ -56,12 +56,14 @@ function readFilter(text,{now,agenda,topics,places}){
   const add=(dimension,test,label,key)=>{
     (group[dimension] ||= []).push(test);
     if(label)said.push(label);
+    // `true`: the list does this anyway.
+    if(key===true)return;
     if(key)(keys[key[0]] ||= []).push(key[1]);else plainFilter=false;
   };
   let types=[], done=false;
 
   // Status first: "not done" must not read as "done".
-  use(/ (?:not done|not finished|not completed|unfinished|incomplete|undone|open|still to do|to be done|left to do|outstanding|haven't done|have not done|not yet done) /,()=>add('status',h=>!isDone(h),'open'));
+  use(/ (?:not done|not finished|not completed|unfinished|incomplete|undone|open|still to do|to be done|left to do|outstanding|haven't done|have not done|not yet done) /,()=>add('status',h=>!isDone(h),'open',true));
   use(/ (?:completed|finished|done|checked off|ticked off|old) /,()=>{done=true;add('status',isDone,'finished');});
   // Words for a missing value.
   use(/ (?:without|with no|no|that have no|missing) (?:an? |any )?(?:due dates?|deadlines?|dates?) | undated /,()=>add('when',h=>h.type==='task' && !isDone(h) && matchesWhenSingle(h,'undated'),'without a due date',['when','undated']));
@@ -85,6 +87,10 @@ function readFilter(text,{now,agenda,topics,places}){
     said.push([...new Set(levels)].sort().map(key=>names[key[1]]).join(' or ')+' priority');
   });
 
+  use(/ (?:overdue|over due|late)(?: (?:by|for|since))?(?: (?:more than|over|at least))? (?:(?:a|one|1) (week|month)|(7|seven|30|thirty) days)(?: or more)? /,match=>{
+    const month=match[1]==='month' || /^(?:30|thirty)$/.test(match[2] || ''), key=month ? 'overdue30' : 'overdue7';
+    add('when',h=>matchesWhenSingle(h,key),'overdue',['when',key]);
+  });
   use(/ (?:overdue|over due|late|behind|past due|past their due date|running late|slipped) /,()=>add('when',h=>matchesWhenSingle(h,'overdue'),'overdue',['when','overdue']));
   use(/ (?:due |scheduled |planned )?(?:for )?(?:today or tomorrow|today and tomorrow) /,()=>add('when',h=>onDay(h,now,agenda) || onDay(h,assistantDayBase(now)+36*3600000,agenda),'for today or tomorrow',['when','soon48']));
   use(/ (?:(?:due|coming up|scheduled|planned|happening) )?(?:in the |over the |for the |within the )?(?:this week|next (?:7|seven) days|coming week|coming days|coming up|soon|this week's) /,()=>add('when',h=>!isDone(h) && matchesWhenSingle(h,'soon7'),'due this week',['when','soon7']));

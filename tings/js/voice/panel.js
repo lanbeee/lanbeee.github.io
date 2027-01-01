@@ -4,7 +4,7 @@
 import {canContinue, canListen, listen, listening, stopListening} from './listen.js';
 
 // In the evening the day behind matters more than the weather ahead.
-const starters=()=>['What’s next?',new Date(Date.now()).getHours()<17 ? 'Will it rain today?' : 'What did I miss today?','All overdue tasks','Remind me to call Sam tomorrow at 4'];
+const starters=()=>['What’s next?',new Date(Date.now()).getHours()<17 ? 'Will it rain today?' : 'What did I miss today?','Show only overdue','Remind me to call Sam tomorrow at 4'];
 const EDITS=['Move it to tomorrow','Mark it done','High priority'];
 const SILENCE='I didn’t hear anything.';
 // How long a changed card is kept in view while the day is planned again.
@@ -182,7 +182,7 @@ const painted=()=>new Promise(done=>{requestAnimationFrame(()=>setTimeout(done,0
 let voiced=false;
 async function hear(text,{others=[],spoken=false,tapped=false,label=text}={}){
   if(!tapped)voiced=spoken;
-  const mine=++serial, before=talk?.locked().join() || '', held=holdsFocus();
+  const mine=++serial, before=talk?.locked().join() || '', held=holdsFocus(), covered=!!document.querySelector('.sheet-wrap.open');
   stopListening(true);
   // Show at once that it was heard, before the work starts.
   hearing(true);
@@ -207,6 +207,8 @@ async function hear(text,{others=[],spoken=false,tapped=false,label=text}={}){
   if(!next)drawMic('idle');
   show(reply);
   if(!loaded)return;
+  // The list or a page is the answer, so the phone's keyboard may not cover it.
+  if(reply.screen && document.activeElement===ui.input && matchMedia('(pointer: coarse)').matches)ui.input.blur();
   if(reply.close){
     closeVoice();
     if(reply.say!=='Okay.')showToast(reply.say);
@@ -214,7 +216,8 @@ async function hear(text,{others=[],spoken=false,tapped=false,label=text}={}){
   }
   // A change moves the card, and planning the day again can move it once more.
   if(reply.changed || reply.undone)followUntil=Date.now()+FOLLOW_MS;
-  if(reply.changed || reply.undone || talk.locked().join()!==before)reveal();
+  // Also when a page was closed and the list is back.
+  if(reply.changed || reply.undone || covered || talk.locked().join()!==before)reveal();
   if(next)start(true);
 }
 // `again` is a follow-up turn: silence then simply ends the conversation.
@@ -326,8 +329,7 @@ export const voiceOpen=()=>opened;
 // A tapped card locks or unlocks that item.
 export function pick(hid){
   if(!talk){void ready().then(ok=>{if(ok && voiceOpen())pick(hid);});return;}
-  const now=talk.locked(), next=now.includes(hid) ? now.filter(row=>row!==hid) : [...now,hid];
-  talk.setLocked(next);
+  const next=talk.tap(hid);
   ui.heard.textContent='';
   show({say:next.length===1 ? app.brief(next[0])+'. What should I change?' : next.length ? `${next.length} items. What should I change?` : 'Which item?',ask:true});
   reveal();
