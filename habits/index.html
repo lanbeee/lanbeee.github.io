@@ -63,6 +63,7 @@
 <link rel="stylesheet" href="./css/calm.css" />
 <link rel="stylesheet" href="./css/display-mode.css" />
 <link rel="stylesheet" href="./css/family.css" />
+<link rel="stylesheet" href="./css/voice.css" />
 <script src="./lib/js/leaflet.js" defer></script>
 </head>
 <body>
@@ -104,9 +105,14 @@
       <button class="icon-btn assistant-launch" id="bar-open-assistant" type="button" hidden aria-label="ask Tings">
         <i class="ti ti-message-circle" aria-hidden="true"></i>
       </button>
-      <button class="icon-btn app-bar-add" id="bar-open-add" aria-label="add habit">
-        <i class="ti ti-plus" aria-hidden="true"></i>
-      </button>
+      <div class="btn-pair add-pair">
+        <button class="icon-btn" id="bar-open-add" aria-label="add habit">
+          <i class="ti ti-plus" aria-hidden="true"></i>
+        </button>
+        <button class="icon-btn" id="bar-open-voice" type="button" aria-label="talk to Tings">
+          <i class="ti ti-microphone" aria-hidden="true"></i>
+        </button>
+      </div>
       <button class="icon-btn" id="bar-open-search" aria-label="search habits" aria-pressed="false">
         <i class="ti ti-search" aria-hidden="true"></i>
       </button>
@@ -139,12 +145,15 @@
         </button>
         <span class="home-select-count" id="home-select-count" role="status" aria-live="polite">0 selected</span>
         <button type="button" class="mini-text-btn home-select-all" id="home-select-all">all</button>
-        <button type="button" class="home-select-action home-select-ai" id="home-select-ai">
-          <i class="ti ti-sparkles" aria-hidden="true"></i><span>Ask AI</span>
-        </button>
-        <button type="button" class="home-select-action home-select-edit" id="home-select-edit">
-          <i class="ti ti-checks" aria-hidden="true"></i><span>Edit</span>
-        </button>
+        <div class="btn-pair">
+          <button type="button" class="icon-btn" id="home-select-ai" aria-label="ask AI" title="Ask AI">
+            <i class="ti ti-sparkles" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="icon-btn" id="home-select-voice" aria-label="say what to change" title="Say what to change">
+            <i class="ti ti-microphone" aria-hidden="true"></i>
+          </button>
+        </div>
+        <button type="button" class="home-select-edit" id="home-select-edit">Edit</button>
       </div>
     </div>
 
@@ -156,9 +165,14 @@
     <button class="icon-btn" id="open-overview" aria-label="calendar">
       <i class="ti ti-calendar-month" aria-hidden="true"></i>
     </button>
-    <button class="icon-btn nav-add" id="open-add" aria-label="add habit or task">
-      <i class="ti ti-plus" aria-hidden="true"></i>
-    </button>
+    <div class="btn-pair add-pair">
+      <button class="icon-btn" id="open-add" aria-label="add habit or task">
+        <i class="ti ti-plus" aria-hidden="true"></i>
+      </button>
+      <button class="icon-btn" id="open-voice" type="button" aria-label="talk to Tings">
+        <i class="ti ti-microphone" aria-hidden="true"></i>
+      </button>
+    </div>
     <button class="icon-btn" id="open-search" aria-label="search habits" aria-pressed="false">
       <i class="ti ti-search" aria-hidden="true"></i>
     </button>
@@ -2869,5 +2883,6 @@
 <script src="./js/sw-register.js" defer></script>
 <!-- The experimental assistant loads after the core controller has rendered. -->
 <script src="./js/assistant-loader.js" defer></script>
+<script src="./js/voice-launch.js" defer></script>
 </body>
 </html>

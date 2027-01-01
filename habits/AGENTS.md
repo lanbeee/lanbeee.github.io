@@ -11,6 +11,7 @@ This file is the always-on map. It stays short so a normal edit does not load th
 - **Product manual:** leave `DOCUMENTATION.md` closed. It is about 3,600 lines and excluded from search. Behavior is in the code. Open it only when the user asks to change the manual, then edit that one heading.
 - **Tests:** `TESTING.md` for the runner. Search `js/` first. `tests/` is excluded from the code index; open a test by path when you are writing or fixing one.
 - **Local assistant (side feature):** leave it closed. Open `docs/assistant.md` and `js/assistant-*.js` only when the task is the Tings assistant. `js/assistant-tools.js` is about 5,300 lines. Planner, home, settings, and habit edits do not need it, and greps should skip `js/assistant-*.js` unless the task is the assistant.
+- **Voice assistant and Siri sentences:** `docs/voice.md`, then `js/voice/`. The same engine answers Siri, so a change there is a change in both.
 
 Grep a function name and read that range. The largest files besides the assistant are `js/today-view-week.js`, `js/weather.js`, `js/agenda-optimizer-ilp.js`, `js/today-view-fits.js`, `js/list-view-home.js`, `js/list-view-sections.js`, and `index.html`.
 
@@ -62,6 +63,7 @@ Scripts are globals, loaded in `index.html` order. That order, the worker `impor
 | Card taps | `js/tap.js` |
 | Service worker | `sw.js` — bump `CACHE` on JS edits |
 | Local assistant | side feature; see "What to open" |
+| Voice panel, shared Siri engine | `js/voice/`, `js/voice-launch.js`, `js/voice-worker.js`, `css/voice.css`; see `docs/voice.md` |
 
 ## Entry points
 

@@ -3012,6 +3012,7 @@ function render(opts){
   _homeListFingerprint = homeListFingerprint(Date.now(),data);
   if(!searching && typeof rememberHomeCardFace === 'function')rememberHomeCardFace(data);
   if(typeof syncHomeSelectDom === 'function')syncHomeSelectDom();
+  window.tingsVoice?.mark();
   updateSortButton(true,data);
   restoreReadingPosition();
   if(typeof window.tingsFinishLaunch === 'function')window.tingsFinishLaunch();

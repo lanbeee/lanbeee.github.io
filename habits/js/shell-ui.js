@@ -923,7 +923,8 @@ function updateKeyboardLift(){
   const snoozeOpen = $('snooze-sheet')?.classList.contains('open');
   const picker = $('location-picker-sheet');
   const pickerOpen = picker?.classList.contains('open');
-  const needsLift = (pickerOpen || addOpen || settingsOpen || managerOpen || feedbackOpen || compactSheetOpen || snoozeOpen || ((!paneTierActive() || detailMounted)
+  const voiceTyping = document.body.classList.contains('voice-typing');
+  const needsLift = (voiceTyping || pickerOpen || addOpen || settingsOpen || managerOpen || feedbackOpen || compactSheetOpen || snoozeOpen || ((!paneTierActive() || detailMounted)
     && (assistantOpen || detailOpen || searchOpen))) && window.visualViewport;
   // innerHeight, dvh and visualViewport can update on different IME frames.
   // Use the actual CSS layout height and a single visible bottom coordinate;
@@ -1212,10 +1213,14 @@ function appBackPlan(){
     // Reuse the tour's two-tap end control on its first screen too.
     return plan('coach', click(document.querySelector('[data-coach-skip]')));
   }
+  // The voice panel lies on top of the page it opened.
+  if(window.tingsVoice?.active())return plan('voice', ()=>{window.tingsVoice.close();return true;});
   const sheets = [...document.querySelectorAll('.sheet-wrap.open')];
   sheets.sort((a,b)=>Number(getComputedStyle(b).zIndex || 0) - Number(getComputedStyle(a).zIndex || 0)
     || Number(b.dataset.backSequence || 0) - Number(a.dataset.backSequence || 0));
-  const id = sheets[0]?.id || getPane()?.dataset.activeSheet;
+  // Picking items is left before an item page that stands beside the list.
+  const picking = typeof homeSelectActive === 'function' && homeSelectActive();
+  const id = sheets[0]?.id || (picking ? '' : getPane()?.dataset.activeSheet);
   if(id){
     if(id === 'location-picker-sheet' && visible($('picker-search-back'))){
       return plan('picker-search', click($('picker-search-back')));
@@ -1251,6 +1256,9 @@ function appBackPlan(){
       closeSheet(id);
       return true;
     }, edgeBackSurface(id));
+  }
+  if(picking){
+    return plan('home-select', ()=>{homeSelectExit();return true;});
   }
   if(typeof isSearchOpen === 'function' && isSearchOpen()){
     return plan('search', ()=>{closeSearch(); return true;});
@@ -3334,7 +3342,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   const plan = appBackPlan();
-  if(plan && (plan.signature.startsWith('detail') || plan.signature === 'picker-search' || plan.signature === 'snooze-step' || /^sheet:(location-picker-sheet|block-edit-sheet|travel-edit-sheet|presence-picker-sheet):/.test(plan.signature))){
+  if(plan && (plan.signature.startsWith('detail') || plan.signature === 'voice' || plan.signature === 'home-select' || plan.signature === 'picker-search' || plan.signature === 'snooze-step' || /^sheet:(location-picker-sheet|block-edit-sheet|travel-edit-sheet|presence-picker-sheet):/.test(plan.signature))){
     e.preventDefault();
     plan.run();
     return;
@@ -3385,9 +3393,5 @@ document.addEventListener('keydown',e=>{
     unmountPane();
     if (id === 'detail-sheet' && typeof closeDetail === 'function') closeDetail();
     return;
-  }
-  if (typeof homeSelectActive === 'function' && homeSelectActive()) {
-    e.preventDefault();
-    homeSelectExit();
   }
 });

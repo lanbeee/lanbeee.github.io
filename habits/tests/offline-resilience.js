@@ -72,20 +72,21 @@ const baseUrl = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
   });
   if (!bottomNavVisible) throw new Error('bottom nav is hidden offline');
 
-  // Verify the bottom nav has exactly the expected buttons (calendar, plus, search)
+  // Verify the bottom nav has exactly the expected buttons (calendar, plus, voice, search)
   const navButtons = await page.evaluate(() => {
     const nav = document.querySelector('.bottom-nav');
     if (!nav) return [];
-    return [...nav.querySelectorAll(':scope > .icon-btn')].map(btn => ({
+    return [...nav.querySelectorAll('.icon-btn:not(.search-clear)')].map(btn => ({
       id: btn.id,
       label: btn.getAttribute('aria-label')
     }));
   });
-  if (navButtons.length !== 3) throw new Error(`expected 3 bottom-nav buttons, got ${navButtons.length}: ${JSON.stringify(navButtons)}`);
+  if (navButtons.length !== 4) throw new Error(`expected 4 bottom-nav buttons, got ${navButtons.length}: ${JSON.stringify(navButtons)}`);
 
   const ids = navButtons.map(b => b.id);
   if (!ids.includes('open-overview')) throw new Error('missing open-overview button');
   if (!ids.includes('open-add')) throw new Error('missing open-add button');
+  if (!ids.includes('open-voice')) throw new Error('missing open-voice button');
   if (!ids.includes('open-search')) throw new Error('missing open-search button');
   if (ids.includes('open-today')) throw new Error('stale open-today button in bottom-nav');
 

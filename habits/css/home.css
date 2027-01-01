@@ -594,8 +594,6 @@ body.native-ios[data-pane-count="1"]:not(.modal-open){min-height:calc(100dvh + 1
   .pulse-btn:hover{filter:brightness(0.96);}
   .icon-btn{transition:background var(--dur-fast) ease,border-color var(--dur-fast) ease,color var(--dur-fast) ease,transform var(--dur-fast) var(--ease-tight),box-shadow var(--dur-fast) ease;}
   .icon-btn:hover{background:var(--bg2);}
-  .bottom-nav .icon-btn:hover{background:color-mix(in srgb,var(--bg) 70%,var(--text) 12%);}
-  .app-bar-add:hover{filter:brightness(0.92);}
   .btn:hover{background:var(--bg2);}
   .btn.primary:hover{opacity:0.9;}
   .seg-opt:hover{background:var(--bg2);}

@@ -194,3 +194,5 @@ bottom-sheet-drag-test.js	ui	once
 app-store-readiness-test.js	ui	once
 clock-change-and-limits-test.js	planner	once
 everyday-clarity-test.js	ui	once
+voice-assistant-test.js	assistant	once
+voice-panel-test.js	assistant	once

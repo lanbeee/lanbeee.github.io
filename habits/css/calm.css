@@ -392,15 +392,11 @@ body:not(.home-select-mode) #list .ting-card:not(.is-done) button.pulse-btn::aft
 .section-header-label::first-letter{text-transform:uppercase;}
 .dropped-pill,.unplaced-pill,.free-pill{font-weight:600;letter-spacing:0;text-transform:none;}
 .section-header.stuck{background:var(--bg2);}
-.bottom-nav{border-radius:28px;padding:8px;gap:8px;}
 .detail-sheet > .detail-bottom-bar{border-radius:28px;padding:8px;}
-.bottom-nav .icon-btn{border-radius:20px;}
 .nav-search input{border-radius:20px;}
 :is(.nav-search,.app-bar-search,.home-filter-search,.add-sheet) input::placeholder{
   color:var(--text2);opacity:1;
 }
-.bottom-nav .nav-add{background:var(--teal-bg);color:var(--teal-text);box-shadow:none;}
-.bottom-nav .icon-btn.is-on{background:var(--teal-bg);color:var(--teal-text);}
 .seg{border-radius:18px;padding:4px;gap:3px;}
 .seg-opt{border-radius:14px;transition:background var(--dur-med) ease,color var(--dur-med) ease;}
 .seg-opt.on,.topic-chip.on,.schedule-chip.on,.monthday-chip.on,.topic-filter.on{
@@ -452,7 +448,6 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,
 @media (hover:hover) and (pointer:fine){
   .ting-card:hover{background:color-mix(in srgb,var(--teal-bg) 18%,var(--bg));}
   .icon-btn:hover{background:var(--bg3);}
-  .bottom-nav .nav-add:hover{background:var(--teal-bg);box-shadow:var(--accent-glow);}
 }
 /* Preserve compact-mode geometry and full-page sheet mechanics. */
 body.compact-mode :is(.swipe-row,.home-loading){--card-radius:20px;}
@@ -636,10 +631,10 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
   --home-weather-rain-bg:var(--blue-bg);
   --home-weather-snow-bg:var(--purple-bg);
   --home-weather-storm-bg:var(--red-bg);
-  --home-nav-bg:var(--bg);
+  --home-nav-bg:color-mix(in srgb,var(--bg) 93%,var(--text) 7%);
   --home-nav-shadow:0 0 0 1px rgba(255,255,255,.09),0 12px 32px rgba(0,0,0,.44),0 3px 10px rgba(0,0,0,.28);
-  --home-nav-btn-bg:var(--bg3);
-  --home-nav-add-bg:var(--teal-bg);
+  --home-nav-btn-bg:color-mix(in srgb,var(--bg) 82%,var(--text) 18%);
+  --home-nav-add-bg:color-mix(in srgb,var(--teal-bg) 84%,var(--teal-icon) 16%);
   --home-travel-bg:color-mix(in srgb,var(--teal-bg) 28%,var(--bg));
   --wx-sun:#fbbf3c;
   --wx-sun-glow:rgba(251,191,60,.24);
@@ -671,10 +666,10 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
     --home-weather-rain-bg:var(--blue-bg);
     --home-weather-snow-bg:var(--purple-bg);
     --home-weather-storm-bg:var(--red-bg);
-    --home-nav-bg:var(--bg);
+    --home-nav-bg:color-mix(in srgb,var(--bg) 93%,var(--text) 7%);
     --home-nav-shadow:0 0 0 1px rgba(255,255,255,.09),0 12px 32px rgba(0,0,0,.44),0 3px 10px rgba(0,0,0,.28);
-    --home-nav-btn-bg:var(--bg3);
-    --home-nav-add-bg:var(--teal-bg);
+    --home-nav-btn-bg:color-mix(in srgb,var(--bg) 82%,var(--text) 18%);
+    --home-nav-add-bg:color-mix(in srgb,var(--teal-bg) 84%,var(--teal-icon) 16%);
     --home-travel-bg:color-mix(in srgb,var(--teal-bg) 28%,var(--bg));
     --wx-sun:#fbbf3c;
     --wx-sun-glow:rgba(251,191,60,.24);
@@ -729,17 +724,6 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
 :root .app-bar :is(#bar-open-search,#bar-open-overview).is-on{
   background:var(--teal-icon);color:var(--bg);
 }
-:root .bottom-nav{
-  background:var(--home-nav-bg);
-  box-shadow:var(--home-nav-shadow);
-}
-:root .bottom-nav .icon-btn:not(.nav-add):not(.is-on):not(.search-clear){
-  background:var(--home-nav-btn-bg);color:var(--text);
-}
-:root .bottom-nav .nav-add,
-:root[data-palette] .bottom-nav .nav-add,
-:root .app-bar-add,
-:root[data-palette] .app-bar-add,
 :root .overview-create-btn,
 :root[data-palette] .overview-create-btn{
   background:var(--home-nav-add-bg);box-shadow:none;
@@ -775,9 +759,7 @@ body[data-pane-count="2"] .app,body[data-pane-count="3"] .app{
   :root .pane-overview .overview-week-switch:hover{
     background:var(--home-btn-muted-hover);
   }
-  :root .bottom-nav .icon-btn:not(.nav-add):not(.is-on):not(.search-clear):hover{
-    background:var(--home-btn-muted-hover);
-  }
+  :root .bottom-nav > .icon-btn:not(.is-on):hover{background:var(--home-nav-btn-bg);}
   .section-header .day-header-context .free-pill:hover{
     background:var(--home-btn-bg-hover);
   }

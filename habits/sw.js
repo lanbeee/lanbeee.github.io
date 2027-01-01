@@ -1,4 +1,4 @@
-const CACHE = 'tings-v1215';
+const CACHE = 'tings-v1216';
 const MAPS_CACHE = 'tings-maps-v3';
 // Map tiles accumulate forever in a cache-first cache; this is the ceiling
 // where the oldest tiles get dropped (bounded, insertion-order eviction).
@@ -93,6 +93,7 @@ const PRECACHE = [
   './css/agenda-display.css',
   './css/display-mode.css',
   './css/family.css',
+  './css/voice.css',
   './favicon.svg',
   './js/config.js',
   './js/storage.js',
@@ -177,6 +178,27 @@ const PRECACHE = [
   './js/settings-appearance.js',
   './js/settings-share.js',
   './js/assistant-loader.js',
+  './js/voice-launch.js',
+  './js/voice-worker.js',
+  './js/voice/answers.js',
+  './js/voice/app.js',
+  './js/voice/commands.js',
+  './js/voice/create.js',
+  './js/voice/edits.js',
+  './js/voice/engine.js',
+  './js/voice/items.js',
+  './js/voice/listen.js',
+  './js/voice/mention.js',
+  './js/voice/merge.js',
+  './js/voice/panel.js',
+  './js/voice/pick.js',
+  './js/voice/rescue.js',
+  './js/voice/scope.js',
+  './js/voice/settings.js',
+  './js/voice/speech.js',
+  './js/voice/talk.js',
+  './js/voice/typed.js',
+  './js/voice/words.js',
   './js/assistant-schema.js',
   './js/assistant-parse.js',
   './js/assistant-tools.js',

@@ -137,17 +137,9 @@
   --swatch-ink:#18486c;
 }
 /* Neutral surfaces. Blue is selection and tools; green is the create action. */
-:root[data-palette="default"] .bottom-nav .nav-add,
-:root[data-palette="default"] .app-bar-add,
+:root[data-palette="default"] .add-pair{color:var(--go-text);}
 :root[data-palette="default"] .overview-create-btn{
   background:var(--go-bg);color:var(--go-text);border-color:transparent;
-}
-:root[data-palette="default"] .bottom-nav .nav-add:hover,
-:root[data-palette="default"] .bottom-nav .nav-add:active,
-:root[data-palette="default"] .app-bar-add:hover,
-:root[data-palette="default"] .app-bar-add:active{
-  background:var(--go-bg);
-  box-shadow:0 4px 12px color-mix(in srgb,var(--go-icon) 28%,transparent);
 }
 :root[data-palette="default"] .topbar .home-filter-trigger{
   background:var(--teal-bg);color:var(--teal-text);
