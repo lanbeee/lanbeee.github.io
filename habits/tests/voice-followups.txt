@@ -3061,7 +3061,7 @@ mark the dentist done
 no i wanted to move it
 	When should I move Dentist to?
 to friday at 4
-	Moved Dentist to Friday and moved it to 4 PM.
+	Moved Dentist to Friday at 4 PM.
 	* dentist: event=2026-03-06 16:00 once
 
 >>
@@ -3680,7 +3680,7 @@ no 11
 
 >>
 move friday's dentist to 4
-	Moved Dentist to Friday and moved it to 4 PM.
+	Moved Dentist to Friday at 4 PM.
 	* dentist: event=2026-03-06 16:00 once
 	@ dentist
 
@@ -3723,3 +3723,186 @@ no, half an hour
 tomorrow
 	Moved Team standup to 10 AM tomorrow.
 	* standup: dates=2026-03-05*
+
+>>
+plan the gym tomorrow at 6
+	Planned Gym tomorrow at 6 PM.
+	* gym: logs=2026-02-28,plan 2026-03-05
+	@ gym
+no, 7
+	I undid that. Planned Gym tomorrow at 7 PM.
+
+>>
+mark vacuum done yesterday
+	Marked Vacuum done for yesterday.
+	* vacuum: logs=2026-03-01,2026-03-03
+	@ vacuum
+no, today
+	I undid that. Marked Vacuum done.
+	* vacuum: logs=2026-03-01,2026-03-04
+
+>>
+what's overdue and due today
+	5 items overdue or due today: Call mom, Finish report, Submit expenses and 2 more. What should I change?
+	@ mom,report,expenses,gym,plants
+
+# Only the day or the time once more, after "choose a later one" or "one day and one time".
+
+>>
+move the dentist to today at 8 am
+	That time has already passed. Choose a later one.
+	@ dentist
+5 pm
+	Dentist is now today at 5 PM.
+	* dentist: event=2026-03-04 17:00 once
+
+>>
+remind me to call the bank on friday or saturday
+	Say it again with one day and one time.
+friday
+	Added the task Call the bank due Friday. Reminders only come from the Tings phone app.
+	+ Call the bank: type=task minutes=30 due=2026-03-06
+	@ new
+
+>>
+am i free next month
+	Choose today or a day in the next six days.
+friday
+	Friday has 13 hours 40 minutes open: 7:40 AM to 9:30 AM, 9:45 AM to 11 AM, 11:40 AM to 2:50 PM and 3:45 PM to 11 PM.
+
+>>
+the dentist got moved to next month
+	Which day next month?
+	@ dentist
+the 10th
+	Dentist is now Friday, April 10 at 3 PM.
+	* dentist: event=2026-04-10 15:00 once
+
+>>
+remind me to buy milk today at 8 am
+	That time has already passed. Choose a later one.
+5 pm
+	Added the task Buy milk for today at 5 PM. Reminders only come from the Tings phone app.
+	+ Buy milk: type=task minutes=30 due=2026-03-04 at=2026-03-04 17:00
+	@ new
+
+>>
+add gym class yesterday at 5 pm
+	That time has already passed. Choose a later one.
+tomorrow
+	Added the event Gym class for tomorrow at 5 PM, lasting 30 minutes.
+	+ Gym class: type=task minutes=30 event=2026-03-05 17:00 once
+	@ new
+
+>>
+add an event called standup meeting today at 8 am for an hour
+	That time has already passed. Choose a later one.
+tomorrow at 9
+	Added the event Standup meeting for tomorrow at 9 AM, lasting 1 hour.
+	+ Standup meeting: type=task minutes=60 event=2026-03-05 09:00 once
+	@ new
+
+>>
+move the dentist to friday or saturday
+	Say it again with one day and one time.
+	@ dentist
+never mind
+	Okay. Which item?
+	@ nothing
+
+>>
+move the dentist to friday or saturday
+	Say it again with one day and one time.
+	@ dentist
+saturday
+	Dentist is now Saturday at 3 PM.
+	* dentist: event=2026-03-07 15:00 once
+
+>>
+move pay rent to wednesday or thursday
+	Say it again with one day and one time.
+	@ rent
+thursday
+	Pay rent moved, now due tomorrow.
+	* rent: due=2026-03-05
+
+# A weekday said on that same day is the next one once the time has passed.
+
+>>
+move the dentist to wednesday at 8 am
+	Dentist is now Wednesday, March 11 at 8 AM.
+	* dentist: event=2026-03-11 08:00 once
+	@ dentist
+
+>>
+remind me to call the vet on wednesday at 8 am
+	Added the task Call the vet for Wednesday, March 11 at 8 AM. Reminders only come from the Tings phone app.
+	+ Call the vet: type=task minutes=30 due=2026-03-11 at=2026-03-11 08:00
+	@ new
+
+>>
+i did the gym tuesday at 8 am
+	Marked Gym done for yesterday.
+	* gym: logs=2026-02-28,2026-03-03
+	@ gym
+
+>>
+i did the gym wednesday at 8 am
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+
+# The hours an item may be planned in, and another item.
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+set the allowed hours to 7 am to 9 pm
+	Set Gym to happen only from 7 AM to 9 PM.
+	* gym: hours=07:00-21:00
+end allowed hours at 8 pm
+	Set Gym to happen only from 7 AM to 8 PM.
+	* gym: hours=07:00-20:00
+start the allowed hours at 6 am
+	Set Gym to happen only from 6 AM to 8 PM.
+	* gym: hours=06:00-20:00
+switch item
+	Okay. Which item?
+	@ nothing
+switch to the dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+end allowed hours at 8
+	Set Gym to happen only before 8 PM.
+	* gym: hours=-20:00
+
+>>
+move team standup to 10
+	Move Team standup to 10 on all dates, or only one?
+	@ standup
+yes
+	Move Team standup to 10 on all dates, or only one?
+only tomorrow
+	Moved Team standup to 10 AM tomorrow.
+	* standup: dates=2026-03-05*
+
+>>
+log an entry for yesterday
+	Which task or habit did you finish? Say its name.
+the gym
+	Marked Gym done for yesterday.
+	* gym: logs=2026-02-28,2026-03-03
+	@ gym
+
+>>
+log an entry for yesterday
+	Which task or habit did you finish? Say its name.
+when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist

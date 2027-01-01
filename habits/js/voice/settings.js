@@ -5,7 +5,7 @@
 // "Change the theme" says no value, so the values are shown as buttons. `about`
 // tells talk.js which setting it was, for "turn it off" and "no, light" after it.
 import {readRange, readWhen, sayClock, sayList, sayLength, splitLength, tidy} from './words.js';
-import {closePages} from './app.js';
+import {closePages, onlyInApp} from './app.js';
 
 const ON='turn on|switch on|put on|enable|activate|start using|use|show|start showing|give me|i want|i\'d like|go to|switch to|change to|set to';
 const OFF='turn off|switch off|disable|deactivate|stop using|don\'t use|hide|stop showing|don\'t show|leave|exit|no more';
@@ -92,7 +92,7 @@ function choose(choice,value){
   const spoken=choice.spoken?.[value] || value, about={kind:'setting',key:choice.key};
   if(String(sortSettings[choice.key])===String(value))return {say:choice.done?.[value]?.replace(' is on',' is already on').replace(/ now\.$/,' already.') || `The ${choice.title} is already ${spoken}.`,about};
   const before=snapshot(), button=choice.tap(value);
-  if(!button)return null;
+  if(!button)return onlyInApp?.() || null;
   button.click();
   return {say:choice.done?.[value] || say(choice.title,spoken),undo:undoOf(before),about};
 }
@@ -336,6 +336,8 @@ const CAREFUL=/^(?:(?:please )?(?:delete|erase|clear|wipe|remove|reset|restore|s
 
 export const settingsPage=name=>Object.entries(PAGES).find(([,words])=>new RegExp(`^(?:${words})$`).test(name))?.[0];
 export function openSettings(name){
+  // Siri cannot look on the page. It knows the pages by name.
+  if(onlyInApp)return !name || settingsPage(name) || /\b(?:calendars?|profiles?|modes?|units?|sounds?|prayers?)$/.test(name) ? onlyInApp() : null;
   const shown=document.getElementById('settings-sheet').classList.contains('open') && 'settings-sheet';
   if(!name){if(!shown){closePages();openSettingsSheet();}return {say:'Here are the settings.',about:{kind:'page'},choices:[{label:'Back',say:'go back',icon:'arrow-left'}]};}
   const page=settingsPage(name);

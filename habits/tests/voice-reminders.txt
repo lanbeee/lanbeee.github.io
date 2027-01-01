@@ -1382,3 +1382,25 @@ no, 20 minutes
 remind me 3 hours before lunch with omar
 	I can’t do exactly 3 hours before. Which one is close enough?
 	@ omar
+
+>>
+remind me about meditate tomorrow
+	A habit’s reminder comes when it is planned. Should I remind you when Meditate starts?
+	@ meditate
+yes
+	I’ll remind you when Meditate starts.
+	! meditate: start 0
+
+>>
+move the dentist to friday at 4 and remind me an hour before
+	Moved Dentist to Friday at 4 PM, with a reminder 1 hour before.
+	* dentist: event=2026-03-06 16:00 once
+	! dentist: start 60
+	@ dentist
+
+>>
+move the walk to friday and remind me
+	Planned Walk on Friday, with a reminder.
+	* walk: logs=2026-03-03,plan 2026-03-06
+	! walk: start 0
+	@ walk

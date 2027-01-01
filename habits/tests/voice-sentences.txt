@@ -4053,7 +4053,6 @@ move the dentist to thursday the 6th
 	@ dentist
 move the dentist to friday or saturday
 	Say it again with one day and one time.
-	[Move it | Open it | Cancel it]
 	@ dentist
 move the dentist to friday at 3:30
 	Dentist is now Friday at 3:30 PM.
@@ -4065,7 +4064,6 @@ move the dentist to the last friday of the month
 	@ dentist
 move rent to friday or saturday
 	Say it again with one day and one time.
-	[Set the due date to Friday for Pay rent | None of these]
 	@ rent
 move rent to friday and saturday
 	It happens once. Say one day.

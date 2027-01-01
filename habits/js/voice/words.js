@@ -151,6 +151,9 @@ export const phrases={CLOCK_ANY,CLOCK_SURE,DAY,PART,MANY,MONTH};
 // that takes only one of the two would save a day nobody meant.
 const DATED=new RegExp(`\\b(${WEEKDAY}),? (?:the )?(\\d{1,2}(?:st|nd|rd|th)|${ORDINAL})(?= |$)`,'i');
 const EITHER=new RegExp(`\\b(?:${DAY}|${CLOCK_SURE}|at ${HOUR})(?:,? or (?:on |at |maybe )?)(?:${DAY}|${CLOCK_ANY}|${ORDINAL})\\b`,'i');
+const TWO=new RegExp(`\\b(?:(${DAY}),? or (?:on |maybe )?(${DAY})|(${CLOCK_SURE}|at ${HOUR}),? or (?:at |maybe )?(${CLOCK_ANY}))(?= |$)`,'i');
+// "Friday or Saturday": both, to choose one.
+export const eitherOf=text=>tidy(text).match(TWO)?.slice(1).filter(Boolean).map(one=>/\d|noon|midnight/.test(one) && !/^at /i.test(one) ? 'at '+one : one) || [];
 const BOTH_TIMES=new RegExp(`(?<!\\b(?:between|from) )\\b(?:${CLOCK_SURE}|at ${HOUR}) and (?:at )?${CLOCK_ANY}(?= |$)`,'i');
 export function twoDays(text,now){
   const q=tidy(text), dated=q.match(DATED);
@@ -385,6 +388,8 @@ export function readWhen(text,now,{near=null,repeats=false,evening=false}={}){
     const at=new Date(now), passed=at.getHours()*60+at.getMinutes();
     if(out.part==='night' && out.day!=null && out.minute<300 && !(out.day===today && passed<300))out.day=assistantAddCalendarDays(out.day,1);
     out.part=null;
+    // "Wednesday at 8", said on a Wednesday at 10, is the next one.
+    if(out.day===today && out.minute<=passed && new RegExp(`^(?:on |by |for |until |till )?${WEEKDAY}$`).test(day || ''))out.day=assistantAddCalendarDays(today,7);
     if(out.day==null){
       // A time alone is the next one: today, or tomorrow once it has passed.
       out.day=out.minute>passed ? today : assistantAddCalendarDays(today,1);

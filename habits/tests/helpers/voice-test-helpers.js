@@ -40,6 +40,7 @@ async function openVoicePage(browser, { init, outside = false, evening = false, 
   if(phone)await page.evaluate(() => {
     window.TingsNative = { isNative:true, platform:'ios', notifications:{ permissions:async () => ({ display:'granted' }), exactAlarmPermission:async () => ({ exact_alarm:'granted' }) } };
   });
+  await page.evaluate(makeFacts);
   await page.evaluate(makeLab);
   return page;
 }
@@ -148,6 +149,50 @@ function makeEvening(){
   save(data);
 }
 
+// The saved data as short facts, and what is different between two of them. `seed`
+// is the data of the day, so a new item has another name than an old one.
+function makeFacts(){
+  const seed = localStorage.getItem(KEY);
+  // A short account of what is different, in the words of the saved data.
+  const clock = minute => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+  const range = (from, to) => from == null && to == null ? 'any' : `${from == null ? '' : clock(from)}-${to == null ? '' : clock(to)}`;
+  const stamp = ts => ts == null ? 'none' : dateKey(ts) + (new Date(ts).getHours() || new Date(ts).getMinutes() ? ' ' + clock(new Date(ts).getHours() * 60 + new Date(ts).getMinutes()) : '');
+  const facts = h => ({
+    name:h.name, type:h.type, target:h.target == null ? null : Math.round(h.target * 100) / 100, priority:h.priority, minutes:h.durationMinutes,
+    ...(h.appointment ? { event:`${h.appointment.startDate} ${clock(h.appointment.startMinute)} ${h.appointment.repeat}${h.appointment.until ? ' until ' + h.appointment.until : ''}`,
+      days:(h.appointment.weekdays || []).join(','), dates:Object.entries(h.appointment.exceptions || {}).map(([key, value]) => key + (value?.cancelled || value === null ? '' : '*')).join(',') }
+      : { due:stamp(h.dueDate), at:stamp(h.eventTime), hours:range(h.allowedTimeStart, h.allowedTimeEnd), days:(h.allowedWeekdays || []).join(','), monthdays:(h.allowedMonthDays || []).join(',') }),
+    prefers:range(h.preferredTimeStart, h.preferredTimeEnd), prefersdays:(h.preferredWeekdays || []).join(','),
+    topics:(h.topics || []).join(','), places:(h.locationIds || []).join(',') + (h.locationIds?.length && h.anywhereAllowed && !h.appointment ? ',anywhere' : ''),
+    weather:h.weatherProfileMode === 'profile' ? h.weatherProfileId : 'any', pinned:!!h.pinned, snoozed:stamp(h.snoozedUntil), skips:(h.snoozedDates || []).join(','), split:!!h.breakable, late:h.delayAllowanceDays || 0,
+    order:(h.scheduleLinks || []).map(link => `${link.direction} ${link.anchorHid}${link.adjacency === 'direct' ? ' directly' : ''}`).join(','),
+    logs:(h.logs || []).map(log => typeof log === 'object' ? `${isPlanLog(log) ? 'plan ' : ''}${stamp(logTime(log)).slice(0, 10)}${log.durationMinutes || log.minutes ? ' ' + (log.durationMinutes || log.minutes) + 'm' : ''}` : stamp(log).slice(0, 10)).join(',')
+  });
+  const text = pairs => pairs.map(([key, value]) => `${key}=${value === '' || value == null ? 'none' : value}`).join(' ');
+  // Opening hours: "gym: 06:00-22:00, closed 1, 0=08:00-18:00".
+  const place = loc => [`${loc.id}: ${range(loc.allowedTimeStart, loc.allowedTimeEnd)}`, ...(loc.closedDays?.length ? [`closed ${loc.closedDays.join('')}`] : []), ...Object.entries(loc.hoursByDay || {}).map(([day, row]) => `${day}=${row ? range(row.start, row.end) : 'closed'}`)].join(', ');
+  // Reminders: "start 60" is an hour before it starts, "due 1 09:00" the day before at 9.
+  const reminders = () => Object.fromEntries(Object.entries(nativeReminderPreferences().items).map(([owner, row]) => [owner.slice(5), ['start', 'due'].filter(edge => ['notification', 'alarm'].includes(row[edge]))
+    .map(edge => `${row[edge] === 'alarm' ? 'alarm ' : ''}${edge} ${edge === 'start' ? row.startLeadMinutes || 0 : `${row.dueDaysBefore || 0} ${clock(row.dueMinute ?? 540)}`}`).join(', ')]));
+  const plain = value => typeof value === 'object' && value ? JSON.stringify(value) : String(value);
+  const state = () => ({ reminders:reminders(), items:Object.fromEntries(load().map(h => [h.hid, facts(h)])), settings:JSON.parse(JSON.stringify(sortSettings)) });
+  function changes(before, after = state()){
+    const known = JSON.parse(seed).map(h => h.hid), id = hid => known.includes(hid) ? hid : 'new';
+    const rows = [];
+    for(const [hid, now] of Object.entries(after.items)){
+      const was = before.items[hid], keys = Object.keys(now).filter(key => was ? was[key] !== now[key] : key !== 'name' && now[key] && !['none', 'any', 'once'].includes(now[key]) && !(key === 'priority' && now[key] === 2));
+      if(!was)rows.push(`+ ${now.name}: ${text(keys.map(key => [key, now[key]]))}`);
+      else if(keys.length)rows.push(`* ${id(hid)}: ${text(keys.map(key => [key, now[key]]))}`);
+    }
+    for(const hid of Object.keys(before.items))if(!after.items[hid])rows.push(`- ${before.items[hid].name}`);
+    for(const hid of Object.keys({ ...before.reminders, ...after.reminders }))if((before.reminders[hid] || '') !== (after.reminders[hid] || ''))rows.push(`! ${id(hid)}: ${after.reminders[hid] || 'no reminder'}`);
+    const settings = Object.keys({ ...before.settings, ...after.settings }).filter(key => !['taskDefaults', 'travel'].includes(key) && key[0] !== '_' && JSON.stringify(before.settings[key]) !== JSON.stringify(after.settings[key]));
+    if(settings.length)rows.push('$ ' + settings.map(key => `${key}=${key === 'locations' ? after.settings[key].filter((loc, i) => JSON.stringify(loc) !== JSON.stringify(before.settings[key][i])).map(place).join('; ') : key === 'blockedTimes' ? after.settings[key].map(block => `${block.label} ${range(block.start, block.end)} ${block.days.join('')}`).join('; ') : plain(after.settings[key])}`).join(' '));
+    return rows;
+  }
+  globalThis.voiceFacts = { state, changes };
+}
+
 async function makeLab(){
     render();
     // The app answers from the plan on the home screen once that is ready, and from
@@ -156,28 +201,7 @@ async function makeLab(){
     const SHOWN = 'tings_today_suggested_v1', seed = { data:localStorage.getItem(KEY), settings:localStorage.getItem(SORT_SETTINGS_KEY), shown:localStorage.getItem(SHOWN) };
     const { createTalk } = await import('./js/voice/talk.js');
 
-    // A short account of what is different, in the words of the saved data.
-    const clock = minute => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
-    const range = (from, to) => from == null && to == null ? 'any' : `${from == null ? '' : clock(from)}-${to == null ? '' : clock(to)}`;
-    const stamp = ts => ts == null ? 'none' : dateKey(ts) + (new Date(ts).getHours() || new Date(ts).getMinutes() ? ' ' + clock(new Date(ts).getHours() * 60 + new Date(ts).getMinutes()) : '');
-    const facts = h => ({
-      name:h.name, type:h.type, target:h.target == null ? null : Math.round(h.target * 100) / 100, priority:h.priority, minutes:h.durationMinutes,
-      ...(h.appointment ? { event:`${h.appointment.startDate} ${clock(h.appointment.startMinute)} ${h.appointment.repeat}${h.appointment.until ? ' until ' + h.appointment.until : ''}`,
-        days:(h.appointment.weekdays || []).join(','), dates:Object.entries(h.appointment.exceptions || {}).map(([key, value]) => key + (value?.cancelled || value === null ? '' : '*')).join(',') }
-        : { due:stamp(h.dueDate), at:stamp(h.eventTime), hours:range(h.allowedTimeStart, h.allowedTimeEnd), days:(h.allowedWeekdays || []).join(','), monthdays:(h.allowedMonthDays || []).join(',') }),
-      prefers:range(h.preferredTimeStart, h.preferredTimeEnd), prefersdays:(h.preferredWeekdays || []).join(','),
-      topics:(h.topics || []).join(','), places:(h.locationIds || []).join(',') + (h.locationIds?.length && h.anywhereAllowed && !h.appointment ? ',anywhere' : ''),
-      weather:h.weatherProfileMode === 'profile' ? h.weatherProfileId : 'any', pinned:!!h.pinned, snoozed:stamp(h.snoozedUntil), skips:(h.snoozedDates || []).join(','), split:!!h.breakable, late:h.delayAllowanceDays || 0,
-      order:(h.scheduleLinks || []).map(link => `${link.direction} ${link.anchorHid}${link.adjacency === 'direct' ? ' directly' : ''}`).join(','),
-      logs:(h.logs || []).map(log => typeof log === 'object' ? `${isPlanLog(log) ? 'plan ' : ''}${stamp(logTime(log)).slice(0, 10)}${log.durationMinutes || log.minutes ? ' ' + (log.durationMinutes || log.minutes) + 'm' : ''}` : stamp(log).slice(0, 10)).join(',')
-    });
-    const text = pairs => pairs.map(([key, value]) => `${key}=${value === '' || value == null ? 'none' : value}`).join(' ');
-    // Opening hours: "gym: 06:00-22:00, closed 1, 0=08:00-18:00".
-    const place = loc => [`${loc.id}: ${range(loc.allowedTimeStart, loc.allowedTimeEnd)}`, ...(loc.closedDays?.length ? [`closed ${loc.closedDays.join('')}`] : []), ...Object.entries(loc.hoursByDay || {}).map(([day, row]) => `${day}=${row ? range(row.start, row.end) : 'closed'}`)].join(', ');
-    // Reminders: "start 60" is an hour before it starts, "due 1 09:00" the day before at 9.
-    const reminders = () => Object.fromEntries(Object.entries(nativeReminderPreferences().items).map(([owner, row]) => [owner.slice(5), ['start', 'due'].filter(edge => ['notification', 'alarm'].includes(row[edge]))
-      .map(edge => `${row[edge] === 'alarm' ? 'alarm ' : ''}${edge} ${edge === 'start' ? row.startLeadMinutes || 0 : `${row.dueDaysBefore || 0} ${clock(row.dueMinute ?? 540)}`}`).join(', ')]));
-    const plain = value => typeof value === 'object' && value ? JSON.stringify(value) : String(value);
+    const { state, changes } = window.voiceFacts;
     window.voiceLab = {
       fresh(){
         // The order on the screen follows that plan too.
@@ -195,21 +219,7 @@ async function makeLab(){
         if(isSearchOpen() || searchQuery)closeSearch();
         return voiceLab.talk = createTalk({});
       },
-      state:() => ({ reminders:reminders(), items:Object.fromEntries(load().map(h => [h.hid, facts(h)])), settings:JSON.parse(JSON.stringify(sortSettings)) }),
-      changes(before, after = voiceLab.state()){
-        const known = JSON.parse(seed.data).map(h => h.hid), id = hid => known.includes(hid) ? hid : 'new';
-        const rows = [];
-        for(const [hid, now] of Object.entries(after.items)){
-          const was = before.items[hid], keys = Object.keys(now).filter(key => was ? was[key] !== now[key] : key !== 'name' && now[key] && !['none', 'any', 'once'].includes(now[key]) && !(key === 'priority' && now[key] === 2));
-          if(!was)rows.push(`+ ${now.name}: ${text(keys.map(key => [key, now[key]]))}`);
-          else if(keys.length)rows.push(`* ${id(hid)}: ${text(keys.map(key => [key, now[key]]))}`);
-        }
-        for(const hid of Object.keys(before.items))if(!after.items[hid])rows.push(`- ${before.items[hid].name}`);
-        for(const hid of Object.keys({ ...before.reminders, ...after.reminders }))if((before.reminders[hid] || '') !== (after.reminders[hid] || ''))rows.push(`! ${id(hid)}: ${after.reminders[hid] || 'no reminder'}`);
-        const settings = Object.keys({ ...before.settings, ...after.settings }).filter(key => !['taskDefaults', 'travel'].includes(key) && key[0] !== '_' && JSON.stringify(before.settings[key]) !== JSON.stringify(after.settings[key]));
-        if(settings.length)rows.push('$ ' + settings.map(key => `${key}=${key === 'locations' ? after.settings[key].filter((loc, i) => JSON.stringify(loc) !== JSON.stringify(before.settings[key][i])).map(place).join('; ') : key === 'blockedTimes' ? after.settings[key].map(block => `${block.label} ${range(block.start, block.end)} ${block.days.join('')}`).join('; ') : plain(after.settings[key])}`).join(' '));
-        return rows;
-      },
+      state, changes,
       // What the screen shows: the filter, the open pages and the search.
       screen(){
         const picked = Object.entries(homeFilterSelection()).filter(([key, value]) => value !== 'all' && key !== 'treatAnywhere').map(([key, value]) => key + '=' + [].concat(value).join('+'));
@@ -241,4 +251,4 @@ async function makeLab(){
     };
 }
 
-module.exports = { launchVoiceBrowser, openVoicePage, VOICE_NOW:NOW };
+module.exports = { launchVoiceBrowser, openVoicePage, VOICE_NOW:NOW, makeDay, makeEvening, makeFacts, EVENING };

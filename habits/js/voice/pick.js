@@ -181,7 +181,10 @@ const HEAD_NOUN={habit:'habit',task:'task',event:'event',limit:'limit',stop:'sto
 export function describe(filter,count){
   const noun=filter.kinds.length===1 ? plural(count,HEAD_NOUN[filter.kinds[0]]) : filter.kinds.length>1 ? filter.kinds.map(kind=>plural(2,HEAD_NOUN[kind])).join(' and ') : plural(count,'item');
   const after=/^(?:due|for|at|with|without|under|over|less|more|shorter|longer|up to|at (?:most|least)) /;
-  const before=filter.said.filter(word=>!after.test(word)), tail=filter.said.filter(word=>after.test(word));
+  let before=filter.said.filter(word=>!after.test(word)), tail=filter.said.filter(word=>after.test(word));
+  // "Overdue and due today" are two kinds of items, not one.
+  const day=before.includes('overdue') ? tail.findIndex(word=>/^(?:due|for) /.test(word)) : -1;
+  if(day>=0){before=before.filter(word=>word!=='overdue');tail=tail.map((word,i)=>i===day ? 'overdue or '+word : word);}
   return [...before,noun,...tail].join(' ');
 }
 

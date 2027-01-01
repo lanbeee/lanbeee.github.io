@@ -1,5 +1,5 @@
 import {spokenAnswer, spokenValue} from './speech.js';
-import {dayPart, matchSpoken, plainNext, sayClock, sayDay, sayLength, sayWhen, splitLength, splitWhen, tidy, REPEAT_HELP, UNREAD_REPEAT} from './words.js';
+import {dayPart, matchSpoken, phrases, plainNext, sayClock, sayDay, sayLength, sayWhen, splitLength, splitWhen, tidy, REPEAT_HELP, UNREAD_REPEAT} from './words.js';
 import {readDetails, sayQualities, sayRepeat, whenWindow} from './create.js';
 import {notUnderstood, plainDays, readScope} from './scope.js';
 import {nameIn} from './mention.js';
@@ -46,6 +46,8 @@ export function readCompletion(text, data, mode){
   let body=q.replace(/[.!?]+$/,'').replace(/^(?:(?:can|could|would) you )?(?:please )?/,'').replace(/ please$/,'');
   const undo=body.match(/^(?:undo|unmark|uncheck|un-?tick)(?: (?:the |my )?(?:last |today's )?(?:completion|entry)(?: (?:of|for))?)?(?: (.+?))?(?: as done)?$/)
     || body.match(/^mark (.+?) (?:as )?(?:not done|undone|incomplete|not finished)$/);
+  // "I did the gym Tuesday at 8" was done on Tuesday. Tings keeps the day.
+  if(/^i(?:'ve)? (?!(?:need|want|have|got|must|should|will|would|can|could|might|plan|had to)\b)/.test(body))body=body.replace(new RegExp(` ((?:yesterday|today|(?:on |last )?${PAST_DAY})) (?:at|around|about) ${phrases.CLOCK_ANY}$`),' $1');
   let date;
   const past=body.match(new RegExp(`,? (?:for |from )?(yesterday|last night|\\d+ days ago|today|this morning|this afternoon|this evening|tonight|just now|already|(?:on |last )?${PAST_DAY})$`));
   if(past){

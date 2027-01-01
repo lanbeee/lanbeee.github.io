@@ -14,13 +14,13 @@
 // an item. "~ filter when=overdue" and "~ page settings" are what the screen shows then.
 //   <tab>[Move it | None of these]   the buttons for a sentence that was not understood
 // After adding a sentence run UPDATE=1 node tests/voice-assistant-test.js and
-// read the difference in git before you keep it.
+// read the difference in git before you keep it. ONLY=followups,routing runs those files.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { launchVoiceBrowser, openVoicePage } = require('./helpers/voice-test-helpers');
 
-const FILES = [{ name:'voice-sentences.txt', outside:false }, { name:'voice-outside.txt', outside:true }, { name:'voice-everyday.txt', outside:true }, { name:'voice-evening.txt', evening:true }, { name:'voice-followups.txt', outside:true }, { name:'voice-reminders.txt', outside:true, phone:true }, { name:'voice-routing.txt', outside:true }].map(file => ({ ...file, path:path.join(__dirname, file.name) }));
+const FILES = [{ name:'voice-sentences.txt', outside:false }, { name:'voice-outside.txt', outside:true }, { name:'voice-everyday.txt', outside:true }, { name:'voice-evening.txt', evening:true }, { name:'voice-followups.txt', outside:true }, { name:'voice-reminders.txt', outside:true, phone:true }, { name:'voice-routing.txt', outside:true }].filter(file => !process.env.ONLY || process.env.ONLY.split(',').some(name => file.name === `voice-${name}.txt`)).map(file => ({ ...file, path:path.join(__dirname, file.name) }));
 const PAGES = 6;
 
 // Groups of {head, lines:[{say, expected}], notes}.

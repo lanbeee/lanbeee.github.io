@@ -788,7 +788,7 @@ add post the letters for tomorrow its an errand
 	+ Post the letters: type=task minutes=30 due=2026-03-05 topics=Errands
 	@ new
 dentist at 4 instead of 3 on friday
-	Moved Dentist to Friday and moved it to 4 PM.
+	Moved Dentist to Friday at 4 PM.
 	* dentist: event=2026-03-06 16:00 once
 	@ dentist
 make the finish report 2 hours instead of 90 minutes

@@ -329,6 +329,10 @@ export function spokenCreation(text,now){
     command.repeat=repeat || {timesPerPeriod:1,periodDays:1};
     if(when)command.when=when;
   }else command.when=when || undefined;
+  // "Remind me to buy milk today at 8 AM", said at 10: nothing could come of it.
+  const at=['task','event'].includes(action) && !command.weekly && command.when?.minute!=null && !command.when.bound && new Date(command.when.day).setHours(0,command.when.minute,0,0);
+  const before=/\byesterday(?: (?:morning|afternoon|evening|night))? (?:at|from|around) (?:\d|noon)|\b(?:\d|noon|[ap]m) yesterday$/i.test(said);
+  if(before || at && at+(action==='event' ? minutes || when.length || 30 : 0)*60000<=now)return {error:'That time has already passed. Choose a later one.'};
   return command;
 }
 

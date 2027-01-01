@@ -56,7 +56,7 @@ function wireFocusNeedleHost(){
   };
 }
 
-function diffItems(before, after){
+export function diffItems(before, after){
   const original = new Map(before.map(h=>[h.hid,h]));
   const updates = [];
   for(const item of after){
@@ -386,7 +386,8 @@ export async function runVoice(input,{planWeek}){
         const action=actions[0];
         const result=assistantFocusCommitAction(session,0);
         if(!result.ok)return reply(cleanVoice(result.error,h.name));
-        parts.push(spokenAnswer(action.summary.replace(/[?.!]+$/,'').replace(/( on | for )?\b(\d{4}-\d\d-\d\d)\b/g,(_,lead,key)=>{
+        // Another day or time for a plan is still a plan.
+        parts.push(spokenAnswer(action.summary.replace(`Replace ${h.name} on `,`Plan ${h.name} on `).replace(/[?.!]+$/,'').replace(/( on | for )?\b(\d{4}-\d\d-\d\d)\b/g,(_,lead,key)=>{
           const day=sayDay(new Date(key+'T12:00:00').getTime(),Date.now());
           return lead && /^(?:to|yester)/.test(day) ? ' '+day : (lead || '')+day;
         }),[h.name]));

@@ -204,6 +204,14 @@ function wanted(q){
   if(match=q.match(new RegExp(`^${GO}(?: all)?(?: of)?(?: the| my)? (.+)$`)))return {what:match[1],show:true,go:true};
   return null;
 }
+// For Siri, which has no list: 'screen' when it can only be about the one in the app,
+// true when it may be about the filter that is on, or null. "Show me the overdue
+// tasks" is null, because Siri can say those.
+export function aboutList(text,{locked=false}={}){
+  const q=plainAsk(text), want=wanted(q);
+  if(PAGE.test(q) || BARE.test(q) || want && /\bfilters?\b/.test(q) && (want.sure || want.out!=null || !locked && readWords(want.what)))return 'screen';
+  return OFF.test(q) || STATE.test(q) || LOST.test(q) || null;
+}
 const ONE=/\b(?:task|habit|event|meeting|appointment|chore|errand|item|one|thing|limit)$/;
 // The whole request, when it is about what the list shows.
 export function listCommand(text,{look=false,locked=false}={}){

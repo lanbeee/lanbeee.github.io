@@ -4,7 +4,7 @@
 import {phrases, plainWords, stem} from './words.js';
 import {isReminderTime} from './reminders.js';
 
-const {DAY,PART,CLOCK_ANY,MANY}=phrases;
+const {DAY,PART,CLOCK_ANY,CLOCK_SURE,MANY}=phrases;
 const LENGTH=`(?:${MANY}|half an?)(?: and a half)? (?:minutes?|mins?|hours?|hrs?)(?: and (?:a half|${MANY} (?:minutes?|mins?)))?`;
 const whole=(text,pattern)=>text.match(new RegExp(`^(?:${pattern})$`,'i'));
 
@@ -163,7 +163,16 @@ export function valueFor(field,rest,last){
     if(clock!==s)return {words:'remind me at '+clock};
   }
   if(field==='remind')return number ? {words:`remind me ${s} ${/\bhours?\b/.test(before) ? 'hours' : 'minutes'} before`} : whole(s,`${LENGTH}|(?:${MANY}) (?:days?|weeks?)|the (?:day|night)`) ? {words:`remind me ${s} before`} : isReminderTime(s) ? {words:'remind me '+s} : null;
+  // "7" after "plan it tomorrow at 6"
+  const on=(field==='plan' || field==='when' && /^Plan(?:ned)? /.test(last.say)) && !/^(?:in |the )/.test(s) && (number && Number(s)!==0 || whole(s,CLOCK_ANY)) && before.match(new RegExp(`\\b${DAY}\\b`))?.[0];
+  if(on){
+    // The half of the day that is closest to the time before.
+    const at=Number(s.match(/^(?:at )?(\d{1,2})(?::\d\d)?$/)?.[1]) || null, was=clockIn(last.say), old=was?.[1] ? Number(was[1])%12+(was[3]==='P' ? 12 : 0) : null;
+    const half=at && at<13 && old!=null ? Math.abs(at%12+12-old)<=Math.abs(at%12-old) ? ' pm' : ' am' : '';
+    return {words:`plan it ${on} at ${s.replace(/^at /,'')}${half}`};
+  }
   if(field==='plan')return whole(s,`(?:on )?${DAY}(?: ${PART}| at ${CLOCK_ANY})?|(?:this |the )?(?:morning|afternoon|evening)|tonight`) ? {words:'move it to '+s.replace(/^on /,'')} : null;
+  if(field==='done' && /^(?:today|now|just now)$/.test(s) && /\b(?:yesterday|last|ago|\w+day)\b/.test(before) && !/\btoday\b/.test(before))return {words:'mark it done'};
   if(field==='done')return whole(s,`(?:on )?(?:yesterday|last night|(?:last |on )?\\w+day)`) && s!=='today' ? {words:'mark it done '+s} : null;
   if(field==='when'){
     // "No, half an hour" after "push it back an hour": that far from where it was.
@@ -260,3 +269,25 @@ export function mendName(name,said,not=''){
 // "What did you do", "did that work", "are you sure"
 export const REPORT=/^(?:(?:so |and |wait )*(?:did (?:you (?:do|get|save|change|add|make|hear) (?:it|that|this)|(?:that|it) (?:work|save|go through)|you get that)|what did you (?:just )?(?:do|change|add|move|delete|mark)|what (?:just )?(?:happened|changed)|is (?:that|it) saved|are you sure|did you|is that (?:saved|set|in there)|what was (?:that|changed)))$/;
 export const REDO=/^(?:redo(?: (?:it|that))?|undo the undo|(?:actually |no )*(?:do it (?:again|anyway|after all)|keep (?:it|that)|put it back|it was right|that was right|bring it back))$/;
+
+// ------------------------------------------ only the day or the time once more
+
+const WHICH=/^(?:That time has already passed\. Choose a later one|Say it again with one day and one time|Choose today or a day in the next six days|Which day next month)[.?]/;
+// "5 pm" after "move it to today at 8 am" and "that time has already passed" is the
+// same sentence with that time. Null when `say` asked for something else.
+export function sameWith(before,say,text){
+  if(!WHICH.test(say))return null;
+  const s=text.toLowerCase().replace(/[.!?]+$/,'').replace(/^(?:(?:okay|ok|oh|no|then|just|only|make it|let's (?:do|say)|how about|what about|on|at|for|to) )+/,''), date=/^Which/.test(say) && s.match(/^(?:the )?([12]?\d|3[01])(?:st|nd|rd|th)?$/)?.[1];
+  if(date){
+    const now=new Date(), month=new Date(now.getFullYear(),now.getMonth()+1,1).toLocaleDateString('en-US',{month:'long'});
+    return /\bnext month\b/i.test(before) ? before.replace(/\bnext month\b/i,month+' '+date) : null;
+  }
+  const hit=whole(s,`(?:(${DAY})(?:,? (?:at )?(${CLOCK_ANY}))?|(${CLOCK_ANY})(?: (?:on )?(${DAY}))?)(?: instead| then)?`), day=hit && (hit[1] || hit[4]), clock=hit && (hit[2] || hit[3]);
+  if(!hit)return null;
+  const put=(text,from,to)=>{const re=new RegExp(`\\b${from}(?= |$)`,'i');return re.test(text) ? text.replace(re,to) : text+' '+to;};
+  // "Friday or Saturday" was one too many.
+  let out=before.replace(/[.!?]+$/,'').replace(new RegExp(`\\b(${DAY}|at ${CLOCK_ANY}|${CLOCK_SURE}),? (?:or|and) (?:(?:on|at|maybe) )*(?:${DAY}|${CLOCK_ANY})(?= |$)`,'i'),'$1');
+  if(clock)out=put(out,`(?:at ${CLOCK_ANY}|${CLOCK_SURE})`,'at '+clock);
+  if(day)out=put(out,`(?:yesterday|${DAY})`,day);
+  return out;
+}

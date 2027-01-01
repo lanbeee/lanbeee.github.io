@@ -90,6 +90,10 @@ Keep these true when you add a rule there:
 - A question before a change names the change: "Move Team standup to 10 AM on all dates,
   or only one?" A wrong one is then seen before it is made.
 - "Next Friday" for something that is on this Friday is a week later (`dayOf()`).
+- "5 PM" after "choose a later one", and "Friday" after "one day and one time", are the
+  same sentence again with that (`sameWith()` in `follow.js`).
+- A time that has passed is never saved for a new item or a move. A weekday said on that
+  same day is then the next one ("Wednesday at 8", said on a Wednesday at 10).
 - "Push it back an hour tomorrow" is a move of one date, never a length (`shiftOn()` in
   `edits.js`, shared with Siri).
 
@@ -266,10 +270,16 @@ directly from a tap. `talk.js` and the assistant files load when the panel opens
 
 `engine.js` runs in `js/voice-worker.js` on a copy of the saved data, so a sentence
 can never change live data by itself. The page merges the returned fields
-(`merge.js`), which keeps edits made in the meantime. **Siri runs the same
-`engine.js`**: the Tings wrapper bundles it for JavaScriptCore. After a change here
-run `npm run build`, `scripts/test-siri.mjs` and `scripts/test-siri-phrases.mjs`
-there, and `scripts/test-ios-engine.sh` with habits served on port 4181. Functions that exist only on the page (`topicOptions`, `locationOptions`)
+(`merge.js`), which keeps edits made in the meantime. **Siri has the same
+conversation**: the Tings wrapper bundles `talk.js` and `engine.js` for
+JavaScriptCore and swaps only what needs the screen (`native/siri-app.js`,
+`siri-list.js`, `siri-go.js`). Pages, filters, settings, timers and deleting stay in
+the app, and Siri says so. Siri shows nothing, so `createTalk({readBack:true})` asks
+before each change. After a change here run `npm run build` and
+`scripts/test-siri-talk.mjs` there (one minute: every conversation of the tests below,
+with Siri), then `scripts/test-siri.mjs`, `scripts/test-siri-phrases.mjs`, and
+`scripts/test-ios-engine.sh` with habits served on port 4181. A test file here that
+changed needs `UPDATE=1` there as well. Functions that exist only on the page (`topicOptions`, `locationOptions`)
 are not available in the engine; use `sortSettings`.
 
 Answers about the day use the plan on the home screen once it has settled. Before
