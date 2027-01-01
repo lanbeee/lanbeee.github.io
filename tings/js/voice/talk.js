@@ -7,7 +7,7 @@
 //
 // A single clear change that can be undone is made at once and read back.
 // Several items, deleting, and a name that was not heard clearly are asked first.
-import {matchSpoken, nameToIt, phrases, plainWords, readWhen, sayClock, sayDay, sayLength, sayList, spokenDay, tidy, PARTS} from './words.js';
+import {eitherOf, matchSpoken, nameToIt, phrases, plainWords, readWhen, sayClock, sayDay, sayLength, sayList, spokenDay, tidy, PARTS} from './words.js';
 import {asNew, oddName, soundsNew, timeLast} from './create.js';
 import {EDIT_REST, EDIT_VERB, plainRequest, spokenEdit} from './edits.js';
 import {asksForPlan, readScope} from './scope.js';
@@ -24,7 +24,7 @@ import {askedItem, otherwise, sameAs} from './asks.js';
 import {readAround} from './around.js';
 import {findPlace} from './places.js';
 import {readItemUndone, readUndone} from './undone.js';
-import {changedField, fieldOf, readReaction, readRemark} from './follow.js';
+import {changedField, fieldOf, readReaction, readRemark, sameWith} from './follow.js';
 import {createMending} from './mend.js';
 import {askedReminder, planReminder, readReminder, sayReminders, wantsReminder} from './reminders.js';
 import * as list from './list.js';
@@ -40,7 +40,7 @@ const ACK=/^(?:(?:ok|okay|alright|all right|cool|good|great|perfect|nice|awesome
 const YES=/^(?:yes|yeah|yea|yep|yup|ya|sure|ok|okay|correct|right|that's right|that's correct|exactly|do it|do that|go ahead|go for it|please do|confirm|confirmed|sounds good|looks good|absolutely|definitely|of course|affirmative|fine|perfect|great|yes please|sure thing|save(?: it)?|all of them|both)\b[, ]*/;
 const NO=/^(?:no|nope|nah|skip(?: it| that)?$|leave (?:it|them|that)(?: alone| as (?:it is|they are))?$|don't|do not|wrong|not that(?: one)?|that's (?:wrong|not (?:right|it))|wait|hold on|cancel(?: that| it)?|never ?mind|forget it|stop)\b[, ]*/;
 const FIX=/^(?:(?:oh|ah|ok|okay|uh|um|hmm)[, ]+)*(?:no|nope|sorry|actually|wait|i mean|i meant|i said|no i (?:said|meant)|make that|rather|instead)\b[, ]*(?:(?:i (?:said|meant|mean)|actually|make that|make it|rather|sorry|no|nope|wait|oops)[, ]+)*/;
-const CLEAR=/^(?:clear|(?:clear|cancel|drop|forget|reset|empty)(?: the| my)? (?:selection|selected(?: items?| ones?)?|choice)|(?:un|de)select(?: all| everything| them| it| that| these)?|(?:(?:switch|change|choose|pick|select|use) (?:to )?)?(?:an(?:other)?|a different|the next|a new)(?: item| one| task| habit| event)|(?:something|anything) else|next(?: item| one)?|start over|new selection|let (?:it|them) go|unlock(?: it| them| all)?)$/;
+const CLEAR=/^(?:clear|(?:clear|cancel|drop|forget|reset|empty)(?: the| my)? (?:selection|selected(?: items?| ones?)?|choice)|(?:un|de)select(?: all| everything| them| it| that| these)?|(?:(?:switch|change|choose|pick|select|use) (?:to )?)?(?:an(?:other)?|(?:a )?different|the next|a new)(?: item| one| task| habit| event)|(?:switch|change) items?|(?:the |that's the )?wrong (?:item|one|task|habit|event)|(?:something|anything) else|next(?: item| one)?|start over|new selection|let (?:it|them) go|unlock(?: it| them| all)?)$/;
 const WHAT=/^(?:what(?:'s| is| are|'re)?|which(?: ones?| items?)?(?: are| is)?|show me what's|read(?: me)?)(?: (?:the|my|these|those|they|them|items?|ones?|currently))* ?(?:selected|locked|picked|chosen|selection|are they|they|them)$|^(?:what|which) (?:item|items|one|ones) (?:is|are) (?:this|that|it|these|those|they|selected|locked)$/;
 const HELP=/^(?:help(?: me)?|what can (?:i|you) (?:say|do|ask)|what (?:do i|should i|can i) say|how does this work|how do(?:es)? (?:i|this) (?:use this|work)|(?:show|tell) me what (?:you|i) can (?:do|say|ask)|what(?:'s| is) (?:this(?: app)?|tings)(?: for)?|who are you|what are you|(?:show |give )?(?:me )?(?:some )?(?:examples?|commands?|options))$/;
 const REPEAT=/^(?:(?:please )?repeat(?: that| it)?|(?:sorry |can you |could you |please )*(?:say|read|tell me) (?:that|it|the name|the last one)(?: to me)?(?: back| again| once more)+(?: to me)?(?: (?:a bit |more )?(?:slower|slowly))?|(?:can you |could you |please )*read (?:that|it) back(?: to me)?|again|what(?: did you say| was that)?|pardon(?: me)?|sorry|huh|come again|i didn't (?:hear|catch)(?: that| you)?)$/;
@@ -63,22 +63,61 @@ const NOT_NO=/^no (?:due|deadline|date|time|topic|tag|reminders?|limit|place|loc
 const TODO=/^(?:buy|pick up|order|call|text|phone|email|message|pay|book|clean|wash|fix|repair|return|send|print|visit|cook|bake|renew|sign|submit|write)\b .+/;
 // Words that ask for something new, whatever is saved already.
 const ADDS=/^(?:add|create|new|schedule|book|block|plan|remind|arrange|set|make|put|pencil|capture|jot|note|start|track|begin|limit|i (?:need|have|want|must|should|gotta)(?! to (?:move|push|slide|shift|bump|reschedule|postpone|mark|skip|change|cancel|delete|remove|rename)\b)|i've got|don't forget|remember)\b/i;
+const REMINDS=/ (?:I’ll remind you|An alarm will ring|Reminders only come) .*$/;
 const HELP_TEXT='I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.';
 
-export function createTalk({onLock=()=>{},busy=()=>{}}={}){
+// "Move Dentist to Friday, move it to 4 PM, set the start reminder to notification,
+// and set the event lead to 1 hour before": nobody says that.
+const STEP=/(?:, and |, | and )(?=(?:set|moved?|plan(?:ned)?|make|made|mark(?:ed)?|pin(?:ned)?|skip(?:ped)?|clear(?:ed)?|renamed?)\b)/i;
+function asSaid(say){
+  if(!/\bset the start reminder to\b|\bmoved? it to\b/i.test(say))return say;
+  const [,body,end]=say.match(/^(.*?)([.?](?: .*)?)$/s) || [,say,''];
+  let bell='', lead='', about='';
+  const steps=[];
+  for(const step of body.split(STEP)){
+    const on=step.match(/^set the start reminder to (notification|ringing alarm)( for .+)?$/i), before=step.match(/^set the (?:event|start) lead to (.+?)( for .+)?$/i), at=step.match(/^moved? it to (\d.*|noon|midnight)$/i);
+    if(on)bell=/alarm/i.test(on[1]) ? 'an alarm' : 'a reminder';
+    else if(before)lead=' '+before[1].replace(/\bmin\b/,'minutes').replace(/\bhr\b/,'hour');
+    else if(at && /^moved? .+ to (?!.* at ).*(?:day|tomorrow|\d)$/i.test(steps.at(-1) || ''))steps.push(steps.pop()+' at '+at[1]);
+    else steps.push(step);
+    about=(on || before)?.[2] || about;
+  }
+  if(!steps.length || lead && !bell)return say;
+  const text=joinSpokenList(steps)+about;
+  return text.charAt(0).toUpperCase()+text.slice(1)+(bell && `, with ${bell}${lead}`)+end;
+}
+
+const ALLOWED='(?:the |its )?(?:allowed (?:hours|times?|window)|time window)', AT=`(${phrases.CLOCK_ANY})`;
+const HOURS=[new RegExp(`^(?:(?:set|change|make) )?${ALLOWED}(?: (?:to|are|is|from|between))* ${AT} (?:to|until|till|and|-) ${AT}$`,'i'),
+  new RegExp(`^(?:(?:set|change|move) the )?(?:start|begin|beginning)(?: of)? ${ALLOWED} (?:at|to|from) ${AT}$`,'i'),new RegExp(`^(?:(?:set|change|move) the )?(?:end|stop|finish)(?: of)? ${ALLOWED} (?:at|to|by) ${AT}$`,'i')];
+// "End allowed hours at 8 PM" is "do it before 8 PM" for the item in use.
+// The other end stays, when the new one is clear.
+const allowedHours=(text,h)=>{
+  const [both,start,end]=HOURS.map(re=>text.match(re)), sure=/[ap]m$|noon|midnight/i, has=minute=>minute!=null && sayClock(minute);
+  if(both)return `between ${both[1]} and ${both[2]}`;
+  // "End at 8" is in the evening.
+  if(end && !sure.test(end[1]) && !/^(?:1[2-9]|2\d|0)/.test(end[1]))end[1]+=' pm';
+  if(start)return sure.test(start[1]) && has(h?.allowedTimeEnd) ? `between ${start[1]} and ${has(h.allowedTimeEnd)}` : 'only after '+start[1];
+  return !end ? null : sure.test(end[1]) && has(h?.allowedTimeStart) ? `between ${has(h.allowedTimeStart)} and ${end[1]}` : 'do it before '+end[1];
+};
+// `readBack`: Siri shows nothing, so it says a change and waits for a yes before it
+// is made. Nothing is asked twice: `agreed` is set when this turn answers a question.
+export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
+  let agreed=false;
+  const agree=(ask,run)=>readBack && !agreed && ask ? confirm(ask,run) : run();
   const born=new Set();
   let toldPhone=false;
   let locked=[], pending=null, choosing=null, question=null, last='', recent=null, justChanged=false, clock=null, asked=null, before=null, heard='';
   // What the last turn did or asked, for "no, Tuesday" and "same for the walk":
   // {words, hids, field, changed, pending, say}, {add, name, text} or {answer, text, hid, names}.
-  let past=null, did=null, field=null, waiting=null;
+  let past=null, did=null, field=null, waiting=null, ended=null;
   // The place the last turn was about, for "also health", "turn it off", "no, light":
   // {kind:'filter' | 'setting' | 'page' | 'take' | 'answer', ...}.
-  let spot=null, place=null, offered=[];
+  let spot=null, place=null, offered=[], called=false;
   // The items were locked by an answer, and not by asking for them.
   let listed=false;
   const undos=[];
-  const reply=(say,more={})=>({say,...more});
+  const reply=(say,more={})=>({say:asSaid(say),...more});
   const missed=say=>reply(say,{missed:true});
   const count=hids=>hids.length===1 ? app.nameOf(hids[0]) : hids.length===2 ? 'both items' : hids.length+' items';
   const remember=(undo,label)=>{if(undo){undos.push({undo,label});if(undos.length>20)undos.shift();}};
@@ -96,7 +135,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
   const confirm=(say,run,{yes='Yes',no='No'}={})=>{pending={run,say};return reply(say,{confirm:true,choices:[{label:yes,say:'yes'},{label:no,say:'no'}]});};
   const choose=(hids,then,say='Which one?')=>{
     choosing={hids,then,say};
-    return reply(say+' '+joinSpokenList(hids.map((hid,i)=>`${i+1}, ${app.nameOf(hid)}`))+'.',{choices:hids.map((hid,i)=>({label:app.brief(hid),say:'number '+(i+1),hid})),ask:true});
+    return reply(say+' '+joinSpokenList(hids.map((hid,i)=>`${i+1}, ${app.nameOf(hid)}`))+'.',{pick:true,choices:hids.map((hid,i)=>({label:app.brief(hid),say:'number '+(i+1),hid})),ask:true});
   };
   const ORDER=['first','second','third','fourth','fifth','sixth','seventh','eighth'], COUNT=['one','two','three','four','five','six','seven','eight'];
   // "The second one" and "number two" as a place in a list, or -1.
@@ -121,7 +160,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
   }
 
   // A question with its own answers: [{label, test, run}]. "Yes" is not one.
-  const pickOne=(say,answers)=>{pending={say,answers};return reply(say,{ask:true,choices:answers.map(({label})=>({label,say:label.toLowerCase()}))});};
+  const pickOne=(say,answers)=>{pending={say,answers};return reply(say,{pick:true,ask:true,choices:answers.map(({label})=>({label,say:label.toLowerCase()}))});};
   // ------------------------------------------------------------ making changes
 
   // What a change does, without the item: "set the priority to high".
@@ -281,7 +320,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
       const action=actionOf(out,name);
       return confirm(/^(?:For|Mark|Plan|Log) /.test(out.proposal || '') ? out.proposal : `Do you mean ${name}? ${upper(action)}?`,()=>commit([out],sayDone(out,name),hids));
     }
-    return commit([out],sayDone(out,name),hids);
+    return agree(upper(sayWill(out,name))+'?',()=>commit([out],sayDone(out,name),hids));
   }
 
   // ------------------------------------------------------------ phone reminders
@@ -384,6 +423,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
   // `day` keeps the other dates of repeating events.
   async function askDelete(hids,day){
     const kept=day ? hids.filter(app.repeats) : [], gone=hids.filter(hid=>!kept.includes(hid));
+    if(gone.length && app.onlyInApp)return done(app.onlyInApp());
     const skips=kept.length ? (await app.ask({action:'ask',text:day,each:kept.map(app.focusOf)},recent)).results.filter(row=>row.updates?.length) : [];
     const names=app.sayNames(gone), series=!day && gone.length===1 && app.repeats(gone[0]), more=!day && gone.length>1 ? gone.filter(app.repeats).length : 0;
     const skipped=skips.length ? 'Cancel '+app.sayNames(skips.map(row=>row.hid))+' '+(skips[0].said?.scope || '') : '';
@@ -436,7 +476,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     if(!pick.hids.length)return reply(`I found no ${pick.label?.replace(/^0 /,'') || 'items'}.`);
     // "The work one" is one item. With several, ask which.
     if(pick.one && pick.hids.length>1)return choose(pick.hids.slice(0,8),then);
-    if(pick.unsure)return confirm(`Did you mean ${app.sayNames(pick.hids)}?`,()=>then(pick.hids));
+    if(pick.unsure)return confirm(`Did you mean ${app.sayNames(pick.hids)}?`,()=>{agreed=false;return then(pick.hids);});
     return then(pick.hids);
   }
   const find=(words,data,strict,loose=true)=>{
@@ -802,7 +842,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
       if(QUESTION.test(q) || gaveUp(text) || list.listCommand(text,{look:true}))return null;
       const out=await place.take(at>=0 && offered[at] ? offered[at].say : text);
       // An edit has its own reply already.
-      return out && ('undo' in out || !('changed' in out) ? done(out) : out);
+      return out && ('undo' in out || !('changed' in out || out.confirm) ? done(out) : out);
     }
     const out=place.kind==='filter' ? !QUESTION.test(q) || /^(?:which|what) (?:ones?|items?|of|about)\b|^how (?:many|about)\b|^show(?: me)?$|^(?:show|see)(?: me)? (?:it|them|those|these|that)$/.test(q) ? list.listFollow(text,place) : null
       : place.kind==='setting' ? settingFollow(text,place)
@@ -824,8 +864,12 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     const plain=plainly(raw.replace(/^not (?:that|this|it)(?:(?: one)?,| one) *(?=\S)/i,'')), text=heard=topicWords(theDays(sameAs(plain) || plain)), which=/^(?:which|what) days\b/i.test(text);
     if(gaveUp(raw))return reply('Okay, nothing changed.');
     if(text==='help')return reply(HELP_TEXT,{help:true});
+    const hours=live().length && allowedHours(text,live().length===1 && load().find(h=>h.hid===live()[0]));
+    if(hours)return change(hours,live());
     const led=await route(plain);
     if(led)return led;
+    const other=text.match(/^switch (?:over )?to (?:the |my )?(.+)$/i), found=other && pickByName(other[1],load(),{strict:true})?.hids;
+    if(found?.length===1)return lockSay(found);
     // "Mark all done" with a filter on is about what the list shows.
     const shown=!live().length && !question && ALL_SHOWN.test(text) && list.shownNow();
     if(shown?.length){lock(shown);return command(text.replace(ALL_SHOWN,shown.length>1 ? '$1them' : '$1it'));}
@@ -1148,7 +1192,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     const out=await app.ask({action:'ask',text,identify:true,remind:wantsReminder(heard),...(question?.general ? {context:question.context} : {})},recent);
     if(!quietMiss)question=null;
     if(offer && out.updates?.length && !out.updates[0].old && !soundsNew(text))
-      return PRONOUN.test(text) ? missed('I’m not sure what you mean.') : {...confirm(String(out.proposal || 'Add this').replace(/\?*$/,'?'),()=>settle(out,text),{yes:'Add',no:'No'}),guess:true};
+      return PRONOUN.test(text) ? missed('I’m not sure what you mean.') : {...confirm(String(out.proposal || 'Add this').replace(/\?*$/,'?'),()=>settle({...out,unsure:false},text),{yes:'Add',no:'No'}),guess:true};
     if(offer && /^Please (?:give one new item|say)/.test(out.answer || ''))return missed(out.answer);
     return settle(out,text);
   }
@@ -1166,6 +1210,15 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
       const then=picked=>out.instruction ? change(out.instruction,picked)
         : out.completing ? finish(out.completing,picked) : lockSay(picked);
       return hids.length>1 ? choose(hids,then) : then(hids);
+    }
+    // "Log an entry for yesterday": the name comes next.
+    if(out.context?.needsName){
+      const {date}=out.context, day=!date || date==='today' ? '' : (/^\w+day$/.test(date) && date!=='yesterday' ? ' on ' : ' ')+date;
+      spot={kind:'take',take:said=>{
+        const hids=pickByName(said,load())?.hids;
+        return hids?.length===1 && !otherThanName(said,said.toLowerCase(),load()) ? change('mark it done'+day,hids) : null;
+      }};
+      return reply('Which task or habit did you finish? Say its name.',{ask:true});
     }
     if(out.context && !out.updates?.length){question={general:true,context:out.context};return reply(out.answer,{ask:true});}
     if(!out.updates?.length){
@@ -1198,7 +1251,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     };
     const keep=(made,more={})=>{
       const what=created ? 'add' : field || changedField(out.updates[0]);
-      if(!made.missed)did={field:what,words:created ? '' : what==='done' ? mention(text,load())?.words || 'mark it done' : reading(text)?.words || nameToIt(text,name) || '',hids:made.confirm && created ? [] : [hid],name,text:heard,changed:!!made.changed,pending:!!made.confirm,say:made.say.replace(/ (?:I’ll remind you|An alarm will ring|Reminders only come) .*$/,''),...more};
+      if(!made.missed)did={field:what,words:created ? '' : what==='done' ? mention(text,load())?.words || 'mark it done' : reading(text)?.words || nameToIt(text,name) || '',hids:made.confirm && created ? [] : [hid],name,text:heard,changed:!!made.changed,pending:!!made.confirm,say:made.say.replace(REMINDS,''),...more};
       return made;
     };
     field=null;
@@ -1207,7 +1260,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     // "Book flights can be only in the mornings" is about Book flights.
     const about=created && !ADDS.test(heard) && speakable(load()).find(row=>heard.toLowerCase().startsWith(row.name.toLowerCase()+' ') && ABOUT_IT.test(heard.slice(row.name.length+1)));
     if(about)return missed('I’m not sure what you mean.');
-    return keep(out.unsure ? confirm(out.proposal || `Do you mean ${name}?`,run) : await run());
+    return keep(out.unsure ? confirm(out.proposal || `Do you mean ${name}?`,run) : await agree(out.proposal,run));
   }
   async function finish(completing,hids){
     if(hids.length>1)return change('mark it done'+(completing.date ? ' '+completing.date : ''),hids);
@@ -1227,6 +1280,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
       pending=null;
       if(!one && wait.offered && /^(?:none|neither|no|nope|nah|not (?:that|those|any)|something else)\b(?: (?:of (?:them|those|these)|one|thanks|thank you|really))*$/.test(q))return reply('Okay, nothing changed. Say it another way.',{ask:true});
       if(one){
+        agreed=true;
         const out=await one.run(q);
         if(out.changed && !did && one.edit)did={...one.edit,field:field || fieldOf(one.edit.words),name:app.nameOf(one.edit.hids[0]) || '',text:heard,changed:true,say:out.say};
         return out;
@@ -1243,9 +1297,9 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
         pending=null;
         return reply('Okay, nothing changed.');
       }
-      pending=null;
+      pending=field=null;agreed=true;
       const first=await wait.run();
-      if(first.changed && !did && past?.pending)did={...past,pending:false,changed:true,say:first.say,...(past.field==='add' ? {hids:live().slice(),name:app.nameOf(live()[0]) || ''} : {})};
+      if(first.changed && !did && past?.pending)did={...past,pending:false,changed:true,field:past.field==='add' ? 'add' : field || past.field,say:first.say,...(past.field==='add' ? {hids:live().slice(),name:app.nameOf(live()[0]) || ''} : {})};
       // "Yes, delete it" says the same thing twice.
       if(!rest || YES.test(rest.toLowerCase()) || pending || /^(?:delete|remove|cancel|mark|do|add|move|change|set|make) (?:it|them|that|this|all|both)(?: (?:as )?done)?$/i.test(rest))return first;
       const next=await command(tidy(rest));
@@ -1290,13 +1344,64 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     if(!step)return reply('There is nothing to undo.');
     return reply(step.undo()===false ? 'That changed again since, so I left it.' : say,{undone:true});
   }
+  function fold(){
+    const [first,second]=undos.splice(-2);
+    undos.push({label:second.label,undo:()=>{const ok=second.undo()!==false;return first.undo()!==false && ok;}});
+  }
   const askUndo=say=>{const out=confirm(say,()=>undoLast(),{yes:'Undo',no:'Keep'});pending.undoes=true;did=past;return out;};
-  let stuck=false;
-  const mending=createMending({reply,change,choose,confirm,lock,lockSay,followUp,own:(text,hids)=>own(text,hids),
-    command:text=>command(text),isChore:text=>TODO.test(text.toLowerCase()),
+  let stuck=false, trial=null;
+  // Nothing was done yet when `readBack` asks. "No, 11" after "Move it to tomorrow at
+  // 10?" is heard as if it was, so that the day stays. Then the two are asked as one.
+  async function revise(text,last){
+    const first=pending, size=undos.length, told=toldPhone, open=question;
+    let out=null, next=null, say='', ask='';
+    trial={back:false};pending=choosing=null;agreed=true;
+    try{
+      const made=await first.run(), hid=live()[0], added=last.field==='add' && hid, was=added && app.brief(hid);
+      if(made.changed && !pending){
+        agreed=false;
+        out=await mending.react(text,{...last,pending:false,changed:true,say:made.say,...(added ? {hids:[hid],name:app.nameOf(hid)} : {})});
+        if(!trial.back && out?.confirm && pending && !pending.answers)next=pending;
+      }
+      // A new item is still to be added, so the question is about all of it.
+      const name=next && app.nameOf(hid), clock=next?.say.startsWith(`Move ${name} to `) && /^(?:\d[\d:]* [AP]M|noon|midnight)\?$/.test(next.say.slice(`Move ${name} to `.length));
+      if(next && (added || clock) && (await next.run()).changed){
+        const now=app.brief(hid);
+        if(clock && !added)ask=`Move ${now.replace(name+', ',name+' to ')}?`;
+        else if(added){
+          const rest=now===was ? next.say.replace(/\?$/,'').replace(` for ${name}`,'') : '';
+          say=now+(/^Set the duration to /.test(rest) ? rest.replace('Set the duration to ',', for ') : rest && ' and '+rest.charAt(0).toLowerCase()+rest.slice(1));
+        }
+      }
+    }finally{
+      while(undos.length>size)undos.pop().undo();
+      trial=null;toldPhone=told;
+    }
+    pending=choosing=null;
+    if(!next){did=null;question=open;return null;}
+    const run=async()=>{
+      const one=await first.run();
+      if(!one.changed)return one;
+      const two=await next.run();
+      if(two.changed)fold();
+      const reminds=two.say.match(REMINDS) || /\d|noon|midnight/.test(say) && one.say.match(REMINDS);
+      return !two.changed ? two : say ? {...two,say:`Added ${say}.${reminds?.[0] || ''}`} : ask ? {...two,say:ask.replace(/^Move (.+) to (.+)\?$/,'$1 is now $2.')} : two;
+    };
+    if(say)did={...last};
+    // The reminder that was asked for stays as well.
+    const bell=!say && asSaid(first.say).match(/, with (?:a reminder|an alarm)[^?]*(?=\?)/)?.[0];
+    return confirm(say ? `Add ${say}?` : (ask || next.say).replace(/\?$/,(bell && !/, with an? /.test(next.say) ? bell : '')+'?'),run);
+  }
+  // Putting a change right is not asked about once more. It can be undone as well.
+  // "Make it 30 minutes" after "an hour" may also be a new wish, so that one is.
+  let putsRight=false;
+  const correcting=work=>(...args)=>{agreed ||= putsRight;return work(...args);};
+  const mending=createMending({reply,change:correcting(change),choose,confirm,lock,lockSay,followUp,own:(text,hids)=>own(text,hids),
+    command:correcting(text=>command(text)),isChore:text=>TODO.test(text.toLowerCase()),
     // Takes the last change back. False when there was none.
     takeBack(){
       stuck=false;
+      if(trial){trial.back=true;return false;}
       if(!past?.changed || !undos.length)return false;
       stuck=undos.pop().undo()===false;
       past={...past,changed:false,undone:true};
@@ -1305,10 +1410,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     },
     stuck:()=>stuck,
     // One undo for the last two changes.
-    fold(){
-      const [first,second]=undos.splice(-2);
-      undos.push({label:second.label,undo:()=>{const ok=second.undo()!==false;return first.undo()!==false && ok;}});
-    },
+    fold,
     wait(next){waiting=next;did=past;},
     // A new change is not the answer to an open question.
     fresh(){question=null;},
@@ -1322,7 +1424,9 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
       .replace(/^never ?mind,? (?=undo(?: (?:it|that|this))?$)/i,'')
       // "3 30" is how some phones write 3:30.
       .replace(/\b(1[0-2]|[1-9]) ([0-5][05])(?= (?:[ap]m|on|every|to|until|today|tomorrow)\b|$)/gi,'$1:$2') || tidy(raw);
-    const q=text.toLowerCase();
+    const q=text.toLowerCase(), same=ended && !choosing && (!pending || pending.offered) && sameWith(ended.text,ended.say,text);
+    ended=null;
+    if(same){pending=null;return run(same);}
     heard=text;
     // "Move to Friday" with nothing selected.
     if(!live().length && !pending && !choosing && !waiting && !question && /^(?:move|push|postpone|reschedule|delay) (?:to|until|till|by|for) /.test(q))return reply('Which item? Say its name, or tap it.',{ask:true});
@@ -1342,9 +1446,11 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     // "Just this one", "all of them", "only tomorrow" after "All dates, or only one?"
     if(question?.context?.scopeRequest && live()[0]===question.hid){
       const only=q.replace(/^(?:(?:just|only|for|on|make it|do|change|move|the one|the) )+/,'').replace(/ (?:only|one|please)$/,'');
-      if(/^(?:all(?: of (?:them|it))?|every(?: ?(?:one|time|day|date|week))?|always|from now on|(?:whole|entire) (?:series|thing))$/.test(only))return change('all dates',live());
-      if(/^(?:this|that|next|first|once|one|this time|next time|one time|one date|this date|next date)$/.test(only))return change(app.nextDate(question.hid),live());
-      if(only!==q && readWhen(only,Date.now()))return change(only,live());
+      if(/^(?:all(?: of (?:them|it))?|every(?: ?(?:one|time|day|date|week))?|always|from now on|(?:whole|entire) (?:series|thing))$/.test(only)){agreed=true;return change('all dates',live());}
+      if(/^(?:this|that|next|first|once|one|this time|next time|one time|one date|this date|next date)$/.test(only)){agreed=true;return change(app.nextDate(question.hid),live());}
+      if(only!==q && readWhen(only,Date.now())){agreed=true;return change(only,live());}
+      // "Yes" does not say which.
+      if(YES.test(q) && q.replace(YES,'')==='')return reply(last,{ask:true});
     }
     if(pending || choosing){
       // "Actually no, leave it", "no no, cancel"
@@ -1356,6 +1462,8 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
       // "No, the walk" after "Delete Gym?", and "Tuesday" after "Undo that?"
       const open=pending, list=choosing, last=past?.pending || past?.ask || open?.undoes ? past : null;
       if(last && !open?.offered && !(YES.test(q) && q.replace(YES,'')==='')){
+        const both=readBack && last.pending && !last.saved && open && !open.answers && !open.undoes && await revise(text,last);
+        if(both)return both;
         pending=choosing=null;
         const right=await mending.react((open?.undoes || /^(?:just|only|not all)\b/.test(q)) && !/^(?:no|nope|nah)\b/.test(q) ? 'no '+text : text,last);
         if(right)return right;
@@ -1369,6 +1477,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     if(wait?.remind){const out=await remindWhat(text,wait.remind);if(out)return out;}
     const alerts=!question?.naming && askedReminder(text), known=alerts && whatReminders(alerts);
     if(known)return known;
+    putsRight=!!past?.changed && !!(wait || readReaction(text,past)?.strong);
     const right=await mending.react(text,past) || !question?.naming && await mending.carryOn(text,past,wait);
     if(right){question=right.naming || right.ask ? question : null;return right;}
     if(WRONG.test(q)){
@@ -1392,6 +1501,8 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     }
     if(/^good (?:morning|afternoon|evening)$/.test(q))return reply((await app.ask({action:'briefing'},recent)).answer);
     if(/^(?:hi|hello|hey|hey there|are you there|testing|test|can you hear me)$/.test(q))return reply('Hi. What would you like to do?',{ask:true});
+    // "Should I remind you when it starts?" has its answer in it.
+    if(YES.test(q) && q.replace(YES,'')==='' && / Should I [^?]+\?$/.test(last) && offered.length)return run(offered[0].say);
     if(YES.test(q) && q.replace(YES,'')==='')return reply(live().length ? 'What should I change?' : 'Which item, or what would you like to add?',{ask:true});
     // "No, Thursday" after a change corrects it.
     const fix=live().length && !NOT_NO.test(q) && q.match(FIX);
@@ -1446,7 +1557,8 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
       if(out?.ready)offer(out.label,out.run,{words:nameToIt(text,name) || text,hids:[hid]});
       else{
         lock([hid]);
-        return reply(app.brief(hid)+'. I didn’t catch the change. Say it another way, or pick one.',{ask:true,choices:quick(hid)});
+        // "I can take one time." says more than that it was not understood.
+        return reply(/^(?:It happens|I can|Say )/.test(missedReply.say) ? missedReply.say : app.brief(hid)+'. I didn’t catch the change. Say it another way, or pick one.',{ask:true,choices:quick(hid)});
       }
     }
     if(!asks && !read?.words && !/^(?:play|sing|navigate|call|text|email|turn)\b/.test(q))for(const row of near.filter(row=>!answers.length || row.score>.9))offer(app.nameOf(row.hid),()=>lockSay([row.hid]));
@@ -1470,7 +1582,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     }
     const lost=missedReply.say.match(/^I(?: couldn’t find|’m not sure what you mean by) “.+?”(?:\.| in your places\.|(?=,)) ?/)?.[0].replace(/ ?$/,' '), say=(lost || 'I’m not sure what you mean. ')+(answers.length===1 ? 'Did you mean this?' : 'Did you mean one of these?');
     pending={say,answers,offered:true};
-    return reply(say,{missed:true,ask:true,choices:[...answers.map(({label})=>({label,say:label.toLowerCase()})),{label:'None of these',say:'none of these'}]});
+    return reply(say,{missed:true,ask:true,pick:true,choices:[...answers.map(({label})=>({label,say:label.toLowerCase()})),{label:'None of these',say:'none of these'}]});
   }
   // What people do most with an item, to tap when the change was not clear.
   const kindOf=hid=>app.labelOf(hid).match(/^the (\w+)/)?.[1];
@@ -1535,9 +1647,12 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
     // One sentence at a time, in the order they were said.
     hear:text=>turn(async()=>{
       before=asked;asked=null;
-      past=did;did=null;
-      place=spot;spot=null;
-      const out=await run(text);
+      past=called && did && !readReaction(text,did)?.strong ? null : did;did=null;called=false;
+      place=spot;spot=null;agreed=false;
+      let out=await run(text);
+      const either=/^Say it again with one day/.test(out.say) ? eitherOf(text) : [];
+      if(either.length)out={...out,missed:false,ask:true,choices:either.map(say=>({label:upper(say),say}))};
+      ended={text:heard,say:out.say || ''};
       if(out.missed || out.same)spot ||= place;
       offerList(out);
       if(!out.missed)offered=out.choices || [];
@@ -1549,7 +1664,7 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
       return out;
     }),
     // Items tapped on the screen.
-    setLocked(hids){lock(hids);pending=choosing=question=asked=did=waiting=spot=null;},
+    setLocked(hids){lock(hids);pending=choosing=question=asked=did=waiting=spot=ended=null;},
     // A tap adds an item or takes it away. After an answer that named several, it
     // means this one.
     tap(hid){
@@ -1558,7 +1673,10 @@ export function createTalk({onLock=()=>{},busy=()=>{}}={}){
       return live().slice();
     },
     locked:()=>live().slice(),
+    // Siri was called again. "Undo", "it" and "no, make it 11" still look back. Any
+    // other sentence starts anew.
+    release(keep){called=true;if(!keep && live().length)lock([]);},
     // The panel was closed. Only undo still knows what was done before.
-    forget(){toldPhone=false;pending=choosing=question=asked=recent=did=waiting=spot=null;justChanged=false;last='';lock([]);},
+    forget(){toldPhone=false;pending=choosing=question=asked=recent=did=waiting=spot=ended=null;justChanged=false;last='';lock([]);},
   };
 }

@@ -203,6 +203,8 @@ export async function addReminder(out,told=false){
   return ready.stop ? minds.asked ? {...out,answer:out.answer+' '+ready.stop} : out : {...ready,answer:out.answer+' '+minds.say};
 }
 
+// Siri has no screen, so some things wait for the open app (native/siri-app.js in Tings).
+export const onlyInApp=null;
 export function remove(hids){
   const data=load(), removed=[], kept=[];
   const entries=hids.map(hid=>({hid,index:data.findIndex(h=>h?.hid===hid)})).filter(row=>row.index>=0).map(row=>({...row,item:structuredClone(data[row.index])}));

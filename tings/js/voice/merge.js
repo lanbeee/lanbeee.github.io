@@ -8,8 +8,13 @@ function stable(value){
 
 export function mergeChanges(data,changes){
   const conflicts=[];
-  for(const {item,old,fields} of changes){
+  for(const {item,old,fields,gone} of changes){
     const row=data.find(h=>h.hid===item.hid);
+    // A new item that was taken back.
+    if(gone){
+      if(row)data.splice(data.indexOf(row),1);
+      continue;
+    }
     if(!old){
       if(!row)data.push({...item});
       continue;
