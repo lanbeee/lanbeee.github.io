@@ -192,6 +192,7 @@ async function makeLab(){
         bumpPlannerDataRevision();
         document.querySelectorAll('.sheet-wrap.open').forEach(sheet => closeSheet(sheet.id));
         clearSharedFilters();
+        if(isSearchOpen() || searchQuery)closeSearch();
         return voiceLab.talk = createTalk({});
       },
       state:() => ({ reminders:reminders(), items:Object.fromEntries(load().map(h => [h.hid, facts(h)])), settings:JSON.parse(JSON.stringify(sortSettings)) }),
@@ -209,10 +210,15 @@ async function makeLab(){
         if(settings.length)rows.push('$ ' + settings.map(key => `${key}=${key === 'locations' ? after.settings[key].filter((loc, i) => JSON.stringify(loc) !== JSON.stringify(before.settings[key][i])).map(place).join('; ') : key === 'blockedTimes' ? after.settings[key].map(block => `${block.label} ${range(block.start, block.end)} ${block.days.join('')}`).join('; ') : plain(after.settings[key])}`).join(' '));
         return rows;
       },
+      // What the screen shows: the filter, the open pages and the search.
+      screen(){
+        const picked = Object.entries(homeFilterSelection()).filter(([key, value]) => value !== 'all' && key !== 'treatAnywhere').map(([key, value]) => key + '=' + [].concat(value).join('+'));
+        return { filter:picked.join(' ') || 'none', page:[...document.querySelectorAll('.sheet-wrap.open')].map(sheet => sheet.id.replace('-sheet', '')).join('+') || 'home', search:searchQuery || 'none' };
+      },
       // One sentence: what was answered and what changed. Rows end with what is locked.
       async say(sentence, agree){
         settle();
-        const before = voiceLab.state(), locked = voiceLab.talk.locked().join(','), out = [];
+        const before = voiceLab.state(), screen = voiceLab.screen(), locked = voiceLab.talk.locked().join(','), out = [];
         let reply = await voiceLab.talk.hear(sentence);
         out.push((reply.confirm ? '? ' : '') + reply.say.replace(/\n/g, ' '));
         // Not understood: the buttons the panel shows then.
@@ -225,6 +231,9 @@ async function makeLab(){
           out.push(reply.say);
         }
         out.push(...voiceLab.changes(before));
+        // What moved on the screen: "~ filter when=overdue", "~ page settings".
+        const moved = Object.entries(voiceLab.screen()).filter(([key, value]) => value !== screen[key]);
+        if(moved.length)out.push('~ ' + moved.map(([key, value]) => `${key} ${value}`).join(', '));
         const now = reply.locked.map(hid => seed.data.includes(`"hid":"${hid}"`) ? hid : 'new').join(',');
         if(now !== locked && !(now === 'new' && locked && !seed.data.includes(`"hid":"${locked}"`)))out.push('@ ' + (now || 'nothing'));
         return out;

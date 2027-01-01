@@ -1,0 +1,4495 @@
+# Where a sentence goes: the list and its filters, a page or a day, a setting, an answer,
+
+# or an item. And what is said right after it.
+
+@
+apply overdue filter
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+apply the overdue filter
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+apply filter overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+apply a filter for overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+turn on the overdue filter
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+set the filter to overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+set filter to work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+add overdue filter
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+use the overdue filter
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+overdue filter
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+filter overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+filter for overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+filter the list by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+filter my list to overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+filter my tasks by work
+	Showing 2 Work tasks: Submit expenses and Finish report.
+	~ filter topic=Work type=task
+filter to high priority
+	Showing 2 high priority items: Finish report and Pay rent.
+	~ filter priority=p1
+filter on health
+	Showing 6 Health items.
+	~ filter topic=Health
+put a filter on for overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+can you filter by overdue items
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+I want to see only overdue items
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+I only want to see work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+only show me overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show only overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+just show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show overdue only
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+just the overdue ones
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+overdue only
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show me just work tasks
+	Showing 2 Work tasks: Submit expenses and Finish report.
+	~ filter topic=Work type=task
+display only tasks
+	Showing 9 tasks.
+	~ filter type=task
+hide everything except work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+hide everything but overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show me what's overdue on the list
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show overdue on the home screen
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+filter by priority
+	Which priority?
+filter by topic
+	Which topic?
+filter by place
+	Which place?
+apply a filter
+	What should the list show?
+filter
+	What should the list show?
+filters
+	Here are all the filters.
+	~ page home-filter
+open filters
+	Here are all the filters.
+	~ page home-filter
+open the filters
+	Here are all the filters.
+	~ page home-filter
+show me the filters
+	Here are all the filters.
+	~ page home-filter
+show filter options
+	Here are all the filters.
+	~ page home-filter
+what filters are on
+	No filter is on. The list shows everything.
+is there a filter on
+	No filter is on. The list shows everything.
+which filter is on
+	No filter is on. The list shows everything.
+what am I looking at
+	No filter is on. The list shows everything.
+filter by high priority tasks at home
+	There are no high priority tasks at Home, so the list stays as it is.
+filter by quick tasks
+	Showing 3 quick tasks: Submit expenses, Return library books and Pay rent.
+	~ filter type=task duration=quick
+filter by gym
+	Showing only Gym, the one item at Gym.
+	~ filter location=gym
+	@ gym
+filter by tasks due this week
+	Showing 6 tasks due this week.
+	~ filter type=task when=soon7
+filter by tomorrow
+	The list has no filter for that. There are 3 items for tomorrow: Buy groceries, Lunch with Omar and Team standup.
+	@ groceries,omar,standup
+filter by due tomorrow
+	The list has no filter for that. There are 2 items due tomorrow: Buy groceries and Lunch with Omar.
+	@ groceries,omar
+filter by groceries
+	“groceries” is not a filter, but Buy groceries has it in the name.
+filter by shopping
+	I have no filter for “shopping”. You can filter by date, priority, topic, place or type.
+show everything
+	No filter is on. The list shows everything.
+clear filters
+	No filter is on. The list shows everything.
+remove filters
+	No filter is on. The list shows everything.
+show me my overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show me overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+show overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+show me the overdue stuff
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show my work items
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+show me high priority tasks
+	Showing 2 high priority tasks: Finish report and Pay rent.
+	~ filter type=task priority=p1
+show me my habits
+	Showing 8 habits.
+	~ filter type=habit
+show me everything for work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+show me tasks for tomorrow
+	Tomorrow: Buy groceries at 1 PM.
+	@ groceries
+show me what's due this week
+	Showing 15 items due this week.
+	~ filter when=soon7
+show me what's due today
+	Showing 5 items due today.
+	~ filter when=today
+show me what I missed
+	You haven’t missed anything today. 10 things are still planned.
+show me what's left today
+	Today you have left: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+show me my pinned items
+	There are no pinned items, so the list stays as it is.
+show me snoozed items
+	You have no snoozed items.
+show me hidden items
+	You have no snoozed items.
+show me finished tasks
+	Buy milk, done.
+	@ milk
+show completed tasks
+	Buy milk, done.
+	@ milk
+show me events this week
+	Showing 3 events this week: Team standup, Lunch with Omar and Dentist.
+	~ filter type=event when=soon7
+list my tasks
+	9 tasks: Buy groceries, Pay rent, Renew passport and 6 more.
+	@ groceries,rent,passport,mom,flights,report,expenses,lawn,books
+pull up my work tasks
+	Showing 2 Work tasks: Submit expenses and Finish report.
+	~ filter topic=Work type=task
+bring up overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+take me to overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+go to overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+open overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+let me see my overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+can I see my overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+I want to see my work tasks
+	Showing 2 Work tasks: Submit expenses and Finish report.
+	~ filter topic=Work type=task
+see overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+view overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+display overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+where are my overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+open the calendar
+	Here is the calendar.
+	~ page overview
+calendar view
+	Here is the calendar.
+	~ page overview
+open month view
+	Here is the calendar.
+	~ page overview
+show me the month
+	Here is the calendar.
+	~ page overview
+show this month
+	Here is this month.
+	~ page overview
+open the week view
+	Here is your week.
+	~ page week
+show me my week
+	Here is your week.
+	~ page week
+show me the week view
+	Here is your week.
+	~ page week
+go to the week
+	Here is your week.
+	~ page week
+open my agenda
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+show my agenda
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+show my plan
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+show today's agenda
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+go to today
+	Here is today.
+	~ page day-logs
+go to tomorrow
+	Here is tomorrow.
+	~ page day-logs
+show me friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+open friday
+	Here is Friday.
+	~ page day-logs
+go to next week
+	Here is that week.
+	~ page week
+jump to march 20
+	Here is Friday, March 20.
+	~ page day-logs
+show me march 20 on the calendar
+	Here is Friday, March 20.
+	~ page day-logs
+open the summary
+	Good morning. You have 10 things left today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM and 7 more. 2 tasks are overdue. You have 8 hours 5 minutes free.
+go to the summary tab
+	Good morning. You have 10 things left today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM and 7 more. 2 tasks are overdue. You have 8 hours 5 minutes free.
+open the add screen
+	Here is the add page.
+	~ page add
+open the add page
+	Here is the add page.
+	~ page add
+add something
+	What should I call it?
+add an item
+	What should I call it?
+I want to add something
+	What should I call it?
+new task
+	What should I call it?
+open settings
+	Here are the settings.
+	~ page settings
+go to settings
+	Here are the settings.
+	~ page settings
+open the settings page
+	Here are the settings.
+	~ page settings
+take me to settings
+	Here are the settings.
+	~ page settings
+close settings
+	You are on your list already.
+open appearance settings
+	Here is the look of the app, in settings.
+	~ page settings
+take me to notification settings
+	Phone reminders work in the Tings app for iPhone and Android, not in a browser.
+open topics
+	Here are your topics, in settings.
+	~ page settings
+open places
+	Here are your places, in settings.
+	~ page settings
+open my places
+	Here are your places, in settings.
+	~ page settings
+show my places
+	Your places are Gym, Home, Library, Mosque, Night Owl Diner, Office, River Park, Smile Dental and Supermarket.
+open weather
+	Here is the weather.
+	~ page weather-context
+show the weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+open weather settings
+	Here are the weather rules, in settings.
+	~ page settings
+open busy times
+	Here are your busy times, in settings.
+	~ page settings
+open the shared calendar settings
+	Here is the shared calendar, in settings.
+	~ page settings
+open family
+	Here is the shared calendar, in settings.
+	~ page settings
+open backup
+	Here is your backup, in settings.
+	~ page settings
+where can I change my topics
+	Here are your topics, in settings.
+	~ page settings
+where do I add a place
+	Say “add a place”. Then find the address.
+where are the settings
+	Here are the settings.
+	~ page settings
+where is dark mode
+	Here is the look of the app, in settings.
+	~ page settings
+how do I add a place
+	Say “add a place”. Then find the address.
+how do I turn on dark mode
+	Here is the look of the app, in settings.
+	~ page settings
+how do I change the theme
+	Here is the look of the app, in settings.
+	~ page settings
+how do I delete a task
+	Say its name and then “delete it”, like “delete pay rent”. I ask before it goes.
+how do I filter
+	Say “show only” and what you want to see: “overdue”, “work”, “high priority” or “events”. “Show everything” goes back.
+how do I share my calendar
+	A shared calendar is set up in settings.
+how do I connect my calendar
+	Here are your phone calendars, in settings.
+	~ page settings
+how do I set a reminder
+	Say “remind me” and what, like “remind me about the dentist an hour before”. Reminders ring on the phone app.
+how do I change my sleep time
+	Here are your busy times, in settings.
+	~ page settings
+open the dentist
+	Here is Dentist.
+	~ page detail
+	@ dentist
+open dentist details
+	Here is Dentist.
+	~ page detail
+	@ dentist
+show me the dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+show dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+show me details of pay rent
+	Here is Pay rent.
+	~ page detail
+	@ rent
+edit pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+edit the dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+go to pay rent
+	Here is Pay rent.
+	~ page detail
+	@ rent
+take me to the gym
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+pull up the report
+	Here is Finish report.
+	~ page detail
+	@ report
+find the dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+find rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+where is the dentist
+	Dentist is at Smile Dental.
+	@ dentist
+search rent
+	Showing what matches “rent”.
+	~ search rent
+search for dentist
+	Showing what matches “dentist”.
+	~ search dentist
+look for passport
+	Showing what matches “passport”.
+	~ search passport
+find passport
+	Renew passport. What should I change?
+	@ passport
+open search
+	What should I search for?
+search
+	What should I search for?
+open select mode
+	Tap the items you want. Then say what to change.
+select items
+	Tap the items you want. Then say what to change.
+select multiple
+	Tap the items you want. Then say what to change.
+open bulk edit
+	Pick the items here, then what to change.
+	~ page bulk-edit
+open history
+	Here is the calendar. The days behind you show what you did.
+	~ page overview
+show my history
+	Here is the calendar. The days behind you show what you did.
+	~ page overview
+show gym history
+	Here is the history of Gym.
+	~ page detail
+	@ gym
+open gym history
+	Here is the history of Gym.
+	~ page detail
+	@ gym
+show stats
+	Here is the calendar. The days behind you show what you did.
+	~ page overview
+show my stats
+	Here is the calendar. The days behind you show what you did.
+	~ page overview
+how am I doing
+	You haven’t finished anything yet today, with 10 left. Call mom, Submit expenses, Gym and Water plants are overdue.
+open trends
+	Here is the calendar. The days behind you show what you did.
+	~ page overview
+open the menu
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Open settings | Help]
+scroll down
+	Okay.
+go back
+	You are on your list already.
+back
+	You are on your list already.
+close
+	Okay.
+home
+	You are on the home screen.
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+turn on dark mode
+	Dark mode is on.
+	$ themeMode=dark
+switch to dark mode
+	Dark mode is on.
+	$ themeMode=dark
+make it dark
+	Dark mode is on.
+	$ themeMode=dark
+I want dark mode
+	Dark mode is on.
+	$ themeMode=dark
+change the theme
+	It is the same as your device now. Which theme?
+change theme to dark
+	Dark mode is on.
+	$ themeMode=dark
+change the theme to light
+	Light mode is on.
+	$ themeMode=light
+change appearance
+	It is the same as your device now. Which theme?
+change the color
+	It is the normal one now. Which color?
+change the color to blue
+	The app color is blue now.
+	$ colorPalette=sky
+make it blue
+	The app color is blue now.
+	$ colorPalette=sky
+change the app color to green
+	The app color is green now.
+	$ colorPalette=sage
+bigger text
+	The text size is large now.
+	$ fontScale=large
+make the text bigger
+	The text size is large now.
+	$ fontScale=large
+text is too small
+	The text size is large now.
+	$ fontScale=large
+increase font size
+	The text size is large now.
+	$ fontScale=large
+change the font size
+	It is medium now. Which text size?
+change font size to large
+	The text size is large now.
+	$ fontScale=large
+turn on compact mode
+	Compact mode is on.
+	$ compactMode=true
+turn off compact mode
+	Compact mode is already off.
+compact view
+	Compact mode is on.
+	$ compactMode=true
+turn off sounds
+	Gentle sounds are off.
+	$ soundEffects=false
+mute the app
+	Gentle sounds are off.
+	$ soundEffects=false
+turn on sounds
+	Gentle sounds are already on.
+turn off notifications
+	Reminders only come from the Tings phone app.
+turn on notifications
+	Phone reminders work in the Tings app for iPhone and Android, not in a browser.
+turn off reminders
+	Reminders only come from the Tings phone app.
+disable reminders
+	Reminders only come from the Tings phone app.
+enable notifications
+	Phone reminders work in the Tings app for iPhone and Android, not in a browser.
+turn on minimal mode
+	Minimal mode is on.
+	$ minimalMode=true
+simple mode
+	Minimal mode is on.
+	$ minimalMode=true
+show weather on cards
+	Here is what items show, in settings.
+	~ page settings
+hide topics on cards
+	Topics are already off.
+hide durations
+	Duration is already off.
+show durations on the cards
+	Duration is on.
+	$ cardDetailLevel=custom customCardDetails={"showPinnedOnCards":true,"showTaskDateOnCards":true,"showPlansOnCards":true,"showDayScheduleOnCards":false,"showTimeWindowOnCards":false,"showSnoozedUntilOnCards":true,"showDurationOnCards":true,"showRepetitionOnCards":true,"showFlexibilityOnCards":false,"showTopicsOnCards":false,"showLocationOnCards":false,"showRemindersOnCards":true,"showStatusOnCards":false,"showEarlyOnCards":true,"showCueOnCards":true,"showOrderPillsOnCards":false} showDurationOnCards=true
+use celsius
+	The temperature unit is Celsius now.
+	$ weatherTempUnit=c
+switch to fahrenheit
+	The temperature unit is already Fahrenheit.
+change units to metric
+	Weather is in metric units now.
+	$ weatherTempUnit=c weatherPrecipUnit=mm weatherWindUnit=kmh
+use kilometers
+	The wind unit is kilometers per hour now.
+	$ weatherWindUnit=kmh
+change my sleep time
+	Sleep is 11 PM to 5 AM now. When do you go to bed and get up? Say it like “11 to 7”.
+change my sleep to 11 to 7
+	Sleep is now 11 PM to 7 AM.
+	$ blockedTimes=sleep 23:00-07:00 
+I go to bed at 11
+	Sleep is already 11 PM to 5 AM.
+I wake up at 6
+	Sleep is now 11 PM to 6 AM.
+	$ blockedTimes=sleep 23:00-06:00 
+set my work hours to 9 to 5
+	Busy time added: work from 9 AM to 5 PM, on weekdays.
+	$ blockedTimes=sleep 23:00-05:00 ; work 09:00-17:00 12345
+change work hours
+	When do you work? Say it like “9 to 5 on weekdays”.
+add a busy time
+	What is it for, and when? Say it like “lunch from 12 to 1”.
+I'm busy from 2 to 4 every weekday
+	Busy time added: busy from 2 PM to 4 PM, on weekdays.
+	$ blockedTimes=sleep 23:00-05:00 ; busy 14:00-16:00 12345
+set default duration to 20 minutes
+	New items will take 20 minutes.
+	$ defaultDurationMinutes=20
+change the default length
+	New items take 30 minutes now. How long should new items take?
+change default priority
+	New items are normal priority now. Which priority should new items get?
+add a topic
+	What should the topic be called?
+add a topic called Garden
+	Added the topic Garden.
+	$ topics=["Health","Work","Home","Errands","Garden"]
+create a new topic Family
+	Added the topic Family.
+	$ topics=["Health","Work","Home","Errands","Family"]
+rename work topic to Office
+	The topic Work is Office now.
+	* report: topics=Office
+	* expenses: topics=Office
+	* standup: topics=Office
+	$ topics=["Health","Office","Home","Errands"]
+delete the home topic
+	? Delete the topic Home? 3 items use it. The items stay.
+	Deleted the topic Home.
+	* rent: topics=none
+	* plants: topics=none
+	* vacuum: topics=none
+	$ topics=["Health","Work","Errands"]
+add a place
+	Find the address here, then save it.
+	~ page settings+location-picker
+add a place called Library
+	Find the address here, then save it.
+	~ page settings+location-picker
+change my home address
+	Here are your places.
+	~ page settings+locations-manager
+change my home city
+	You can choose your home city here.
+	~ page settings
+set home city to Boston
+	You can choose your home city here.
+	~ page settings
+connect my calendar
+	Here are your phone calendars, in settings.
+	~ page settings
+sync my calendar
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+turn off my calendar
+	Here are your phone calendars, in settings. You can change that there.
+	~ page settings
+hide my phone calendar
+	Here are your phone calendars, in settings. You can change that there.
+	~ page settings
+share my calendar
+	Here is the shared calendar, in settings.
+	~ page settings
+turn on prayer times
+	Here are the prayer times, in settings.
+	~ page settings
+show prayer times
+	Today: Fajr at 5:10 AM, Dhuhr at 12:09 PM, Asr at 3:20 PM, Maghrib at 5:51 PM and Isha at 7:06 PM.
+set travel mode to walking
+	The usual way to travel is walking now.
+	$ defaultTravelMode=walking
+I usually drive
+	The usual way to travel is already driving.
+I take the bus
+	The usual way to travel is public transit now.
+	$ defaultTravelMode=transit
+delete completed tasks after 7 days
+	The cleanup of finished tasks is after 7 days now.
+	$ completedTaskRetentionDays=7
+reset the app
+	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
+delete all my data
+	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
+back up my data
+	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
+export my data
+	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
+import a backup
+	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
+turn off the assistant
+	Here are the assistant settings, in settings. You can change that there.
+	~ page settings
+what's my theme
+	The theme is the same as your device.
+is dark mode on
+	No, the theme is the same as your device.
+what are my settings
+	Here are the settings.
+	~ page settings
+what are my busy times
+	Your busy times: sleep from 11 PM to 5 AM, every day.
+what is my default duration
+	New items take 30 minutes now.
+what time do I go to sleep
+	You have sleep from 11 PM to 5 AM, every day.
+turn off weather
+	Here are the weather rules, in settings. You can change that there.
+	~ page settings
+turn on weather
+	Here are the weather rules, in settings. You can change that there.
+	~ page settings
+stop asking for my location
+	Here is “live location”, in settings.
+	~ page settings
+I'm at home
+	Okay, you’re at Home. The plan follows from there.
+	$ pinnedLocationId=home
+where am I
+	Tings doesn’t know where you are. Say “I’m at home” or another saved place.
+change language
+	Tings has no setting for that. It follows your device.
+change language to Spanish
+	Tings has no setting for that. It follows your device.
+use 24 hour time
+	Tings has no setting for that. It follows your device.
+start week on monday
+	Tings has no setting for that. It follows your device.
+add a new item
+	What should I call it?
+new item
+	What should I call it?
+bring up the dentist
+	Here is Dentist.
+	~ page detail
+	@ dentist
+view pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+open the agenda tab
+	You are on your list already.
+turn off location
+	Here is “live location”, in settings.
+	~ page settings
+show me april
+	Here is April.
+	~ page overview
+calendar for friday
+	Here is Friday.
+	~ page day-logs
+show me the summary of gym
+	Here is the summary of Gym.
+	~ page detail
+	@ gym
+show me work and health
+	Showing 9 Health or Work items.
+	~ filter topic=Health+Work
+show tasks and events
+	Showing 12 tasks and events.
+	~ filter type=task+event
+show urgent and high priority
+	Showing 3 urgent or high priority items: Finish report, Book flights and Pay rent.
+	~ filter priority=p0+p1
+show me quick work tasks
+	Showing only Submit expenses, the one quick Work task.
+	~ filter topic=Work type=task duration=quick
+	@ expenses
+show me long tasks
+	Showing only Finish report, the one long task.
+	~ filter type=task duration=long
+	@ report
+show me everything that's late
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show me whatever is overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show me what I'm late on
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+show me my dentist appointment
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+show me the meeting
+	3 events: Dentist, Lunch with Omar and Team standup.
+	@ dentist,omar,standup
+show me a joke
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+show me how to add an item
+	Say “add”, the name and when: “add dentist Friday at 3” or “add a habit to stretch every day”.
+see you tomorrow
+	I’m not sure what you mean.
+show me today
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+show me my day
+	Good morning. You have 10 things left today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM and 7 more. 2 tasks are overdue. You have 8 hours 5 minutes free.
+show me tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+show me my tasks for today
+	Today: Call mom at 10:10 AM, Finish report at 10:35 AM and Submit expenses at 12:05 PM.
+show me my tasks today
+	Today: Call mom at 10:10 AM, Finish report at 10:35 AM and Submit expenses at 12:05 PM.
+show me today's tasks
+	Today: Call mom at 10:10 AM, Finish report at 10:35 AM and Submit expenses at 12:05 PM.
+show only today's tasks
+	Showing only Finish report, the one task due today.
+	~ filter type=task when=today
+	@ report
+show only tomorrow
+	The list has no filter for that. There are 3 items for tomorrow: Buy groceries, Lunch with Omar and Team standup.
+	@ groceries,omar,standup
+show only the gym
+	Showing only Gym, the one item at Gym.
+	~ filter location=gym
+	@ gym
+show only groceries
+	“groceries” is not a filter, but Buy groceries has it in the name.
+only work tasks please
+	Showing 2 Work tasks: Submit expenses and Finish report.
+	~ filter topic=Work type=task
+can you please show me only the high priority stuff
+	Showing 2 high priority items: Finish report and Pay rent.
+	~ filter priority=p1
+could you filter it so I only see work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+I'd like to see my health habits
+	Showing 5 Health habits.
+	~ filter topic=Health type=habit
+let me look at my errands
+	Showing only Buy groceries, the one Errands item.
+	~ filter topic=Errands
+	@ groceries
+what are my work tasks
+	2 Work tasks: Finish report and Submit expenses.
+	@ report,expenses
+which tasks are high priority
+	2 high priority tasks: Pay rent and Finish report.
+	@ rent,report
+what do I have for work
+	3 Work items: Finish report, Submit expenses and Team standup.
+	@ report,expenses,standup
+list everything overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+do I have anything overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+anything overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+how many overdue tasks do I have
+	Call mom and Submit expenses are overdue.
+what's due this week
+	Due this week: Finish report today, Buy groceries tomorrow, Book flights Friday, Return library books Saturday, Mow the lawn Sunday and Pay rent Monday. Overdue: Submit expenses and Call mom.
+add change the air filter
+	Added the task Change the air filter.
+	+ Change the air filter: type=task minutes=30
+	@ new
+add replace the water filter on friday
+	Added the task Replace the water filter due Friday.
+	+ Replace the water filter: type=task minutes=30 due=2026-03-06
+	@ new
+remind me to clean the filter tomorrow
+	Added the task Clean the filter due tomorrow. Reminders only come from the Tings phone app.
+	+ Clean the filter: type=task minutes=30 due=2026-03-05
+	@ new
+buy a coffee filter
+	? Add “Buy a coffee filter” as something new?
+	Added the task Buy a coffee filter.
+	+ Buy a coffee filter: type=task minutes=30
+	@ new
+add a calendar review every friday
+	Added the habit Calendar review, every Friday.
+	+ Calendar review: type=keepup target=7 minutes=30 days=5
+	@ new
+add a task to open a bank account
+	Added the task Open a bank account.
+	+ Open a bank account: type=task minutes=30
+	@ new
+add book a hotel for next month
+	Added the task Book a hotel due Saturday, April 4.
+	+ Book a hotel: type=task minutes=30 due=2026-04-04
+	@ new
+go to the gym tomorrow at 6
+	Planned Gym tomorrow at 6 PM.
+	* gym: logs=2026-02-28,plan 2026-03-05
+	@ gym
+add go to the library on saturday
+	? Add a task called Go to the library, Saturday?
+	Added the task Go to the library due Saturday.
+	+ Go to the library: type=task minutes=30 due=2026-03-07
+	@ new
+I need to go to the bank tomorrow
+	Added the task Go to the bank due tomorrow.
+	+ Go to the bank: type=task minutes=30 due=2026-03-05
+	@ new
+open a savings account
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Open a savings account” | None of these]
+I went to the gym
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+take me to the library
+	From Home to Library it’s about 15 minutes by car, 4.3 miles.
+go to bed early
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Go to bed early” | None of these]
+remind me to go back to the store
+	Added the task Go back to the store. Reminders only come from the Tings phone app.
+	+ Go back to the store: type=task minutes=30
+	@ new
+add show mom the photos
+	Added the task Show mom the photos.
+	+ Show mom the photos: type=task minutes=30
+	@ new
+add display cleaning
+	Added the task Display cleaning.
+	+ Display cleaning: type=task minutes=30
+	@ new
+close the garage door
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Close the garage door” | None of these]
+close the deal by friday
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Close the deal”, Friday | What’s due by Friday? | None of these]
+I have to search for flights tomorrow
+	Added the task Search for flights due tomorrow.
+	+ Search for flights: type=task minutes=30 due=2026-03-05
+	@ new
+find a dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+find time for a haircut
+	Your next opening is today, 3 PM to 11 PM.
+search for a new apartment by sunday
+	Nothing on your list matches “a new apartment by sunday”.
+add search for a plumber
+	Added the task Search for a plumber.
+	+ Search for a plumber: type=task minutes=30
+	@ new
+work
+	3 Work items: Finish report, Submit expenses and Team standup. What should I change?
+	@ report,expenses,standup
+health
+	6 Health items: Stretch, Meditate, Gym and 3 more. What should I change?
+	@ stretch,meditate,gym,vitamins,dentist,walk
+errands
+	Buy groceries, due tomorrow. What should I change?
+	@ groceries
+library
+	Return library books, due Saturday. What should I change?
+	@ books
+set up the calendar for work
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+back pain exercises every day
+	Added the habit Back pain exercises to repeat daily.
+	+ Back pain exercises: type=keepup target=1 minutes=30
+	@ new
+add back exercises
+	Added the task Back exercises.
+	+ Back exercises: type=task minutes=30
+	@ new
+month end report on the 31st
+	? Add a task called Month end report, Tuesday, March 31?
+	Added the task Month end report due Tuesday, March 31.
+	+ Month end report: type=task minutes=30 due=2026-03-31
+	@ new
+week planning on sunday at 5
+	Added the task Week planning for Sunday at 5 PM.
+	+ Week planning: type=task minutes=30 due=2026-03-08 at=2026-03-08 17:00
+	@ new
+plan my week
+	Your week: 11 items today, 6 tomorrow, 9 Friday, 7 Saturday, 6 Sunday, 7 Monday and 4 Tuesday.
+plan next week
+	Ask about today or a day in the next six days.
+	[Open next week]
+view the apartment on friday at 3
+	Added the task View the apartment for Friday at 3 PM.
+	+ View the apartment: type=task minutes=30 due=2026-03-06 at=2026-03-06 15:00
+	@ new
+see the doctor tomorrow at 9
+	Added the task See the doctor for tomorrow at 9 AM.
+	+ See the doctor: type=task minutes=30 due=2026-03-05 at=2026-03-05 09:00
+	@ new
+see mom on sunday
+	? Add a task called See mom, Sunday?
+	Added the task See mom due Sunday.
+	+ See mom: type=task minutes=30 due=2026-03-08
+	@ new
+look at the contract tomorrow
+	? Add a task called Look at the contract, tomorrow?
+	Added the task Look at the contract due tomorrow.
+	+ Look at the contract: type=task minutes=30 due=2026-03-05
+	@ new
+give me a minute
+	Please give a time like 5 PM, a range like 2 to 4 PM, or say all day.
+give me a reminder for the rent
+	Reminders only come from the Tings phone app.
+	@ rent
+make a list of guests
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+change the sheets on sunday
+	? I couldn’t find “sheets”. Add “Change the sheets on sunday” as something new?
+	Added the task Change the sheets due Sunday.
+	+ Change the sheets: type=task minutes=30 due=2026-03-08
+	@ new
+change the oil
+	? I couldn’t find “oil”. Add “Change the oil” as something new?
+	Added the task Change the oil.
+	+ Change the oil: type=task minutes=30
+	@ new
+change my appointment
+	Which one? 1, Dentist, 2, Lunch with Omar, and 3, Team standup.
+change the size of the rug
+	? I couldn’t find “size of the rug”. Add “Change the size of the rug” as something new?
+	Added the task Change the size of the rug.
+	+ Change the size of the rug: type=task minutes=30
+	@ new
+make it light blue
+	Which item? Say its name, or tap it.
+only overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+look for a plumber tomorrow
+	Nothing on your list matches “a plumber tomorrow”.
+how do i connect my google calendar
+	Here are your phone calendars, in settings.
+	~ page settings
+where are the notifications
+	Phone reminders work in the Tings app for iPhone and Android, not in a browser.
+move to friday
+	Which item? Say its name, or tap it.
+go to friday
+	Here is Friday.
+	~ page day-logs
+go to the summary
+	Good morning. You have 10 things left today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM and 7 more. 2 tasks are overdue. You have 8 hours 5 minutes free.
+change the theme to blue
+	The app color is blue now.
+	$ colorPalette=sky
+change the theme to dark
+	Dark mode is on.
+	$ themeMode=dark
+change theme to green
+	The app color is green now.
+	$ colorPalette=sage
+turn off prayer times
+	Here are the prayer times, in settings. You can change that there.
+	~ page settings
+hide the weather
+	Here are the weather rules, in settings. You can change that there.
+	~ page settings
+history
+	Here is the calendar. The days behind you show what you did.
+	~ page overview
+stats
+	Here is the calendar. The days behind you show what you did.
+	~ page overview
+show me open tasks
+	Showing 9 tasks.
+	~ filter type=task
+just the work ones
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+just the gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+open the windows
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Open the windows” | None of these]
+close the blinds
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Close the blinds” | None of these]
+show me events today
+	No events are planned today.
+what's on next week
+	Ask about today or a day in the next six days.
+	[Open next week]
+what do I have on march 20
+	Ask about today or a day in the next six days.
+what do I have in april
+	I’m not sure what you mean by “april”. Ask about today or a day in the next six days.
+	[Open April]
+what's on next month
+	Ask about today or a day in the next six days.
+	[Open next month]
+am I free on march 20
+	Choose today or a day in the next six days.
+what's happening on the 25th
+	Ask about today or a day in the next six days.
+show my calendar
+	Here is the calendar.
+	~ page overview
+show me the calendar
+	Here is the calendar.
+	~ page overview
+show me my calendar
+	Here is the calendar.
+	~ page overview
+my calendar
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+calendar
+	Here is the calendar.
+	~ page overview
+week
+	Your week: 11 items today, 6 tomorrow, 9 Friday, 7 Saturday, 6 Sunday, 7 Monday and 4 Tuesday.
+settings
+	Here are the settings.
+	~ page settings
+what do you do
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
+what can you do
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
+how do I use this
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
+show me what you can do
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
+can you filter
+	What should the list show?
+can you show me only health
+	Showing 6 Health items.
+	~ filter topic=Health
+can you open the calendar
+	Here is the calendar.
+	~ page overview
+can you change the theme
+	It is the same as your device now. Which theme?
+can you take me to my week
+	Here is your week.
+	~ page week
+take me home
+	You are on the home screen.
+bring me back
+	You are on your list already.
+return
+	Return library books, due Saturday. What should I change?
+	@ books
+go back to the list
+	You are on your list already.
+show me the list
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+show my list
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+show list
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+hide overdue
+	A filter can only say what to show, not what to leave out. What should it show?
+hide completed tasks
+	Finished tasks are not on the list. Search still finds them.
+hide habits
+	A filter can only say what to show, not what to leave out. What should it show?
+sort by priority
+	The list keeps the order of your plan, so it can’t be sorted. It can show only some items.
+sort my list by due date
+	The list keeps the order of your plan, so it can’t be sorted. It can show only some items.
+group by topic
+	The list keeps the order of your plan, so it can’t be sorted. It can show only some items.
+show me the most important tasks
+	Showing 2 high priority tasks: Finish report and Pay rent.
+	~ filter type=task priority=p1
+what's important
+	2 high priority tasks: Pay rent and Finish report.
+	@ rent,report
+what should I focus on
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+show me what's important
+	Showing 2 high priority items: Finish report and Pay rent.
+	~ filter priority=p1
+show me easy tasks
+	I’m not sure what you mean by “easy”. Ask about today or a day in the next six days.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me things I can do at home
+	20 items: Buy groceries, Pay rent, Renew passport and 17 more.
+	@ groceries,rent,passport,mom,flights,report,expenses,stretch,meditate,read,gym,plants,vacuum,vitamins,dentist,omar,standup,walk,lawn,books
+what can I do at home
+	You have no items at Home.
+what can I do in 15 minutes
+	In 15 minutes you could do Submit expenses, Pay rent or Meditate.
+show me errands
+	Showing only Buy groceries, the one Errands item.
+	~ filter topic=Errands
+	@ groceries
+show me shopping
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me birthdays
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me my meetings
+	Showing 3 events: Team standup, Lunch with Omar and Dentist.
+	~ filter type=event
+show me meetings tomorrow
+	Tomorrow: Team standup at 9:30 AM and Lunch with Omar at noon.
+	@ omar,standup
+open my meetings
+	Showing 3 events: Team standup, Lunch with Omar and Dentist.
+	~ filter type=event
+show me habits I missed
+	You haven’t missed any habits today. 7 habits are still planned.
+which habits did I miss
+	You haven’t missed any habits today. 7 habits are still planned.
+show me unscheduled tasks
+	Every task due today has a place on the plan.
+show me tasks without a date
+	Showing only Renew passport, the one task without a due date.
+	~ filter type=task when=undated
+	@ passport
+show me tasks with no due date
+	Showing only Renew passport, the one task without a due date.
+	~ filter type=task when=undated
+	@ passport
+show undated
+	Showing only Renew passport, the one item without a due date.
+	~ filter when=undated
+	@ passport
+show me everything due tomorrow
+	Buy groceries is due tomorrow.
+	@ groceries
+show me next week's tasks
+	Ask about today or a day in the next six days.
+	[Open next week]
+show tasks due next week
+	Due next week: Pay rent Monday.
+	@ rent
+show me tasks for the weekend
+	Saturday: Return library books at 10 AM. Sunday: Mow the lawn at 11 AM.
+show me work for today
+	2 Work items for today: Finish report and Team standup. What should I change?
+	@ report,standup
+show work due this week
+	Showing 2 Work items due this week: Finish report and Team standup.
+	~ filter topic=Work when=soon7
+show me overdue work
+	Showing only Submit expenses, the one overdue Work item.
+	~ filter topic=Work when=overdue
+	@ expenses
+show me overdue and due today
+	Showing 9 items overdue or due today.
+	~ filter when=overdue+today
+show overdue and today
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+show me personal stuff
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me family
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show family tasks
+	I’m not sure what you mean by “family”. Ask about today or a day in the next six days.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me new tasks
+	I’m not sure what you mean by “new”. Ask about today or a day in the next six days.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me recent items
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me old tasks
+	Buy milk, done.
+	@ milk
+show me the last task I added
+	I’m not sure what you mean by “added”. Ask about today or a day in the next six days.
+show me recurring tasks
+	I’m not sure what you mean by “recurring”. Ask about today or a day in the next six days.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me repeating
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me one time tasks
+	I’m not sure what you mean by “one”. Ask about today or a day in the next six days.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+show me daily habits
+	4 daily habits: Stretch, Meditate, Take vitamins and Walk.
+	@ stretch,meditate,vitamins,walk
+show me weekly habits
+	4 weekly habits: Read, Gym, Water plants and Vacuum.
+	@ read,gym,plants,vacuum
+show me all my events
+	Showing 3 events: Team standup, Lunch with Omar and Dentist.
+	~ filter type=event
+show me items without a topic
+	Showing 7 items without a topic.
+	~ filter topic=__none__
+show me items without a place
+	Showing 16 items without a place.
+	~ filter location=__none__
+show me urgent
+	Showing only Book flights, the one urgent item.
+	~ filter priority=p0
+	@ flights
+show urgent only
+	Showing only Book flights, the one urgent item.
+	~ filter priority=p0
+	@ flights
+show me the urgent ones
+	Showing only Book flights, the one urgent item.
+	~ filter priority=p0
+	@ flights
+what's urgent
+	Book flights, due Friday.
+	@ flights
+anything urgent
+	Book flights, due Friday.
+	@ flights
+hide gym until friday
+	Snoozed Gym until Friday.
+	* gym: snoozed=2026-03-06
+	@ gym
+hide gym
+	Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05
+	@ gym
+hide topics
+	Topics are already off.
+hide prayer times
+	Here are the prayer times, in settings. You can change that there.
+	~ page settings
+don't show me events
+	A filter can only say what to show, not what to leave out. What should it show?
+order groceries
+	? Add “Order groceries” as something new?
+	Added the task Order groceries.
+	+ Order groceries: type=task minutes=30
+	@ new
+order pizza by friday
+	Added the task Order pizza due Friday.
+	+ Order pizza: type=task minutes=30 due=2026-03-06
+	@ new
+organize my desk
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Add “Organize my desk” | None of these]
+organize the garage on saturday
+	Added the task Organize the garage due Saturday.
+	+ Organize the garage: type=task minutes=30 due=2026-03-07
+	@ new
+show me a picture
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+show me urgent and high priority
+	Showing 3 urgent or high priority items: Finish report, Book flights and Pay rent.
+	~ filter priority=p0+p1
+anything important
+	2 high priority items: Pay rent and Finish report.
+	@ rent,report
+is there anything urgent
+	Book flights, due Friday.
+	@ flights
+see the doctor
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+see dad
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+view apartments
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+hide the calendar
+	You are on your list already.
+what's on last friday
+	Ask about today or a day in the next six days.
+what's on the 25th
+	Ask about today or a day in the next six days.
+make a packing list
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+make a shopping list
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Buy groceries | None of these]
+make a list
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+hey can you pull up everything that's overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+I want to look at just my work stuff
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+only tasks please
+	Showing 9 tasks.
+	~ filter type=task
+can we see the work things
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+let's look at overdue stuff first
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+could you narrow it down to high priority
+	Showing 2 high priority items: Finish report and Pay rent.
+	~ filter priority=p1
+just work for now
+	3 Work items: Finish report, Submit expenses and Team standup. What should I change?
+	@ report,expenses,standup
+filter it
+	What should the list show?
+can you apply the filter for me
+	What should the list show?
+how do I see only overdue
+	Say “show only” and what you want to see: “overdue”, “work”, “high priority” or “events”. “Show everything” goes back.
+how do I get back to everything
+	Say “show everything”.
+where did my tasks go
+	No filter is on. The list shows everything.
+why is my list so short
+	No filter is on. The list shows everything.
+why can't I see my tasks
+	No filter is on. The list shows everything.
+I can't see all my tasks
+	No filter is on. The list shows everything.
+is my list filtered
+	No filter is on. The list shows everything.
+take me to the settings for weather
+	Here are the weather rules, in settings.
+	~ page settings
+open up the settings
+	Here are the settings.
+	~ page settings
+I want to change my settings
+	Here are the settings.
+	~ page settings
+change settings
+	Here are the settings.
+	~ page settings
+change a setting
+	Here are the settings.
+	~ page settings
+where do I change colors
+	Here is the look of the app, in settings.
+	~ page settings
+can I change the color of the app
+	It is the normal one now. Which color?
+can you make the app dark
+	Dark mode is on.
+	$ themeMode=dark
+can you make the letters bigger
+	The text size is large now.
+	$ fontScale=large
+it's too bright
+	It is the same as your device now. Which theme?
+my eyes hurt make it dark
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+switch off dark mode
+	Light mode is on.
+	$ themeMode=light
+turn dark mode off
+	Light mode is on.
+	$ themeMode=light
+make it look normal again
+	Which item? Say its name, or tap it.
+make the cards simpler
+	The item detail is already simple.
+show less on the cards
+	Here is what items show, in settings.
+	~ page settings
+show more details
+	The item detail is detailed now.
+	$ cardDetailLevel=detailed showDayScheduleOnCards=true showTimeWindowOnCards=true showDurationOnCards=true showTopicsOnCards=true showLocationOnCards=true
+too much stuff on the screen
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Open settings | Help]
+I work from 9 to 5
+	Busy time added: work from 9 AM to 5 PM, on weekdays.
+	$ blockedTimes=sleep 23:00-05:00 ; work 09:00-17:00 12345
+set my work hours
+	When do you work? Say it like “9 to 5 on weekdays”.
+my bedtime is 10:30
+	Sleep is now 10:30 PM to 5 AM.
+	$ blockedTimes=sleep 22:30-05:00 
+I usually wake up at 7
+	Sleep is now 11 PM to 7 AM.
+	$ blockedTimes=sleep 23:00-07:00 
+add lunch break from 12 to 1
+	Added the event Lunch break for today at noon, lasting 1 hour.
+	+ Lunch break: type=task minutes=60 event=2026-03-04 12:00 once
+	@ new
+block off 3 to 4 tomorrow
+	Added the event Busy for tomorrow at 3 PM, lasting 1 hour.
+	+ Busy: type=task minutes=60 event=2026-03-05 15:00 once
+	@ new
+I'm not free on fridays from 1 to 2
+	Busy time added: busy from 1 PM to 2 PM, on Friday.
+	$ blockedTimes=sleep 23:00-05:00 ; busy 13:00-14:00 5
+what are my topics
+	Your topics are Health, Work, Home and Errands.
+what topics do I have
+	Your topics are Health, Work, Home and Errands.
+add topic school
+	Added the topic School.
+	$ topics=["Health","Work","Home","Errands","School"]
+remove the topic errands
+	? Delete the topic Errands? One item uses it. The items stay.
+	Deleted the topic Errands.
+	* groceries: topics=none
+	$ topics=["Health","Work","Home"]
+what places do I have
+	Your places are Gym, Home, Library, Mosque, Night Owl Diner, Office, River Park, Smile Dental and Supermarket.
+add my office
+	Added the task My office.
+	+ My office: type=task minutes=30
+	@ new
+where's the gym
+	Gym is on your map, without an address. It’s about 12 minutes from Home by car.
+open the map
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+show me a map of today
+	I’m not sure what you mean by “map”. Ask about today or a day in the next six days.
+	[What’s on today? | When am I free today? | None of these]
+how far is the gym
+	Gym is 3.9 miles from Home, about 12 minutes by car.
+bring up the calendar for next month
+	Here is April.
+	~ page overview
+what does april look like
+	Here is April.
+	~ page overview
+take me to next friday
+	Here is Friday.
+	~ page day-logs
+open next monday
+	Here is Monday.
+	~ page day-logs
+open march 15
+	Here is Sunday, March 15.
+	~ page day-logs
+show march 15
+	Ask about today or a day in the next six days.
+go to the 15th
+	Here is Sunday, March 15.
+	~ page day-logs
+open yesterday
+	Here is yesterday.
+	~ page day-logs
+show me yesterday
+	Here is yesterday.
+	~ page day-logs
+what did I do yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Walk.
+what did I do last week
+	Last week you did Buy milk, Gym, Water plants and Vacuum.
+open last week
+	Here is that week.
+	~ page week
+show me last month
+	Here is February.
+	~ page overview
+go to my calendar
+	Here is the calendar.
+	~ page overview
+open it up
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+show me more
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+show me that
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+what was that
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
+go to the gym page
+	Here is Gym.
+	~ page detail
+	@ gym
+edit gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+change gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+open standup
+	Here is Team standup.
+	~ page detail
+	@ standup
+show standup details
+	Here is Team standup.
+	~ page detail
+	@ standup
+where can I see my streak
+	Here is the calendar. The days behind you show what you did.
+	~ page overview
+how many times did I go to the gym this month
+	You haven’t done Gym yet this month. It is 3 times a week.
+	@ gym
+what's my gym streak
+	You have no streak for Gym right now. You last did it on Saturday.
+	@ gym
+what is this app
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
+who made you
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+are you listening
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+can you hear me
+	Hi. What would you like to do?
+test
+	Hi. What would you like to do?
+hello
+	Hi. What would you like to do?
+what should I say
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
+nothing
+	Okay.
+stop
+	Okay.
+open google maps
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+open whatsapp
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+play music
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+set a timer for 10 minutes
+	I time one of your items. Say “start the timer for” and its name.
+what's the time
+	It’s Wednesday, March 4, 10 AM.
+call mom
+	Call mom, was due Monday, March 2. What should I change?
+	@ mom
+text mom
+	? Add “Text mom” as something new?
+	Added the task Text mom.
+	+ Text mom: type=task minutes=30
+	@ new
+I'm busy from 3 to 4 tomorrow
+	Added the event Busy for tomorrow at 3 PM, lasting 1 hour.
+	+ Busy: type=task minutes=60 event=2026-03-05 15:00 once
+	@ new
+I'm busy tomorrow from 3 to 4
+	Added the event Busy for tomorrow at 3 PM, lasting 1 hour.
+	+ Busy: type=task minutes=60 event=2026-03-05 15:00 once
+	@ new
+block off tomorrow from 3 to 4
+	Added the event Busy for tomorrow at 3 PM, lasting 1 hour.
+	+ Busy: type=task minutes=60 event=2026-03-05 15:00 once
+	@ new
+block 3 to 4 tomorrow
+	Added the event Busy for tomorrow at 3 PM, lasting 1 hour.
+	+ Busy: type=task minutes=60 event=2026-03-05 15:00 once
+	@ new
+block time tomorrow from 3 to 4
+	Added the event Busy for tomorrow at 3 PM, lasting 1 hour.
+	+ Busy: type=task minutes=60 event=2026-03-05 15:00 once
+	@ new
+I'm busy on fridays from 1 to 2
+	Busy time added: busy from 1 PM to 2 PM, on Friday.
+	$ blockedTimes=sleep 23:00-05:00 ; busy 13:00-14:00 5
+block fridays from 1 to 2
+	Busy time added: busy from 1 PM to 2 PM, on Friday.
+	$ blockedTimes=sleep 23:00-05:00 ; busy 13:00-14:00 5
+show the map
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+show me yesterday's log
+	Here is yesterday.
+	~ page day-logs
+what's the weather that day
+	Which day? Say it again with the day.
+I'm busy on friday from 1 to 2
+	Added the event Busy for Friday at 1 PM, lasting 1 hour.
+	+ Busy: type=task minutes=60 event=2026-03-06 13:00 once
+	@ new
+I'm busy every day from 12 to 1
+	Busy time added: busy from noon to 1 PM, every day.
+	$ blockedTimes=sleep 23:00-05:00 ; busy 12:00-13:00 
+what does next month look like
+	Here is April.
+	~ page overview
+how do I change my tire
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+how do I change the oil
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+show me the standup details
+	Here is Team standup.
+	~ page detail
+	@ standup
+what is tings
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
+where is my dentist
+	Dentist is at Smile Dental.
+	@ dentist
+open a tab for groceries
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Open a tab for groceries” | Buy groceries | None of these]
+
+>>
+show me what's overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+apply overdue filter
+	The list already shows 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+
+>>
+show me what's overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+apply the overdue filter
+	The list already shows 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+show them
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+	@ nothing
+show me
+	The list already shows 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+filter them
+	What should the list show?
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+show only those
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+	@ nothing
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+show it on the list
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+	@ nothing
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+also health
+	Showing 9 Work or Health items.
+	~ filter topic=Work+Health
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+and overdue
+	Showing only Submit expenses, the one overdue Work item.
+	~ filter topic=Work when=overdue
+	@ expenses
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+add overdue
+	Showing only Submit expenses, the one overdue Work item.
+	~ filter topic=Work when=overdue
+	@ expenses
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+only the overdue ones
+	Showing only Submit expenses, the one overdue Work item.
+	~ filter topic=Work when=overdue
+	@ expenses
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+no, health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+health instead
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+remove the filter
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+turn off the filter
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+turn it off
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+clear it
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+undo
+	Undone.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+show all
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+show everything again
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+show all items
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+go back
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+reset
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+remove the work filter
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+move them to tomorrow
+	? Change all 4 items? Gym: Plan Gym tomorrow; Water plants: Plan Water plants tomorrow; Call mom: set the due date to tomorrow; and 1 more.
+	@ gym,plants,mom,expenses
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+mark them all done
+	? Mark all 4 items done? Gym, Water plants, Call mom and Submit expenses.
+	@ gym,plants,mom,expenses
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+how many
+	The filter shows overdue items, 4 in all.
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+what's the first one
+	Gym, 3 times a week. What should I change?
+	@ gym
+
+>>
+show only overdue tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+take off the filter
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+open settings
+	Here are the settings.
+	~ page settings
+close it
+	You are back on your list.
+	~ page home
+
+>>
+open settings
+	Here are the settings.
+	~ page settings
+go back
+	You are back on your list.
+	~ page home
+
+>>
+open settings
+	Here are the settings.
+	~ page settings
+go home
+	You are back on your list.
+	~ page home
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+open settings
+	Here are the settings.
+	~ page settings
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+	@ nothing
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+	@ nothing
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+apply overdue filter
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+	@ nothing
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+turn off notifications
+	Reminders only come from the Tings phone app.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+make the text bigger
+	The text size is large now.
+	$ fontScale=large
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+what's next
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+will it rain tomorrow
+	Yes, probably. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+go home
+	You are on the home screen.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+what's on tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+how long is the dentist
+	Dentist takes 45 minutes.
+	@ dentist
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+high priority
+	Nothing changed. It is already set that way.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+turn off reminders
+	Reminders only come from the Tings phone app.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+how do I delete it
+	Say its name and then “delete it”, like “delete pay rent”. I ask before it goes.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the color to blue
+	The app color is blue now.
+	$ colorPalette=sky
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+add milk
+	Added the task Milk.
+	+ Milk: type=task minutes=30
+	@ new
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+add a task called buy milk
+	Added the task Buy milk.
+	+ Buy milk: type=task minutes=30
+	@ new
+
+>>
+all overdue tasks
+	2 overdue tasks: Call mom and Submit expenses. What should I change?
+	@ mom,expenses
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+
+>>
+all overdue tasks
+	2 overdue tasks: Call mom and Submit expenses. What should I change?
+	@ mom,expenses
+filter by them
+	A filter shows one kind of item, like “overdue” or “work”. What should the list show?
+
+>>
+all overdue tasks
+	2 overdue tasks: Call mom and Submit expenses. What should I change?
+	@ mom,expenses
+show only these
+	A filter shows one kind of item, like “overdue” or “work”. What should the list show?
+
+>>
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+undo
+	Undone.
+	$ themeMode=system
+
+>>
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+turn it off
+	Light mode is on.
+	$ themeMode=light
+
+>>
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+no, light
+	Light mode is on.
+	$ themeMode=light
+
+>>
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+change it back
+	Undone.
+	$ themeMode=system
+
+>>
+bigger text
+	The text size is large now.
+	$ fontScale=large
+bigger
+	The text is already as large as it gets. Your phone’s own text size can make it larger.
+
+>>
+bigger text
+	The text size is large now.
+	$ fontScale=large
+even bigger
+	The text is already as large as it gets. Your phone’s own text size can make it larger.
+
+>>
+bigger text
+	The text size is large now.
+	$ fontScale=large
+too big
+	The text size is medium now.
+	$ fontScale=medium
+
+>>
+open settings
+	Here are the settings.
+	~ page settings
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+
+>>
+open settings
+	Here are the settings.
+	~ page settings
+topics
+	Here are your topics, in settings.
+
+>>
+open the calendar
+	Here is the calendar.
+	~ page overview
+next month
+	Here is April.
+
+>>
+open the calendar
+	Here is the calendar.
+	~ page overview
+close it
+	You are back on your list.
+	~ page home
+
+>>
+open the calendar
+	Here is the calendar.
+	~ page overview
+what's on friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+
+>>
+turn on compact mode
+	Compact mode is on.
+	$ compactMode=true
+turn it off
+	Compact mode is off.
+	$ compactMode=false
+
+>>
+change the theme
+	It is the same as your device now. Which theme?
+dark
+	Dark mode is on.
+	$ themeMode=dark
+
+>>
+change the font size
+	It is medium now. Which text size?
+large
+	The text size is large now.
+	$ fontScale=large
+
+>>
+add a topic
+	What should the topic be called?
+Garden
+	Added the topic Garden.
+	$ topics=["Health","Work","Home","Errands","Garden"]
+
+>>
+change my sleep time
+	Sleep is 11 PM to 5 AM now. When do you go to bed and get up? Say it like “11 to 7”.
+11 to 7
+	Sleep is now 11 PM to 7 AM.
+	$ blockedTimes=sleep 23:00-07:00 
+
+>>
+open the dentist
+	Here is Dentist.
+	~ page detail
+	@ dentist
+go back
+	You are back on your list.
+	~ page home
+
+>>
+open the dentist
+	Here is Dentist.
+	~ page detail
+	@ dentist
+back
+	You are back on your list.
+	~ page home
+
+>>
+open the weather
+	Here is the weather.
+	~ page weather-context
+close it
+	You are back on your list.
+	~ page home
+
+>>
+open the calendar
+	Here is the calendar.
+	~ page overview
+next month
+	Here is April.
+next month
+	Here is May.
+previous month
+	Here is April.
+go back
+	You are back on your list.
+	~ page home
+
+>>
+open the week
+	Here is your week.
+	~ page week
+next week
+	The week after.
+today
+	Back to today.
+close the week
+	You are back on your list.
+	~ page home
+
+>>
+go to friday
+	Here is Friday.
+	~ page day-logs
+next day
+	Here is Saturday.
+previous day
+	Here is Friday.
+back
+	You are back on your list.
+	~ page home
+
+>>
+go to friday
+	Here is Friday.
+	~ page day-logs
+the day after
+	Here is Saturday.
+
+>>
+open the calendar
+	Here is the calendar.
+	~ page overview
+friday
+	Here is Friday.
+	~ page overview+day-logs
+
+>>
+open the calendar
+	Here is the calendar.
+	~ page overview
+april
+	Here is April.
+
+>>
+open the calendar
+	Here is the calendar.
+	~ page overview
+show me may 2026
+	Here is May 2026.
+
+>>
+what's on friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+show me on the calendar
+	Here is Friday.
+	~ page day-logs
+
+>>
+open gym
+	Here is Gym.
+	~ page detail
+	@ gym
+show its history
+	Here is the history of Gym.
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+show its history
+	Here is the history of Gym.
+	~ page detail
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+open the schedule
+	Here is the schedule of Gym.
+	~ page detail
+
+>>
+open gym history
+	Here is the history of Gym.
+	~ page detail
+	@ gym
+go back
+	You are back on your list.
+	~ page home
+
+>>
+open filters
+	Here are all the filters.
+	~ page home-filter
+overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue, page home
+go back
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+open filters
+	Here are all the filters.
+	~ page home-filter
+back
+	You are back on your list.
+	~ page home
+
+>>
+filter by topic
+	Which topic?
+work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+
+>>
+filter by topic
+	Which topic?
+the second one
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+
+>>
+filter
+	What should the list show?
+health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+filter
+	What should the list show?
+topic
+	Which topic?
+
+>>
+filter
+	What should the list show?
+never mind
+	Okay, nothing changed.
+
+>>
+filter
+	What should the list show?
+what's next
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+what's on tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+clear the filter
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+move everything to friday
+	? Set the due date to Friday for 2 of 3 items? Submit expenses and Finish report. Team standup can’t change that way.
+	@ expenses,report,standup
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+mark the first one done
+	Marked Submit expenses done.
+	* expenses: logs=2026-03-04
+	@ expenses
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+the second one
+	Finish report, due today. What should I change?
+	@ report
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+the report
+	Finish report, due today. What should I change?
+	@ report
+45 minutes
+	Set the duration to 45 minutes for Finish report.
+	* report: minutes=45
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+finish report
+	Finish report, due today. What should I change?
+	@ report
+how long is it
+	Finish report takes 1 hour 30 minutes.
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+how many
+	The filter shows Work items, 3 in all.
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+which ones are overdue
+	Showing only Submit expenses, the one overdue Work item.
+	~ filter topic=Work when=overdue
+	@ expenses
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+what about health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+remind me to call Sam tomorrow
+	Added the task Call Sam due tomorrow. Reminders only come from the Tings phone app.
+	+ Call Sam: type=task minutes=30 due=2026-03-05
+	@ new
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+add milk
+	Added the task Milk.
+	+ Milk: type=task minutes=30
+	@ new
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+not the tasks
+	A filter can only say what to show, not what to leave out. What should it show?
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+only tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+just habits
+	Showing 2 overdue habits: Gym and Water plants.
+	~ filter type=habit when=overdue
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+all tasks
+	Showing 9 tasks.
+	~ filter type=task
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+thanks
+	Okay.
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+that's wrong
+	Sorry. The list is back as it was. Say it another way.
+	~ filter none
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+no
+	? Undo that?
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+no, due today
+	Showing 5 items due today.
+	~ filter when=today
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+what filter is on
+	The filter shows overdue items, 4 in all.
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+mark all done
+	? Mark all 4 items done? Gym, Water plants, Call mom and Submit expenses.
+	@ gym,plants,mom,expenses
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+move all of them to friday
+	? Change all 4 items? Gym: Plan Gym on Friday; Water plants: Plan Water plants on Friday; Call mom: set the due date to Friday; and 1 more.
+	@ gym,plants,mom,expenses
+yes
+	Changed all 4 items.
+	* mom: due=2026-03-06
+	* expenses: due=2026-03-06
+	* gym: logs=2026-02-28,plan 2026-03-06
+	* plants: logs=2026-02-23,plan 2026-03-06
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+delete it
+	Which one? 1, Gym, 2, Water plants, 3, Call mom, and 4, Submit expenses.
+
+>>
+filter by work and health
+	Showing 9 Health or Work items.
+	~ filter topic=Health+Work
+remove health
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+
+>>
+filter by work and health
+	Showing 9 Health or Work items.
+	~ filter topic=Health+Work
+not health
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+
+>>
+what are my work tasks
+	2 Work tasks: Finish report and Submit expenses.
+	@ report,expenses
+show those on the list
+	Showing 2 Work tasks: Submit expenses and Finish report.
+	~ filter topic=Work type=task
+	@ nothing
+
+>>
+what's due this week
+	Due this week: Finish report today, Buy groceries tomorrow, Book flights Friday, Return library books Saturday, Mow the lawn Sunday and Pay rent Monday. Overdue: Submit expenses and Call mom.
+filter by that
+	Showing 15 items due this week.
+	~ filter when=soon7
+
+>>
+what did I miss today
+	You haven’t missed anything today. 10 things are still planned.
+show them
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+make it dark
+	Dark mode is on.
+	$ themeMode=dark
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the length
+	How long should it take?
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the priority
+	Which priority? High, normal or low?
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the time
+	What time should it start?
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the date
+	Which day should it be?
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the topic
+	Which topic should it be?
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the color
+	Which color? Choose teal, amber, red, purple, blue, green, pink, orange, indigo, cyan, lime, or slate.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the mode
+	I couldn’t find “mode”. Say its saved name, or tap it.
+	[Mark done | Move it | Open it]
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+open it
+	Here is Pay rent.
+	~ page detail
+45 minutes
+	Set the duration to 45 minutes for Pay rent.
+	* rent: minutes=45
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+open it
+	Here is Pay rent.
+	~ page detail
+go back
+	You are back on your list.
+	~ page home
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+go back
+	You are on your list already.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+back
+	You are on your list already.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+clear
+	Okay. Which item?
+	@ nothing
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+show work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+	@ nothing
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+move it to next week
+	Which day next week?
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+go to next week
+	Here is that week.
+	~ page week
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+next month
+	Which day next month?
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+back a day
+	Dentist is now Saturday at 3 PM.
+	* dentist: event=2026-03-07 15:00 once
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+the day after
+	I didn’t catch that change. Try move it to 3 PM, or 45 minutes.
+	[Move it | Open it | Cancel it]
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+friday
+	Dentist is already then.
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+overdue
+	4 overdue items: Call mom, Submit expenses, Gym and Water plants. What should I change?
+	@ mom,expenses,gym,plants
+
+>>
+what's next
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+and tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+
+>>
+what's on tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+and friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+
+>>
+what's on friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+the day after
+	Saturday: Meditate at 5 AM, Take vitamins at 5:15 AM, Read at 5:20 AM, Stretch at 6 AM, Gym at 6:10 AM, Return library books at 10 AM and Walk at 11 AM. You have 14 hours 55 minutes free.
+
+>>
+will it rain
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+tomorrow
+	Yes, probably. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+
+>>
+will it rain
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+show me friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+
+>>
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+friday
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[What’s on Friday? | When am I free Friday? | None of these]
+
+>>
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+off
+	Light mode is on.
+	$ themeMode=light
+
+>>
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+thanks
+	Okay.
+
+>>
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+that's wrong
+	Sorry. I undid that. Say it another way.
+	$ themeMode=system
+
+>>
+bigger text
+	The text size is large now.
+	$ fontScale=large
+no
+	? Undo that?
+
+>>
+make the text bigger
+	The text size is large now.
+	$ fontScale=large
+a bit more
+	The text is already as large as it gets. Your phone’s own text size can make it larger.
+
+>>
+turn off sounds
+	Gentle sounds are off.
+	$ soundEffects=false
+turn them back on
+	Gentle sounds are on.
+	$ soundEffects=true
+
+>>
+use celsius
+	The temperature unit is Celsius now.
+	$ weatherTempUnit=c
+no, fahrenheit
+	The temperature unit is Fahrenheit now.
+	$ weatherTempUnit=f
+
+>>
+change the theme
+	It is the same as your device now. Which theme?
+never mind
+	Okay, nothing changed.
+
+>>
+change the theme
+	It is the same as your device now. Which theme?
+what's next
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+
+>>
+change the theme
+	It is the same as your device now. Which theme?
+blue
+	The app color is blue now.
+	$ colorPalette=sky
+
+>>
+change the color
+	It is the normal one now. Which color?
+purple
+	The app color is purple now.
+	$ colorPalette=lavender
+
+>>
+change the color
+	It is the normal one now. Which color?
+the blue one
+	The app color is blue now.
+	$ colorPalette=sky
+
+>>
+change my sleep time
+	Sleep is 11 PM to 5 AM now. When do you go to bed and get up? Say it like “11 to 7”.
+10:30 to 6
+	Sleep is now 10:30 PM to 6 AM.
+	$ blockedTimes=sleep 22:30-06:00 
+
+>>
+change my sleep time
+	Sleep is 11 PM to 5 AM now. When do you go to bed and get up? Say it like “11 to 7”.
+10 pm to 6 am
+	Sleep is now 10 PM to 6 AM.
+	$ blockedTimes=sleep 22:00-06:00 
+
+>>
+change my sleep time
+	Sleep is 11 PM to 5 AM now. When do you go to bed and get up? Say it like “11 to 7”.
+never mind
+	Okay, nothing changed.
+
+>>
+change my sleep time
+	Sleep is 11 PM to 5 AM now. When do you go to bed and get up? Say it like “11 to 7”.
+what's next
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+
+>>
+change work hours
+	When do you work? Say it like “9 to 5 on weekdays”.
+9 to 5 on weekdays
+	Busy time added: work from 9 AM to 5 PM, on weekdays.
+	$ blockedTimes=sleep 23:00-05:00 ; work 09:00-17:00 12345
+
+>>
+change work hours
+	When do you work? Say it like “9 to 5 on weekdays”.
+9 to 5
+	Busy time added: work from 9 AM to 5 PM, on weekdays.
+	$ blockedTimes=sleep 23:00-05:00 ; work 09:00-17:00 12345
+
+>>
+add a busy time
+	What is it for, and when? Say it like “lunch from 12 to 1”.
+lunch from 12 to 1
+	Busy time added: lunch from noon to 1 PM, every day.
+	$ blockedTimes=sleep 23:00-05:00 ; lunch 12:00-13:00 
+
+>>
+add a busy time
+	What is it for, and when? Say it like “lunch from 12 to 1”.
+lunch from 12 to 1 every weekday
+	Busy time added: lunch from noon to 1 PM, on weekdays.
+	$ blockedTimes=sleep 23:00-05:00 ; lunch 12:00-13:00 12345
+
+>>
+add a topic
+	What should the topic be called?
+call it Kids
+	Added the topic Kids.
+	$ topics=["Health","Work","Home","Errands","Kids"]
+
+>>
+add a topic
+	What should the topic be called?
+never mind
+	Okay, nothing changed.
+
+>>
+search
+	What should I search for?
+passport
+	Showing what matches “passport”.
+	~ search passport
+
+>>
+search
+	What should I search for?
+never mind
+	Okay, nothing changed.
+
+>>
+search passport
+	Showing what matches “passport”.
+	~ search passport
+close it
+	Search is closed.
+	~ search none
+
+>>
+search passport
+	Showing what matches “passport”.
+	~ search passport
+go back
+	Search is closed.
+	~ search none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+search passport
+	Showing what matches “passport”.
+	~ filter none, search passport
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+go home
+	You are on the home screen. The filter shows Work items, 3 in all.
+
+>>
+what's on friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+open it
+	Here is Friday.
+	~ page day-logs
+
+>>
+what's on tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+open that day
+	Here is tomorrow.
+	~ page day-logs
+
+>>
+what's on saturday
+	Saturday: Meditate at 5 AM, Take vitamins at 5:15 AM, Read at 5:20 AM, Stretch at 6 AM, Gym at 6:10 AM, Return library books at 10 AM and Walk at 11 AM. You have 14 hours 55 minutes free.
+what about sunday
+	Sunday: Meditate at 5 AM, Take vitamins at 5:15 AM, Vacuum at 5:20 AM, Stretch at 6 AM, Mow the lawn at 11 AM and Walk at noon. You have 15 hours 20 minutes free.
+
+>>
+open filters
+	Here are all the filters.
+	~ page home-filter
+overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue, page home
+
+>>
+open filters
+	Here are all the filters.
+	~ page home-filter
+overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue, page home
+back
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+filter by topic
+	Which topic?
+number three
+	Showing 3 Home items: Water plants, Vacuum and Pay rent.
+	~ filter topic=Home
+
+>>
+change the theme
+	It is the same as your device now. Which theme?
+the second one
+	Dark mode is on.
+	$ themeMode=dark
+
+>>
+change the theme
+	It is the same as your device now. Which theme?
+no
+	Okay, nothing changed.
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+how about health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+that's wrong
+	Sorry. The list is back as it was. Say it another way.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+that's not what I wanted
+	Sorry. The list is back as it was. Say it another way.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+no
+	? Undo that?
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+only the habits
+	Showing 2 overdue habits: Gym and Water plants.
+	~ filter type=habit when=overdue
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the day
+	Which day should it be?
+friday
+	Pay rent is now due Friday.
+	* rent: due=2026-03-06
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the due date
+	Which day should it be?
+tomorrow
+	Pay rent is now due tomorrow.
+	* rent: due=2026-03-05
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+change the date
+	Which day should it be?
+next monday
+	Dentist is now Monday at 3 PM.
+	* dentist: event=2026-03-09 15:00 once
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the topic
+	Which topic should it be?
+work
+	Set the topic to Work for Pay rent.
+	* rent: topics=Work
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the place
+	Which place should it be?
+office
+	Set the place to Office for Pay rent.
+	* rent: places=office
+
+>>
+all overdue tasks
+	2 overdue tasks: Call mom and Submit expenses. What should I change?
+	@ mom,expenses
+only the work ones
+	Submit expenses, was due Friday, February 27. What should I change?
+	@ expenses
+
+>>
+two words
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+only overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+
+>>
+open gym
+	Here is Gym.
+	~ page detail
+	@ gym
+next
+	Okay. Which item?
+	@ nothing
+
+>>
+open gym
+	Here is Gym.
+	~ page detail
+	@ gym
+overdue
+	4 overdue items: Call mom, Submit expenses, Gym and Water plants. What should I change?
+	@ mom,expenses,gym,plants
+
+>>
+minimal mode
+	Minimal mode is on.
+	$ minimalMode=true
+show overdue
+	The simple view has no filters. Turn off minimal mode to use them.
+
+>>
+minimal mode
+	Minimal mode is on.
+	$ minimalMode=true
+filter by work
+	The simple view has no filters. Turn off minimal mode to use them.
+
+>>
+minimal mode
+	Minimal mode is on.
+	$ minimalMode=true
+show everything
+	The list shows everything.
+
+>>
+minimal mode
+	Minimal mode is on.
+	$ minimalMode=true
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+that's wrong
+	Sorry. The list is back as it was. Say it another way.
+	~ filter none
+show everything
+	No filter is on. The list shows everything.
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+that's not what I wanted
+	Sorry. The list is back as it was. Say it another way.
+	~ filter topic=Work
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+cancel that
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+move to friday
+	Pay rent moved, now due Friday.
+	* rent: due=2026-03-06
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+switch to friday
+	Set the due date to Friday for Pay rent.
+	* rent: due=2026-03-06
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+show me the history
+	Here is the history of Pay rent.
+	~ page detail
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+history
+	Here is the history of Gym.
+	~ page detail
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+show me its schedule
+	Here is the schedule of Gym.
+	~ page detail
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+stats
+	Here is the history of Gym.
+	~ page detail
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+how is my progress
+	I’m not sure what you mean by “how”. Ask about today or a day in the next six days.
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+show me the summary
+	Good morning. You have 10 things left today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM and 7 more. 2 tasks are overdue. You have 8 hours 5 minutes free.
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+open the details
+	Here is Gym.
+	~ page detail
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+summary
+	Here is the summary of Gym.
+	~ page detail
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+what's the first one
+	Submit expenses, was due Friday, February 27. What should I change?
+	@ expenses
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+what's the last one
+	Team standup, repeats at 9:30 AM. What should I change?
+	@ standup
+high priority
+	Events always hold their time, so they have no priority.
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+show them
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+	@ nothing
+show me
+	The list already shows 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+
+>>
+sort my list by due date
+	The list keeps the order of your plan, so it can’t be sorted. It can show only some items.
+overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+
+>>
+show me shopping
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Overdue | Due today | High priority | Health | Work | All filters]
+overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+
+>>
+open the calendar
+	Here is the calendar.
+	~ page overview
+hide the calendar
+	You are back on your list.
+	~ page home
+
+>>
+get rid of that filter
+	No filter is on. The list shows everything.
+show me everything
+	No filter is on. The list shows everything.
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+filter the list for me
+	What should the list show?
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+put that on the screen
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+	@ nothing
+
+>>
+what's due today
+	Finish report is due today. Overdue: Submit expenses and Call mom.
+show me those
+	Showing 5 items due today.
+	~ filter when=today
+
+>>
+what are my high priority tasks
+	2 high priority tasks: Pay rent and Finish report.
+	@ rent,report
+show them on the list
+	Showing 2 high priority tasks: Finish report and Pay rent.
+	~ filter type=task priority=p1
+	@ nothing
+
+>>
+what's due this week
+	Due this week: Finish report today, Buy groceries tomorrow, Book flights Friday, Return library books Saturday, Mow the lawn Sunday and Pay rent Monday. Overdue: Submit expenses and Call mom.
+show me
+	Showing 15 items due this week.
+	~ filter when=soon7
+
+>>
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+now only the tasks
+	Showing 2 overdue tasks: Call mom and Submit expenses.
+	~ filter type=task when=overdue
+now everything
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+and work too
+	Showing only Submit expenses, the one overdue Work item.
+	~ filter topic=Work when=overdue
+	@ expenses
+
+>>
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+what about today
+	Showing 5 items due today.
+	~ filter when=today
+
+>>
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+do the first one tomorrow
+	Planned Gym tomorrow.
+	* gym: logs=2026-02-28,plan 2026-03-05
+	@ gym
+
+>>
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+push them all to tomorrow
+	? Change all 4 items? Gym: Plan Gym tomorrow; Water plants: Plan Water plants tomorrow; Call mom: set it for tomorrow; and 1 more.
+	@ gym,plants,mom,expenses
+
+>>
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+push them all to tomorrow
+	? Change all 4 items? Gym: Plan Gym tomorrow; Water plants: Plan Water plants tomorrow; Call mom: set it for tomorrow; and 1 more.
+	@ gym,plants,mom,expenses
+yes
+	Changed all 4 items.
+	* mom: due=2026-03-05
+	* expenses: due=2026-03-05
+	* gym: logs=2026-02-28,plan 2026-03-05
+	* plants: logs=2026-02-23,plan 2026-03-05
+
+>>
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+mark gym done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+
+>>
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+I did the gym
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+
+>>
+show overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+clear it and show everything
+	The filter is off. Showing everything.
+	~ filter none
+
+>>
+show work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+switch to health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+show work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+change it to health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+show work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+now health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+show work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+hmm, health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+show work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+no I meant health
+	Showing 6 Health items.
+	~ filter topic=Health
+
+>>
+show work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+wrong one
+	Sorry. The list is back as it was. Say it another way.
+	~ filter none
+
+>>
+show work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+nope
+	? Undo that?
+
+>>
+show work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+that's not right
+	Sorry. The list is back as it was. Say it another way.
+	~ filter none
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+where are my other tasks
+	The filter shows Work items, 3 in all.
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+why is my list so short
+	The filter shows Work items, 3 in all.
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+is something filtered
+	The filter shows Work items, 3 in all.
+
+>>
+open monday
+	Here is Monday.
+	~ page day-logs
+what's the weather that day
+	Monday: snow, a high of 32 degrees and a low of 23. Snow is likely from midnight to 3 PM.
+
+>>
+open friday
+	Here is Friday.
+	~ page day-logs
+add dentist at 3
+	You already have Dentist. Move it, or add a new one?
+	@ dentist
+
+>>
+open friday
+	Here is Friday.
+	~ page day-logs
+what do I have
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+
+>>
+open gym
+	Here is Gym.
+	~ page detail
+	@ gym
+when did I last do it
+	You last did Gym on Saturday.
+
+>>
+open gym
+	Here is Gym.
+	~ page detail
+	@ gym
+mark it done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+
+>>
+open gym
+	Here is Gym.
+	~ page detail
+	@ gym
+change it to 45 minutes
+	Set the duration to 45 minutes for Gym.
+	* gym: minutes=45
+
+>>
+open gym
+	Here is Gym.
+	~ page detail
+	@ gym
+close
+	Okay.
+
+>>
+open gym
+	Here is Gym.
+	~ page detail
+	@ gym
+done
+	? Mark Gym done?
+
+>>
+open the report
+	Here is Finish report.
+	~ page detail
+	@ report
+delete it
+	? Delete Finish report?
+
+>>
+what's on tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+what's the weather that day
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+
+>>
+what's on tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+am I free that day
+	Tomorrow has 15 hours 30 minutes open: 5:20 AM to 6 AM, 6:10 AM to 9:30 AM, 9:45 AM to 12 PM and 1:45 PM to 11 PM.
+
+>>
+open monday
+	Here is Monday.
+	~ page day-logs
+add lunch with Ana that day at 1
+	Added the event Lunch with Ana for Monday at 1 PM, lasting 30 minutes.
+	+ Lunch with Ana: type=task minutes=30 event=2026-03-09 13:00 once
+	@ new
+
+>>
+what's on friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+move gym to that day
+	Planned Gym on Friday.
+	* gym: logs=2026-02-28,plan 2026-03-06
+	@ gym
+
+>>
+go to yesterday
+	Here is yesterday.
+	~ page day-logs
+next day
+	Here is today.
+
+>>
+it's too bright
+	It is the same as your device now. Which theme?
+dark
+	Dark mode is on.
+	$ themeMode=dark
+
+# When something was done: days ago, last week, the other day.
+
+@
+i watered the plants yesterday
+	Marked Water plants done for yesterday.
+	* plants: logs=2026-02-23,2026-03-03
+	@ plants
+i watered the plants 2 days ago
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+	@ plants
+i watered the plants 5 days ago
+	Marked Water plants done for Friday.
+	* plants: logs=2026-02-23,2026-02-27
+	@ plants
+i last watered the plants 5 days ago
+	Marked Water plants done for Friday.
+	* plants: logs=2026-02-23,2026-02-27
+	@ plants
+i last watered the plants on monday
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+	@ plants
+i last went to the gym 3 days ago
+	Marked Gym done for Sunday.
+	* gym: logs=2026-02-28,2026-03-01
+	@ gym
+last watered the plants on sunday
+	Marked Water plants done for Sunday.
+	* plants: logs=2026-02-23,2026-03-01
+	@ plants
+the last time i vacuumed was sunday
+	Vacuum is already logged for Sunday.
+	@ vacuum
+last time i went to the gym was monday
+	Marked Gym done for Monday.
+	* gym: logs=2026-02-28,2026-03-02
+	@ gym
+i last did laundry a week ago
+	I couldn’t find laundry in Tings. Please say its saved name.
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+i vacuumed a week ago
+	Marked Vacuum done for Wednesday, February 25.
+	* vacuum: logs=2026-02-25,2026-03-01
+	@ vacuum
+i did laundry last sunday
+	I couldn’t find laundry in Tings. Please say its saved name.
+i did laundry two days ago
+	I couldn’t find laundry in Tings. Please say its saved name.
+i went to the gym on monday
+	Marked Gym done for Monday.
+	* gym: logs=2026-02-28,2026-03-02
+	@ gym
+i went to the gym this morning
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+i already watered the plants
+	Marked Water plants done.
+	* plants: logs=2026-02-23,2026-03-04
+	@ plants
+i just watered the plants
+	Marked Water plants done.
+	* plants: logs=2026-02-23,2026-03-04
+	@ plants
+i vacuumed earlier today
+	Marked Vacuum done.
+	* vacuum: logs=2026-03-01,2026-03-04
+	@ vacuum
+i vacuumed last night
+	Marked Vacuum done for yesterday.
+	* vacuum: logs=2026-03-01,2026-03-03
+	@ vacuum
+i meditated at 7 this morning
+	Marked Meditate done.
+	* meditate: logs=2026-03-03,2026-03-04
+	@ meditate
+mark gym done for monday
+	Marked Gym done for Monday.
+	* gym: logs=2026-02-28,2026-03-02
+	@ gym
+log gym for yesterday
+	Marked Gym done for yesterday.
+	* gym: logs=2026-02-28,2026-03-03
+	@ gym
+log water plants for 3 days ago
+	Marked Water plants done for Sunday.
+	* plants: logs=2026-02-23,2026-03-01
+	@ plants
+mark vacuum done last sunday
+	Vacuum is already logged for Sunday.
+	@ vacuum
+when was the last time i went to the gym
+	You last did Gym on Saturday.
+	@ gym
+i watered the plants on february 20
+	Marked Water plants done for Friday, February 20.
+	* plants: logs=2026-02-20,2026-02-23
+	@ plants
+i watered the plants last wednesday
+	Marked Water plants done for Wednesday, February 25.
+	* plants: logs=2026-02-23,2026-02-25
+	@ plants
+what did i do 2 days ago
+	On Monday you did Stretch and Read.
+what did i miss 2 days ago
+	I have no plan saved for Monday, so I can’t tell what was missed.
+did i go to the gym 2 days ago
+	No, not on Monday. You last did Gym on Saturday.
+	@ gym
+mark water plants done 2 days ago
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+	@ plants
+i did water plants 2 days ago
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+	@ plants
+i had a dentist appointment 2 days ago
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Move it | Open it | Cancel it]
+	@ dentist
+i met sam 2 days ago
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+i paid rent 3 days ago
+	Marked Pay rent done for Sunday.
+	* rent: logs=2026-03-01
+	@ rent
+i wanted to water the plants 2 days ago
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Mark done | Move it | Open it]
+	@ plants
+i moved the plants 2 days ago
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Mark done | Move it | Open it]
+	@ plants
+did laundry 2 days ago
+	I’m not sure what you mean by “did laundry”. Ask about today or a day in the next six days.
+what did i do a couple of days ago
+	On Monday you did Stretch and Read.
+what did i finish three days ago
+	On Sunday you did Buy milk and Vacuum.
+how was 2 days ago
+	I’m not sure what you mean by “was”. Ask about today or a day in the next six days.
+	[What’s on Monday? | When am I free Monday? | None of these]
+i watered the plants the day before yesterday
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+	@ plants
+i did the gym a couple days ago
+	Marked Gym done for Monday.
+	* gym: logs=2026-02-28,2026-03-02
+	@ gym
+i did all my chores 2 days ago
+	? Mark all 9 items done for 2 days ago? Buy groceries, Pay rent, Renew passport and 6 more.
+	Marked all 9 items done for 2 days ago.
+	* groceries: logs=2026-03-02
+	* rent: logs=2026-03-02
+	* passport: logs=2026-03-02
+	* mom: logs=2026-03-02
+	* flights: logs=2026-03-02
+	* report: logs=2026-03-02
+	* expenses: logs=2026-03-02
+	* lawn: logs=2026-03-02
+	* books: logs=2026-03-02
+	@ groceries,rent,passport,mom,flights,report,expenses,lawn,books
+i took vitamins and meditated 2 days ago
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Take vitamins | Meditate | None of these]
+i last paid rent on february 1
+	Marked Pay rent done for Sunday, February 1.
+	* rent: logs=2026-02-01
+	@ rent
+last time i vacuumed was 2 weeks ago
+	Marked Vacuum done for Wednesday, February 18.
+	* vacuum: logs=2026-02-18,2026-03-01
+	@ vacuum
+i have a flight on february 20
+	You already have Book flights. Move it, or add a new one?
+	@ flights
+add dentist last wednesday
+	I’m not sure what you mean by “last wednesday”, so nothing was added. Please say it another way.
+move gym to 2 days ago
+	I didn’t catch that change. Say one change, like 45 minutes or high priority.
+	[Move Gym to 2 | None of these]
+	@ gym
+i need to call sam 2 days ago
+	Added the task Call sam 2 days ago.
+	+ Call sam 2 days ago: type=task minutes=30
+	@ new
+did i water the plants 3 days ago
+	No, not on Sunday. You last did Water plants on February 23.
+	@ plants
+have i vacuumed in the last 3 days
+	I can’t check that exact time. You last did Vacuum on Sunday.
+	@ vacuum
+how many days ago did i vacuum
+	You last did Vacuum on Sunday.
+	@ vacuum
+undo gym from 2 days ago
+	Gym was not marked done 2 days ago.
+	@ gym
+i did not go to the gym 2 days ago
+	Okay, nothing was marked done.
+i didn't water the plants 2 days ago
+	Okay, nothing was marked done.
+how long ago did i go to the gym
+	You last did Gym on Saturday.
+	@ gym
+how long has it been since i vacuumed
+	You last did Vacuum on Sunday.
+	@ vacuum
+how long did i sleep
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+how many days until my dentist appointment
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+undo gym from monday
+	Gym was not marked done on Monday.
+	@ gym
+undo gym
+	Gym was not marked done today.
+	@ gym
+i need to vacuum this week
+	Added the task Vacuum this week.
+	+ Vacuum this week: type=task minutes=30
+	@ new
+i finished everything last week
+	I couldn’t find everything last week in Tings. Please say its saved name.
+i was busy last week
+	Choose today or a day in the next six days.
+what did i do last week
+	Last week you did Buy milk, Gym, Water plants and Vacuum.
+what did i do last weekend
+	Last weekend you did Buy milk, Gym and Vacuum.
+i paid rent last month
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Mark Pay rent done | None of these]
+i have been to the gym 2 days ago
+	Marked Gym done for Monday.
+	* gym: logs=2026-02-28,2026-03-02
+	@ gym
+i vacuumed this weekend
+	Which day did you do Vacuum?
+	@ vacuum
+did vacuum 2 days ago
+	Marked Vacuum done for Monday.
+	* vacuum: logs=2026-03-01,2026-03-02
+	@ vacuum
+did the gym 2 days ago
+	I’m not sure what you mean by “did gym”. Ask about today or a day in the next six days.
+have i been to the gym 2 days ago
+	No, not on Monday. You last did Gym on Saturday.
+	@ gym
+what did i do this week
+	In the last 7 days you did Buy milk, Stretch, Meditate, Read, Gym, Vacuum, Take vitamins and Walk.
+what did i get done last week
+	Last week you did Buy milk, Gym, Water plants and Vacuum.
+what did i finish last week
+	Last week you did Buy milk, Gym, Water plants and Vacuum.
+what have i done this month
+	I’m not sure what you mean by “did”. Ask about today or a day in the next six days.
+how was last week
+	Last week you did Buy milk, Gym, Water plants and Vacuum. I have no plan saved from last week, so I can’t tell what was missed.
+how did last week go
+	Last week you did Buy milk, Gym, Water plants and Vacuum. I have no plan saved from last week, so I can’t tell what was missed.
+what did i do in the last 3 days
+	In the last 3 days you did Stretch, Meditate, Read, Take vitamins and Walk.
+what did i do over the weekend
+	Last weekend you did Buy milk, Gym and Vacuum.
+what did i do the last few days
+	In the last 3 days you did Stretch, Meditate, Read, Take vitamins and Walk.
+what did i do in the past week
+	In the last 7 days you did Buy milk, Stretch, Meditate, Read, Gym, Vacuum, Take vitamins and Walk.
+which habits did i do last week
+	Last week you did Gym, Water plants and Vacuum.
+what did i miss last week
+	I have no plan saved from last week, so I can’t tell what was missed.
+did i go to the gym last week
+	Yes, you did Gym last week.
+	@ gym
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+i did it 3 days ago
+	Marked Water plants done for Sunday.
+	* plants: logs=2026-02-23,2026-03-01
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+last done 5 days ago
+	Marked Water plants done for Friday.
+	* plants: logs=2026-02-23,2026-02-27
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+i last did it on monday
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+done yesterday
+	Logged Water plants as done yesterday.
+	* plants: logs=2026-02-23,2026-03-03
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+last watered 5 days ago
+	Marked Water plants done for Friday.
+	* plants: logs=2026-02-23,2026-02-27
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+i last watered the plants 5 days ago
+	Marked Water plants done for Friday.
+	* plants: logs=2026-02-23,2026-02-27
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+it was done on sunday
+	Marked Water plants done for Sunday.
+	* plants: logs=2026-02-23,2026-03-01
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+last done on february 20
+	Marked Water plants done for Friday, February 20.
+	* plants: logs=2026-02-20,2026-02-23
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+last went on monday
+	Logged Gym as done for Monday, March 2.
+	* gym: logs=2026-02-28,2026-03-02
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+last time was monday
+	Marked Gym done for Monday.
+	* gym: logs=2026-02-28,2026-03-02
+
+>>
+vacuum
+	Vacuum, weekly. What should I change?
+	@ vacuum
+i did that last week
+	Which day did you do Vacuum?
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done 10 days ago
+	Marked Water plants done for Sunday, February 22.
+	* plants: logs=2026-02-22,2026-02-23
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done 5 days ago
+	Marked Water plants done for Friday.
+	* plants: logs=2026-02-23,2026-02-27
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done on february 20
+	Marked Water plants done for Friday, February 20.
+	* plants: logs=2026-02-20,2026-02-23
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done a week ago
+	Marked Water plants done for Wednesday, February 25.
+	* plants: logs=2026-02-23,2026-02-25
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done two days ago
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done last week
+	I didn’t catch that change. Try make it weekly, 45 minutes, or high priority.
+	[Mark Water plants done | None of these]
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done a couple of days ago
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+did it on february 20
+	Logged Water plants as done for Friday, February 20.
+	* plants: logs=2026-02-20,2026-02-23
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done the day before yesterday
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done on monday
+	Marked Water plants done for Monday.
+	* plants: logs=2026-02-23,2026-03-02
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done last wednesday
+	Marked Water plants done for Wednesday, February 25.
+	* plants: logs=2026-02-23,2026-02-25
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+i went on monday
+	Logged Gym as done for Monday, March 2.
+	* gym: logs=2026-02-28,2026-03-02
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+i went 2 days ago
+	Logged Gym as done for Monday, March 2.
+	* gym: logs=2026-02-28,2026-03-02
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+mark it done on december 1
+	Marked Water plants done for Monday, December 1, 2025.
+	* plants: logs=2025-12-01,2026-02-23
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+saturday
+	Marked Vacuum done for Saturday.
+	* vacuum: logs=2026-02-28,2026-03-01
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+4 days ago
+	Marked Vacuum done for Saturday.
+	* vacuum: logs=2026-02-28,2026-03-01
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+never mind
+	Okay, nothing changed.
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+
+>>
+i vacuumed over the weekend
+	Which day did you do Vacuum?
+	@ vacuum
+sunday
+	Vacuum is already logged for Sunday.
+
+>>
+i vacuumed last weekend
+	Which day did you do Vacuum?
+	@ vacuum
+on saturday
+	Marked Vacuum done for Saturday.
+	* vacuum: logs=2026-02-28,2026-03-01
+
+>>
+i watered the plants the other day
+	Which day did you do Water plants?
+	@ plants
+yesterday
+	Marked Water plants done for yesterday.
+	* plants: logs=2026-02-23,2026-03-03
+
+>>
+i went to the gym recently
+	Which day did you do Gym?
+	@ gym
+2 days ago
+	Marked Gym done for Monday.
+	* gym: logs=2026-02-28,2026-03-02
+
+>>
+i went to the gym this week
+	Which day did you do Gym?
+	@ gym
+monday
+	Marked Gym done for Monday.
+	* gym: logs=2026-02-28,2026-03-02
+
+>>
+vacuum
+	Vacuum, weekly. What should I change?
+	@ vacuum
+i did that last week
+	Which day did you do Vacuum?
+5 days ago
+	Marked Vacuum done for Friday.
+	* vacuum: logs=2026-02-27,2026-03-01
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+done
+	? Mark Gym done?
+undo
+	Okay, nothing changed.
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+the 2nd one
+	Marked Vacuum done for Friday.
+	* vacuum: logs=2026-02-27,2026-03-01
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+no
+	Okay, nothing changed.
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+last friday
+	Marked Vacuum done for Friday.
+	* vacuum: logs=2026-02-27,2026-03-01
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+last night
+	Marked Vacuum done for yesterday.
+	* vacuum: logs=2026-03-01,2026-03-03
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+i think it was tuesday
+	Marked Vacuum done for yesterday.
+	* vacuum: logs=2026-03-01,2026-03-03
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+move it to friday
+	Planned Vacuum on Friday.
+	* vacuum: logs=2026-03-01,plan 2026-03-06
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+4 days ago
+	Marked Vacuum done for Saturday.
+	* vacuum: logs=2026-02-28,2026-03-01
+undo
+	Undone.
+	* vacuum: logs=2026-03-01
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+i don't know
+	Okay, nothing changed.
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+dark mode
+	Dark mode is on.
+	$ themeMode=dark
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+saturday
+	Marked Vacuum done for Saturday.
+	* vacuum: logs=2026-02-28,2026-03-01
+undo
+	Undone.
+	* vacuum: logs=2026-03-01
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+4 days ago
+	Marked Vacuum done for Saturday.
+	* vacuum: logs=2026-02-28,2026-03-01
+that's wrong
+	Sorry. I undid that. Say it another way.
+	* vacuum: logs=2026-03-01
+
+>>
+i vacuumed last week
+	Which day did you do Vacuum?
+	@ vacuum
+the second one
+	Marked Vacuum done for Friday.
+	* vacuum: logs=2026-02-27,2026-03-01
+
+>>
+what did i finish today
+	Nothing is marked done today.
+and last week
+	Last week you did Buy milk, Gym, Water plants and Vacuum.
+
+>>
+what did i do last week
+	Last week you did Buy milk, Gym, Water plants and Vacuum.
+what did i miss
+	You haven’t missed anything today. 10 things are still planned.

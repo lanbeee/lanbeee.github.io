@@ -10,6 +10,7 @@ select the dentist
 	@ dentist
 open the dentist
 	Here is Dentist.
+	~ page detail
 	@ dentist
 edit dentist appointment
 	Dentist, Friday at 3 PM. What should I change?
@@ -178,8 +179,8 @@ morning habits
 pinned items
 	I found no pinned items.
 show me my work tasks
-	2 Work tasks: Finish report and Submit expenses.
-	@ report,expenses
+	Showing 2 Work tasks: Submit expenses and Finish report.
+	~ filter topic=Work type=task
 which tasks are overdue
 	Call mom and Submit expenses are overdue.
 	@ mom,expenses
@@ -582,10 +583,10 @@ text size large
 	The text size is large now.
 	$ fontScale=large
 change the color to blue
-	The color is sky now.
+	The app color is blue now.
 	$ colorPalette=sky
 what color is it
-	The color is default.
+	The app color is the normal one.
 use fahrenheit
 	The temperature unit is Fahrenheit now.
 	$ weatherTempUnit=f
@@ -615,12 +616,15 @@ turn on reminders
 	Phone reminders work in the Tings app for iPhone and Android, not in a browser.
 open settings
 	Here are the settings.
+	~ page settings
 open reminder settings
 	Phone reminders work in the Tings app for iPhone and Android, not in a browser.
 open calendar settings
-	Here is calendars, in settings.
+	Here are your phone calendars, in settings.
+	~ page settings
 open the prayer times settings
-	Here is relative times, in settings.
+	Here are the prayer times, in settings.
+	~ page settings
 set my sleep from 11 pm to 7 am
 	Sleep is now 11 PM to 7 AM.
 	$ blockedTimes=sleep 23:00-07:00 
@@ -628,7 +632,7 @@ i sleep from 10 to 6
 	Sleep is now 10 PM to 6 AM.
 	$ blockedTimes=sleep 22:00-06:00 
 i go to bed at 11
-	Sleep is now 11 PM to 5 AM.
+	Sleep is already 11 PM to 5 AM.
 i wake up at 7
 	Sleep is now 11 PM to 7 AM.
 	$ blockedTimes=sleep 23:00-07:00 
@@ -666,20 +670,27 @@ turn off minimal mode
 	Minimal mode is already off.
 delete all my data
 	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
 reset the app
 	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
 export my data
 	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
 back up my data
 	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
 import a backup
 	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
 log out
 	Tings has no account. Everything stays on this device.
 share my calendar
-	Here is shared calendar, in settings.
+	Here is the shared calendar, in settings.
+	~ page settings
 join a shared calendar
-	Here is shared calendar, in settings.
+	Here is the shared calendar, in settings.
+	~ page settings
 add a topic called garden
 	Added the topic Garden.
 	$ topics=["Health","Work","Home","Errands","Garden"]
@@ -696,6 +707,7 @@ delete the topic errands
 	$ topics=["Health","Work","Home"]
 add a place called library
 	Find the address here, then save it.
+	~ page settings+location-picker
 what topics do i have
 	Your topics are Health, Work, Home and Errands.
 what places do i have
@@ -730,22 +742,28 @@ i usually take the bus
 	The usual way to travel is public transit now.
 	$ defaultTravelMode=transit
 share my calendar with my wife
-	Here is shared calendar, in settings.
+	Here is the shared calendar, in settings.
+	~ page settings
 change my home address
 	Here are your places.
+	~ page settings+locations-manager
 add errands to groceries
 	Buy groceries is already in Errands.
 	@ groceries
 add the garden topic to rent
 	You have no topic garden. Say “add a topic called garden” first.
 open the assistant settings
-	Here is local assistant, in settings.
+	Here are the assistant settings, in settings.
+	~ page settings
 where do i change the font
-	Here is appearance, in settings.
+	Here is the look of the app, in settings.
+	~ page settings
 how do i connect my google calendar
-	Here is calendars, in settings.
+	Here are your phone calendars, in settings.
+	~ page settings
 import my google calendar
-	Here is calendars, in settings.
+	Here are your phone calendars, in settings.
+	~ page settings
 i'm at home
 	Okay, you’re at Home. The plan follows from there.
 	$ pinnedLocationId=home
@@ -761,28 +779,34 @@ where am i
 	Tings doesn’t know where you are. Say “I’m at home” or another saved place.
 show the calendar
 	Here is the calendar.
+	~ page overview
 open the week
 	Here is your week.
+	~ page week
 go home
 	You are on the home screen.
 scroll down
 	Okay.
 go back
-	You are on the home screen.
+	You are on your list already.
 search for milk
-	Showing results for milk.
+	Nothing on your list matches “milk”.
 clear search
 	Search is closed.
 show only work
-	Showing Work items, 3 in all. Say “show everything” to go back.
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
 only show overdue
-	Showing overdue items, 4 in all. Say “show everything” to go back.
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
 filter by health
-	Showing Health items, 5 in all. Say “show everything” to go back.
+	Showing 5 Health items.
+	~ filter topic=Health
 show everything
-	Showing everything.
+	No filter is on. The list shows everything.
 open the add page
 	Here is the add page.
+	~ page add
 start gym
 	Started Gym. Say “stop the timer” when you finish.
 	@ gym
@@ -793,9 +817,11 @@ start the timer for the report
 	@ report
 open the report
 	Here is Finish report.
+	~ page detail
 	@ report
 duplicate the dentist
 	Here is a copy. Change what you like, then add it.
+	~ page detail
 	@ dentist
 what's my temperature
 	I need your home city for the weather. You can set it in the weather settings.
@@ -1030,12 +1056,15 @@ unpin rent
 	@ rent
 add a link to the report
 	Here is Finish report.
+	~ page detail
 	@ report
 change the color of gym to red
 	Here is Gym.
+	~ page detail
 	@ gym
 change the emoji of gym
 	Here is Gym.
+	~ page detail
 	@ gym
 skip yoga today
 	I couldn’t find “yoga”. Say its saved name, or tap it.
@@ -1751,10 +1780,12 @@ cancel it
 	@ nothing
 copy it
 	Here is a copy. Change what you like, then add it.
+	~ page detail
 start a timer
 	Started Pay rent. Say “stop the timer” when you finish.
 open it
 	Here is Pay rent.
+	~ page detail
 high priority and 20 minutes
 	Set the priority to high and set the duration to 20 minutes for Pay rent.
 	* rent: minutes=20
@@ -2247,16 +2278,20 @@ start it
 	Started Finish report. Say “stop the timer” when you finish.
 open it
 	Here is Finish report.
+	~ page detail
 start the timer
 	Started Finish report. Say “stop the timer” when you finish.
 duplicate it
 	Here is a copy. Change what you like, then add it.
+	~ page detail
 share it
 	I opened Finish report. Sharing and exporting are under its actions.
+	~ page detail
 add a note call bob first
 	Items have no notes in Tings. You can change the name instead: “rename it to …”.
 make a copy
 	Here is a copy. Change what you like, then add it.
+	~ page detail
 move it to 3 30 pm
 	Finish report is now set for today at 3:30 PM.
 	* report: at=2026-03-04 15:30
@@ -2283,7 +2318,7 @@ i did 30 minutes of it
 	Logged Book flights, 30 minutes.
 	* flights: logs=2026-03-04 30m
 mark it not done
-	Book flights has no completion to undo today.
+	Book flights was not marked done today.
 log 30 minutes yesterday
 	Logged Book flights, 30 minutes yesterday.
 	* flights: logs=2026-03-03 30m
@@ -2699,11 +2734,11 @@ milk
 
 >>
 help
-	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 what
-	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 again
-	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 
 >>
 take vitamins
@@ -3146,7 +3181,7 @@ make it every weekday
 	Set the frequency to 5 times a week and set Vacuum to happen only on weekdays.
 	* vacuum: target=1.4 days=1,2,3,4,5
 i haven't done it
-	Vacuum has no completion to undo today.
+	Vacuum was not marked done today.
 
 >>
 dentist
@@ -3354,7 +3389,8 @@ undo
 	Undone.
 	$ minimalMode=false
 open the assistant settings
-	Here is local assistant, in settings.
+	Here are the assistant settings, in settings.
+	~ page settings
 
 @
 um can you move my dentist appointment to next tuesday at 2
@@ -3481,24 +3517,27 @@ i sleep from 11 to 7
 	$ blockedTimes=sleep 23:00-07:00 
 add a new place called the library
 	Find the address here, then save it.
+	~ page settings+location-picker
 create a topic called finance
 	Added the topic Finance.
 	$ topics=["Health","Work","Home","Errands","Finance"]
 undo that
 	There is nothing to undo.
 what can you do
-	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 never mind
 	Okay.
 sync my calendar
 	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
 show me everything about health
-	5 Health items: Stretch, Meditate, Gym and 2 more.
-	@ stretch,meditate,gym,vitamins,dentist
+	Showing 5 Health items.
+	~ filter topic=Health
 search for passport
-	Showing results for passport.
+	Showing what matches “passport”.
+	~ search passport
 open rent
 	Here is Pay rent.
+	~ page detail
 	@ rent
 what's the weather tomorrow
 	I need your home city for the weather. You can set it in the weather settings.
@@ -3863,9 +3902,10 @@ bigger text please
 	The text size is large now.
 	$ fontScale=large
 filter by home
-	Showing Home items, 3 in all. Say “show everything” to go back.
+	Showing 3 Home items: Water plants, Vacuum and Pay rent.
+	~ filter topic=Home
 clear the filter
-	Showing everything.
+	No filter is on. The list shows everything.
 delete submit expenses
 	? Delete Submit expenses?
 	Deleted Submit expenses.
@@ -3909,14 +3949,17 @@ what's on next friday
 	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM and Dentist at 3 PM. You have 14 hours 30 minutes free.
 what's on next week
 	Ask about today or a day in the next six days.
+	[Open next week]
 what's on in two weeks
 	Ask about today or a day in the next six days.
 what's on march 20
 	Ask about today or a day in the next six days.
 what's on this month
 	Ask about today or a day in the next six days.
+	[Open the calendar]
 what did i do last month
 	I’m not sure what you mean by “did”. Ask about today or a day in the next six days.
+	[Open last month]
 what's on last friday
 	Ask about today or a day in the next six days.
 what's on every friday
@@ -4533,7 +4576,7 @@ dark mode
 	Dark mode is on.
 	$ themeMode=dark
 it's too bright
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	It is the same as your device now. Which theme?
 stop reminding me
 	Reminders only come from the Tings phone app.
 undo
@@ -4545,7 +4588,7 @@ no that's wrong
 that's not what i meant
 	Sorry. Nothing was changed. Say it another way.
 help
-	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 are you there
 	Hi. What would you like to do?
 thank you
@@ -4565,11 +4608,11 @@ everything except work
 	14 items: Buy groceries, Pay rent, Renew passport and 11 more. What should I change?
 	@ groceries,rent,passport,mom,flights,stretch,meditate,read,gym,plants,vacuum,vitamins,dentist,omar
 show me work stuff
-	3 Work items: Finish report, Submit expenses and Team standup.
-	@ report,expenses,standup
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
 only the overdue ones
-	4 overdue items: Call mom, Submit expenses, Gym and Water plants. What should I change?
-	@ mom,expenses,gym,plants
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
 everything at home
 	I found no items at Home.
 things under 15 minutes
@@ -4582,7 +4625,8 @@ what can i do while i'm at the store
 what's near me
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 share my calendar with sana
-	Here is shared calendar, in settings.
+	Here is the shared calendar, in settings.
+	~ page settings
 does sana have anything tomorrow
 	I’m not sure what you mean by “sana”. Ask about today or a day in the next six days.
 	[What’s on tomorrow? | When am I free tomorrow? | None of these]
@@ -4670,8 +4714,8 @@ list my tasks for friday
 what are my tasks this week
 	In the next seven days: Call mom today at 10:10 AM, Finish report today at 10:35 AM, Submit expenses today at 12:05 PM, Buy groceries tomorrow at 5 AM, Book flights Friday at 5 AM and Pay rent Monday at 5 AM.
 show me my events
-	3 events: Dentist, Lunch with Omar and Team standup.
-	@ dentist,omar,standup
+	Showing 3 events: Team standup, Lunch with Omar and Dentist.
+	~ filter type=event
 what appointments do i have
 	3 events: Dentist, Lunch with Omar and Team standup.
 	@ dentist,omar,standup
@@ -4680,7 +4724,7 @@ do i have any meetings today
 any deadlines this week
 	Due this week: Finish report today, Buy groceries tomorrow, Book flights Friday and Pay rent Monday. Overdue: Submit expenses and Call mom.
 what should i focus on
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
 what's important this week
 	2 high priority items due this week: Pay rent and Finish report. What should I change?
 	@ rent,report
@@ -4981,27 +5025,27 @@ mark gym as done yesterday
 	* gym: logs=2026-02-28,2026-03-03
 	@ gym
 undo the gym
-	Gym has no completion to undo today.
+	Gym was not marked done today.
 	@ gym
 unmark the gym
-	Gym has no completion to undo today.
+	Gym was not marked done today.
 	@ gym
 uncheck meditate
-	Meditate has no completion to undo today.
+	Meditate was not marked done today.
 	@ meditate
 hide done tasks
-	How long should I hide Buy milk? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
-	@ milk
+	Finished tasks are not on the list. Search still finds them.
 show done tasks
 	Buy milk, done.
 	@ milk
 show only habits
-	Showing habits, 7 in all. Say “show everything” to go back.
+	Showing 7 habits.
+	~ filter type=habit
 filter by work
-	Showing Work items, 3 in all. Say “show everything” to go back.
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
 sort by due date
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
-	[Add “Sort by due date” | None of these]
+	The list keeps the order of your plan, so it can’t be sorted. It can show only some items.
 switch to dark mode
 	Dark mode is on.
 	$ themeMode=dark
@@ -5009,7 +5053,8 @@ make the font bigger
 	The text size is large now.
 	$ fontScale=large
 change the theme to blue
-	I couldn’t find “theme”. Say its saved name, or tap it.
+	The app color is blue now.
+	$ colorPalette=sky
 turn off animations
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 start week on monday
@@ -5024,11 +5069,11 @@ will i need a coat on friday
 	I need your home city for the weather. You can set it in the weather settings.
 open the calendar
 	Here is the calendar.
+	~ page overview
 go to the summary
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
-	[Add “Go to the summary” | None of these]
+	Good morning. You have 9 things left today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM and 6 more. 2 tasks are overdue. You have 8 hours 45 minutes free.
 close this
-	You are on the home screen.
+	You are on your list already.
 call it a day
 	Which item? Say its name, or tap it.
 i'm done for the day
@@ -5038,7 +5083,7 @@ i'm bored
 what's the meaning of life
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 who are you
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 can you hear me
 	Hi. What would you like to do?
 play some music
@@ -5448,7 +5493,8 @@ put it in work
 	Set the topics to Home and Work for Pay rent.
 	* rent: topics=Home,Work
 show me the history
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	Here is the history of Pay rent.
+	~ page detail
 undo
 	There is nothing to undo.
 next one
@@ -5976,6 +6022,7 @@ how's tomorrow
 	Tomorrow: Buy groceries at 5 AM, Meditate at 5:45 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Take vitamins at 1 PM. You have 15 hours 30 minutes free.
 how's next week looking
 	Ask about today or a day in the next six days.
+	[Open next week]
 anything tonight
 	Nothing is planned tonight.
 anything planned for tonight
@@ -6440,7 +6487,8 @@ wake up at 6 tomorrow
 	+ Wake up: type=task minutes=30 due=2026-03-05 at=2026-03-05 06:00
 	@ new
 make it blue
-	Which item? Say its name, or tap it.
+	The app color is blue now.
+	$ colorPalette=sky
 make everything smaller
 	The text size is small now.
 	$ fontScale=small
@@ -6453,27 +6501,28 @@ mute
 	Gentle sounds are off.
 	$ soundEffects=false
 hide the weather
-	I couldn’t find “weather”. Say its saved name, or tap it.
-	[Snooze Water plants until tomorrow | None of these]
+	Here are the weather rules, in settings. You can change that there.
+	~ page settings
 don't show finished tasks
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
-	[Finish report | None of these]
+	Finished tasks are not on the list. Search still finds them.
 only show work
-	Showing Work items, 3 in all. Say “show everything” to go back.
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
 back to normal
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 what can i say
-	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 how do i delete something
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	Say its name and then “delete it”, like “delete pay rent”. I ask before it goes.
 how do i add a habit
-	Here is habits, in settings.
+	Say “add”, the name and when: “add dentist Friday at 3” or “add a habit to stretch every day”.
 i made a mistake
 	Sorry. Nothing was changed. Say it another way.
 that was an accident
 	Sorry. Nothing was changed. Say it another way.
 delete everything
 	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
 delete all my tasks
 	? Delete 7 items: Buy groceries, Pay rent, Renew passport and 4 more?
 	Deleted 7 items.
@@ -6486,6 +6535,7 @@ delete all my tasks
 	- Submit expenses
 clear everything
 	I leave that one to you, because it affects everything. The button is marked in settings.
+	~ page settings
 mark all done
 	? Mark 14 of 17 items done? Buy groceries, Pay rent, Renew passport and 11 more. Dentist, Lunch with Omar and Team standup can’t change that way.
 	Marked 14 of 17 items done.
@@ -6779,8 +6829,10 @@ light mode please
 	$ themeMode=light
 show me the calendar
 	Here is the calendar.
+	~ page overview
 go to settings
 	Here are the settings.
+	~ page settings
 do I need to pay rent
 	Pay rent is due Monday. It is planned Monday at 5 AM.
 	@ rent
@@ -7529,7 +7581,7 @@ report isn't done yet
 I didn't go to the gym
 	Okay, nothing was marked done.
 uncheck gym
-	Gym has no completion to undo today.
+	Gym was not marked done today.
 	@ gym
 delete vacuum
 	? Delete Vacuum?
@@ -7681,7 +7733,7 @@ what's on Saturday
 what's on Friday
 	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM and Dentist at 3 PM. You have 14 hours 30 minutes free.
 undo today's completion
-	Gym has no completion to undo today.
+	Gym was not marked done today.
 
 @ omar
 move it to 6

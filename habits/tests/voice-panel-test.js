@@ -128,6 +128,103 @@ const tests = {
     assert.ok(!(await choices(page)).includes('None of these'));
     return page;
   },
+  // Asked for some items: the list shows them, says so, and one tap shows all again.
+  async 'the list follows'(browser){
+    const page = await start(browser, { viewport:{ width:320, height:640 } });
+    const rows = () => page.evaluate(() => [...new Set([...document.querySelectorAll('#list .swipe-row[data-hid]')].map(row => row.dataset.hid))].sort());
+    const overdue = ['expenses', 'gym', 'mom', 'plants'], all = await rows();
+    await page.click('#open-voice');
+    await hear(page, "show me what's overdue");
+    await said(page, '^Showing 4 overdue items');
+    await page.waitForFunction(() => !document.querySelector('#list .swipe-row[data-hid=report]'));
+    assert.deepEqual(await rows(), overdue, 'only what is overdue is on the list');
+    assert.equal(await page.locator('#list .ting-card').first().evaluate(card => card.getBoundingClientRect().top > 0), true, 'from the top');
+    await fits(page, 'a filter at 320 px');
+    await hear(page, 'apply overdue filter');
+    await said(page, '^The list already shows 4 overdue');
+    assert.deepEqual(await choices(page), ['Show everything', 'Move them to tomorrow']);
+    await page.click('.voice-choice');
+    await said(page, '^The filter is off');
+    await page.waitForFunction(() => document.querySelector('#list .swipe-row[data-hid=report]'));
+    assert.deepEqual(await rows(), all);
+    // Half a request gets buttons, and any other request may follow.
+    await hear(page, 'filter');
+    await said(page, '^What should the list show');
+    await fits(page, 'the filters to choose from');
+    await page.locator('.voice-choice', { hasText:'Work' }).click();
+    await said(page, '^Showing 3 Work items');
+    await hear(page, "that's wrong");
+    await said(page, '^Sorry. The list is back as it was');
+    // A question is answered first. What it named is one tap from the list.
+    await hear(page, "what's overdue");
+    await said(page, 'are overdue');
+    assert.deepEqual(await choices(page), ['Show on the list', 'Move them to tomorrow', 'Mark them done']);
+    await page.click('.voice-choice');
+    await said(page, '^Showing 4 overdue items');
+    // The selection was only what the answer named: a tapped card stands alone.
+    await hear(page, 'show everything');
+    await hear(page, "what's overdue");
+    await said(page, 'are overdue');
+    await page.evaluate(() => document.querySelector('#list .swipe-row[data-hid=plants]').scrollIntoView({ block:'start' }));
+    await page.locator('#list .swipe-row[data-hid=plants] .ting-card').click({ position:{ x:120, y:20 } });
+    await page.waitForFunction(() => document.querySelectorAll('#list .is-voice-picked').length === 1);
+    assert.deepEqual(await marked(page), ['plants']);
+    return page;
+  },
+  // Every page says its name and has a way back, in the panel that stays open.
+  async 'getting around'(browser){
+    const page = await start(browser, { viewport:{ width:320, height:640 } });
+    const open = id => page.waitForFunction(id => [...document.querySelectorAll('.sheet-wrap.open')].map(sheet => sheet.id).join() === id, id).catch(async () => assert.fail(`expected ${id || 'the list'}, but ${await page.evaluate(() => [...document.querySelectorAll('.sheet-wrap.open')].map(sheet => sheet.id).join() || 'the list')} is open`));
+    await page.click('#open-voice');
+    for(const [ask, answer, sheet] of [['open the calendar', '^Here is the calendar', 'overview-sheet'], ['open topics', '^Here are your topics', 'settings-sheet'], ['open the week view', '^Here is your week', 'week-sheet'], ['open settings', '^Here are the settings', 'settings-sheet'], ['show gym history', '^Here is the history of Gym', 'detail-sheet'], ['open filters', '^Here are all the filters', 'home-filter-sheet']]){
+      await hear(page, ask);
+      await said(page, answer);
+      await open(sheet);
+      assert.equal((await choices(page))[0], 'Back', ask);
+      await fits(page, ask);
+    }
+    await page.click('.voice-choice');
+    await said(page, '^You are back on your list');
+    await open('');
+    // A day over the calendar: back goes one page at a time.
+    await hear(page, 'open the calendar');
+    await hear(page, 'next month');
+    await said(page, '^Here is April');
+    await hear(page, 'friday');
+    await said(page, '^Here is Friday');
+    await open('overview-sheet,day-logs-sheet');
+    await page.locator('.voice-choice', { hasText:'Day after' }).click();
+    await said(page, '^Here is Saturday');
+    assert.match(await page.locator('#day-logs-sheet').textContent(), /Saturday, March 7/);
+    await hear(page, 'go back');
+    await said(page, '^Back to the calendar');
+    await open('overview-sheet');
+    await hear(page, 'go home');
+    await open('');
+    // The answer about a day opens it.
+    await hear(page, "what's on tomorrow");
+    await page.locator('.voice-choice', { hasText:'Open tomorrow' }).click();
+    await open('day-logs-sheet');
+    await hear(page, 'close it');
+    await open('');
+    // A setting without its value.
+    await hear(page, 'change the theme');
+    await said(page, 'Which theme');
+    await page.locator('.voice-choice', { hasText:'Dark' }).click();
+    await said(page, '^Dark mode is on');
+    assert.equal(await page.evaluate(() => sortSettings.themeMode), 'dark');
+    await page.click('.voice-undo');
+    await said(page, '^Undone');
+    // The panel is no tap outside the search.
+    await hear(page, 'search for passport');
+    await said(page, '^Showing what matches “passport”');
+    await listening(page);
+    await page.click('.voice-mic');
+    assert.equal(await page.evaluate(() => searchQuery), 'passport');
+    await page.locator('.voice-choice', { hasText:'Close search' }).click();
+    await said(page, '^Search is closed');
+    return page;
+  },
   // It did the wrong thing: said, or tapped. One undo takes it all back.
   async 'putting the last thing right'(browser){
     const page = await start(browser, { viewport:{ width:320, height:640 } });
@@ -577,6 +674,22 @@ const tests = {
       await page.evaluate(height => { visualViewport.height = height; visualViewport.dispatchEvent(new Event('resize')); }, height);
       await page.waitForFunction(height => { const box = document.querySelector('.voice-panel').getBoundingClientRect(); return box.bottom <= height && box.bottom > height - 40 && box.top >= 0; }, height)
         .catch(async () => assert.fail(`keyboard at ${height}: ${JSON.stringify(await page.evaluate(() => document.querySelector('.voice-panel').getBoundingClientRect()))}`));
+    }
+    return page;
+  },
+
+  // A typed request that is answered by the list or a page puts the keyboard away.
+  async 'the keyboard does not cover what was asked for'(browser){
+    const page = await start(browser, { hasTouch:true, isMobile:true });
+    await page.click('#open-voice');
+    await listening(page);
+    await page.click('.voice-keyboard');
+    for(const [say, answer, stays] of [['what is overdue', 'overdue', true], ['show only overdue', '^Showing', false], ['show everything', 'Showing everything', false], ['open the calendar', '^Here is the calendar', false], ['go back', 'back on your list', false], ['move the gym', '', true]]){
+      await page.fill('.voice-input', say);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(say => document.querySelector('.voice-heard').textContent === say && !document.querySelector('.voice-panel.is-hearing'), say);
+      await said(page, answer);
+      assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.voice-input')), stays, say);
     }
     return page;
   }

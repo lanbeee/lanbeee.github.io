@@ -10,6 +10,8 @@
 // tests/voice-everyday.txt are plain requests from people who had not seen the rules,
 // tests/voice-evening.txt is the end of the day, when some of the plan was missed.
 // tests/voice-reminders.txt is the phone app, where reminders can be set: "! dentist: start 60".
+// tests/voice-routing.txt is where a sentence goes: the list, a page, a setting, an answer or
+// an item. "~ filter when=overdue" and "~ page settings" are what the screen shows then.
 //   <tab>[Move it | None of these]   the buttons for a sentence that was not understood
 // After adding a sentence run UPDATE=1 node tests/voice-assistant-test.js and
 // read the difference in git before you keep it.
@@ -18,7 +20,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { launchVoiceBrowser, openVoicePage } = require('./helpers/voice-test-helpers');
 
-const FILES = [{ name:'voice-sentences.txt', outside:false }, { name:'voice-outside.txt', outside:true }, { name:'voice-everyday.txt', outside:true }, { name:'voice-evening.txt', evening:true }, { name:'voice-followups.txt', outside:true }, { name:'voice-reminders.txt', outside:true, phone:true }].map(file => ({ ...file, path:path.join(__dirname, file.name) }));
+const FILES = [{ name:'voice-sentences.txt', outside:false }, { name:'voice-outside.txt', outside:true }, { name:'voice-everyday.txt', outside:true }, { name:'voice-evening.txt', evening:true }, { name:'voice-followups.txt', outside:true }, { name:'voice-reminders.txt', outside:true, phone:true }, { name:'voice-routing.txt', outside:true }].map(file => ({ ...file, path:path.join(__dirname, file.name) }));
 const PAGES = 6;
 
 // Groups of {head, lines:[{say, expected}], notes}.

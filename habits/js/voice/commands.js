@@ -47,7 +47,7 @@ export function readCompletion(text, data, mode){
   const undo=body.match(/^(?:undo|unmark|uncheck|un-?tick)(?: (?:the |my )?(?:last |today's )?(?:completion|entry)(?: (?:of|for))?)?(?: (.+?))?(?: as done)?$/)
     || body.match(/^mark (.+?) (?:as )?(?:not done|undone|incomplete|not finished)$/);
   let date;
-  const past=body.match(new RegExp(`,? (?:for |from )?(yesterday|last night|today|this morning|this afternoon|this evening|tonight|just now|already|(?:on |last )?${PAST_DAY})$`));
+  const past=body.match(new RegExp(`,? (?:for |from )?(yesterday|last night|\\d+ days ago|today|this morning|this afternoon|this evening|tonight|just now|already|(?:on |last )?${PAST_DAY})$`));
   if(past){
     body=body.slice(0,past.index);
     date=past[1].replace(/^(?:on|last) (?=\w+day$)/,'').replace('last night','yesterday').replace(/^(?:this \w+|tonight|just now|already)$/,'today');
@@ -226,9 +226,10 @@ function completeItem(text,command){
   if(found.unsure && !command.canAsk)return 'Did you mean '+found.name+'? Please say the full name.';
   const preview = assistantCompletePreview(found,{date:completion.date,minutes:completion.minutes,...(completion.undo?{action:'undo_today'}:{})});
   const day=preview.pendingComplete?.at ?? null;
-  const when=day==null ? '' : ' for '+sayDay(day,Date.now()).replace(/^(\w+day), .+/,'$1');
+  const when=day==null ? '' : ' for '+sayDay(day,Date.now()).replace(/^(\w+day), .+/,(all,name)=>assistantDayBase(Date.now())-day<6.5*86400000 ? name : all);
   if(!completion.undo && day!=null && normalizeLogs(found.habit.logs).some(log=>!isPlanLog(log) && dateKey(logTime(log))===dateKey(day)))
     return found.name+' is already logged'+when+'.';
+  if(completion.undo && preview.noChange)return found.name+' was not marked done'+(day==null && completion.date ? ' '+(/^(?:mon|tues|wednes|thurs|fri|satur|sun)day$/.test(completion.date) ? 'on '+completion.date[0].toUpperCase()+completion.date.slice(1) : completion.date) : ' today')+'.';
   if(!preview.ok || preview.alreadyDone || preview.noChange)return preview.error || preview.summary || preview.text;
   const result = assistantCommitComplete(preview.pendingComplete);
   if(!result.ok)return result.error;
@@ -418,7 +419,7 @@ async function answerQuestion(action, text, context, command){
   const progress=/\b(?:how am i doing|how did i do|how (?:did|has) (?:it|my day|today|everything|this day|the day) (?:go|gone|been)|how was (?:my day|today|the day|it)|(?:did i have|have i had|was (?:it|today|my day|this)) (?:a )?(?:good|productive|busy|successful)(?: day)?|how(?:'s| is) (?:it|my day|today|everything|this day) going|(?:what's |what is |show )?(?:my )?progress|what happened (?:today|to (?:my day|today))|how far (?:along )?am i)\b/;
   if(progress.test(q))return onlyToday(progress,'I can tell how today is going, or what you did on a past day. Try “what did I do yesterday”.',()=>answerProgress(context));
   // "How was yesterday?" is what was done and what was missed.
-  const past=q.match(/^how (?:was|did) (?:my )?(yesterday|this week|week|last night|(?:last )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: go)?$/)?.[1].replace(/^week$/,'this week');
+  const past=q.match(/^how (?:was|did) (?:my )?(yesterday|this week|last week|week|last night|(?:last )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: go)?$/)?.[1].replace(/^week$/,'this week');
   if(past)return answerDone('what did i do '+past,context)+' '+answerUndone(readUndone('what did i miss '+past,now),context).say.replace(/^(?:Yesterday|On \w+|Last week|In the last 7 days) you /,'You ');
   // A question that names an item is about that item, whatever else it says.
   const item=/\b(?:have|got|enough|any) time (?:for|to)\b/.test(q) ? null : answerItem(q,context,recent);

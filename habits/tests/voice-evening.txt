@@ -1047,8 +1047,8 @@ unfinished tasks
 	8 open tasks: Buy groceries, Renew passport, Call mom and 5 more. What should I change?
 	@ groceries,passport,mom,flights,report,expenses,fence,library
 show me open tasks
-	8 open tasks: Buy groceries, Renew passport, Call mom and 5 more.
-	@ groceries,passport,mom,flights,report,expenses,fence,library
+	Showing 8 tasks.
+	~ filter type=task
 i missed gym yesterday
 	Okay, nothing was marked done.
 i didn't do stretch today

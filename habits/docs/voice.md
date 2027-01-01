@@ -19,6 +19,49 @@ A sentence that names the item and the change ("move the dentist to 4") does bot
 steps. Adding items, questions about the day, settings, pages, filters and the
 timer need no locked item.
 
+## Where a sentence goes
+
+A sentence can be about the list, a page, a setting, an answer or an item. `route()` in
+`talk.js` looks at the first two before any item, because these sentences name items
+too ("show overdue", "gym history"). In this order:
+
+1. `howTo()` in `go.js`: "how do I …" gets one sentence and a button that does it.
+2. `listCommand()` in `list.js`: the home list and its filters. They are the filters of
+   the filter page, so the chip on Home always shows what was said.
+3. `goCommand()` in `go.js`: back and close, the calendar, a day, a week, a month, a
+   page of one item, search, help, and settings pages.
+
+Then come reminders, items, questions and settings (`settings.js`), as below.
+
+**Say where it went.** Every reply names what happened: "Showing 4 overdue items: …",
+"Here is Friday", "Dark mode is on". A page gets a Back button, a filter "Show
+everything", a change Undo. What was asked for and is there already is said too.
+
+**Ask when it is half a request.** "Filter", "change the theme", "add a topic" and
+"change my sleep time" ask for the missing half, with buttons where there are a few
+values. Any other request may follow instead, and "never mind" ends it.
+
+**A question is answered, not shown.** "What's overdue" answers and offers "Show on the
+list". "Show me what's overdue" sets the filter. "What's on Friday" answers and offers
+"Open Friday".
+
+Each reply may carry `about`, which `follow()` uses for the next sentence only: a filter
+("also health", "only tasks", "clear it"), a setting ("turn it off", "no, light",
+"bigger"), a page ("next day", "go back"), an answer ("show them") or a question whose
+answer is the next sentence (`take`).
+
+Keep these true:
+
+- "Show only", "filter" and "apply" are sure, so a word the filter page does not know is
+  said and the nearest filters are offered. "Show me X" is not sure: an item called X
+  comes first.
+- A filter shows, it cannot leave out or sort. That is said, with what it can show.
+- "Go to the gym" and "take me to the library" are not pages.
+- A page opens alone, except an item or a day over the calendar or the week. With unsaved
+  edits nothing opens or closes (`closePages()` in `app.js`).
+- "That day" is the day that was opened or asked about. Without one it is asked.
+- "Hide gym" snoozes it, and "remove the filter" never deletes anything.
+
 ## What people say next
 
 Conversations are short, but nearly everybody says one more thing. Every turn is
@@ -90,6 +133,9 @@ skipped. So no reader may drop a word it does not know:
 
 1. `plain.js` takes off what people say around a request: "can you please", "uh",
    "I think I need to", "thanks", and a correction ("at two, no wait, two thirty").
+   `pastDay()` there turns the ways to say when something was done ("a couple of days
+   ago", "last Wednesday" on a Wednesday, "I last watered it on Monday") into the few
+   that every reader knows. "Last week" or "the other day" is asked about: which day?
 2. `asks.js` turns other wordings of a question into one that Tings answers
    ("got anything tonight" is "what's on tonight").
 3. The rules in `understand()` and `engine.js`.
@@ -175,6 +221,8 @@ every day anyway. "Everything I missed" works as a filter in `pick.js`.
 
 ## The panel
 
+- A reply with `screen` is shown by the list or a page, so on a phone the keyboard
+  goes away and does not cover it.
 - One row of controls: keyboard, Talk, close. Typing uses the same row, and Send
   takes the place of the microphone once there is text.
 - While someone talks, their words replace the last answer and the panel keeps its
@@ -195,6 +243,8 @@ every day anyway. "Everything I missed" works as a filter in `pick.js`.
 |---|---|
 | `panel.js`, `listen.js` | the panel; the microphone |
 | `talk.js` | the conversation: what is locked, questions, undo |
+| `list.js` | the home list and its filters |
+| `go.js` | pages, days, months, one item's page, search, back, "how do I …" |
 | `pick.js` | which items a sentence names, including filters |
 | `scope.js` | which days and hours a question is about, and the words nobody read |
 | `around.js` | questions about the weather, places, the sun and dates |
@@ -206,7 +256,7 @@ every day anyway. "Everything I missed" works as a filter in `pick.js`.
 | `plain.js`, `asks.js` | the request without its wrapping; other wordings of a question |
 | `near.js`, `slots.js` | items with a similar name; one item and one change in any order |
 | `rescue.js` | the closest known questions when the rules give up |
-| `app.js` | saving, undo, pages and timer; talks to the worker |
+| `app.js` | saving, undo, closing pages and timer; talks to the worker |
 | `settings.js` | settings, busy times, places, topics |
 | `engine.js` and the rest | one sentence in, an answer and changes out |
 
@@ -249,7 +299,9 @@ some of the plan was missed. `tests/voice-everyday.txt` holds about 300 plain
 requests from people who had not seen the rules, many of which must change nothing.
 `tests/voice-followups.txt` holds about 440 short conversations, half of them after a
 mistake, and `tests/voice-reminders.txt` about 170 in the phone app, where `! dentist:
-start 60` is a reminder an hour before.
+start 60` is a reminder an hour before. `tests/voice-routing.txt` has about 1,000 sentences
+about where a request goes. Its `~ filter when=overdue` and `~ page settings` lines are what
+the screen shows afterwards.
 A line in `[brackets]` is the buttons for a sentence that was not understood. Add a
 sentence there, then:
 

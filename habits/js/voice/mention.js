@@ -5,7 +5,7 @@
 import {dayPart, matchSpoken, phrases, plainWords, readWhen, tidy} from './words.js';
 import {preferOpen, speakable} from './answers.js';
 
-const DAY='(?:today|tonight|tomorrow|yesterday|this (?:morning|afternoon|evening|week)|last night|(?:on |this |next |last )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)';
+const DAY='(?:today|tonight|tomorrow|yesterday|\\d+ days ago|this (?:morning|afternoon|evening|week)|last night|(?:on |this |next |last )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)';
 const LENGTH=`(?:(?:about |around )?(?:${phrases.MANY}|half an?|an?)(?: and a half)? (?:more )?(?:minutes?|mins?|hours?|hrs?)(?: and (?:a half|${phrases.MANY} minutes?))?)`;
 const OFTEN='(?:(?:no more than |at most |up to |at least |a maximum of )?(?:every .+|each .+|daily|weekly|monthly|(?:once|twice|(?:\\w+) times) (?:a|per|every|each) .+))';
 const RANK='(?:(?:really |very |super |so |extremely |pretty |quite )?(?:urgent|critical|important)|not (?:that |very |so |really )?(?:urgent|critical|important)|optional|(?:the )?(?:high|highest|low|lowest|medium|normal|top)(?: priority)?|someday)';
@@ -91,7 +91,7 @@ function finished(text,data){
   const hit=text.match(new RegExp(`^(i(?:'ve| have|'m| am)? )?((?:just |already |finally )*)(${PAST}|(?<=i |just |already |finally )(?:read|had|cut|put|set))\\b(?: (?!for ${LENGTH}(?: |$)|${DAY}(?: for ${LENGTH})?$)(.+?))?( ${DAY})?( for ${LENGTH})?$`,'i'));
   if(!hit || NOT_PAST.test(hit[3]))return null;
   const [,self,sure,verb,object,when,length]=hit;
-  if(!object && !self && !sure && !((length || /\b(?:yesterday|last|this)\b/i.test(when || '')) && /ed$/i.test(verb)))return null;
+  if(!object && !self && !sure && !((length || /\b(?:yesterday|last|this|ago)\b/i.test(when || '')) && /ed$/i.test(verb)))return null;
   const reports=new RegExp(`^(?:${DONE})$`,'i').test(verb), plain=new RegExp(`^(?:${ANY_DONE}|.*from|been to)$`,'i').test(verb);
   const rows=speakable(data).filter(row=>!isDeviceCalendarTask(row.habit));
   for(const name of [object && verb+' '+object,reports && object && !/^(?:it|this|that|them)$/i.test(object) && object,!object && verb].filter(Boolean)){

@@ -1,6 +1,6 @@
 // What the conversation (talk.js) can do to the open app: ask the engine, save a
 // change, take it back, open pages, run the timer. It uses the same functions a
-// tap does. Nothing here understands language beyond the names of pages.
+// tap does.
 import {matchSpoken, readWhen, sayDay, sayLength, sayList, sayWhen, tidy} from './words.js';
 import {itemLabel} from './items.js';
 import {mergeChanges, mergeReminders, mergeSettings} from './merge.js';
@@ -10,7 +10,24 @@ import {firstReminder, reminderItem} from './reminders.js';
 
 const rowOf=hid=>{const data=load(), index=data.findIndex(h=>h?.hid===hid);return {data,index,h:data[index]};};
 const page=id=>document.getElementById(id);
-const openPages=()=>[...document.querySelectorAll('.sheet-wrap.open')].sort((a,b)=>(parseInt(getComputedStyle(b).zIndex,10) || 0)-(parseInt(getComputedStyle(a).zIndex,10) || 0));
+// The pages that are open, the one on top first.
+export const openPages=()=>[...document.querySelectorAll('.sheet-wrap.open')].sort((a,b)=>(parseInt(getComputedStyle(b).zIndex,10) || 0)-(parseInt(getComputedStyle(a).zIndex,10) || 0));
+// False when it holds edits that are not saved yet. Those are never thrown away.
+export function closePage(id){
+  if(id==='detail-sheet' && getSheetInner('detail-sheet')?.classList.contains('tune-dirty'))return false;
+  if(id==='settings-sheet')closeSettingsSheet();
+  else if(id==='day-logs-sheet')closeDayLogsSheet({refreshOverview:page('overview-sheet')?.classList.contains('open')});
+  else closeSheet(id);
+  return true;
+}
+// Back to the list, or to the pages in `keep`.
+export const UNSAVED='Save or cancel the edits you have open first.';
+const editing=()=>page('detail-sheet')?.classList.contains('open') && getSheetInner('detail-sheet')?.classList.contains('tune-dirty');
+// Before another page opens. With unsaved edits it ends the request, and talk.js says so.
+export function closePages({keep=[]}={}){
+  if(!keep.includes('detail-sheet') && editing())throw new Error('unsaved');
+  openPages().filter(({id})=>!keep.includes(id)).forEach(({id})=>closePage(id));
+}
 
 // ------------------------------------------------------------------ the engine
 
@@ -233,6 +250,9 @@ export function stopTimer(){
 export function openItem(hid){
   const {index}=rowOf(hid);
   if(index<0)return false;
+  // The calendar and the week stay below. Anything else would cover the item.
+  if(editing() && detailIdx!==index)throw new Error('unsaved');
+  closePages({keep:['overview-sheet','week-sheet','detail-sheet']});
   openDetail(index);
   return page('detail-sheet')?.classList.contains('open') || paneTierActive();
 }
@@ -265,13 +285,6 @@ function presence(q){
   return {say:'Okay, you’re at '+place.name+'. The plan follows from there.',undo:()=>{old ? setManualLocationId(old) : clearPinnedLocation();return true;}};
 }
 
-function scroller(){
-  const inner=openPages()[0]?.querySelector('.settings-stack,.sheet,.detail-page') || document.querySelector('.pane-list');
-  let node=inner;
-  while(node && node!==document.body && node.scrollHeight<=node.clientHeight+4)node=node.parentElement;
-  return !node || node===document.body ? document.scrollingElement : node;
-}
-
 export const placeName=id=>places().find(place=>place.id===id)?.name;
 function map(q){
   const said=q.match(/^open (?:the |a )?(?:maps?|directions|navigation) (?:for|to) (?:the |my )?(.+)$/);
@@ -279,57 +292,14 @@ function map(q){
   return found?.rows.length && !found.rest.length ? openTravelLegInMaps(found.rows[0].id) ? {say:'Here is the map.'} : {say:found.rows[0].name+' has no pin on the map yet.'} : null;
 }
 
-function pages(q){
-  const go='(?:open|show(?: me)?|go to|take me to|bring up|switch to|see)(?: the| my)? ';
-  if(new RegExp(`^(?:${go})?(?:calendar|month(?: view)?|calendar view)$`).test(q) && (q.split(' ').length>1 || q==='calendar')){openCalendarOverview({range:/month/.test(q) ? 'month' : 'recent'});return {say:'Here is the calendar.',quiet:true};}
-  if(new RegExp(`^${go}(?:week(?: view| plan| calendar)?|weekly (?:view|plan))$`).test(q)){openWeekView();return {say:'Here is your week.',quiet:true};}
-  if(/^(?:go (?:back|home)|home(?: screen)?|back|close (?:this|it|that|the (?:page|window|sheet|calendar|settings))|(?:open|show|take me)(?: to)?(?: the| my)? home(?: screen| page)?|exit)$/.test(q)){
-    const open=openPages();
-    if(!open.length)return {say:'You are on the home screen.'};
-    for(const sheet of /home/.test(q) ? open : open.slice(0,1))sheet.id==='settings-sheet' ? closeSettingsSheet() : closeSheet(sheet.id);
-    return {say:/home/.test(q) ? 'Home.' : 'Closed.',quiet:true};
-  }
-  const scroll=q.match(/^(?:scroll|page|go|move)(?: (?:to|to the|the page|all the way))? (down|up|top|bottom)(?: a (?:bit|little)| more)?$/) || q.match(/^(?:next|previous) page$/);
-  if(scroll){
-    const node=scroller(), way=scroll[1] || (/next/.test(q) ? 'down' : 'up');
-    node.scrollBy({top:(way==='down' ? .7 : way==='up' ? -.7 : way==='top' ? -1e6 : 1e6)*(way==='top' || way==='bottom' ? 1 : node.clientHeight),behavior:'smooth'});
-    return {say:'Okay.',quiet:true};
-  }
-  if(/^(?:(?:please )?(?:replan|re-plan|plan again|refresh|reload|update|recalculate|redo|rebuild)(?: (?:it|my|the|everything|today|home))*(?: (?:plan|agenda|schedule|list|day|week|app))?)$/.test(q)){void refreshHomeAgenda();return {say:'Planning again.',quiet:true};}
-  if(/^(?:open|show|go to)(?: the)? (?:add|new item|new task|new habit)(?: page| form| screen)?$/.test(q)){openAddSheetFromChrome();return {say:'Here is the add page.',close:true};}
-  const search=q.match(/^(?:search|search for|look up|look for) (?:for )?(.+)$/);
-  if(search){
-    while(openPages().length)closeSheet(openPages()[0].id);
-    setSearchOpen(true,{focus:false});
-    searchQuery=search[1];page('habit-search').value=search[1];
-    render();updateSearchUi();
-    return {say:'Showing results for '+search[1]+'.'};
-  }
-  if(/^(?:close|clear|stop|end)(?: the)? search$/.test(q)){closeSearch();if(searchQuery){searchQuery='';page('habit-search').value='';render();}return {say:'Search is closed.',quiet:true};}
-  if(/^(?:clear|remove|reset|turn off|no)(?: the| all| my| all the)? filters?$|^show (?:everything|all)(?: again| items)?$|^stop filtering$/.test(q)){
-    clearSharedFilters();applyHomeFilterChange();
-    return {say:'Showing everything.'};
-  }
-  return null;
-}
-
-// Show only these on the home list, when the filter page can say the same.
-export function filterHome(filter){
-  if(isMinimalMode() || !filter.keys)return false;
-  const old=homeFilterSelection();
-  clearSharedFilters();
-  for(const [kind,keys] of Object.entries(filter.keys))setSharedFilter(kind,keys);
-  applyHomeFilterChange();
-  return ()=>{clearSharedFilters();for(const kind of ['topic','location','type','when','priority','duration','trait'])setSharedFilter(kind,old[kind]);applyHomeFilterChange();return true;};
-}
-
-// App-wide sentences: settings, pages, presence, the timer.
+// App-wide sentences: settings, presence, the timer. Pages are in go.js and the
+// list with its filters in list.js.
 export function appCommand(text,locked){
   const q=tidy(text).toLowerCase().replace(/^(?:(?:can|could|would|will) you (?:please )?|please |let's )/,'').replace(/ (?:please|for me)$/,'');
   if(!locked && /^(?:set|start|run|begin)(?: a| an| the| my)?(?: new)? (?:(?:\d+|\w+)[ -](?:minutes?|hours?|mins?) )?(?:timer|stopwatch|countdown)(?: (?:for|of) (?:\d+|an?|\w+|half an) (?:minutes?|hours?|mins?|seconds?))?$/.test(q))return {say:'I time one of your items. Say “start the timer for” and its name.'};
   if(/^(?:pause|hold|suspend)(?: the| my)? (?:timer|session|stopwatch|clock)(?: for .+)?$/.test(q))return {say:typeof habitTimer!=='undefined' && habitTimer ? 'A timer can’t be paused. Say “stop the timer” to end it.' : 'No timer is running.'};
   if(/^(?:stop|end|finish)(?: the| my)? (?:timer|session|stopwatch|clock)$|^i'm done with (?:the|my) (?:timer|session)$/.test(q))return stopTimer();
-  return presence(q) || map(q) || generalCommand(q.replace(/[.?!]+$/,'')) || pages(q) || settingsCommand(text,locked);
+  return presence(q) || map(q) || generalCommand(q.replace(/[.?!]+$/,'')) || settingsCommand(text,locked);
 }
 
 export const view={

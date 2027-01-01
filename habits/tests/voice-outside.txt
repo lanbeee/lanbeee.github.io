@@ -727,11 +727,14 @@ sync my calendar
 update my calendars
 	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
 which calendars are shared
-	Here is shared calendar, in settings.
+	Here is the shared calendar, in settings.
+	~ page settings
 is my calendar shared
-	Here is shared calendar, in settings.
+	Here is the shared calendar, in settings.
+	~ page settings
 who do i share my calendar with
-	Here is shared calendar, in settings.
+	Here is the shared calendar, in settings.
+	~ page settings
 what places do i have
 	Your places are Gym, Home, Library, Mosque, Night Owl Diner, Office, River Park, Smile Dental and Supermarket.
 what are my saved places
@@ -777,7 +780,7 @@ what can i do in the rain
 what should i do if it rains
 	I’m not sure what you mean by “if rains”. Ask about today or a day in the next six days.
 what's the default duration
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	New items take 30 minutes now.
 how many tasks do i have
 	You have 9 open tasks: Submit expenses, overdue, Call mom, overdue, Finish report due today, Buy groceries due tomorrow, Book flights due Friday, Return library books due Saturday, Mow the lawn due Sunday, Pay rent due Monday and Renew passport.
 how many places do i have
@@ -853,24 +856,32 @@ does the walk depend on the weather
 	@ walk
 add a weather profile
 	You can change weather profiles here.
+	~ page settings
 make a new weather profile
 	You can change weather profiles here.
+	~ page settings
 edit the comfy profile
 	You can change weather profiles here.
+	~ page settings
 open weather profiles
-	Here is weather profiles, in settings.
+	Here is “weather profiles”, in settings.
+	~ page settings
 change comfy to 60 to 75 degrees
 	You can change weather profiles here.
+	~ page settings
 open the weather
 	Here is the weather.
+	~ page weather-context
 show me the weather
 	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
 show the weather
 	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
 open the forecast
 	Here is the weather.
+	~ page weather-context
 open weather settings
-	Here is weather guidance, in settings.
+	Here are the weather rules, in settings.
+	~ page settings
 show weather on busy times
 	Weather on busy times is on.
 	$ showWeatherOnBusyTimes=true
@@ -883,8 +894,10 @@ what's my home city
 	Your home city is Newark.
 change my home city
 	You can choose your home city here.
+	~ page settings
 set my home city to boston
 	You can choose your home city here.
+	~ page settings
 what's my travel mode
 	The usual way to travel is driving.
 what travel mode am i using
@@ -897,11 +910,12 @@ how do i travel
 is it prayer time
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 turn on prayer times
-	Here is relative times, in settings.
+	Here are the prayer times, in settings.
+	~ page settings
 what can you do
-	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 what can i ask
-	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 what's my name
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 what version is this
@@ -1336,17 +1350,23 @@ what are my saved locations
 sync now
 	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
 how do i connect my calendar
-	Here is calendars, in settings.
+	Here are your phone calendars, in settings.
+	~ page settings
 open calendar settings
-	Here is calendars, in settings.
+	Here are your phone calendars, in settings.
+	~ page settings
 import a calendar
-	Here is calendars, in settings.
+	Here are your phone calendars, in settings.
+	~ page settings
 add a place
 	Find the address here, then save it.
+	~ page settings+location-picker
 add a new place called bakery
 	Find the address here, then save it.
+	~ page settings+location-picker
 open my places
-	Here is locations, in settings.
+	Here are your places, in settings.
+	~ page settings
 the library closes at 8 on friday
 	Library: 10 AM to 8 PM on Fridays, closed on Sundays and 10 AM to 6 PM on other days.
 	$ locations=library: 10:00-18:00, closed 0, 5=10:00-20:00
@@ -1381,11 +1401,14 @@ use kilometers
 	The wind unit is kilometers per hour now.
 	$ weatherWindUnit=kmh
 show the weather on the cards
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	Here is what items show, in settings.
+	~ page settings
 turn off weather
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	Here are the weather rules, in settings. You can change that there.
+	~ page settings
 what's new in tings
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	[Open settings | Help]
 can i walk before sunset
 	Yes. Sunset is at 5:51 PM, in 7 hours 51 minutes. Walk is planned today at 12:40 PM.
 	@ walk

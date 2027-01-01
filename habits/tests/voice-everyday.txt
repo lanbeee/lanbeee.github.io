@@ -209,6 +209,7 @@ rename book flights to book flights to chicago
 	@ flights
 open settings
 	Here are the settings.
+	~ page settings
 what have i finished today
 	Nothing is marked done today.
 add donate old coats at the mosque this friday
@@ -1196,6 +1197,7 @@ set the thermostat to seventy
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 open the garage door
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Open the garage door” | None of these]
 order a pizza
 	? Add “Order a pizza” as something new?
 	Added the task Order a pizza.
@@ -1277,7 +1279,7 @@ that's funny
 are you listening
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 who are you
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 stop talking
 	Okay.
 can you hear me now

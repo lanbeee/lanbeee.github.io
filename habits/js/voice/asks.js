@@ -8,6 +8,8 @@ const TIME=`(?:(?:on |for |this |in the )?(?:${DAY}|${PART}|week|weekend|tonight
 const GAP='(?:window|break|gap|slot|opening|opportunity|block|stretch|chunk|pocket|time|moment)';
 // Said around a question without changing it.
 const AROUND=/(?: (?:again|exactly|anyway|by any chance|at the moment|as of now|do you know|remind me|for me|please|thanks|if you know))+$/i;
+const BUSY="(?:i(?:'m| am|'ll be| will be)(?: going to be)? (?:busy|not free|unavailable|not available|booked|occupied|tied up)|(?:block|reserve)(?: off| out)?(?: (?:some |the |my )?time)?)";
+const HOUR='((?:at )?(?:\\d{1,2}(?::\\d\\d)?(?: ?[ap]m)?|noon|midnight))', FROM=`(?:from |between )?${HOUR} (?:to|until|till|and|-) ${HOUR}`, EACH='(?:mon|tues|wednes|thurs|fri|satur|sun)days|weekdays|weekends|every ?day';
 const ROWS=[
   [/^(when|where|what time|how long) (?:it|that|this) (is|was)$/,(all,ask,verb)=>`${ask} ${verb} it`],
   [/^how long (?:each|every) time$/,()=>'how long is it'],
@@ -15,6 +17,10 @@ const ROWS=[
   [/^(when|where|what time|how long|how much(?: free)? time|how many \w+|what) (i|we) (am|are|can|should|have to|need to) (.+)$/,(all,ask,who,verb,rest)=>/ to$/.test(verb) ? `${ask} do ${who} ${verb} ${rest}` : `${ask} ${verb} ${who} ${rest}`],
   [/^what (?:have )?i (?:have )?(?:finished|did|completed|done|got done)((?: .+)?)$/,(all,when)=>'what did i finish'+(when || ' today')],
   [/^(is|was) (.+?) (?:finish|complete|finished)(?: or not| yet| already)?$/,(all,verb,name)=>/^(?:it|that|this|everything|all)$/.test(name) ? null : `is ${name} done`],
+  // "I'm busy tomorrow from 3 to 4" is an event, "on Fridays from 1 to 2" a busy time.
+  [new RegExp(`^${BUSY}(?: on| for)? (${DAY}) ${FROM}$`),(all,day,a,b)=>`add an event called busy ${day} from ${a} to ${b}`],
+  [new RegExp(`^${BUSY} ${FROM}(?: on)? (${DAY})$`),(all,a,b,day)=>`add an event called busy ${day} from ${a} to ${b}`],
+  [new RegExp(`^${BUSY}(?: on| every)? (${EACH}) ${FROM}$`),(all,days,a,b)=>`i'm busy from ${a} to ${b} ${/day$/.test(days) ? 'every day' : 'on '+days}`],
   // Free time
   [new RegExp(`^(?:when(?:'s| is| will)|what(?:'s| is)) (?:the |my )?next (?:free |open |available )?${GAP}(?: today| be| i have)?$`),()=>'when is my next free time'],
   [new RegExp(`^(?:what(?:'s| is)|when(?:'s| is)|how long is|do i have) (?:the |my |a )?(?:longest|biggest|largest|best|big|long) (?:free |open |uninterrupted )?${GAP}(?: of)?(?: free| open| uninterrupted)?(?: time)?(?: (?:that )?(?:i've got|i have|i got|do i have))?(?: (${TIME}))?$`),(all,when)=>'when am i free '+(when || 'today')],
@@ -26,9 +32,12 @@ const ROWS=[
   [new RegExp(`^(?:can you )?(?:run|walk|take|talk|go) (?:me )?(?:through|over) (?:the |my )?(.+?)(?:'s)?(?: (?:schedule|agenda|plan|plans|day|calendar|list))?$`),(all,when)=>new RegExp(`^${TIME}$`).test(when) ? "what's on "+when : /^(?:day|schedule|agenda|plan|plans|calendar|list)$/.test(when) ? "what's on today" : null],
   [new RegExp(`^what(?:'s| is)? (?:do i (?:need|have) to|must i|should i|to) (?:get in|hand in|turn in|get done|finish|have done|submit|be done)(?: by)? (?:the end of )?(${DAY}|this week)$`),(all,when)=>"what's due "+when],
   [/^(?:what|which)(?: one| task| thing| item)?(?:'s| is| are)? (?:the |my )?(?:most overdue|latest|oldest|furthest behind|late|past due|behind)(?: one| task| thing| item)?(?: (?:right )?now)?$|^how many (?:things|items|ones)(?: are| do i have| that are)* (?:past due|late|overdue|behind)(?: (?:right )?now)?$|^(?:what|anything|is anything)(?:'s| is)? (?:past due|late|running late|behind)(?: (?:right )?now)?$/,()=>"what's overdue"],
+  [/^how (?:many days|long)(?: ago)? (?:did i last|did i|has it been since i(?: last)?|is it since i(?: last)?) (.+?)(?: ago)?$/,(all,what)=>/\b(?:spend|sleep|take|work|need)\b/.test(what) || !/\b(?:ago|since|last)\b/.test(all) ? all : 'when did i last '+what],
   [/^what(?:'ve| have)? (?:have )?i (?:checked|ticked|crossed|knocked|marked) (?:off|done|out)(?: so far)?(?: (today|this week|yesterday))?$/,(all,when)=>'what did i do '+(when || 'today')],
   [/^(?:what(?:'s| is| are)|which (?:one|task|thing) is) (?:the |my )?(?:most important|top|main|biggest|highest)(?: priority| priorities| thing| things| task| tasks| item| items| one)*(?: (?:for |to do )?(?:today|right now|now))?$|^what are my priorities(?: today| for today)?$|^what(?:'s| is) important(?: today)?$/,()=>'show my high priority tasks'],
   [/^how (?:urgent|important) (?:is|are) (.+)$/,(all,name)=>"what's the priority of "+name],
+  [/^(?:what|which)(?: one| task| thing| item)? should i (?:focus on|work on|tackle|start with|begin with|do first|prioriti[sz]e)(?: (?:first|now|next|right now))?$/,()=>'what should i do now'],
+  [/^(?:is there |are there |do i have |have i got )?any(?:thing| items?| tasks?| things?)?(?: that(?:'s| is| are))? (urgent|important|critical|high priority)$/,(all,level)=>"what's "+level],
   // The sky, opening hours and the way
   [new RegExp(`^(?:how(?:'s| is)|what(?:'s| is)) (${TIME}) (?:looking|look|like|looking like)(?: like)?,? weather[ -]?wise$|^weather[ -]?wise,? how(?:'s| is) (${TIME})(?: looking)?$`),(all,a,b)=>"what's the weather "+(a || b)],
   [/^how (early|late) (?:does|do|is|will) (?:the |my )?(.+?) (?:open|close|stay open|be open)(?: until| till)?(?: (?:on |at )?(weekdays|weekends|the weekend|\w+days?|today|tonight|tomorrow))?$/,(all,which,place,when)=>/week/.test(when || '') ? 'what are the '+place+' hours' : `when does ${place} ${which==='early' ? 'open' : 'close'}${when ? ' '+when : ''}`],

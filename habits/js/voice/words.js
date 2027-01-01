@@ -146,7 +146,7 @@ const HEAD=new RegExp(`^(${WHEN}),?\\s(?:to\\s|that\\s)?(.+)$`,'i');
 const MIDDLE=new RegExp(`^(.+?),?\\s(${WHEN})\\s((?:with|about|and|at|in|for)\\s.+)$`,'i');
 const WHOLE=new RegExp(`^${WHEN}$`,'i');
 const NUMBERS={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
-export const phrases={CLOCK_ANY,CLOCK_SURE,DAY,PART,MANY};
+export const phrases={CLOCK_ANY,CLOCK_SURE,DAY,PART,MANY,MONTH};
 // Two days to choose from, or a weekday that is not on that date. Any reader
 // that takes only one of the two would save a day nobody meant.
 const DATED=new RegExp(`\\b(${WEEKDAY}),? (?:the )?(\\d{1,2}(?:st|nd|rd|th)|${ORDINAL})(?= |$)`,'i');

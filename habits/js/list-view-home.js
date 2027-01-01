@@ -2493,7 +2493,7 @@ function shouldDismissSearchFromTap(target){
   // Close/clear controls handle their own clicks — don't double-fire dismiss
   // here or the follow-up click reopens search (toggle sees it already closed).
   if(target.closest('#habit-search,#clear-search,#open-search,#bar-open-search'))return false;
-  if(target.closest('.sheet-wrap.open,.home-search-action'))return false;
+  if(target.closest('.sheet-wrap.open,.home-search-action,#voice-panel'))return false;
   if(searchQuery.trim() && target.closest('.swipe-row,.ting-card,.swipe-actions'))return false;
   return true;
 }
