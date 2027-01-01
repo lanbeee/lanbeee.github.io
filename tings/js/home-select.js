@@ -83,6 +83,8 @@ function syncHomeSelectBar(){
     aiBtn.hidden = !homeSelectAssistantAvailable();
     aiBtn.disabled = count === 0;
   }
+  const voiceBtn = $('home-select-voice');
+  if(voiceBtn)voiceBtn.disabled = count === 0;
   const editBtn = $('home-select-edit');
   if(editBtn){
     editBtn.disabled = count === 0;
@@ -120,6 +122,7 @@ function syncHomeSelectDom(){
 }
 
 function homeSelectEnter(initialHid){
+  if(window.tingsVoice?.tap(initialHid))return false;
   if(typeof isMinimalMode === 'function' && isMinimalMode())return false;
   const data = typeof load === 'function' ? load() : [];
   const item = initialHid ? data.find(h=>h && h.hid === initialHid) : null;

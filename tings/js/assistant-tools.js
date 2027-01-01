@@ -2259,7 +2259,7 @@ function assistantFilterCollectedRows(rows, spec){
     if(kind !== 'all' && row.type !== kind)return false;
     if(status === 'done' && !row.done)return false;
     if(status === 'open' && row.done)return false;
-    if(status === 'overdue' && !(row.overdue || row.status === 'overdue' || Number(row.overdueDays) > 0))return false;
+    if(status === 'overdue' && (row.done || !(row.overdue || row.status === 'overdue' || Number(row.overdueDays) > 0)))return false;
     if(search && !String(row.haystack || '').includes(search))return false;
     return true;
   });

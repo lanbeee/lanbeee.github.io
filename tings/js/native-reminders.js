@@ -1495,18 +1495,33 @@ function nativeDefaultLead(defaults,key){
   return key === 'events' ? 15 : 0;
 }
 
-function nativeNewItemReminder(h,defaults){
-  const event = isLocalAppointment(h);
-  if(!event && (h.type === 'zero' || (h.priority !== 0 && h.priority !== 1)))return null;
-  const key = event ? 'events' : h.type === 'task' ? 'tasks' : 'habits';
-  const lead = nativeDefaultLead(defaults,key);
-  if(lead === 'off')return null;
-  if(key === 'tasks' && Number.isFinite(h.dueDate) && !Number.isFinite(h.eventTime)){
+// "At 6 PM" is an exact time, or hours that leave no real choice.
+function nativeHasSetTime(h){
+  return Number.isFinite(h.eventTime) || h.allowedTimeFixedStart === true && Number.isFinite(h.allowedTimeStart) || Number.isFinite(h.allowedTimeStart) && Number.isFinite(h.allowedTimeEnd)
+    && h.allowedTimeEnd > h.allowedTimeStart && h.allowedTimeEnd - h.allowedTimeStart <= Math.max(60,h.durationMinutes || 0);
+}
+// Events, and whatever has a set time or a due date, remind from the start. So do
+// P0 and P1 items. The rest would only be noise. The add screen, adding several at
+// once, the voice assistant and Siri all use this rule. `asked` is somebody who
+// said "remind me", which counts for every item.
+function nativeNewItemReminder(h,defaults,{asked = false,alarm = false} = {}){
+  const event = isLocalAppointment(h), timed = nativeHasSetTime(h), due = h.type === 'task' && Number.isFinite(h.dueDate);
+  if(!event && (h.type === 'zero' || !asked && !timed && !due && h.priority !== 0 && h.priority !== 1))return null;
+  const key = event ? 'events' : h.type === 'task' ? 'tasks' : 'habits', mode = alarm ? 'alarm' : 'notification';
+  let lead = nativeDefaultLead(defaults,key);
+  if(lead === 'off'){
+    if(!asked)return null;
+    lead = nativeDefaultLead({},key);
+  }
+  if(!event && due && !timed){
     // Avoid an immediate burst for a batch saved after 9 AM.
     const morning = new Date(h.dueDate).setHours(9,0,0,0);
-    if(morning > Date.now())return {due:'notification',dueDaysBefore:0,dueMinute:540};
+    if(morning > Date.now())return {due:mode,dueDaysBefore:0,dueMinute:540};
   }
-  return lead ? {start:'notification',startLeadMinutes:lead} : {start:'notification'};
+  // An event that is closer than the usual lead still gets its reminder.
+  const start = event && h.appointment.repeat === 'once' ? appointmentOccurrence(h,h.appointment.startDate)?.start : null;
+  if(start && start - lead*60000 <= Date.now())lead = 0;
+  return lead ? {start:mode,startLeadMinutes:lead} : {start:mode};
 }
 
 async function nativeApplyNewItemReminders(items){
@@ -1570,10 +1585,10 @@ function initNativeReminderDefaults(){
   group.id = 'native-reminder-defaults';
   group.className = 'settings-grid';
   group.innerHTML = typeof uiSettingsHelpHtml === 'function'
-    ? uiSettingsHelpHtml({id:'native-reminder-defaults-help',title:'notifications on this phone',body:'<p>Tasks with only a due date use 9 AM that day if it’s still ahead. You can change reminders on each item.</p>'})
+    ? uiSettingsHelpHtml({id:'native-reminder-defaults-help',title:'notifications on this phone',body:'<p>Tasks get a reminder when they have a time or a due date, and habits when they have a set time. P0 and P1 items always get one.</p><p>Tasks with only a due date use 9 AM that day if it’s still ahead. You can change reminders on each item.</p>'})
     : '<span class="settings-sublabel">notifications on this phone</span>';
   const defaults = nativeReminderPreferences().newItemDefaults;
-  for(const [key,label] of [['events','events'],['tasks','P0 and P1 tasks'],['habits','P0 and P1 habits']]){
+  for(const [key,label] of [['events','events'],['tasks','tasks'],['habits','habits']]){
     const row = document.createElement('div');
     row.className = 'native-default-timing';
     const title = document.createElement('label');

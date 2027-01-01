@@ -279,6 +279,7 @@ body.home-select-mode .swipe-row.is-home-selected .ting-card{
   box-shadow:0 0 0 1px color-mix(in srgb,var(--teal-icon,var(--accent,#4a9d8e)) 35%,transparent);
 }
 
+/* Takes the bottom bar's place while items are being picked, in the same shape. */
 .home-select-bar{
   position:fixed;
   left:50%;
@@ -286,15 +287,16 @@ body.home-select-mode .swipe-row.is-home-selected .ting-card{
   bottom:auto;
   transform:translate(-50%,-100%);
   z-index:55;
-  display:flex;align-items:center;gap:6px;
-  width:max-content;max-width:calc(100vw - 20px);
-  padding:6px 8px;
-  background:var(--glass-bg,var(--bg));
-  border:1px solid var(--border);
-  border-radius:22px;
-  box-shadow:var(--floating-shadow,0 8px 28px rgba(0,0,0,0.18));
+  display:flex;align-items:center;gap:4px;
+  box-sizing:border-box;width:max-content;max-width:calc(100vw - 20px);
+  padding:6px;
+  background:var(--home-nav-bg);
+  border-radius:30px;
+  box-shadow:var(--home-nav-shadow);
+  transition:opacity 0.16s ease,translate 0.22s var(--ease-snappy),display 0.16s allow-discrete;
 }
-.home-select-bar[hidden]{display:none;}
+.home-select-bar[hidden]{display:none;opacity:0;translate:0 10px;pointer-events:none;}
+@starting-style{.home-select-bar:not([hidden]){opacity:0;translate:0 10px;}}
 body:is([data-pane-count="2"],[data-pane-count="3"]) .home-select-bar{
   position:sticky;
   left:auto;top:auto;bottom:16px;
@@ -305,35 +307,28 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .home-select-bar{
 body.fullpage-open .home-select-bar{
   pointer-events:none;opacity:0;visibility:hidden;
 }
-.home-select-bar .home-select-cancel{
-  flex:0 0 40px;width:40px;height:40px;min-height:40px;
-  border-radius:14px;background:transparent;border-color:transparent;box-shadow:none;
-}
+.home-select-bar .icon-btn{flex:0 0 44px;width:44px;height:48px;border-radius:24px;}
+.home-select-bar .btn-pair{border-radius:24px;}
 .home-select-count{
-  font-size:0.86rem;font-weight:600;color:var(--text);
-  white-space:nowrap;padding:0 2px;
+  flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  font-size:0.86rem;font-weight:600;color:var(--text);white-space:nowrap;
 }
 .home-select-bar .home-select-all{
-  min-height:38px;padding:4px 8px;font-size:0.82rem;white-space:nowrap;
+  flex:0 0 auto;min-height:44px;min-width:44px;padding:4px 10px;background:transparent;font-size:0.82rem;white-space:nowrap;
 }
-.home-select-action{
-  display:inline-flex;align-items:center;gap:5px;
-  min-height:40px;padding:0 13px;border-radius:15px;
-  border:1px solid var(--border);
-  background:var(--bg2,var(--bg));color:var(--text);
-  font-size:0.84rem;font-weight:600;white-space:nowrap;cursor:pointer;
+.home-select-edit{
+  flex:0 0 auto;min-height:48px;padding:0 18px;border:0;border-radius:24px;
+  background:var(--teal-icon);color:var(--teal-bg);
+  font:inherit;font-size:0.9rem;font-weight:600;white-space:nowrap;cursor:pointer;
 }
-.home-select-action[hidden]{display:none;}
-.home-select-action:disabled{opacity:0.42;cursor:default;}
-.home-select-action.home-select-ai{
-  border-color:color-mix(in srgb,var(--teal-icon,var(--accent,#4a9d8e)) 45%,var(--border));
-  background:color-mix(in srgb,var(--teal-icon,var(--accent,#4a9d8e)) 14%,var(--bg));
-  color:var(--teal-text,var(--text));
-}
-.home-select-action.home-select-edit{
-  border-color:var(--teal-icon,var(--accent,#4a9d8e));
-  background:var(--teal-icon,var(--accent,#4a9d8e));
-  color:var(--teal-bg,#fff);
+.home-select-edit:active{transform:scale(0.97);}
+.home-select-bar button:disabled{opacity:0.42;cursor:default;}
+@media (max-width:374px){
+  .home-select-bar{gap:0;max-width:calc(100vw - 12px);}
+  .home-select-bar .icon-btn{flex-basis:40px;width:40px;}
+  .home-select-count{font-size:0.8rem;}
+  .home-select-bar .home-select-all{padding:4px 5px;}
+  .home-select-bar .home-select-edit{padding:0 12px;}
 }
 
 /* ── Bulk Edit Step 2: summary strip, Manual | Ask AI switch, embedded AI ─ */

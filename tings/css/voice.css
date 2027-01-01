@@ -1,0 +1,116 @@
+/* The voice panel (js/voice/panel.js): docked at the bottom so the list above
+   stays visible and its cards can be tapped. */
+.voice-panel{
+  --voice-floor:min(100%,var(--keyboard-viewport-bottom,100dvh));
+  position:fixed;left:50%;z-index:180;
+  top:calc(var(--voice-floor) - 10px - var(--keyboard-dock-safe-bottom,var(--content-safe-bottom,0px)));
+  transform:translate(-50%,-100%);
+  display:flex;flex-direction:column;gap:12px;
+  width:min(calc(100vw - 20px),460px);box-sizing:border-box;
+  max-height:min(calc(var(--voice-floor) - 20px - var(--content-safe-top,0px)),max(62dvh,300px));
+  padding:16px;border-radius:28px;
+  background:var(--home-nav-bg,var(--bg));color:var(--text);
+  box-shadow:var(--home-nav-shadow,var(--floating-shadow));
+}
+.voice-panel[hidden],.voice-panel [hidden]{display:none;}
+body:is([data-pane-count="2"],[data-pane-count="3"]) .voice-panel{
+  left:auto;right:20px;width:400px;transform:translateY(-100%);
+}
+.voice-panel>*{flex:0 0 auto;}
+.voice-panel>.voice-talk{flex:1 1 auto;min-height:28px;overflow-y:auto;overscroll-behavior:contain;}
+.voice-talk>*{margin:0;line-height:1.4;overflow-wrap:anywhere;transition-property:none;}
+.voice-heard:empty{display:none;}
+.voice-heard{margin-bottom:6px;font-size:0.94rem;color:var(--text2,var(--text));}
+.voice-heard::before{content:'“';}
+.voice-heard::after{content:'”';}
+/* What does not fit yet is cut off at the top, so the controls never move. */
+.voice-panel.is-gliding{justify-content:flex-end;overflow:hidden;}
+.voice-panel.is-gliding>*{overflow-y:hidden;}
+.voice-answer,.is-hearing .voice-heard{font-size:1.14rem;font-weight:600;color:var(--text);}
+.voice-answer{white-space:pre-line;}
+/* While someone talks, their words take the place of the last answer. */
+.is-hearing .voice-heard:not(:empty)+.voice-answer,.is-hearing .voice-choices{display:none;}
+.is-hearing .voice-heard::before,.is-hearing .voice-heard::after{content:none;}
+.voice-picked,.voice-choices{display:flex;flex-wrap:wrap;gap:8px;}
+/* The answers never leave the screen, however long the text above is. */
+.voice-panel>.voice-choices{flex:0 1 auto;min-height:52px;margin:-4px;padding:4px;overflow-y:auto;}
+.voice-chip,.voice-choice{
+  display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:44px;box-sizing:border-box;
+  padding:6px 14px;border:0;border-radius:16px;
+  font:inherit;font-size:0.94rem;font-weight:600;text-align:left;cursor:pointer;touch-action:manipulation;
+  background:var(--home-nav-btn-bg,var(--bg2));color:var(--text);
+}
+.voice-chip{background:var(--teal-bg);color:var(--teal-text);}
+.voice-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.voice-chip i{font-size:16px;flex:0 0 auto;}
+.voice-choice i{font-size:20px;}
+.voice-chip:not(.is-clear),.voice-choice{animation:voice-item 0.2s var(--ease-snappy,ease-out);}
+@keyframes voice-item{from{opacity:0;translate:0 6px;}}
+.voice-chip.is-more{cursor:default;}
+.voice-chip.is-clear{position:sticky;right:-4px;border-radius:0;background:var(--home-nav-bg,var(--bg));color:var(--text);}
+.voice-chip.is-clear::before{content:'';position:absolute;right:100%;top:0;bottom:0;width:20px;pointer-events:none;background:linear-gradient(to left,var(--home-nav-bg,var(--bg)),transparent);}
+/* One line each, so the cards above stay in reach. */
+.voice-picked,.voice-choices.is-examples{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:-4px;padding:4px;}
+.voice-picked::-webkit-scrollbar,.voice-choices.is-examples::-webkit-scrollbar{display:none;}
+:is(.voice-picked,.voice-choices.is-examples)>*{flex:0 0 auto;}
+.voice-picked>.voice-chip{max-width:min(75%,260px);}
+.voice-choice{overflow-wrap:anywhere;}
+.voice-choice.is-main{background:var(--teal-icon);color:var(--teal-bg);}
+.voice-controls{display:flex;align-items:center;gap:10px;}
+.voice-btn{flex:0 0 52px;width:52px;height:52px;min-width:52px;border-radius:20px;background:var(--home-nav-btn-bg,var(--bg2));border-color:transparent;box-shadow:none;}
+.voice-mic{
+  position:relative;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:clamp(4px,2vw,10px);height:56px;min-width:52px;padding:0 10px;
+  border:0;border-radius:22px;background:var(--teal-icon);color:var(--teal-bg);font:inherit;font-size:min(1.06rem,5.4vmin);font-weight:650;white-space:nowrap;cursor:pointer;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform 0.12s,opacity 0.16s;
+}
+.voice-mic i{font-size:24px;}
+.voice-mic::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;}
+.voice-panel[data-state="listening"] .voice-mic::after{animation:voice-listening 1.6s ease-out infinite;}
+.voice-panel:is([data-state="starting"],[data-state="working"]) .voice-mic{opacity:0.75;}
+@keyframes voice-listening{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--teal-icon) 55%,transparent);}to{box-shadow:0 0 0 12px color-mix(in srgb,var(--teal-icon) 0%,transparent);}}
+:is(.voice-mic,.voice-choice,.voice-chip:not(.is-more)):active{transform:scale(0.97);}
+/* Typing: the box takes the row, and the microphone makes way for Send. */
+.voice-form{flex:1 1 auto;min-width:0;display:flex;gap:8px;}
+.voice-form .voice-input{
+  flex:1 1 auto;min-width:0;width:100%;height:52px;box-sizing:border-box;margin:0;padding:0 14px;
+  border:1px solid var(--border);border-radius:20px;background:var(--field-bg,var(--bg));color:var(--text);
+  font:inherit;font-size:16px;
+}
+.voice-send{background:var(--teal-icon);color:var(--teal-bg);}
+.voice-panel.is-typing .voice-keyboard,.voice-panel.is-typing .voice-mic span,
+.voice-panel.no-mic .voice-mic,.voice-panel.is-typing:has(.voice-input:not(:placeholder-shown)) .voice-mic,
+.voice-panel:not(.no-mic) .voice-input:placeholder-shown~.voice-send{display:none;}
+.voice-panel.is-typing .voice-mic{flex:0 0 52px;width:52px;height:52px;padding:0;border-radius:20px;}
+.voice-panel :is(button,input):focus-visible{outline:3px solid var(--teal-icon);outline-offset:2px;}
+/* A phone on its side: the panel sits next to the list instead of on it. */
+@media (max-height:480px) and (min-width:560px){
+  body .voice-panel,body:is([data-pane-count="2"],[data-pane-count="3"]) .voice-panel{
+    left:auto;right:calc(10px + env(safe-area-inset-right,0px));width:clamp(300px,42vw,400px);transform:translateY(-100%);
+    gap:10px;padding:12px;max-height:calc(var(--voice-floor) - 20px);
+  }
+  body.voice-open[data-pane-count="1"] .app{max-width:none;}
+  body.voice-open[data-pane-count="1"] .pane-list{padding-right:calc(clamp(300px,42vw,400px) + 24px + env(safe-area-inset-right,0px));}
+  /* With the keyboard up there is room for the answer and the box only. */
+  .voice-panel.is-typing :is(.voice-picked,.voice-heard){display:none;}
+}
+@media (prefers-reduced-motion:reduce){
+  .voice-panel[data-state="listening"] .voice-mic::after{animation:none;box-shadow:0 0 0 6px color-mix(in srgb,var(--teal-icon) 40%,transparent);}
+}
+
+body.voice-open :is(.bottom-nav,.home-select-bar){pointer-events:none;opacity:0;visibility:hidden;}
+body.voice-open .swipe-row .ting-card{transition:background-color 0.16s ease,box-shadow 0.16s ease;}
+body.voice-open .pane-list{padding-bottom:calc(var(--voice-height,0px) + 24px);}
+body.voice-open[data-pane-count="1"] .pane-list,html:has(body.voice-open[data-pane-count="1"]){scroll-padding:80px 0 calc(var(--voice-height,0px) + 20px);}
+@media (max-height:480px) and (min-width:560px){body.voice-open[data-pane-count="1"] .pane-list,html:has(body.voice-open[data-pane-count="1"]){scroll-padding-bottom:0;}}
+body.voice-open :is(#toast,#action-toast){bottom:calc(var(--voice-height,0px) + 24px + var(--content-safe-bottom,0px));}
+.swipe-row.is-voice-picked .ting-card{
+  /* Inside the card: its row clips anything outside. */
+  box-shadow:inset 0 0 0 3px var(--teal-icon);
+  background:color-mix(in srgb,var(--teal-icon) 13%,var(--card-bg,var(--bg)));
+}
+@media (max-width:374px){
+  .voice-panel{padding:12px;}
+  .voice-controls{gap:8px;}
+}
+/* A page opened by voice can still be scrolled past the panel. */
+body.voice-open .sheet-wrap.open .sheet{padding-bottom:calc(var(--voice-height,0px) + 24px);}

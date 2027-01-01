@@ -626,6 +626,8 @@ function setupCardTap(row,realIdx){
       if(row.dataset.hid)homeSelectToggle(row.dataset.hid);
       return;
     }
+    // While the voice panel is open a tap picks the item to talk about.
+    if(window.tingsVoice?.tap(row.dataset.hid))return;
     const target = e && e.target;
     const weatherInfo = target && target.closest && target.closest('[data-weather-info]');
     if(weatherInfo){
