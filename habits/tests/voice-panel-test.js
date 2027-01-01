@@ -83,10 +83,9 @@ const tests = {
     await page.click('#open-voice');
     await hear(page, "what's on the docket for tomorrow");
     await said(page, 'not sure what you mean by “docket”.*Did you mean');
-    assert.deepEqual(await choices(page), ['What’s on tomorrow?', 'When am I free tomorrow?']);
+    assert.deepEqual(await choices(page), ['What’s on tomorrow?', 'When am I free tomorrow?', 'None of these']);
     await page.click('.voice-choice');
     await said(page, '^Tomorrow: ');
-    await page.click('.voice-mic');
     await hear(page, 'bump the dentist somehow');
     await said(page, '^Dentist, Friday at 3 PM. I didn’t catch the change');
     assert.deepEqual(await chips(page), ['Dentist']);
@@ -96,6 +95,93 @@ const tests = {
     await hear(page, "no that's wrong");
     await said(page, 'Sorry. I undid that');
     assert.equal(await page.evaluate(() => load().find(h => h.hid === 'dentist').appointment.startDate), '2026-03-06');
+    return page;
+  },
+  // Not sure: the closest things to tap. Nothing changes before a tap or a "yes".
+  async 'choices when it is not sure'(browser){
+    const page = await start(browser, { viewport:{ width:320, height:640 } }), minutes = () => page.evaluate(() => load().find(h => h.hid === 'standup').durationMinutes);
+    await page.click('#open-voice');
+    await hear(page, 'the stand up is 20 minutes not 15 fix it');
+    await said(page, '^I’m not sure what you mean\\. Did you mean this');
+    assert.deepEqual(await choices(page), ['Set Team standup to 20 minutes', 'None of these']);
+    assert.equal(await minutes(), 15);
+    await fits(page, 'the choices at 320 px');
+    await page.click('.voice-choice:last-child');
+    await said(page, '^Okay, nothing changed');
+    assert.equal(await minutes(), 15);
+    // By voice: "the first one". It listens again after the tap, because it was
+    // spoken to before.
+    await hear(page, 'remove the vacume');
+    await said(page, '^I couldn’t find “vacume”');
+    await hear(page, 'the first one');
+    await said(page, '^Delete Vacuum');
+    await hear(page, 'no');
+    await said(page, 'nothing changed');
+    assert.ok(await page.evaluate(() => load().some(h => h.hid === 'vacuum')));
+    // Another request simply replaces the question.
+    await hear(page, 'cancel the pay rnt');
+    await hear(page, 'when is the dentist');
+    await said(page, '^Dentist is Friday at 3 PM');
+    // A remark to somebody in the room gets no buttons.
+    await hear(page, 'honey can you close the window');
+    await said(page, '^(?:I didn’t catch|Try asking)');
+    assert.ok(!(await choices(page)).includes('None of these'));
+    return page;
+  },
+  // It did the wrong thing: said, or tapped. One undo takes it all back.
+  async 'putting the last thing right'(browser){
+    const page = await start(browser, { viewport:{ width:320, height:640 } });
+    const at = hid => page.evaluate(hid => { const a = load().find(h => h.hid === hid).appointment; return a.startDate + ' ' + a.startMinute / 60; }, hid);
+    await page.click('#open-voice');
+    await hear(page, 'move the dentist to monday');
+    await said(page, '^Dentist is now Monday at 3 PM');
+    // Words nobody understands: what could be wrong, to tap.
+    await hear(page, 'no the blah zork');
+    await said(page, '^I didn’t catch that\\. What was wrong');
+    assert.deepEqual(await choices(page), ['Undo it', 'Wrong item', 'Wrong day', 'Wrong time']);
+    assert.equal(await at('dentist'), '2026-03-09 15', 'nothing changes before a tap');
+    await fits(page, 'what was wrong at 320 px');
+    await page.click('.voice-choice:nth-child(2)');
+    await said(page, '^Sorry\\. I undid that\\. Which item did you mean');
+    assert.equal(await at('dentist'), '2026-03-06 15');
+    await hear(page, 'lunch with omar');
+    await said(page, '^Lunch with Omar is now Monday at noon');
+    assert.deepEqual([await at('dentist'), await at('omar')], ['2026-03-06 15', '2026-03-09 12']);
+    await hear(page, 'no friday');
+    await said(page, '^Lunch with Omar is now Friday at noon');
+    await hear(page, 'undo');
+    await said(page, '^Undone');
+    assert.equal(await at('omar'), '2026-03-05 12');
+    // The wrong action, and a new item with the wrong name.
+    await hear(page, 'mark the gym done');
+    await said(page, '^Marked Gym done');
+    await hear(page, 'no i said skip it');
+    await said(page, '^I undid that\\. Snoozed Gym until tomorrow');
+    assert.ok(await page.evaluate(() => { const gym = load().find(h => h.hid === 'gym'); return gym.snoozedUntil && !gym.logs.some(log => dateKey(log) === '2026-03-04'); }));
+    await hear(page, 'add a task called buy stamps');
+    await said(page, '^Added the task Buy stamps');
+    await hear(page, 'that\u2019s the wrong name');
+    await said(page, '^What should it be called');
+    await hear(page, 'buy stands');
+    await said(page, '^Renamed to Buy stands');
+    assert.equal(await page.evaluate(() => load().filter(h => /^Buy sta/.test(h.name)).map(h => h.name).join()), 'Buy stands');
+    return page;
+  },
+  // The items of "what did I miss" are selected, and what to do next is one tap away.
+  async 'what was missed'(browser){
+    const page = await start(browser, { evening:true, viewport:{ width:320, height:640 } });
+    await page.click('#open-voice');
+    await listening(page);
+    await hear(page, 'what did i miss today');
+    await said(page, '^You missed 5 things today: Stretch, Return library books');
+    assert.deepEqual(await choices(page), ['Mark done', 'Do tomorrow']);
+    assert.ok((await chips(page)).includes('Paint the fence'));
+    await fits(page, 'a long answer at 320 px');
+    await page.click('.voice-choice:last-child');
+    await said(page, 'Return library books: set the due date to tomorrow.*every day anyway');
+    await page.locator('.voice-choice', { hasText:'Yes' }).click();
+    await said(page, '^Changed ');
+    assert.equal(await page.evaluate(() => dateKey(load().find(h => h.hid === 'library').dueDate)), '2026-03-05');
     return page;
   },
   // A sentence that broke off is not carried out, and a closed panel does and
@@ -149,7 +235,12 @@ const tests = {
     await said(page, 'Undone');
     assert.equal((await saved(page, 'mom')).due, '2026-03-02');
     assert.equal(await page.locator('.voice-undo').count(), 0);
-    // Tapping while it listens stops it, and nothing is changed.
+    // It goes on listening after a tapped button. Tapping the microphone while it
+    // listens stops it, and nothing is changed.
+    await listening(page);
+    await page.click('.voice-mic');
+    await page.waitForFunction(() => !mic.open());
+    await said(page, '^Undone');
     await page.click('.voice-mic');
     await listening(page);
     await page.click('.voice-mic');
@@ -172,7 +263,6 @@ const tests = {
     assert.ok(await saved(page, 'dentist'), 'nothing is deleted yet');
     await page.click('.voice-choice:nth-child(2)');
     assert.ok(await saved(page, 'dentist'));
-    await page.click('.voice-mic');
     await hear(page, 'delete the dentist');
     await said(page, 'Dentist.*\\?$');
     await page.click('.voice-choice.is-main');
@@ -259,6 +349,31 @@ const tests = {
     await page.waitForTimeout(250);
     assert.equal(await page.evaluate(() => phone.starts), 1);
     assert.equal(await page.locator('.voice-answer').getAttribute('aria-live'), 'polite');
+    return page;
+  },
+
+  // Questions about the phone's calendars, and a way out to the map.
+  async 'calendars and maps'(browser){
+    const page = await start(browser, { outside:true });
+    await page.evaluate(() => {
+      window.synced = 0;
+      window.refreshDeviceCalendars = refreshDeviceCalendars = async () => { synced++; return { ok:true }; };
+      window.TingsNative = { isNative:true, platform:'ios', calendars:{ list:async () => ({ calendars:[{ id:'a', name:'Family' }, { id:'b', name:'Work' }, { id:'c', name:'Birthdays' }] }) } };
+    });
+    await page.click('#open-voice');
+    await hear(page, 'is my calendar connected');
+    await said(page, 'No phone calendar is connected yet');
+    await page.evaluate(() => localStorage.setItem(DEVICE_CALENDARS_KEY, JSON.stringify({ enabled:true, calendarIds:['a', 'b'], updatedAt:Date.now() - 7200000 })));
+    await hear(page, 'what calendars do i have');
+    await said(page, '^Tings shows 2 calendars: Family and Work\\. They were updated .*8 AM');
+    await hear(page, 'sync my calendar');
+    await said(page, '^Done\\. 2 calendars are up to date');
+    assert.equal(await page.evaluate(() => synced), 1);
+    await hear(page, 'how far is the library');
+    await said(page, '^Library is 4\\.3 miles');
+    assert.deepEqual(await page.locator('.voice-choices button').allTextContents(), ['Open in Maps']);
+    await hear(page, 'will it rain tomorrow');
+    await said(page, '^Yes, probably');
     return page;
   },
 

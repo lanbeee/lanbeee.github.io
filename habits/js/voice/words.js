@@ -14,7 +14,7 @@ const PAST={paid:'pay',bought:'buy',went:'go',gone:'go',ran:'run',took:'take',ta
   mom:'mum',mommy:'mum',mummy:'mum',mother:'mum',daddy:'dad',father:'dad',granny:'grandma',grandpa:'granddad',
   television:'tv',telephone:'phone',appt:'appointment'};
 
-function stem(word){
+export function stem(word){
   let s=PAST[word] || word;
   if(s.length>8 && s.endsWith('ation'))s=s.slice(0,-3);
   else if(s.length>4 && s.endsWith('ing'))s=s.slice(0,-3);
@@ -61,6 +61,9 @@ export function matchSpoken(rows,text){
     return {rows:found.map(entry=>entry.row),kind,
       rest:words.filter(word=>!used.has(word) && !DOING.has(word) && !found.some(({name})=>joined(name).includes(word)))};
   };
+  // "Whole foods" is how a place saved as "WholeFoods" is said.
+  const squashed=plainWords(text).filter((word,i)=>i || !/^(?:the|my|our|a|an)$/.test(word)).join(''), glued=rows.filter(row=>plainWords(row.name).join('')===squashed);
+  if(glued.length)return {rows:glued,kind:'same',rest:[]};
   const same=pick('same',name=>joined(name)===one || (name.length===words.length && name.every(word=>bag.has(word))));
   if(same)return same;
   const contains=pick('contains',name=>name.every(word=>bag.has(word)) || (joined(name).length>4 && one.includes(joined(name))));
@@ -123,7 +126,7 @@ const WEEKDAY='(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)';
 const MONTH='(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)';
 const DATE_NUMBER='(?:3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)?';
 const ORDINAL='(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[ -](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|thirtieth|thirty[ -]first)';
-const MANY='(?:\\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty[ -]five|forty|sixty|ninety|a couple of|a few)';
+const MANY='(?:\\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty)[ -]five|twenty|thirty|forty|fifty|sixty|ninety|a couple of|a few)';
 const DAY=`(?:(?:the |this |next )?${WEEKDAY},? (?:the (?:${DATE_NUMBER}|${ORDINAL})|(?:3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)|(?:3[01]|2\\d|1[3-9])|${ORDINAL})(?! ?[ap]m| ?o'|:)|(?:the\\s)?day after tomorrow|today|tomorrow|(?:(?:this|next|this coming|coming)\\s)?${WEEKDAY}(?:\\snext week)?|this weekend|(?:the\\s)?end of (?:the|this|next) (?:week|month)|(?:the\\s)?end of (?:week|month)|next week|next month`
   +`|${MONTH}\\s(?:the\\s)?(?:${DATE_NUMBER}|${ORDINAL})(?:,?\\s\\d{4})?|(?:the\\s)?(?:${DATE_NUMBER}|${ORDINAL})\\s(?:of\\s)?${MONTH}(?:\\s\\d{4})?`
   +`|(?:in\\s)?${MANY}\\s(?:days?|weeks?|months?)(?:\\sfrom (?:now|today))?)`;
@@ -163,7 +166,7 @@ export function dayPart(text){
   return out;
 }
 // "Tomorrow after work" is a time. "Call the bank after work" keeps its words.
-export const dayLife=text=>text.replace(/\b(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day) (?:after|before) (?:work|school|lunch|breakfast|dinner|supper|bed|bedtime)$/i,dayPart);
+export const dayLife=text=>text.replace(/\b(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day) (?:after|before) (?:work|school|lunch|breakfast|dinner|supper|bed|bedtime)(?= for |$)/i,dayPart);
 export const PARTS={morning:[360,720],afternoon:[720,1020],evening:[1020,1320],night:[1200,1440]};
 
 // Keep the capital letters of a title. Only spacing and "5 p.m." change.
@@ -171,12 +174,20 @@ export function tidy(text){
   return String(text || '').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"')
     // The microphone writes "to for PM" for "to 4 PM".
     .replace(/\b(at|to|by|until|till|from|before|after) (to|too|for|won|ate)(?= [ap]\.?\s?m\b)/gi,(all,lead,word)=>lead+' '+{to:2,too:2,for:4,won:1,ate:8}[word.toLowerCase()])
+    .replace(/\bat (to|too|for|won|ate)$/gi,(all,word)=>'at '+{to:2,too:2,for:4,won:1,ate:8}[word.toLowerCase()])
     .replace(/\b(\d{1,2}(?::\d{2})?|[a-z]+)\s([ap])\.?\s?m\b\.?/gi,(all,clock,half)=>
       /^\d/.test(clock) || NUMBERS[clock.toLowerCase()] || /^(?:fifteen|twenty|thirty|forty|fifty)$/i.test(clock) ? clock+' '+half+'m' : all)
     .replace(/\b(\d{1,2}(?::\d{2})?)([ap])\.?m\b\.?/gi,'$1 $2m')
+    // Some recognizers spell these out. "One four minutes" is 14.
+    .replace(/\bone (four|five|six|seven|eight|nine)(?=[ -](?:minutes?|mins?)\b)/gi,(all,ones)=>'1'+NUMBERS[ones.toLowerCase()])
+    .replace(/\b(thir|four|fif|six|seven|eigh|nine)teen(?=[ -](?:minutes?|mins?|hours?)\b)/gi,(all,lead)=>10+['thir','four','fif','six','seven','eigh','nine'].indexOf(lead.toLowerCase())+3)
     // "First thing tomorrow" is tomorrow morning.
     .replace(/(?<!\b(?:the|my|our) )\b(?:first thing (?:in the morning )?(?:on )?(tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|(tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: morning)?,? first thing)(?: in the)?(?: morning)?\b/gi,(all,a,b)=>(a || b)+' morning')
-    .replace(/\bwhats\b/gi,"what's")
+    .replace(/\bhalf pass(?:ed)? (?=\w)/gi,'half past ').replace(/\bwhats\b/gi,"what's").replace(/\b(i)(m|ve)\b/gi,"$1'$2").replace(/\b(do|does|did|is|are|was|were|have|has|could|should|would)nt\b/gi,"$1n't").replace(/\bcant\b/gi,"can't").replace(/\bwont\b/gi,"won't").replace(/\bthats\b/gi,"that's")
+    // "By the end of April" is April 30.
+    .replace(/\bbefore (?=(?:the )?end of )/gi,'by ').replace(new RegExp(`\\b(by|until|till|on|due) (?:the )?end of (${MONTH})\\b`,'gi'),(all,lead,month)=>`${lead} ${month} ${/^f/i.test(month) ? 28 : /^(?:ap|jun|s|n)/i.test(month) ? 30 : 31}`)
+    // "7 in the evening"
+    .replace(/\b(\d{1,2}(?::\d\d)?)(?: o'?clock)? (?:in the (morning|afternoon|evening)|at (night))\b/gi,(all,at,part,night)=>{const hour=parseInt(at,10);return hour<1 || hour>12 || night && (hour<6 || hour===12) || /evening/i.test(part || '') && (hour<4 || hour===12) ? all : at+(/morning/i.test(part || '') ? ' am' : ' pm');})
     .replace(/ (to|until|till) the weekend$/i,' $1 this weekend')
     // "Next week Tuesday" and "Tuesday of next week" are "Tuesday next week".
     .replace(/\bnext week(?:,| on)? ((?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/gi,'$1 next week').replace(/\b((?:mon|tues|wednes|thurs|fri|satur|sun)day) (?:of|in) next week\b/gi,'$1 next week')

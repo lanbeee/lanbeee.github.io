@@ -4,6 +4,7 @@
 // instead of a guess.
 import {isFiller, matchSpoken, phrases, plainWords, readWhen, tidy} from './words.js';
 import {preferOpen, speakable} from './answers.js';
+import {readUndone, undoneItems} from './undone.js';
 
 const NOUNS=[
   [/^(?:habits?|routines?)$/,'habit'],[/^(?:tasks?|to-?dos?|to do|to dos|chores?|errands?|reminders?)$/,'task'],
@@ -140,7 +141,8 @@ function readFilter(text,{now,agenda,topics,places}){
     for(const entry of [...list].sort((a,b)=>b.name.length-a.name.length)){
       const own=plainWords(entry.name).join(' ');
       if(!own)continue;
-      const escaped=own.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      // A place saved as "WholeFoods" is said as two words.
+      const apart=entry.name.replace(/(\p{Ll})(\p{Lu})/gu,'$1 $2').toLowerCase(), escaped=[...new Set([own,apart])].map(name=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|').replace(/^(.*\|.*)$/,'(?:$1)');
       use(new RegExp(` ${lead}(?:the |my )?${escaped}(?:'s)?(?: (?:topic|tag|category|place|label)s?)? `),()=>{add(label,h=>test(h,entry),(label==='place'?'at ':'')+entry.name,label==='place' ? ['location',entry.id] : ['topic',entry.name]);});
     }
   };
@@ -182,8 +184,19 @@ const context=(data,view)=>({now:Date.now(),agenda:view?.agenda,
   places:locationOptions().map(row=>({name:row.name,id:row.id}))});
 const editable=h=>h?.hid && !isDeviceCalendarTask(h);
 
+// "Everything I missed", "the tasks that didn't fit today", "what I didn't finish".
+const UNDONE={missed:'missed items',unplaced:'items without a place',undone:'items not done today'};
+function pickUndone(text,data){
+  const now=Date.now(), read=readUndone(text,now), found=read && undoneItems(read,data,sortSettings,now);
+  if(!found)return null;
+  const hids=found.rows.filter(({h})=>editable(h)).map(row=>row.h.hid);
+  return {hids,filter:{kinds:read.kinds,said:[read.kind],typed:true,all:true,dated:true,on:null,keys:null,past:found.day},label:UNDONE[read.kind].replace('items',plural(hids.length,read.kinds.length===1 ? read.kinds[0] : 'item'))};
+}
+
 // "All high priority tasks except the rent."
 export function pickByFilter(text,data,view){
+  const undone=pickUndone(text,data);
+  if(undone)return undone;
   const [main,...without]=text.split(/,? (?:except(?: for)?|but not|other than|apart from|besides|excluding|minus|not including) /i);
   const from=context(data,view), rows=data.filter(editable);
   let filter=readFilter(main,from);
@@ -200,8 +213,10 @@ export function pickByFilter(text,data,view){
     if(!names?.hids)return null;
     hids=hids.filter(hid=>!names.hids.includes(hid));
   }
-  return {hids,filter,label:filter.sides ? 'items' : describe(filter,hids.length)};
+  return {hids,filter,one:!filter.all && !without.length && ONE.test(main.trim()),label:filter.sides ? 'items' : describe(filter,hids.length)};
 }
+// "The overdue one", "my Friday meeting": said about one item.
+const ONE=/^(?:that|this|the|my)\b.*\b(?:one|thing|task|habit|event|meeting|appointment|chore|errand|item)\b(?! (?:list|types?))/i;
 
 const SURE=new Set(['exact','same']);
 // One name, or several joined with "and". `unsure` means the words were close

@@ -317,8 +317,8 @@ const UI_PRIVACY_BLOCKS = [
   {id:'privacy-assistant-body', label:'Assistant', summary:'Runs on this device after a download you start. There is no Tings cloud model.', body:[
     'The assistant is available by default, but it does nothing until you tap download. That fetches a 36.3 MB model from Hugging Face, which sees a normal file download, not your list. After that your requests are read on this device and are not sent anywhere.',
     'In Settings you can choose your own Ollama or LM Studio server instead, on this computer or a laptop on your Wi-Fi or Tailscale. Tings then sends that server what you type and a short catalog: item names and times, place labels, and weather profile names. It does not send notes, logs, addresses, or coordinates.',
-    'Nothing is saved until you confirm.',
-    ...(UI_NATIVE_APP ? [`Voice typing starts only when you tap the microphone. It uses your phone’s speech recognition, so ${UI_NATIVE_IOS ? 'Apple' : 'your phone’s speech service'} may process the audio.`] : []),
+    'In Ask Tings, nothing is saved until you confirm. The voice panel saves a clear request right away, and Undo takes it back.',
+    `Listening starts only when you tap the microphone. It uses ${UI_NATIVE_APP ? 'your phone’s' : 'this browser’s'} speech recognition, so ${UI_NATIVE_IOS ? 'Apple' : UI_NATIVE_APP ? 'your phone’s speech service' : 'the browser’s maker'} may process the audio. Tings does not keep it.`,
     `A debug switch in Settings (and on the chat) prints parse, tool calls, thinking, and context use in the thread and ${UI_NATIVE_APP ? 'the app’s debug log' : 'this browser’s console'}. That stays on this device.`,
     'Turn it off anytime in Settings. The rest of Tings does not need it.'
   ]},

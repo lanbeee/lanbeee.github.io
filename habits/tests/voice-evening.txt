@@ -1,0 +1,1160 @@
+# The same day at 9 PM: what was missed, what is not done, and what found no place.
+
+# The data is the page of openVoicePage({evening:true}) in tests/helpers/voice-test-helpers.js.
+
+@
+what did i miss today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what did I miss?
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what have i missed
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what have i missed today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what did i miss
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+did i miss anything
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+did i miss anything today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+have i missed anything today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+have i missed something
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+did we miss anything today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what was missed today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what got missed today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what's been missed
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+anything i missed
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+anything missed today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+is there anything i missed today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+was anything missed today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+do i have any missed items
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+missed items
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+show me missed items
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+show missed tasks
+	You missed 2 tasks today: Return library books and Paint the fence. The time for Return library books ended at 6 PM. Call mom is not on today’s plan: there was no room.
+	@ library,fence,mom
+list what i missed today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+tell me what i missed today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+can you tell me what i missed today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what did i skip today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what slipped today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+did anything slip
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what fell through the cracks today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what slipped my mind today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+how many things did i miss today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+which habits did i miss today
+	You missed 3 habits today: Stretch, Eating out and Drink water (3 times). The time for Stretch ended at 11 AM. The time for Drink water ended at 8 PM. Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,eatout,water,gym,read
+which tasks did i miss today
+	You missed 2 tasks today: Return library books and Paint the fence. The time for Return library books ended at 6 PM. Call mom is not on today’s plan: there was no room.
+	@ library,fence,mom
+what tasks were missed today
+	You missed 2 tasks today: Return library books and Paint the fence. The time for Return library books ended at 6 PM. Call mom is not on today’s plan: there was no room.
+	@ library,fence,mom
+what routines did i miss today
+	You missed 3 habits today: Stretch, Eating out and Drink water (3 times). The time for Stretch ended at 11 AM. The time for Drink water ended at 8 PM. Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,eatout,water,gym,read
+did i miss any habits today
+	You missed 3 habits today: Stretch, Eating out and Drink water (3 times). The time for Stretch ended at 11 AM. The time for Drink water ended at 8 PM. Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,eatout,water,gym,read
+did i miss any tasks today
+	You missed 2 tasks today: Return library books and Paint the fence. The time for Return library books ended at 6 PM. Call mom is not on today’s plan: there was no room.
+	@ library,fence,mom
+what health habits did i miss today
+	You missed 2 Health habits today: Stretch and Drink water (3 times). The time for Stretch ended at 11 AM. The time for Drink water ended at 8 PM. Gym is not on today’s plan: there was no room. Gym is now planned for tomorrow.
+	@ stretch,water,gym
+what home tasks did i miss today
+	You missed Paint the fence today.
+	@ fence
+did i miss anything important today
+	You haven’t missed any important things today. 1 important thing is still planned.
+what high priority tasks did i miss today
+	You haven’t missed any important tasks today. 1 important task is still planned.
+what did i miss this morning
+	I can only tell for the whole day. You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+what meetings did i miss today
+	Events have no done mark, so I can’t tell which ones you missed. Ask about tasks or habits.
+	[What’s on today? | When am I free today? | None of these]
+
+@
+what was i not able to complete today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what was i not able to do today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what wasn't i able to finish today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what was i unable to finish today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what couldn't i finish today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what could i not do today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what did i not complete today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what did i not finish today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what didn't i finish today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what didn't i get done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what did i not get done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what did i not get to today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what didn't i get around to today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what haven't i done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what have i not done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what haven't i finished yet
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what did i fail to do today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what did i leave undone today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what did i forget today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+did i forget anything today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+am i forgetting anything
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what's not done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what is still not done
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what's still undone
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what wasn't done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what wasn't completed today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what didn't get done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+things i didn't do today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+stuff that didn't get done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+unfinished items today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what's unfinished today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what is incomplete today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what tasks are incomplete today
+	5 tasks are not done today. Missed: Return library books and Paint the fence. Not on the plan: Call mom. Still planned: Submit expenses now and Finish report at 9:15 PM.
+	@ library,fence,mom,expenses,report
+which tasks did i not finish today
+	5 tasks are not done today. Missed: Return library books and Paint the fence. Not on the plan: Call mom. Still planned: Submit expenses now and Finish report at 9:15 PM.
+	@ library,fence,mom,expenses,report
+which habits did i not do today
+	7 habits are not done today. Missed: Stretch, Eating out and Drink water (3 times). Not on the plan: Gym and Read. Still planned: Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,eatout,water,gym,read,plants,journal
+which chores didn't get done today
+	5 tasks are not done today. Missed: Return library books and Paint the fence. Not on the plan: Call mom. Still planned: Submit expenses now and Finish report at 9:15 PM.
+	@ library,fence,mom,expenses,report
+what's pending today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what's outstanding today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what still needs to be done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what still needs doing
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what do i need to catch up on
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what did i not have time for today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+did i finish everything today
+	Not yet. 12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+did i do everything today
+	Not yet. 12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+did i complete all my tasks today
+	Not yet. 5 tasks are not done today. Missed: Return library books and Paint the fence. Not on the plan: Call mom. Still planned: Submit expenses now and Finish report at 9:15 PM.
+	@ library,fence,mom,expenses,report
+did i do all my habits today
+	Not yet. 7 habits are not done today. Missed: Stretch, Eating out and Drink water (3 times). Not on the plan: Gym and Read. Still planned: Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,eatout,water,gym,read,plants,journal
+have i done everything today
+	Not yet. 12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+is everything done today
+	Not yet. 12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+is everything done for the day
+	Not yet. 12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+are all my tasks done today
+	Not yet. 5 tasks are not done today. Missed: Return library books and Paint the fence. Not on the plan: Call mom. Still planned: Submit expenses now and Finish report at 9:15 PM.
+	@ library,fence,mom,expenses,report
+am i done for today
+	Not yet. 12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+am i all caught up
+	Not yet. 12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+did i get everything done today
+	Not yet. 12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+
+@
+what was not placed on agenda today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what was not placed on the agenda today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what was not placed on my agenda
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what wasn't placed today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what was not planned today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what wasn't scheduled today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what didn't get scheduled today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what did not get placed today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what couldn't be placed today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what could not be scheduled today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what didn't fit today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what did not fit today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what didn't fit on my plan today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what didn't fit in today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what did you not fit in today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what couldn't you fit in today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what didn't make it onto today's plan
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what didn't make it today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what didn't make the cut today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what's not on my agenda today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what is not on today's plan
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what is missing from my agenda
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what's missing from today's plan
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+is anything missing from my agenda
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what was left off the plan today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what got left out today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what did you leave out today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what was dropped from my agenda
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what got dropped today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what did you drop today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what got bumped today
+	From today: Eating out and Gym are now planned for tomorrow. Return library books, Paint the fence, Call mom and Read are still open. Tings tries them again tomorrow.
+	@ eatout,gym,library,fence,mom,read
+what fell off my plan today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what had no room today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what was there no room for today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what was there no time for today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what ran out of time today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what has no slot today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+unplaced items
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+unscheduled tasks
+	There was no room for Call mom today. You also missed Return library books and Paint the fence.
+	@ mom
+what's unscheduled
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+which tasks weren't scheduled today
+	There was no room for Call mom today. You also missed Return library books and Paint the fence.
+	@ mom
+which habits didn't fit today
+	2 habits are not on today’s plan. There was no room for Gym and Read. You also missed Stretch, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ gym,read
+did everything fit today
+	No. 3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+did everything make it onto the plan today
+	No. 3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+does everything fit today
+	No. 3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+is everything on my agenda
+	No. 3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+why didn't everything fit today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+why isn't everything on the plan
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what won't i get to today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+will i get everything done today
+	No. 3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+can i finish everything today
+	No. 3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+do i have enough time for everything today
+	No. 3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+
+@
+what won't fit tomorrow
+	Everything due tomorrow has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+what doesn't fit tomorrow
+	Everything due tomorrow has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+what can't be placed tomorrow
+	Everything due tomorrow has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+what isn't on tomorrow's plan
+	Everything due tomorrow has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+does everything fit tomorrow
+	Yes. Everything due tomorrow has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+will everything fit tomorrow
+	Yes. Everything due tomorrow has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+can i get everything done tomorrow
+	Yes. Everything due tomorrow has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+what won't fit on friday
+	Everything due on Friday has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+does everything fit on friday
+	Yes. Everything due on Friday has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+what didn't fit this week
+	This week there is no room for Call mom (today) and Read (today). Paint the fence and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,read
+what won't fit this week
+	This week there is no room for Call mom (today) and Read (today). Paint the fence and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,read
+does everything fit this week
+	No. This week there is no room for Call mom (today) and Read (today). Paint the fence and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,read
+does everything fit next month
+	I can tell what found no place today or in the next six days.
+what got moved to tomorrow
+	From today: Eating out and Gym are now planned for tomorrow. Return library books, Paint the fence, Call mom and Read are still open. Tings tries them again tomorrow.
+	@ eatout,gym,library,fence,mom,read
+what was moved to tomorrow
+	From today: Eating out and Gym are now planned for tomorrow. Return library books, Paint the fence, Call mom and Read are still open. Tings tries them again tomorrow.
+	@ eatout,gym,library,fence,mom,read
+what got pushed to tomorrow
+	From today: Eating out and Gym are now planned for tomorrow. Return library books, Paint the fence, Call mom and Read are still open. Tings tries them again tomorrow.
+	@ eatout,gym,library,fence,mom,read
+what rolls over to tomorrow
+	From today: Eating out and Gym are now planned for tomorrow. Return library books, Paint the fence, Call mom and Read are still open. Tings tries them again tomorrow.
+	@ eatout,gym,library,fence,mom,read
+what carries over to tomorrow
+	From today: Eating out and Gym are now planned for tomorrow. Return library books, Paint the fence, Call mom and Read are still open. Tings tries them again tomorrow.
+	@ eatout,gym,library,fence,mom,read
+did anything get moved to tomorrow
+	Yes. From today: Eating out and Gym are now planned for tomorrow. Return library books, Paint the fence, Call mom and Read are still open. Tings tries them again tomorrow.
+	@ eatout,gym,library,fence,mom,read
+did you move anything to friday
+	No. Nothing that was due today moved to Friday.
+what was postponed today
+	From today: Eating out and Gym are now planned for tomorrow. Return library books, Paint the fence, Call mom and Read are still open. Tings tries them again tomorrow.
+	@ eatout,gym,library,fence,mom,read
+
+@
+what did i miss yesterday
+	Yesterday you missed Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+what did i not do yesterday
+	Yesterday you did not finish Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+what didn't i finish yesterday
+	Yesterday you did not finish Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+did i miss anything yesterday
+	Yesterday you missed Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+did i finish everything yesterday
+	No. Yesterday you did not finish Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+what did i miss on monday
+	On Monday you missed Meditate, Take vitamins and Call mom.
+	@ meditate,vitamins,mom
+what did i not complete on monday
+	On Monday you did not finish Meditate, Take vitamins and Call mom.
+	@ meditate,vitamins,mom
+what did i miss last friday
+	On Friday you missed Gym (done since), Water plants and Stretch.
+	@ plants,stretch
+what did i miss on sunday
+	I have no plan saved for Sunday, so I can’t tell what was missed.
+what did i miss this week
+	In the last 7 days you missed Gym twice, Water plants twice, Stretch twice, Meditate once, Take vitamins once, Call mom, Submit expenses, Return library books and 3 more. I only have the plan of 3 of those days.
+what have i missed this week
+	In the last 7 days you missed Gym twice, Water plants twice, Stretch twice, Meditate once, Take vitamins once, Call mom, Submit expenses, Return library books and 3 more. I only have the plan of 3 of those days.
+what did i miss last week
+	Last week you missed Gym once (done since), Water plants once and Stretch once. I only have the plan of one of those days.
+what did i miss lately
+	In the last 7 days you missed Gym twice, Water plants twice, Stretch twice, Meditate once, Take vitamins once, Call mom, Submit expenses, Return library books and 3 more. I only have the plan of 3 of those days.
+which habits did i miss this week
+	In the last 7 days you missed Gym twice, Water plants twice, Stretch twice, Meditate once, Take vitamins once, Eating out once and Drink water once. I only have the plan of 3 of those days.
+what tasks did i miss this week
+	In the last 7 days you missed Call mom, Submit expenses, Return library books and Paint the fence. I only have the plan of 3 of those days.
+what did i miss last month
+	I can tell what you missed today, on a day last week, or this week.
+what didn't fit yesterday
+	I only know what found no place from today on. Try “what did I miss yesterday”.
+how was yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Journal. You missed Gym, Submit expenses and Water plants.
+how was my week
+	In the last 7 days you did Pay rent, Buy milk, Stretch, Meditate, Read, Gym, Vacuum, Take vitamins and 2 more. You missed Gym twice, Water plants twice, Stretch twice, Meditate once, Take vitamins once, Call mom, Submit expenses, Return library books and 3 more. I only have the plan of 3 of those days.
+
+@
+did i miss stretch today
+	Yes. The time for Stretch ended at 11 AM. It is planned tomorrow at 6 AM.
+	@ stretch
+did i miss stretch
+	Yes. The time for Stretch ended at 11 AM. It is planned tomorrow at 6 AM.
+	@ stretch
+did i miss the gym today
+	Not yet. There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+did i miss gym yesterday
+	Yes. Gym was on the plan yesterday and is not marked done.
+	@ gym
+did i miss gym on monday
+	Gym was not on the plan on Monday.
+	@ gym
+did i miss my vitamins today
+	No, you’ve done Take vitamins today.
+	@ vitamins
+did i miss vitamins on monday
+	Yes. Take vitamins was on the plan on Monday and is not marked done.
+	@ vitamins
+did i forget to read today
+	Not yet. There was no room for Read today. Tings tries it again tomorrow.
+	@ read
+did i forget my vitamins
+	No, you’ve done Take vitamins today.
+	@ vitamins
+did i skip stretch yesterday
+	No, you did Stretch yesterday.
+	@ stretch
+when did i last miss stretch
+	You last missed Stretch on Friday, February 27.
+	@ stretch
+when did i last miss gym
+	You last missed Gym yesterday.
+	@ gym
+how many times did i miss gym this week
+	You missed Gym twice in the last 7 days.
+	@ gym
+how often did i miss vitamins this week
+	You missed Take vitamins once in the last 7 days.
+	@ vitamins
+how many times did i miss journal this week
+	You haven’t missed Journal in the last 7 days.
+	@ journal
+did i miss the standup today
+	Team standup is an event. Events have no done mark, so I can’t tell.
+	@ standup
+did i miss the swimming lesson today
+	I couldn’t find swimming lesson in Tings. Please say its saved name.
+	[What’s on today? | When am I free today? | None of these]
+why is gym not on today's plan
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+why isn't gym on my agenda today
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+why wasn't gym placed today
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+why didn't gym fit today
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+why did gym not fit
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+why was gym left out today
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+why did you drop gym
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+why did you move gym
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+why isn't call mom scheduled today
+	There was no room for Call mom today. Tings tries it again tomorrow.
+	@ mom
+why isn't stretch on the plan
+	The time for Stretch ended at 11 AM. It is planned tomorrow at 6 AM.
+	@ stretch
+why isn't rent on today's plan
+	Pay rent is done.
+	@ rent
+why isn't renew passport planned
+	Renew passport has no due date, so no day asks for it.
+	@ passport
+why isn't book flights on today's plan
+	Book flights is due Friday, so today does not need it. It is planned Friday at 5 AM.
+	@ flights
+why isn't journal on today's plan
+	Journal is on the plan today at 10:40 PM.
+	@ journal
+why isn't gym on friday
+	Gym is planned tomorrow at 6:17 AM, so Friday does not need it.
+	@ gym
+why isn't gym on tomorrow's plan
+	Gym is on the plan tomorrow at 6:17 AM.
+	@ gym
+why isn't call mom on tomorrow's plan
+	Call mom is still open. Tings tries it again tomorrow.
+	@ mom
+why is paint the fence not planned
+	It is too late today for Paint the fence. Tings tries it again tomorrow.
+	@ fence
+why didn't eating out fit today
+	It is too late today for Eating out. It is planned tomorrow at 5 PM.
+	@ eatout
+why wasn't eating out placed
+	It is too late today for Eating out. It is planned tomorrow at 5 PM.
+	@ eatout
+what happened to gym
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+what happened to eating out today
+	It is too late today for Eating out. It is planned tomorrow at 5 PM.
+	@ eatout
+what happened to drink water
+	The time for Drink water ended at 8 PM. It is planned tomorrow at 8 AM.
+	@ water
+where did gym go
+	There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+did gym fit today
+	No. There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+did eating out make it onto the plan
+	No. It is too late today for Eating out. It is planned tomorrow at 5 PM.
+	@ eatout
+does call mom fit tomorrow
+	No. Call mom is still open. Tings tries it again tomorrow.
+	@ mom
+can i still do stretch today
+	Not planned today. Stretch is planned tomorrow at 6 AM.
+	@ stretch
+is there still time for gym today
+	No. There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+why is the swimming lesson not on today's plan
+	I couldn’t find swimming lesson in Tings. Please say its saved name.
+	[What’s on today? | When am I free today? | None of these]
+
+@
+how was my day
+	You’ve done 4 items today, with 4 left. Call mom, Submit expenses, Gym, Water plants and Eating out are overdue.
+how did today go
+	You’ve done 4 items today, with 4 left. Call mom, Submit expenses, Gym, Water plants and Eating out are overdue.
+how did i do today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+did i have a productive day
+	You’ve done 4 items today, with 4 left. Call mom, Submit expenses, Gym, Water plants and Eating out are overdue.
+what happened today
+	You’ve done 4 items today, with 4 left. Call mom, Submit expenses, Gym, Water plants and Eating out are overdue.
+what did i get done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+
+# Changes to what is in such a list.
+
+@
+move everything i missed to tomorrow
+	? Change all 6 items? Return library books: set the due date to tomorrow; Paint the fence: set the due date to tomorrow; Eating out: Plan Eating out tomorrow; and 3 more. Stretch and Drink water come back every day anyway.
+	Changed all 6 items.
+	* mom: due=2026-03-05
+	* read: logs=2026-03-02,plan 2026-03-05
+	* gym: logs=2026-02-28,plan 2026-03-05
+	* eatout: logs=2026-02-24,plan 2026-03-05
+	* fence: due=2026-03-05
+	* library: due=2026-03-05
+	@ library,fence,eatout,mom,gym,read
+move what i missed to tomorrow
+	? Change all 6 items? Return library books: set the due date to tomorrow; Paint the fence: set the due date to tomorrow; Eating out: Plan Eating out tomorrow; and 3 more. Stretch and Drink water come back every day anyway.
+	Changed all 6 items.
+	* mom: due=2026-03-05
+	* read: logs=2026-03-02,plan 2026-03-05
+	* gym: logs=2026-02-28,plan 2026-03-05
+	* eatout: logs=2026-02-24,plan 2026-03-05
+	* fence: due=2026-03-05
+	* library: due=2026-03-05
+	@ library,fence,eatout,mom,gym,read
+move what i didn't finish to tomorrow
+	? Change all 9 items? Return library books: set the due date to tomorrow; Paint the fence: set the due date to tomorrow; Eating out: Plan Eating out tomorrow; and 6 more. Stretch, Drink water and Journal come back every day anyway.
+	Changed all 9 items.
+	* mom: due=2026-03-05
+	* report: due=2026-03-05
+	* expenses: due=2026-03-05
+	* read: logs=2026-03-02,plan 2026-03-05
+	* gym: logs=2026-02-28,plan 2026-03-05
+	* plants: logs=2026-02-23,plan 2026-03-05
+	* eatout: logs=2026-02-24,plan 2026-03-05
+	* fence: due=2026-03-05
+	* library: due=2026-03-05
+	@ library,fence,eatout,mom,gym,read,expenses,report,plants
+move everything that didn't fit to tomorrow
+	? Change all 3 items? Call mom: set the due date to tomorrow; Gym: Plan Gym tomorrow; Read: Plan Read tomorrow.
+	Changed all 3 items.
+	* mom: due=2026-03-05
+	* read: logs=2026-03-02,plan 2026-03-05
+	* gym: logs=2026-02-28,plan 2026-03-05
+	@ mom,gym,read
+move what didn't fit to friday
+	? Change all 3 items? Call mom: set the due date to Friday; Gym: Plan Gym on Friday; Read: Plan Read on Friday.
+	Changed all 3 items.
+	* mom: due=2026-03-06
+	* read: logs=2026-03-02,plan 2026-03-06
+	* gym: logs=2026-02-28,plan 2026-03-06
+	@ mom,gym,read
+reschedule everything i missed today to tomorrow
+	? Change all 6 items? Return library books: set the due date to tomorrow; Paint the fence: set the due date to tomorrow; Eating out: Plan Eating out tomorrow; and 3 more. Stretch and Drink water come back every day anyway.
+	Changed all 6 items.
+	* mom: due=2026-03-05
+	* read: logs=2026-03-02,plan 2026-03-05
+	* gym: logs=2026-02-28,plan 2026-03-05
+	* eatout: logs=2026-02-24,plan 2026-03-05
+	* fence: due=2026-03-05
+	* library: due=2026-03-05
+	@ library,fence,eatout,mom,gym,read
+reschedule what didn't fit
+	When should I move them to?
+	@ mom,gym,read
+push everything i didn't finish today to tomorrow
+	? Change all 9 items? Return library books: set it for tomorrow; Paint the fence: set it for tomorrow; Eating out: Plan Eating out tomorrow; and 6 more. Stretch, Drink water and Journal come back every day anyway.
+	Changed all 9 items.
+	* mom: due=2026-03-05
+	* report: due=2026-03-05
+	* expenses: due=2026-03-05
+	* read: logs=2026-03-02,plan 2026-03-05
+	* gym: logs=2026-02-28,plan 2026-03-05
+	* plants: logs=2026-02-23,plan 2026-03-05
+	* eatout: logs=2026-02-24,plan 2026-03-05
+	* fence: due=2026-03-05
+	* library: due=2026-03-05
+	@ library,fence,eatout,mom,gym,read,expenses,report,plants
+mark everything i missed as done
+	? Mark all 8 items done? Stretch, Return library books, Paint the fence and 5 more.
+	Marked all 8 items done.
+	* mom: logs=2026-03-04
+	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
+	* read: logs=2026-03-02,2026-03-04
+	* gym: logs=2026-02-28,2026-03-04
+	* water: logs=2026-03-04,2026-03-04
+	* eatout: logs=2026-02-24,2026-03-04
+	* fence: logs=2026-03-04
+	* library: logs=2026-03-04
+	@ stretch,library,fence,eatout,water,mom,gym,read
+mark everything i missed yesterday as done
+	? Mark all 3 items done for yesterday? Gym, Submit expenses and Water plants.
+	Marked all 3 items done for yesterday.
+	* expenses: logs=2026-03-03
+	* gym: logs=2026-02-28,2026-03-03
+	* plants: logs=2026-02-23,2026-03-03
+	@ gym,expenses,plants
+i did everything i missed yesterday
+	? Mark all 3 items done for yesterday? Gym, Submit expenses and Water plants.
+	Marked all 3 items done for yesterday.
+	* expenses: logs=2026-03-03
+	* gym: logs=2026-02-28,2026-03-03
+	* plants: logs=2026-02-23,2026-03-03
+	@ gym,expenses,plants
+hide everything i missed until tomorrow
+	? Snooze all 8 items until tomorrow? Stretch, Return library books, Paint the fence and 5 more.
+	Snoozed all 8 items until tomorrow.
+	* mom: snoozed=2026-03-05
+	* stretch: snoozed=2026-03-05
+	* read: snoozed=2026-03-05
+	* gym: snoozed=2026-03-05
+	* water: snoozed=2026-03-05
+	* eatout: snoozed=2026-03-05
+	* fence: snoozed=2026-03-05
+	* library: snoozed=2026-03-05
+	@ stretch,library,fence,eatout,water,mom,gym,read
+
+>>
+what did i miss today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+move them to tomorrow
+	? Change all 6 items? Return library books: set the due date to tomorrow; Paint the fence: set the due date to tomorrow; Eating out: Plan Eating out tomorrow; and 3 more. Stretch and Drink water come back every day anyway.
+yes
+	Changed all 6 items.
+	* mom: due=2026-03-05
+	* read: logs=2026-03-02,plan 2026-03-05
+	* gym: logs=2026-02-28,plan 2026-03-05
+	* eatout: logs=2026-02-24,plan 2026-03-05
+	* fence: due=2026-03-05
+	* library: due=2026-03-05
+	@ library,fence,eatout,mom,gym,read
+undo
+	Undone.
+	* mom: due=2026-03-02
+	* read: logs=2026-03-02
+	* gym: logs=2026-02-28
+	* eatout: logs=2026-02-24
+	* fence: due=2026-03-04
+	* library: due=2026-03-04
+
+>>
+what did i miss today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+mark them done
+	? Mark all 8 items done? Stretch, Return library books, Paint the fence and 5 more.
+yes
+	Marked all 8 items done.
+	* mom: logs=2026-03-04
+	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
+	* read: logs=2026-03-02,2026-03-04
+	* gym: logs=2026-02-28,2026-03-04
+	* water: logs=2026-03-04,2026-03-04
+	* eatout: logs=2026-02-24,2026-03-04
+	* fence: logs=2026-03-04
+	* library: logs=2026-03-04
+
+>>
+what did i miss today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+and yesterday?
+	Yesterday you missed Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+what about monday
+	On Monday you missed Meditate, Take vitamins and Call mom.
+	@ meditate,vitamins,mom
+and this week
+	In the last 7 days you missed Gym twice, Water plants twice, Stretch twice, Meditate once, Take vitamins once, Call mom, Submit expenses, Return library books and 3 more. I only have the plan of 3 of those days.
+
+>>
+what did i miss yesterday
+	Yesterday you missed Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+mark them done yesterday
+	? Mark all 3 items done for yesterday? Gym, Submit expenses and Water plants.
+yes
+	Marked all 3 items done for yesterday.
+	* expenses: logs=2026-03-03
+	* gym: logs=2026-02-28,2026-03-03
+	* plants: logs=2026-02-23,2026-03-03
+
+>>
+what didn't fit today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+move them to friday
+	? Change all 3 items? Call mom: set the due date to Friday; Gym: Plan Gym on Friday; Read: Plan Read on Friday.
+yes
+	Changed all 3 items.
+	* mom: due=2026-03-06
+	* read: logs=2026-03-02,plan 2026-03-06
+	* gym: logs=2026-02-28,plan 2026-03-06
+
+>>
+what didn't fit today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+and tomorrow
+	Everything due tomorrow has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+	@ mom,fence,read,library
+what about friday
+	Everything due on Friday has a place on the plan. Call mom, Paint the fence, Read and Return library books are still open. Tings tries them again tomorrow.
+
+>>
+what did i miss today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+why
+	The time for Stretch ended at 11 AM. It is planned tomorrow at 6 AM. The time for Return library books ended at 6 PM. Tings tries it again tomorrow. It is too late today for Paint the fence. Tings tries it again tomorrow. It is too late today for Eating out. It is planned tomorrow at 5 PM. Ask about Drink water or the others by name.
+when is stretch
+	Stretch is daily and takes 10 minutes. It is planned tomorrow at 6 AM. You last did it yesterday.
+
+>>
+what did i miss today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+the first one
+	Stretch, daily. What should I change?
+	@ stretch
+mark it done
+	Marked Stretch done.
+	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
+
+>>
+what did i miss today
+	You missed 5 things today: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Call mom, Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read
+the tasks only
+	3 tasks: Call mom, Paint the fence and Return library books. What should I change?
+	@ mom,fence,library
+move them to tomorrow
+	? Set the due date to tomorrow for all 3 items? Call mom, Paint the fence and Return library books.
+yes
+	Set the due date to tomorrow for all 3 items.
+	* mom: due=2026-03-05
+	* fence: due=2026-03-05
+	* library: due=2026-03-05
+
+>>
+what did i not finish today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+move the tasks to tomorrow
+	? Set the due date to tomorrow for all 5 items? Call mom, Finish report, Submit expenses and 2 more.
+	@ mom,report,expenses,fence,library
+yes
+	Set the due date to tomorrow for all 5 items.
+	* mom: due=2026-03-05
+	* report: due=2026-03-05
+	* expenses: due=2026-03-05
+	* fence: due=2026-03-05
+	* library: due=2026-03-05
+
+>>
+what health habits did i miss today
+	You missed 2 Health habits today: Stretch and Drink water (3 times). The time for Stretch ended at 11 AM. The time for Drink water ended at 8 PM. Gym is not on today’s plan: there was no room. Gym is now planned for tomorrow.
+	@ stretch,water,gym
+and yesterday
+	Yesterday you missed Gym.
+	@ gym
+
+>>
+did i miss gym today
+	Not yet. There was no room for Gym today. It is planned tomorrow at 6:17 AM.
+	@ gym
+what about yesterday
+	Yes. Gym was on the plan yesterday and is not marked done.
+mark it done yesterday
+	Marked Gym done for yesterday.
+	* gym: logs=2026-02-28,2026-03-03
+
+>>
+what was not placed on agenda today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+why
+	There was no room for Call mom today. Tings tries it again tomorrow. There was no room for Gym today. It is planned tomorrow at 6:17 AM. There was no room for Read today. Tings tries it again tomorrow.
+move it to tomorrow
+	? Change all 3 items? Call mom: set the due date to tomorrow; Gym: Plan Gym tomorrow; Read: Plan Read tomorrow.
+no
+	Okay, nothing changed.
+
+>>
+what did i miss yesterday
+	Yesterday you missed Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+why
+	I only see that they were on the plan and are not marked done.
+thanks
+	Okay.
+
+# Close to these, but something else.
+
+@
+what's left today
+	Today you have left: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM.
+what do i have left today
+	Today you have left: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM.
+what's overdue
+	Call mom, Submit expenses, Gym, Water plants and Eating out are overdue.
+	@ mom,expenses,gym,plants,eatout
+what am i behind on
+	Call mom, Submit expenses, Gym, Water plants and Eating out are overdue.
+what's next
+	Submit expenses is on now, until 9:15 PM. Next up is Finish report at 9:15 PM.
+what did i do today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what did i do yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Journal.
+when did i last do gym
+	You last did Gym on Saturday.
+	@ gym
+add a task called catch up on email
+	Added the task Catch up on email.
+	+ Catch up on email: type=task minutes=30
+	@ new
+add a task called missed calls
+	Added the task Missed calls.
+	+ Missed calls: type=task minutes=30
+	@ new
+add call the missed call back tomorrow
+	Added the task Call the missed call back due tomorrow.
+	+ Call the missed call back: type=task minutes=30 due=2026-03-05
+	@ new
+remind me to check what i missed tomorrow
+	Added the task Check what i missed due tomorrow. Reminders only come from the Tings phone app.
+	+ Check what i missed: type=task minutes=30 due=2026-03-05
+	@ new
+unfinished tasks
+	8 open tasks: Buy groceries, Renew passport, Call mom and 5 more. What should I change?
+	@ groceries,passport,mom,flights,report,expenses,fence,library
+show me open tasks
+	8 open tasks: Buy groceries, Renew passport, Call mom and 5 more.
+	@ groceries,passport,mom,flights,report,expenses,fence,library
+i missed gym yesterday
+	Okay, nothing was marked done.
+i didn't do stretch today
+	Okay, nothing was marked done.
+skip stretch today
+	Snoozed Stretch until tomorrow.
+	* stretch: snoozed=2026-03-05
+	@ stretch
+what time is it
+	It’s Wednesday, March 4, 9 PM.
+
+@
+did i get everything done yesterday
+	No. Yesterday you did not finish Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+did i get all my tasks done today
+	Not yet. 5 tasks are not done today. Missed: Return library books and Paint the fence. Not on the plan: Call mom. Still planned: Submit expenses now and Finish report at 9:15 PM.
+	@ library,fence,mom,expenses,report
+did you move anything to tomorrow
+	Yes. From today: Eating out and Gym are now planned for tomorrow. Return library books, Paint the fence, Call mom and Read are still open. Tings tries them again tomorrow.
+	@ eatout,gym,library,fence,mom,read
+did anything move to friday
+	No. Nothing that was due today moved to Friday.
+what fell off the agenda today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what did i miss that was important today
+	You haven’t missed any important things today. 1 important thing is still planned.
+what important things did i not finish today
+	Still to do today: Finish report at 9:15 PM.
+	@ report
+what work tasks did i not finish today
+	Still to do today: Submit expenses now and Finish report at 9:15 PM.
+	@ expenses,report
+what didn't i get to yesterday
+	Yesterday you did not finish Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+what did i miss on tuesday
+	Yesterday you missed Gym, Submit expenses and Water plants.
+	@ gym,expenses,plants
+what have i been missing lately
+	In the last 7 days you missed Gym twice, Water plants twice, Stretch twice, Meditate once, Take vitamins once, Call mom, Submit expenses, Return library books and 3 more. I only have the plan of 3 of those days.
+what haven't i done this week
+	In the last 7 days you did not finish Gym twice, Water plants twice, Stretch twice, Meditate once, Take vitamins once, Call mom, Submit expenses, Return library books and 3 more. I only have the plan of 3 of those days.
+why didn't i finish everything today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+how did yesterday go
+	Yesterday you did Stretch, Meditate, Take vitamins and Journal. You missed Gym, Submit expenses and Water plants.
+what did i miss today and yesterday
+	I can only tell what you missed today.
+what did i miss today at work
+	I’m not sure what you mean by “work”. Ask about today or a day in the next six days.
+	[What’s on today? | When am I free today? | None of these]
+what did i miss because of the rain
+	I only know the weather from now on.
+what will i miss tomorrow
+	I can only tell what you missed today.
+	[What’s on tomorrow? | When am I free tomorrow? | None of these]
+what did sam miss today
+	I’m not sure what you mean by “sam”. Ask about today or a day in the next six days.
+	[What’s on today? | When am I free today? | None of these]
+what was not placed on agenda today and why
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what didn't get placed on the agenda for today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+which items were not placed on today's agenda
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+which items are not placed today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+tell me what was not placed on the agenda today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what items couldn't fit on the agenda today
+	3 things are not on today’s plan. There was no room for Call mom, Gym and Read. You also missed Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Gym and Eating out are now planned for tomorrow.
+	@ mom,gym,read
+what did i not manage to do today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what was i supposed to do today but didn't
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what did i plan but not do today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what's remaining today
+	Today you have left: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM.
+what is left undone
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+did i miss a task today
+	You missed 2 tasks today: Return library books and Paint the fence. The time for Return library books ended at 6 PM. Call mom is not on today’s plan: there was no room.
+	@ library,fence,mom
+did i miss any appointments today
+	Events have no done mark, so I can’t tell which ones you missed. Ask about tasks or habits.
+	[What’s on today? | When am I free today? | None of these]
+how many tasks did i not finish today
+	5 tasks are not done today. Missed: Return library books and Paint the fence. Not on the plan: Call mom. Still planned: Submit expenses now and Finish report at 9:15 PM.
+	@ library,fence,mom,expenses,report
+how many habits did i miss today
+	You missed 3 habits today: Stretch, Eating out and Drink water (3 times). The time for Stretch ended at 11 AM. The time for Drink water ended at 8 PM. Gym and Read are not on today’s plan: there was no room. Eating out and Gym are now planned for tomorrow.
+	@ stretch,eatout,water,gym,read
+how much did i not finish today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal

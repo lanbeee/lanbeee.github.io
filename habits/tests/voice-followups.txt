@@ -1,0 +1,3725 @@
+# What people say next, most of all when the last thing was not right (js/voice/follow.js, js/voice/mend.js).
+
+# The data is the page of openVoicePage({outside:true}) in tests/helpers/voice-test-helpers.js. Each block is one conversation.
+
+# One more thing about the same item, or the same for another one.
+
+>>
+add a task call the accountant
+	Added the task Call the accountant.
+	+ Call the accountant: type=task minutes=30
+	@ new
+make it due friday
+	Call the accountant is now due Friday.
+	* new: due=2026-03-06
+
+>>
+make the gym four times a week
+	Set the frequency to 4 times a week for Gym.
+	* gym: target=1.75
+	@ gym
+and it should take forty five minutes
+	Set the duration to 45 minutes for Gym.
+	* gym: minutes=45
+
+>>
+add a task buy new reading glasses
+	Added the task Buy new reading glasses.
+	+ Buy new reading glasses: type=task minutes=30
+	@ new
+that's for saturday
+	Set the due date to Saturday for Buy new reading glasses.
+	* new: due=2026-03-07
+and put it in errands
+	Set the topic to Errands for Buy new reading glasses.
+	* new: topics=Errands
+
+>>
+add a habit pray at the mosque on fridays
+	Added the habit Pray, every Friday, at Mosque.
+	+ Pray: type=keepup target=7 minutes=30 days=5 places=mosque
+	@ new
+one hour long
+	Set the duration to 1 hour for Pray.
+	* new: minutes=60
+
+>>
+add lunch with my daughter sunday at one
+	Added the event Lunch with my daughter for Sunday at 1 PM, lasting 30 minutes.
+	+ Lunch with my daughter: type=task minutes=30 event=2026-03-08 13:00 once
+	@ new
+make it two hours
+	Set the duration to 2 hours for Lunch with my daughter.
+	* new: minutes=120
+and the place is night owl diner
+	Set the place to Night Owl Diner for Lunch with my daughter.
+	* new: places=diner
+
+>>
+mark stretch as done
+	Marked Stretch done.
+	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
+	@ stretch
+and meditate too
+	Marked Meditate done.
+	* meditate: logs=2026-03-03,2026-03-04
+	@ meditate
+
+>>
+move book flights to saturday
+	Book flights moved, now due Saturday.
+	* flights: due=2026-03-07
+	@ flights
+same for renew passport
+	Renew passport moved, now due Saturday.
+	* passport: due=2026-03-07
+	@ passport
+
+>>
+skip the gym today
+	Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05
+	@ gym
+skip the walk also
+	Snoozed Walk until tomorrow.
+	* walk: snoozed=2026-03-05
+	@ walk
+
+>>
+i took my vitamins
+	Marked Take vitamins done.
+	* vitamins: logs=2026-03-03,2026-03-04
+	@ vitamins
+i also watered the plants
+	Marked Water plants done.
+	* plants: logs=2026-02-23,2026-03-04
+	@ plants
+
+>>
+snooze mow the lawn until next week
+	Snoozed Mow the lawn until Monday.
+	* lawn: snoozed=2026-03-09
+	@ lawn
+do the same with the library books
+	Snoozed Return library books until Monday.
+	* books: snoozed=2026-03-09
+	@ books
+
+>>
+add a task buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+and another one post the parcel
+	? Add “Post the parcel” as something new?
+
+>>
+move the dentist
+	When should I move Dentist to?
+	@ dentist
+next tuesday same time
+	Dentist is now Tuesday at 3 PM.
+	* dentist: event=2026-03-10 15:00 once
+
+>>
+delete renew passport
+	? Delete Renew passport?
+	@ passport
+no no leave it
+	Okay, nothing changed.
+
+>>
+add a task
+	What should I call it?
+buy light bulbs
+	Added the task Buy light bulbs.
+	+ Buy light bulbs: type=task minutes=30
+	@ new
+
+>>
+move the book one to sunday
+	Which one? 1, Book flights and 2, Return library books.
+the flights
+	Set the due date to Sunday for Book flights.
+	* flights: due=2026-03-08
+	@ flights
+
+>>
+make the walk shorter
+	It’s 40 minutes now. How long should it be?
+	@ walk
+twenty minutes
+	Set the duration to 20 minutes for Walk.
+	* walk: minutes=20
+
+>>
+delete the team standup
+	? Delete Team standup, with all its dates?
+	@ standup
+um just this friday
+	Cancelled Team standup on Friday.
+	* standup: dates=2026-03-06
+
+# After a question: about the answer, or the same question again.
+
+>>
+put finish report under work
+	Finish report is already in Work.
+	@ report
+okay now when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+
+>>
+when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+move it to four
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+
+>>
+what is due today
+	Finish report is due today. Overdue: Submit expenses and Call mom.
+and tomorrow
+	Buy groceries is due tomorrow.
+	@ groceries
+
+>>
+how's the weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+what about saturday
+	Saturday: mostly clear, a high of 72 degrees and a low of 50. Rain is unlikely.
+
+>>
+when does the library open
+	Library opened at 10 AM and is open until 6 PM.
+how long to get there
+	From Home to Library it’s about 15 minutes by car, 4.3 miles.
+
+>>
+do i have free time this afternoon
+	You have 2 hours free this afternoon: 3 PM to 5 PM.
+how about tomorrow morning
+	You have 5 hours 35 minutes free tomorrow morning: 6:10 AM to 9:30 AM and 9:45 AM to 12 PM.
+
+>>
+when is lunch with omar
+	Lunch with Omar is tomorrow at noon, for 1 hour.
+	@ omar
+where is it
+	Lunch with Omar has no place in Tings.
+
+>>
+what's my next task
+	Next up is Call mom at 10:10 AM.
+	@ mom
+push it to tomorrow
+	Call mom is now due tomorrow.
+	* mom: due=2026-03-05
+
+>>
+how many times did i go to the gym this week
+	You haven’t done Gym yet this week. It is 3 times a week.
+	@ gym
+and reading
+	You did Read once this week. It is 3 times a week.
+	@ read
+
+>>
+is the supermarket open now
+	Yes, Supermarket is open until 9 PM.
+what time does it close
+	Supermarket closes at 9 PM today.
+
+>>
+what have i done today
+	Nothing is marked done today.
+and what is left
+	Today you have left: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+
+>>
+will it rain today
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+so can i do my walk
+	Yes, it’s Comfy weather for Walk, today at 12:40 PM. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+
+>>
+when is pay rent due
+	Pay rent is due Monday. It is planned Monday at 5 AM.
+	@ rent
+is it high priority
+	The priority for Pay rent is high.
+
+>>
+what's on tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+not tomorrow saturday
+	Saturday: Meditate at 5 AM, Take vitamins at 5:15 AM, Read at 5:20 AM, Stretch at 6 AM, Gym at 6:10 AM, Return library books at 10 AM and Walk at 11 AM. You have 14 hours 55 minutes free.
+
+>>
+what's the weather today
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+i asked about the weekend
+	Saturday: mostly clear, a high of 72 degrees and a low of 50. Rain is unlikely. Sunday: overcast, a high of 59 degrees and a low of 46. The chance of rain is 20 percent.
+
+>>
+how long is the gym
+	Gym takes 1 hour.
+	@ gym
+i mean how long to drive there
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+
+>>
+is the library open
+	Yes, Library is open until 6 PM.
+the supermarket i said
+	Yes, Supermarket is open until 9 PM.
+
+# It was wrong: another day, time, length or other value.
+
+>>
+move the dentist to thursday at three
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+no i said tuesday
+	Dentist is now Tuesday at 3 PM.
+	* dentist: event=2026-03-10 15:00 once
+
+>>
+make finish report fifty minutes
+	Set the duration to 50 minutes for Finish report.
+	* report: minutes=50
+	@ report
+fifteen not fifty
+	Set the duration to 15 minutes for Finish report.
+	* report: minutes=15
+
+>>
+move lunch with omar to nine
+	Lunch with Omar is now tomorrow at 9 AM.
+	* omar: event=2026-03-05 09:00 once
+	@ omar
+that's wrong
+	Sorry. I undid that. Say it another way.
+	* omar: event=2026-03-05 12:00 once
+i said one pm
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+
+>>
+set pay rent to low priority
+	Set the priority to low for Pay rent.
+	* rent: priority=4
+	@ rent
+high priority not low
+	Set the priority to high for Pay rent.
+	* rent: priority=1
+
+>>
+make read two times a week
+	Set the frequency to twice a week for Read.
+	* read: target=3.5
+	@ read
+is wrong i said five times
+	Set the frequency to 5 times a week for Read.
+	* read: target=1.4
+
+>>
+move book flights to sunday
+	Book flights moved, now due Sunday.
+	* flights: due=2026-03-08
+	@ flights
+monday i mean monday
+	Book flights is now due Monday.
+	* flights: due=2026-03-09
+
+>>
+put mow the lawn under health
+	Set the topic to Health for Mow the lawn.
+	* lawn: topics=Health
+	@ lawn
+i said home
+	I undid that. Set the topic to Home for Mow the lawn.
+	* lawn: topics=Home
+
+>>
+move finish report to tomorrow at eight
+	Finish report is now set for tomorrow at 8 AM.
+	* report: due=2026-03-05 at=2026-03-05 08:00
+	@ report
+eight in the evening not the morning
+	Finish report is now set for tomorrow at 8 PM.
+	* report: at=2026-03-05 20:00
+
+>>
+snooze call mom for a week
+	Snoozed Call mom until Wednesday, March 11.
+	* mom: snoozed=2026-03-11 10:00
+	@ mom
+that's too long just till tomorrow
+	I undid that. Snoozed Call mom until tomorrow.
+	* mom: snoozed=2026-03-05
+
+>>
+make water plants every day
+	Set the frequency to daily for Water plants.
+	* plants: target=1
+	@ plants
+not every day only two times a week
+	Set the frequency to twice a week for Water plants.
+	* plants: target=3.5
+
+>>
+move pay rent to the nineteenth
+	Set the due date to Thursday, March 19 for Pay rent.
+	* rent: due=2026-03-19
+	@ rent
+the ninth
+	Set the due date to Monday for Pay rent.
+	* rent: due=2026-03-09
+
+>>
+make meditate forty minutes
+	Set the duration to 40 minutes for Meditate.
+	* meditate: minutes=40
+	@ meditate
+fourteen
+	Set the duration to 14 minutes for Meditate.
+	* meditate: minutes=14
+one four minutes
+	Nothing changed. It is already set that way.
+
+# It was wrong: another item, or something else to do with it.
+
+>>
+mark the walk done
+	Marked Walk done.
+	* walk: logs=2026-03-03,2026-03-04
+	@ walk
+not the walk the gym
+	I undid that. Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	* walk: logs=2026-03-03
+	@ gym
+
+>>
+move lunch with omar to monday
+	Lunch with Omar is now Monday at noon.
+	* omar: event=2026-03-09 12:00 once
+	@ omar
+i said the dentist not lunch
+	I undid that. Dentist is now Monday at 3 PM.
+	* dentist: event=2026-03-09 15:00 once
+	* omar: event=2026-03-05 12:00 once
+	@ dentist
+
+>>
+skip meditate today
+	Snoozed Meditate until tomorrow.
+	* meditate: snoozed=2026-03-05
+	@ meditate
+wrong one
+	Sorry. I undid that. Which item did you mean?
+	* meditate: snoozed=none
+skip stretch
+	Snoozed Stretch until tomorrow.
+	* stretch: snoozed=2026-03-05
+	@ stretch
+
+>>
+make pay rent high priority
+	Nothing changed. It is already set that way.
+	@ rent
+no the passport one
+	Set the priority to high for Renew passport.
+	* passport: priority=1
+	@ passport
+
+>>
+i finished book flights
+	Marked Book flights done.
+	* flights: logs=2026-03-04
+	@ flights
+not that
+	Sorry. I undid that. Which item did you mean?
+	* flights: logs=none
+i finished the report
+	Marked Finish report done.
+	* report: logs=2026-03-04
+	@ report
+
+>>
+move vacuum to saturday
+	Planned Vacuum on Saturday.
+	* vacuum: logs=2026-03-01,plan 2026-03-07
+	@ vacuum
+i meant the lawn
+	I undid that. Mow the lawn moved, now due Saturday.
+	* vacuum: logs=2026-03-01
+	* lawn: due=2026-03-07
+	@ lawn
+
+>>
+snooze buy groceries until friday
+	Snoozed Buy groceries until Friday.
+	* groceries: snoozed=2026-03-06
+	@ groceries
+oh not groceries
+	Sorry. I undid that. Which item did you mean?
+	* groceries: snoozed=none
+the library books
+	Snoozed Return library books until Friday.
+	* books: snoozed=2026-03-06
+	@ books
+
+>>
+make stretch twenty minutes
+	Set the duration to 20 minutes for Stretch.
+	* stretch: minutes=20
+	@ stretch
+that should be meditate
+	I undid that. Set the duration to 20 minutes for Meditate.
+	* stretch: minutes=10
+	* meditate: minutes=20
+	@ meditate
+
+>>
+mark water plants done
+	Marked Water plants done.
+	* plants: logs=2026-02-23,2026-03-04
+	@ plants
+undo that
+	Undone.
+	* plants: logs=2026-02-23
+i said walk
+	Marked Walk done.
+	* walk: logs=2026-03-03,2026-03-04
+	@ walk
+
+>>
+put renew passport under errands
+	Set the topic to Errands for Renew passport.
+	* passport: topics=Errands
+	@ passport
+no no book flights goes in errands
+	I undid that. Set the topic to Errands for Book flights.
+	* passport: topics=none
+	* flights: topics=Errands
+	@ flights
+
+>>
+move read to the evening
+	Set Read to happen only from 5 PM to 9 PM.
+	* read: hours=17:00-21:00
+	@ read
+i didn't say read i said meditate
+	I undid that. Set Meditate to happen only from 5 PM to 9 PM.
+	* meditate: hours=17:00-21:00
+	* read: hours=any
+	@ meditate
+
+>>
+change the place of lunch with omar to river park
+	Set the place to River Park for Lunch with Omar.
+	* omar: places=park
+	@ omar
+that was for the walk
+	I undid that. Set the place to River Park for Walk.
+	* omar: places=none
+	* walk: places=park
+	@ walk
+
+>>
+mark the gym done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+no i want to skip it today
+	I undid that. Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05 logs=2026-02-28
+
+>>
+delete book flights
+	? Delete Book flights?
+	@ flights
+no don't delete
+	No action taken.
+just move it to next week
+	Book flights moved, now due Wednesday, March 11.
+	* flights: due=2026-03-11
+
+>>
+move the dentist to today
+	Dentist is now today at 3 PM.
+	* dentist: event=2026-03-04 15:00 once
+	@ dentist
+i only asked when it is
+	I undid that. Dentist is Friday at 3 PM, for 45 minutes.
+	* dentist: event=2026-03-06 15:00 once
+
+>>
+mark finish report done
+	Marked Finish report done.
+	* report: logs=2026-03-04
+	@ report
+is not done yet i said move it to tomorrow
+	I undid that. Finish report moved, now due tomorrow.
+	* report: due=2026-03-05 logs=none
+
+>>
+add a habit vacuum
+	? You already have Vacuum. Add another one?
+no no i was changing the old one
+	I don’t see a change in that. Tell me what to set, for example “snooze until Monday” or “at 3 PM”.
+	@ vacuum
+make vacuum twice a week
+	Set the frequency to twice a week for Vacuum.
+	* vacuum: target=3.5
+
+>>
+snooze pay rent until monday
+	Snoozed Pay rent until Monday.
+	* rent: snoozed=2026-03-09
+	@ rent
+i didn't want to hide it i paid it
+	I undid that. Logged Pay rent as done.
+	* rent: snoozed=none logs=2026-03-04
+
+>>
+mark take vitamins done
+	Marked Take vitamins done.
+	* vitamins: logs=2026-03-03,2026-03-04
+	@ vitamins
+oh i didn't take them yet
+	Undone.
+	* vitamins: logs=2026-03-03
+
+>>
+add an event dentist friday at four
+	? You already have Dentist. Add another one?
+there's a dentist already just change it to four
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+	@ dentist
+
+>>
+delete meditate
+	? Delete Meditate?
+	@ meditate
+no
+	Okay, nothing changed.
+i said i did meditate
+	Marked Meditate done.
+	* meditate: logs=2026-03-03,2026-03-04
+
+>>
+move buy groceries to friday
+	Buy groceries moved, now due Friday.
+	* groceries: due=2026-03-06
+	@ groceries
+go back
+	Undone.
+	* groceries: due=2026-03-05
+i was asking what is on friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+
+# It was wrong: the new item.
+
+>>
+add a task gym with sara on saturday
+	Added the task Gym with sara due Saturday.
+	+ Gym with sara: type=task minutes=30 due=2026-03-07
+	@ new
+that should be an event at ten
+	Set the start time to 10 AM for Gym with sara.
+	* new: at=2026-03-07 10:00
+
+>>
+add a habit order flour
+	Added the habit Order flour to repeat daily.
+	+ Order flour: type=keepup target=1 minutes=30
+	@ new
+not a habit just one time
+	Made Order flour a task.
+	* new: type=task target=none
+
+>>
+add an event haircut saturday at two
+	Added the event Haircut for Saturday at 2 PM, lasting 30 minutes.
+	+ Haircut: type=task minutes=30 event=2026-03-07 14:00 once
+	@ new
+wrong
+	Sorry. What was wrong?
+saturday at ten
+	Haircut is now Saturday at 10 AM.
+	* new: event=2026-03-07 10:00 once
+
+>>
+add a habit swimming three times a week
+	Added the habit Swimming, 3 times a week.
+	+ Swimming: type=keepup target=2.33 minutes=30
+	@ new
+no just one time a week
+	Set the frequency to weekly for Swimming.
+	* new: target=7
+
+>>
+add an event call with the supplier tomorrow at four for one hour
+	Added the event Call with the supplier for tomorrow at 4 PM, lasting 1 hour.
+	+ Call with the supplier: type=task minutes=60 event=2026-03-05 16:00 once
+	@ new
+it's only fifteen minutes
+	Set the duration to 15 minutes for Call with the supplier.
+	* new: minutes=15
+
+>>
+add a task eye doctor monday at eleven
+	Added the task Eye doctor for Monday at 11 AM.
+	+ Eye doctor: type=task minutes=30 due=2026-03-09 at=2026-03-09 11:00
+	@ new
+that's not a task it's an appointment
+	Eye doctor, Monday at 11 AM. It stays at that time, like an event.
+
+# Remarks about the item in use.
+
+>>
+return library books
+	Return library books, due Saturday. What should I change?
+	@ books
+i took those back already
+	Marked Return library books done.
+	* books: logs=2026-03-04
+
+>>
+submit expenses
+	Submit expenses, was due Friday, February 27. What should I change?
+	@ expenses
+those are in already
+	Marked Submit expenses done.
+	* expenses: logs=2026-03-04
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+that's all sorted
+	Marked Pay rent done.
+	* rent: logs=2026-03-04
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+i sent it this morning
+	Logged Pay rent as done.
+	* rent: logs=2026-03-04
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+all taken care of
+	Marked Pay rent done.
+	* rent: logs=2026-03-04
+
+>>
+mow the lawn
+	Mow the lawn, due Sunday. What should I change?
+	@ lawn
+knocked that one out
+	Marked Mow the lawn done.
+	* lawn: logs=2026-03-04
+
+>>
+call mom
+	Call mom, was due Monday, March 2. What should I change?
+	@ mom
+spoke to her earlier
+	Marked Call mom done.
+	* mom: logs=2026-03-04
+
+>>
+call mom
+	Call mom, was due Monday, March 2. What should I change?
+	@ mom
+talked to her last night
+	Marked Call mom done for yesterday.
+	* mom: logs=2026-03-03
+
+>>
+buy groceries
+	Buy groceries, due tomorrow. What should I change?
+	@ groceries
+got them
+	Logged Buy groceries as done.
+	* groceries: logs=2026-03-04
+
+>>
+buy groceries
+	Buy groceries, due tomorrow. What should I change?
+	@ groceries
+picked everything up
+	Marked Buy groceries done.
+	* groceries: logs=2026-03-04
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+just did those
+	Logged Water plants as done.
+	* plants: logs=2026-02-23,2026-03-04
+
+>>
+finish report
+	Finish report, due today. What should I change?
+	@ report
+it's wrapped up
+	Marked Finish report done.
+	* report: logs=2026-03-04
+
+>>
+finish report
+	Finish report, due today. What should I change?
+	@ report
+handed it in
+	Marked Finish report done.
+	* report: logs=2026-03-04
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+not feeling it today
+	Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+i'm too tired
+	Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+can't make it today
+	Skipped Gym today.
+	* gym: skips=2026-03-04
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+leave it for today
+	Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05
+
+>>
+vacuum
+	Vacuum, weekly. What should I change?
+	@ vacuum
+i'll pass this time
+	Snoozed Vacuum until tomorrow.
+	* vacuum: snoozed=2026-03-05
+
+>>
+vacuum
+	Vacuum, weekly. What should I change?
+	@ vacuum
+not this week
+	Snoozed Vacuum until Monday.
+	* vacuum: snoozed=2026-03-09
+
+>>
+read
+	Read, 3 times a week. What should I change?
+	@ read
+not tonight
+	Snoozed Read until tomorrow.
+	* read: snoozed=2026-03-05
+
+>>
+renew passport
+	Renew passport. What should I change?
+	@ passport
+don't show me this until april
+	Snoozed Renew passport until Wednesday, April 1.
+	* passport: snoozed=2026-04-01
+
+>>
+renew passport
+	Renew passport. What should I change?
+	@ passport
+i don't want to think about that right now
+	How long should I hide Renew passport? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+
+>>
+renew passport
+	Renew passport. What should I change?
+	@ passport
+bug me about it next week
+	Reminders only come from the Tings phone app.
+
+>>
+renew passport
+	Renew passport. What should I change?
+	@ passport
+get it off my list for now
+	How long should I hide Renew passport? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+this one really matters
+	Nothing changed. It is already set that way.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+that's urgent
+	Set the priority to urgent for Pay rent.
+	* rent: priority=0
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+it's super important
+	Nothing changed. It is already set that way.
+
+>>
+mow the lawn
+	Mow the lawn, due Sunday. What should I change?
+	@ lawn
+no big deal if it slips
+	I didn’t catch that change. Try due Friday, 45 minutes, or high priority.
+	[Mark done | Move it | Open it]
+
+>>
+mow the lawn
+	Mow the lawn, due Sunday. What should I change?
+	@ lawn
+it can wait
+	Set the priority to low for Mow the lawn.
+	* lawn: priority=4
+
+>>
+mow the lawn
+	Mow the lawn, due Sunday. What should I change?
+	@ lawn
+not that important
+	Set the priority to low for Mow the lawn.
+	* lawn: priority=4
+
+>>
+vacuum
+	Vacuum, weekly. What should I change?
+	@ vacuum
+i don't need this anymore
+	? Delete Vacuum?
+
+>>
+vacuum
+	Vacuum, weekly. What should I change?
+	@ vacuum
+we got a robot for that
+	I don’t see a change in that. Tell me what to set, for example “snooze until Monday” or “at 3 PM”.
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+they called it off
+	? Delete Dentist?
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+it's not happening
+	? Delete Dentist?
+
+>>
+lunch with omar
+	Lunch with Omar, tomorrow at noon. What should I change?
+	@ omar
+omar can't make it
+	? Delete Lunch with Omar?
+
+>>
+lunch with omar
+	Lunch with Omar, tomorrow at noon. What should I change?
+	@ omar
+he bailed
+	? Delete Lunch with Omar?
+
+>>
+finish report
+	Finish report, due today. What should I change?
+	@ report
+i need more time for that
+	It’s 90 minutes now. How long should it be?
+
+>>
+finish report
+	Finish report, due today. What should I change?
+	@ report
+it takes longer than that
+	It’s 90 minutes now. How long should it be?
+
+>>
+call mom
+	Call mom, was due Monday, March 2. What should I change?
+	@ mom
+i do this every sunday
+	Made Call mom a habit, set the frequency to weekly, and set it to happen only on Sunday.
+	* mom: type=keepup target=7 due=none days=0
+
+>>
+call mom
+	Call mom, was due Monday, March 2. What should I change?
+	@ mom
+that's a habit
+	Made Call mom a habit.
+	* mom: type=keepup target=7 due=none
+
+>>
+water plants
+	Water plants, weekly. What should I change?
+	@ plants
+that's just a one time thing
+	Made Water plants a task.
+	* plants: type=task target=none
+
+>>
+book flights
+	Book flights, due Friday. What should I change?
+	@ flights
+give me a few more days
+	Set the due date to Monday for Book flights.
+	* flights: due=2026-03-09
+
+>>
+book flights
+	Book flights, due Friday. What should I change?
+	@ flights
+i won't get to it by friday
+	When should I move Book flights to?
+
+>>
+stretch
+	Stretch, daily. What should I change?
+	@ stretch
+i do that twice a day
+	Set the frequency to twice a day for Stretch.
+	* stretch: target=0.5
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+highest you've got
+	Set the priority to urgent for Pay rent.
+	* rent: priority=0
+
+# More of all of these, and the buttons after words nobody understood.
+
+>>
+when does the library open
+	Library opened at 10 AM and is open until 6 PM.
+no how long to get there
+	From Home to Library it’s about 15 minutes by car, 4.3 miles.
+
+>>
+when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+how do i get there
+	From Home to Smile Dental it’s about 18 minutes by car, 5.6 miles.
+
+>>
+when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+how long is it
+	Dentist takes 45 minutes.
+
+>>
+make walk forty minutes
+	Nothing changed. It is already set that way.
+	@ walk
+oh dear no fourteen minutes
+	Set the duration to 14 minutes for Walk.
+	* walk: minutes=14
+
+>>
+what's on my calendar friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+and the day after
+	Saturday: Meditate at 5 AM, Take vitamins at 5:15 AM, Read at 5:20 AM, Stretch at 6 AM, Gym at 6:10 AM, Return library books at 10 AM and Walk at 11 AM. You have 14 hours 55 minutes free.
+
+>>
+am i free friday
+	Friday has 13 hours 40 minutes open: 7:40 AM to 9:30 AM, 9:45 AM to 11 AM, 11:40 AM to 2:50 PM and 3:45 PM to 11 PM.
+what about the next day
+	Saturday has 14 hours 55 minutes open: 7:10 AM to 9:50 AM, 10:15 AM to 11 AM and 11:40 AM to 11 PM.
+
+>>
+change the priority of book flights
+	Which priority? High, normal or low?
+	@ flights
+high
+	Set the priority to high for Book flights.
+	* flights: priority=1
+
+>>
+change the priority of book flights
+	Which priority? High, normal or low?
+	@ flights
+highest you've got
+	Nothing changed. It is already set that way.
+
+>>
+change the length of read
+	How long should it take?
+	@ read
+20
+	Set the duration to 20 minutes for Read.
+	* read: minutes=20
+
+>>
+change the length of read
+	How long should it take?
+	@ read
+45 minutes
+	Set the duration to 45 minutes for Read.
+	* read: minutes=45
+
+>>
+change the name of the gym
+	What should it be called?
+	@ gym
+leg day
+	Renamed to Leg day.
+	* gym: name=Leg day
+
+>>
+rename vacuum
+	What should it be called?
+	@ vacuum
+hoover
+	Renamed to Hoover.
+	* vacuum: name=Hoover
+
+>>
+change the topic of pay rent
+	Which topic should it be?
+	@ rent
+work
+	Set the topic to Work for Pay rent.
+	* rent: topics=Work
+
+>>
+change the place for read
+	Which place should it be?
+	@ read
+library
+	Set the place to Library for Read.
+	* read: places=library
+
+>>
+how often do i read
+	Read is 3 times a week. You did it once in the last 30 days.
+	@ read
+no how long each time
+	Read takes 30 minutes.
+
+>>
+mark gym done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+i'm skipping it not doing it
+	I undid that. Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05 logs=2026-02-28
+
+>>
+mark gym done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+i meant skip it
+	I undid that. Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05 logs=2026-02-28
+
+>>
+delete vacuum
+	? Delete Vacuum?
+	@ vacuum
+yes
+	Deleted Vacuum.
+	- Vacuum
+	@ nothing
+oh i only wanted to miss this week
+	I undid that. Snoozed Vacuum until Monday.
+	+ Vacuum: type=keepup target=7 minutes=30 topics=Home snoozed=2026-03-09 logs=2026-03-01
+	@ vacuum
+
+>>
+add a task called buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+
+>>
+move book flights to monday
+	Book flights moved, now due Monday.
+	* flights: due=2026-03-09
+	@ flights
+the passport one
+	Renew passport. What should I change?
+	@ passport
+yes
+	What should I change?
+
+>>
+move the dentist to 4 pm
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+	@ dentist
+in the morning
+	What time on Friday?
+
+>>
+move team standup to eight pm tomorrow
+	Moved Team standup to 8 PM tomorrow.
+	* standup: dates=2026-03-05*
+	@ standup
+in the morning
+	Moved Team standup to 8 AM tomorrow.
+
+>>
+add buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+make it an event
+	When is Buy stamps? Say the day and the time.
+friday at 2
+	Buy stamps is now set for Friday at 2 PM.
+	* new: due=2026-03-06 at=2026-03-06 14:00
+
+>>
+add a daily habit clean lunchboxes
+	Added the habit Clean lunchboxes to repeat daily.
+	+ Clean lunchboxes: type=keepup target=1 minutes=30
+	@ new
+just weekly not every day
+	Set the frequency to weekly for Clean lunchboxes.
+	* new: target=7
+
+>>
+add a task called send the duck
+	Added the task Send the duck.
+	+ Send the duck: type=task minutes=30
+	@ new
+the doc as in document
+	Renamed to Send the doc.
+	* new: name=Send the doc
+
+>>
+add a meeting with jean tomorrow at two pm
+	Added the event Meeting with jean for tomorrow at 2 PM, lasting 30 minutes.
+	+ Meeting with jean: type=task minutes=30 event=2026-03-05 14:00 once
+	@ new
+jane with an a
+	Renamed to Meeting with jane.
+	* new: name=Meeting with jane
+
+>>
+put skate park saturday at one
+	Added the task Skate park for Saturday at 1 PM.
+	+ Skate park: type=task minutes=30 due=2026-03-07 at=2026-03-07 13:00
+	@ new
+no wait two
+	Skate park is now set for Saturday at 2 PM.
+	* new: at=2026-03-07 14:00
+actually sunday
+	Skate park is now due Sunday, starting at 2 PM.
+	* new: due=2026-03-08 at=2026-03-08 14:00
+undo
+	Undone.
+	* new: due=2026-03-07 at=2026-03-07 13:00
+undo
+	Undone.
+	- Skate park
+	@ nothing
+
+>>
+add a task called buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+no zork it
+	I didn’t catch that change. Try due Friday, 45 minutes, or high priority.
+	[Undo it | Wrong name | Wrong day | Wrong time]
+wrong day
+	Which day should it be?
+friday
+	Buy stamps moved, now due Friday.
+	* new: due=2026-03-06
+
+>>
+add a task called buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+no friday
+	Buy stamps is now due Friday.
+	* new: due=2026-03-06
+
+>>
+add a task called buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+friday
+	Buy stamps is now due Friday.
+	* new: due=2026-03-06
+
+>>
+add a task called buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+no envelopes
+	Renamed to Buy envelopes.
+	* new: name=Buy envelopes
+undo
+	Undone.
+	* new: name=Buy stamps
+
+>>
+move the dentist to thursday at 3
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+wrong day
+	Which day should it be?
+friday
+	Dentist is now Friday at 3 PM.
+	* dentist: event=2026-03-06 15:00 once
+undo
+	Undone.
+
+>>
+move the dentist to thursday at 3
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+wrong time
+	What time should it be?
+4
+	Dentist is now tomorrow at 4 PM.
+	* dentist: event=2026-03-05 16:00 once
+
+>>
+move the dentist to thursday at 3
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+wrong time
+	What time should it be?
+4 pm
+	Dentist is now tomorrow at 4 PM.
+	* dentist: event=2026-03-05 16:00 once
+
+>>
+move the dentist to thursday
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+wrong day
+	Which day should it be?
+next monday
+	Dentist is now Monday at 3 PM.
+	* dentist: event=2026-03-09 15:00 once
+
+>>
+hide the passport until monday
+	Snoozed Renew passport until Monday.
+	* passport: snoozed=2026-03-09
+	@ passport
+wrong day
+	Which day should it be?
+tuesday
+	I undid that. Snoozed Renew passport until Tuesday.
+	* passport: snoozed=2026-03-10
+
+>>
+add lunch with ana tomorrow at noon
+	Added the event Lunch with ana for tomorrow at noon, lasting 30 minutes.
+	+ Lunch with ana: type=task minutes=30 event=2026-03-05 12:00 once
+	@ new
+wrong day
+	Which day should it be?
+friday
+	Lunch with ana is now Friday at noon.
+	* new: event=2026-03-06 12:00 once
+
+>>
+add lunch with ana tomorrow at noon
+	Added the event Lunch with ana for tomorrow at noon, lasting 30 minutes.
+	+ Lunch with ana: type=task minutes=30 event=2026-03-05 12:00 once
+	@ new
+wrong time
+	What time should it be?
+one
+	Lunch with ana is now tomorrow at 1 PM.
+	* new: event=2026-03-05 13:00 once
+
+>>
+add a daily habit floss
+	Added the habit Floss to repeat daily.
+	+ Floss: type=keepup target=1 minutes=30
+	@ new
+wrong frequency
+	How often should it be?
+weekly
+	Set the frequency to weekly for Floss.
+	* new: target=7
+
+>>
+set the gym to 3 times a week
+	Nothing changed. It is already set that way.
+	@ gym
+make it 4 times
+	Set the frequency to 4 times a week for Gym.
+	* gym: target=1.75
+wrong frequency
+	How often should it be?
+twice a week
+	Set the frequency to twice a week for Gym.
+	* gym: target=3.5
+
+>>
+set the gym to 3 times a week
+	Nothing changed. It is already set that way.
+	@ gym
+make it 4 times
+	Set the frequency to 4 times a week for Gym.
+	* gym: target=1.75
+
+>>
+delete the dentist
+	? Delete Dentist?
+	@ dentist
+hold on 5 minutes
+	Okay, nothing changed.
+
+>>
+delete the dentist
+	? Delete Dentist?
+	@ dentist
+hold on
+	Okay, nothing changed.
+
+>>
+delete the dentist
+	? Delete Dentist?
+	@ dentist
+wait no the gym
+	? Delete Gym?
+	@ gym
+
+>>
+the dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+push it back a little
+	How much later?
+30 minutes later
+	Moved Dentist to 3:30 PM.
+	* dentist: event=2026-03-06 15:30 once
+
+>>
+rename call mom to call mother
+	Renamed to Call mother.
+	* mom: name=Call mother
+	@ mom
+i want do it tonight please
+	Set the due date to today for Call mother.
+	* mom: due=2026-03-04
+
+>>
+make meditate forty minutes
+	Set the duration to 40 minutes for Meditate.
+	* meditate: minutes=40
+	@ meditate
+one four minutes
+	Set the duration to 14 minutes for Meditate.
+	* meditate: minutes=14
+
+>>
+i paid it
+	Marked Pay rent done.
+	* rent: logs=2026-03-04
+	@ rent
+the rent
+	Yes. Marked Pay rent done.
+
+>>
+i finished book flights
+	Marked Book flights done.
+	* flights: logs=2026-03-04
+	@ flights
+not that
+	Sorry. I undid that. Which item did you mean?
+	* flights: logs=none
+the report
+	Marked Finish report done.
+	* report: logs=2026-03-04
+	@ report
+
+>>
+add buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+that's for saturday
+	Set the due date to Saturday for Buy stamps.
+	* new: due=2026-03-07
+
+>>
+mark the gym done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+that was for the walk
+	I undid that. Marked Walk done.
+	* gym: logs=2026-02-28
+	* walk: logs=2026-03-03,2026-03-04
+	@ walk
+
+>>
+make meditate forty minutes
+	Set the duration to 40 minutes for Meditate.
+	* meditate: minutes=40
+	@ meditate
+fourteen
+	Set the duration to 14 minutes for Meditate.
+	* meditate: minutes=14
+
+>>
+make meditate forty minutes
+	Set the duration to 40 minutes for Meditate.
+	* meditate: minutes=40
+	@ meditate
+thirty
+	Set the duration to 30 minutes for Meditate.
+	* meditate: minutes=30
+
+>>
+make meditate forty minutes
+	Set the duration to 40 minutes for Meditate.
+	* meditate: minutes=40
+	@ meditate
+14
+	Set the duration to 14 minutes for Meditate.
+	* meditate: minutes=14
+
+>>
+add chemistry lab friday at nine am
+	Added the task Chemistry lab for Friday at 9 AM.
+	+ Chemistry lab: type=task minutes=30 due=2026-03-06 at=2026-03-06 09:00
+	@ new
+that's supposed to be nine thirty
+	Chemistry lab is now set for Friday at 9:30 AM.
+	* new: at=2026-03-06 09:30
+
+>>
+move the dentist to thursday
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+two thirty
+	Dentist is now tomorrow at 2:30 PM.
+	* dentist: event=2026-03-05 14:30 once
+
+>>
+rename gym to gym at six
+	Renamed to Gym at six.
+	* gym: name=Gym at six
+	@ gym
+that's not a name
+	I didn’t catch that change. Try make it weekly, 45 minutes, or high priority.
+	[Undo it | Wrong item | Wrong name]
+wrong name
+	What should it be called?
+gym
+	Renamed to Gym.
+	* gym: name=Gym
+
+>>
+add a reminder for take vitamins at eight pm
+	Reminders only come from the Tings phone app.
+	@ vitamins
+in the morning please not the evening
+	Reminders only come from the Tings phone app.
+
+>>
+make meditate fifty five minutes
+	Set the duration to 55 minutes for Meditate.
+	* meditate: minutes=55
+	@ meditate
+no thirty five
+	Set the duration to 35 minutes for Meditate.
+	* meditate: minutes=35
+
+>>
+tag pay rent errands
+	Set the topics to Home and Errands for Pay rent.
+	* rent: topics=Home,Errands
+	@ rent
+top priority
+	Set the priority to urgent for Pay rent.
+	* rent: priority=0
+
+>>
+mark gym done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+i'm too tired
+	I undid that. Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05 logs=2026-02-28
+
+>>
+remind me fifty minutes before standup
+	Reminders only come from the Tings phone app.
+	@ standup
+fifteen not fifty
+	Reminders only come from the Tings phone app.
+
+>>
+add task soccer practice saturday at ten
+	Added the task Soccer practice for Saturday at 10 AM.
+	+ Soccer practice: type=task minutes=30 due=2026-03-07 at=2026-03-07 10:00
+	@ new
+actually make that an event
+	Soccer practice, Saturday at 10 AM. It stays at that time, like an event.
+
+>>
+move the dentist to thursday
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+not thursday friday at four
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+
+>>
+add a task called buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+wrong
+	Sorry. What was wrong?
+wrong name
+	What should it be called?
+buy stands
+	Renamed to Buy stands.
+	* new: name=Buy stands
+same for the gym
+	I didn’t catch that change. Try due Friday, 45 minutes, or high priority.
+	[Mark done | Move it | Open it]
+	@ gym
+make it 20 minutes
+	Set the duration to 20 minutes for Gym.
+	* gym: minutes=20
+
+>>
+add a task called buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+wrong
+	Sorry. What was wrong?
+wrong day
+	Which day should it be?
+friday
+	Buy stamps moved, now due Friday.
+	* new: due=2026-03-06
+undo
+	Undone.
+	* new: due=none
+
+>>
+add an event called recital friday at 5
+	Added the event Recital for Friday at 5 PM, lasting 30 minutes.
+	+ Recital: type=task minutes=30 event=2026-03-06 17:00 once
+	@ new
+wrong
+	Sorry. What was wrong?
+wrong time
+	What time should it be?
+6
+	Recital is now Friday at 6 PM.
+	* new: event=2026-03-06 18:00 once
+
+>>
+mark pay rent done
+	Marked Pay rent done.
+	* rent: logs=2026-03-04
+	@ rent
+wrong
+	Sorry. I undid that. Say it another way.
+	* rent: logs=none
+wrong item
+	Okay. Which item did you mean?
+book flights
+	Marked Book flights done.
+	* flights: logs=2026-03-04
+	@ flights
+
+>>
+move the dentist to monday
+	Dentist is now Monday at 3 PM.
+	* dentist: event=2026-03-09 15:00 once
+	@ dentist
+wrong
+	Sorry. I undid that. Say it another way.
+	* dentist: event=2026-03-06 15:00 once
+wrong day
+	Which day should it be?
+tuesday
+	Dentist is now Tuesday at 3 PM.
+	* dentist: event=2026-03-10 15:00 once
+same for book flights
+	Book flights moved, now due Tuesday.
+	* flights: due=2026-03-10
+	@ flights
+
+>>
+rename pay rent to rent day
+	Renamed to Rent day.
+	* rent: name=Rent day
+	@ rent
+same for the gym
+	I didn’t catch that change. Try due Friday, 45 minutes, or high priority.
+	[Mark done | Move it | Open it]
+	@ gym
+
+>>
+rename pay rent to rent day
+	Renamed to Rent day.
+	* rent: name=Rent day
+	@ rent
+no the gym
+	I undid that. Renamed to Rent day.
+	* rent: name=Pay rent
+	* gym: name=Rent day
+	@ gym
+
+>>
+rename pay rent to rent day
+	Renamed to Rent day.
+	* rent: name=Rent day
+	@ rent
+wrong name
+	What should it be called?
+house rent
+	Renamed to House rent.
+	* rent: name=House rent
+
+>>
+snooze submit expenses till friday
+	Snoozed Submit expenses until Friday.
+	* expenses: snoozed=2026-03-06
+	@ expenses
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+snooze submit expenses till friday
+	Snoozed Submit expenses until Friday.
+	* expenses: snoozed=2026-03-06
+	@ expenses
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+mark submit expenses done
+	Marked Submit expenses done.
+	* expenses: logs=2026-03-04
+	@ expenses
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+move submit expenses to friday
+	Submit expenses moved, now due Friday.
+	* expenses: due=2026-03-06
+	@ expenses
+
+>>
+move vacuum to tuesday
+	Planned Vacuum on Tuesday.
+	* vacuum: logs=2026-03-01,plan 2026-03-10
+	@ vacuum
+no thursday
+	I undid that. Planned Vacuum tomorrow.
+	* vacuum: logs=2026-03-01,plan 2026-03-05
+
+>>
+move vacuum to tuesday
+	Planned Vacuum on Tuesday.
+	* vacuum: logs=2026-03-01,plan 2026-03-10
+	@ vacuum
+undo
+	Undone.
+	* vacuum: logs=2026-03-01
+
+>>
+move book flights to monday
+	Book flights moved, now due Monday.
+	* flights: due=2026-03-09
+	@ flights
+not that, renew passport
+	I undid that. Renew passport moved, now due Monday.
+	* passport: due=2026-03-09
+	* flights: due=2026-03-06
+	@ passport
+
+>>
+move renew passport to monday
+	Renew passport moved, now due Monday.
+	* passport: due=2026-03-09
+	@ passport
+
+>>
+when am i free
+	Today has 8 hours 5 minutes open: 3 PM to 11 PM.
+i meant tomorrow
+	Tomorrow has 15 hours 30 minutes open: 5:20 AM to 6 AM, 6:10 AM to 9:30 AM, 9:45 AM to 12 PM and 1:45 PM to 11 PM.
+
+>>
+when am i free
+	Today has 8 hours 5 minutes open: 3 PM to 11 PM.
+what about tomorrow
+	Tomorrow has 15 hours 30 minutes open: 5:20 AM to 6 AM, 6:10 AM to 9:30 AM, 9:45 AM to 12 PM and 1:45 PM to 11 PM.
+
+>>
+when am i free today
+	Today has 8 hours 5 minutes open: 3 PM to 11 PM.
+no i meant tomorrow
+	Tomorrow has 15 hours 30 minutes open: 5:20 AM to 6 AM, 6:10 AM to 9:30 AM, 9:45 AM to 12 PM and 1:45 PM to 11 PM.
+
+>>
+set a reminder
+	What should I remind you about?
+for the dentist one
+	Reminders only come from the Tings phone app.
+	@ dentist
+
+>>
+remind me about the rent
+	Reminders only come from the Tings phone app.
+	@ rent
+the day before, 9 am
+	Reminders only come from the Tings phone app.
+
+>>
+set the gym reminder to 6
+	Reminders only come from the Tings phone app.
+	@ gym
+
+>>
+set the reminder for 9
+	What should I remind you about?
+
+>>
+set the alarm for 9
+	What should I remind you about?
+
+>>
+make the reminder 8 pm
+	What should I remind you about?
+
+>>
+add a reminder to the dentist
+	Reminders only come from the Tings phone app.
+	@ dentist
+
+>>
+add a reminder to buy groceries
+	Reminders only come from the Tings phone app.
+	@ groceries
+no, to pay rent
+	Reminders only come from the Tings phone app.
+	@ rent
+
+>>
+what did i finish yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Walk.
+no the whole week
+	In the last 7 days you did Buy milk, Stretch, Meditate, Read, Gym, Vacuum, Take vitamins and Walk.
+
+>>
+what did i finish yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Walk.
+what about this week
+	In the last 7 days you did Buy milk, Stretch, Meditate, Read, Gym, Vacuum, Take vitamins and Walk.
+
+>>
+what did i finish this week
+	In the last 7 days you did Buy milk, Stretch, Meditate, Read, Gym, Vacuum, Take vitamins and Walk.
+
+>>
+what did i get done yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Walk.
+and the day before
+	On Monday you did Stretch and Read.
+
+>>
+what did i get done yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Walk.
+and monday
+	On Monday you did Stretch and Read.
+
+>>
+add yoga class monday at 6 pm
+	Added the event Yoga class for Monday at 6 PM, lasting 30 minutes.
+	+ Yoga class: type=task minutes=30 event=2026-03-09 18:00 once
+	@ new
+6 in the morning
+	Yoga class is now Monday at 6 AM.
+	* new: event=2026-03-09 06:00 once
+
+>>
+add yoga class monday at 6 pm
+	Added the event Yoga class for Monday at 6 PM, lasting 30 minutes.
+	+ Yoga class: type=task minutes=30 event=2026-03-09 18:00 once
+	@ new
+no, 6 in the morning
+	Yoga class is now Monday at 6 AM.
+	* new: event=2026-03-09 06:00 once
+
+>>
+what's next today
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+remind me 15 minutes before
+	Reminders only come from the Tings phone app.
+	@ stretch,mom
+
+>>
+add yoga class monday at 6 pm
+	Added the event Yoga class for Monday at 6 PM, lasting 30 minutes.
+	+ Yoga class: type=task minutes=30 event=2026-03-09 18:00 once
+	@ new
+am
+	Yoga class is now Monday at 6 AM.
+	* new: event=2026-03-09 06:00 once
+
+>>
+add a task to fix the sink, put it under work
+	Added the task Fix the sink, in Work.
+	+ Fix the sink: type=task minutes=30 topics=Work
+	@ new
+
+>>
+add a task to fix the sink, put it in errands
+	Added the task Fix the sink, in Errands.
+	+ Fix the sink: type=task minutes=30 topics=Errands
+	@ new
+
+>>
+add water the fern to today
+	Added the task Water the fern due today.
+	+ Water the fern: type=task minutes=30 due=2026-03-04
+	@ new
+
+>>
+rename pay rent to rent day
+	Renamed to Rent day.
+	* rent: name=Rent day
+	@ rent
+undo
+	Undone.
+	* rent: name=Pay rent
+
+>>
+add buy milk, make it high priority
+	Added the task Buy milk, high priority.
+	+ Buy milk: type=task priority=1 minutes=30
+	@ new
+
+>>
+add a task to rsvp to the wedding, reminder at 8 am
+	Added the task Rsvp to the wedding for tomorrow at 8 AM.
+	+ Rsvp to the wedding: type=task minutes=30 due=2026-03-05 at=2026-03-05 08:00
+	@ new
+
+>>
+am i free at 3 today
+	Yes, you’re free from 3 PM to 4 PM today.
+ok book a haircut then
+	Added the event Haircut for today at 3 PM, lasting 30 minutes.
+	+ Haircut: type=task minutes=30 event=2026-03-04 15:00 once
+	@ new
+
+>>
+what's the weather like tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+is that ok for a walk
+	No, not tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ walk
+
+>>
+move mow the lawn to monday
+	Mow the lawn moved, now due Monday.
+	* lawn: due=2026-03-09
+	@ lawn
+and the library books to friday
+	Return library books moved, now due Friday.
+	* books: due=2026-03-06
+	@ books
+
+>>
+move the dentist to 4 pm
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+	@ dentist
+and lunch with omar at 1
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+	@ omar
+
+>>
+set pay rent to 30 minutes
+	Set the duration to 30 minutes for Pay rent.
+	* rent: minutes=30
+	@ rent
+and the report to an hour
+	Set the duration to 1 hour for Finish report.
+	* report: minutes=60
+	@ report
+
+>>
+no the blah
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+
+>>
+mark submit expenses done
+	Marked Submit expenses done.
+	* expenses: logs=2026-03-04
+	@ expenses
+i didn't do it yet, i was just thinking out loud
+	Undone.
+	* expenses: logs=none
+
+>>
+move stretch to the evening
+	Set Stretch to happen only from 5 PM to 9 PM.
+	* stretch: hours=17:00-21:00
+	@ stretch
+no i just wanted to know how long it is
+	I undid that. Stretch takes 10 minutes.
+	* stretch: hours=06:00-11:00
+
+>>
+add a task to journal every morning
+	Added the habit Journal, every morning.
+	+ Journal: type=keepup target=1 minutes=30 hours=06:00-12:00
+	@ new
+no it should be a habit
+	Journal is already a habit.
+
+>>
+add a task for my haircut friday at 3
+	Added the task My haircut for Friday at 3 PM.
+	+ My haircut: type=task minutes=30 due=2026-03-06 at=2026-03-06 15:00
+	@ new
+no it's an event, it's a set time
+	My haircut, Friday at 3 PM. It stays at that time, like an event.
+
+>>
+add dinner with sam friday at 7
+	Added the event Dinner with sam for Friday at 7 PM, lasting 30 minutes.
+	+ Dinner with sam: type=task minutes=30 event=2026-03-06 19:00 once
+	@ new
+at the night owl diner, not the office
+	Set the place to Night Owl Diner for Dinner with sam.
+	* new: places=diner
+
+>>
+make the gym 5 times a week
+	Set the frequency to 5 times a week for Gym.
+	* gym: target=1.4
+	@ gym
+4, i said 4
+	Set the frequency to 4 times a week for Gym.
+	* gym: target=1.75
+
+>>
+add dinner with sam at 8 pm
+	Added the event Dinner with sam for today at 8 PM, lasting 30 minutes.
+	+ Dinner with sam: type=task minutes=30 event=2026-03-04 20:00 once
+	@ new
+7, i said 7
+	Dinner with sam is now today at 7 PM.
+	* new: event=2026-03-04 19:00 once
+
+>>
+add a task to buy mild
+	Added the task Buy mild.
+	+ Buy mild: type=task minutes=30
+	@ new
+milk, i said milk
+	Renamed to Buy milk.
+	* new: name=Buy milk
+
+>>
+change gym to 5 times a week
+	Set the frequency to 5 times a week for Gym.
+	* gym: target=1.4
+	@ gym
+no, back to 3
+	Set the frequency to 3 times a week for Gym.
+	* gym: target=2.33
+
+>>
+change the walk to 45 minutes
+	Set the duration to 45 minutes for Walk.
+	* walk: minutes=45
+	@ walk
+no the vacuum, 45 minutes
+	I undid that. Set the duration to 45 minutes for Vacuum.
+	* vacuum: minutes=45
+	* walk: minutes=40
+	@ vacuum
+
+>>
+move water plants to friday
+	Planned Water plants on Friday.
+	* plants: logs=2026-02-23,plan 2026-03-06
+	@ plants
+no, the vacuum goes friday
+	I undid that. Planned Vacuum on Friday.
+	* plants: logs=2026-02-23
+	* vacuum: logs=2026-03-01,plan 2026-03-06
+	@ vacuum
+
+>>
+delete book flights
+	? Delete Book flights?
+	@ flights
+no the other one
+	Okay. Which item did you mean?
+renew passport
+	? Delete Renew passport?
+	@ passport
+
+>>
+snooze submit expenses
+	How long should I hide Submit expenses? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ expenses
+no, call mom
+	How long should I hide Call mom? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ mom
+
+>>
+delete renew passport
+	? Delete Renew passport?
+	@ passport
+no, delete it for real
+	? Delete Renew passport?
+
+>>
+what's next
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+no next week, what's on monday
+	Monday: Pay rent at 5 AM, Meditate at 5:10 AM, Take vitamins at 5:25 AM, Read at 5:30 AM, Stretch at 6 AM, Gym at 6:10 AM and Team standup at 9:30 AM. You have 15 hours 35 minutes free.
+
+>>
+add a task to buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+also one for calling the bank
+	? Add “Calling the bank” as something new?
+
+>>
+move vacuum to tuesday
+	Planned Vacuum on Tuesday.
+	* vacuum: logs=2026-03-01,plan 2026-03-10
+	@ vacuum
+also friday
+	Planned Vacuum on Friday.
+	* vacuum: logs=2026-03-01,plan 2026-03-06,plan 2026-03-10
+
+>>
+hide the dentist
+	Events hold their time, so they can’t be snoozed. You can cancel one date (“cancel next Monday”) or set an end date.
+	@ dentist
+no, delete it for real
+	? Delete Dentist?
+
+>>
+what's the first thing tomorrow
+	The first thing tomorrow is Meditate at 5 AM.
+	@ meditate
+and friday
+	The first thing Friday is Book flights at 5 AM.
+	@ flights
+
+>>
+not that, renew passport
+	Renew passport. What should I change?
+	@ passport
+
+>>
+snooze submit expenses
+	How long should I hide Submit expenses? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ expenses
+no, mark it done, i finished it
+	Marked Submit expenses done.
+	* expenses: logs=2026-03-04
+
+>>
+snooze submit expenses
+	How long should I hide Submit expenses? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ expenses
+
+>>
+set a reminder
+	What should I remind you about?
+the dentist
+	Reminders only come from the Tings phone app.
+	@ dentist
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me the day before
+	Reminders only come from the Tings phone app.
+
+>>
+rent, remind me tomorrow
+	Reminders only come from the Tings phone app.
+	@ rent
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+remind me tomorrow
+	Reminders only come from the Tings phone app.
+
+>>
+remind me a day before dentist
+	Reminders only come from the Tings phone app.
+	@ dentist
+nope that's off
+	Sorry. Nothing was changed. Say it another way.
+
+>>
+skip water plants this week
+	Snoozed Water plants until Monday.
+	* plants: snoozed=2026-03-09
+	@ plants
+i don't want to skip i want a reminder for it
+	I undid that. Reminders only come from the Tings phone app.
+	* plants: snoozed=none
+
+>>
+snooze take vitamins
+	How long should I hide Take vitamins? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ vitamins
+oh no i already took them mark it done
+	Marked Take vitamins done.
+	* vitamins: logs=2026-03-03,2026-03-04
+
+>>
+remind me to pay rent
+	? You already have Pay rent. Add another one?
+sunday night at seven
+	? Please say yes or no. You already have Pay rent. Add another one?
+
+>>
+remind me about take vitamins at eight in the morning
+	Reminders only come from the Tings phone app.
+	@ vitamins
+actually half past eight is better
+	Reminders only come from the Tings phone app.
+
+>>
+push lunch with omar to one
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+	@ omar
+ten minute heads up before
+	Reminders only come from the Tings phone app.
+
+>>
+give me an hour's notice before the dentist
+	Reminders only come from the Tings phone app.
+	@ dentist
+
+>>
+put the vitamins reminder at 8
+	Reminders only come from the Tings phone app.
+	@ vitamins
+actually 7 30
+	Reminders only come from the Tings phone app.
+
+>>
+make dentist 20 minutes
+	Set the duration to 20 minutes for Dentist.
+	* dentist: minutes=20
+	@ dentist
+that's off
+	Sorry. I undid that. Say it another way.
+	* dentist: minutes=45
+
+>>
+what am i doing friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+remind me tomorrow
+	What should I remind you about?
+
+>>
+remind me about return library books at nine
+	Reminders only come from the Tings phone app.
+	@ books
+and buy groceries at ten
+	Reminders only come from the Tings phone app.
+
+>>
+remind me about the dentist two hours before
+	Reminders only come from the Tings phone app.
+	@ dentist
+not two hours two days before
+	I didn’t catch that change. Try move it to 3 PM, or 45 minutes.
+	[What’s on Friday? | When am I free Friday? | None of these]
+
+>>
+i want a reminder for the gym
+	Reminders only come from the Tings phone app.
+	@ gym
+
+>>
+book flights
+	Book flights, due Friday. What should I change?
+	@ flights
+i want a reminder for it
+	Reminders only come from the Tings phone app.
+
+>>
+snooze take vitamins
+	How long should I hide Take vitamins? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ vitamins
+mark it done
+	Marked Take vitamins done.
+	* vitamins: logs=2026-03-03,2026-03-04
+
+>>
+snooze take vitamins
+	How long should I hide Take vitamins? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ vitamins
+i took them
+	Logged Take vitamins as done.
+	* vitamins: logs=2026-03-03,2026-03-04
+
+>>
+snooze take vitamins
+	How long should I hide Take vitamins? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ vitamins
+move it to 9 pm
+	Take vitamins at 9 pm: once, or every time?
+
+>>
+snooze take vitamins
+	How long should I hide Take vitamins? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ vitamins
+no skip it today
+	Snoozed Take vitamins until tomorrow.
+	* vitamins: snoozed=2026-03-05
+
+>>
+snooze take vitamins
+	How long should I hide Take vitamins? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ vitamins
+delete it
+	? Delete Take vitamins?
+
+>>
+snooze take vitamins
+	How long should I hide Take vitamins? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ vitamins
+two days
+	Snoozed Take vitamins until Friday.
+	* vitamins: snoozed=2026-03-06 10:00
+
+>>
+change the priority of gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+actually mark it done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+
+>>
+move dentist
+	When should I move Dentist to?
+	@ dentist
+never mind mark it done
+	I didn’t catch that change. Try move it to 3 PM, or 45 minutes.
+	[Move it | Open it | Cancel it]
+
+>>
+move finish report
+	When should I move Finish report to?
+	@ report
+mark it done
+	Marked Finish report done.
+	* report: logs=2026-03-04
+
+>>
+add milk tomorrow
+	Added the task Milk due tomorrow.
+	+ Milk: type=task minutes=30 due=2026-03-05
+	@ new
+at 10
+	Milk is now set for tomorrow at 10 AM.
+	* new: at=2026-03-05 10:00
+
+>>
+add milk due friday
+	Added the task Milk due Friday.
+	+ Milk: type=task minutes=30 due=2026-03-06
+	@ new
+at 9
+	Milk is now set for Friday at 9 AM.
+	* new: at=2026-03-06 09:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+at 8
+	Pay rent is now set for Monday at 8 AM.
+	* rent: at=2026-03-09 08:00
+
+>>
+book flights
+	Book flights, due Friday. What should I change?
+	@ flights
+set the time to 9
+	Book flights is now set for Friday at 9 AM.
+	* flights: at=2026-03-06 09:00
+
+>>
+book flights
+	Book flights, due Friday. What should I change?
+	@ flights
+make it at 7
+	Book flights is now set for Friday at 7 AM.
+	* flights: at=2026-03-06 07:00
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+not that urgent
+	Set the priority to low for Gym.
+	* gym: priority=4
+
+>>
+move mow the lawn to friday
+	Mow the lawn moved, now due Friday.
+	* lawn: due=2026-03-06
+	@ lawn
+not that, the vacuum
+	I undid that. Planned Vacuum on Friday.
+	* vacuum: logs=2026-03-01,plan 2026-03-06
+	* lawn: due=2026-03-08
+	@ vacuum
+
+>>
+skip gym today
+	Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05
+	@ gym
+not that one the walk
+	I undid that. Snoozed Walk until tomorrow.
+	* gym: snoozed=none
+	* walk: snoozed=2026-03-05
+	@ walk
+
+>>
+add a task to buy batteries
+	Added the task Buy batteries.
+	+ Buy batteries: type=task minutes=30
+	@ new
+put it due saturday
+	Buy batteries is now due Saturday.
+	* new: due=2026-03-07
+
+>>
+move my dentist appointment to 4 pm
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+	@ dentist
+oh and make it an hour long
+	Set the duration to 1 hour for Dentist.
+	* dentist: minutes=60
+
+>>
+add call the plumber to my list
+	Added the task Call the plumber.
+	+ Call the plumber: type=task minutes=30
+	@ new
+set a reminder for 9
+	Reminders only come from the Tings phone app.
+
+>>
+bump book flights to high priority
+	Set the priority to high for Book flights.
+	* flights: priority=1
+	@ flights
+and remind me tomorrow morning
+	Reminders only come from the Tings phone app.
+
+>>
+rename submit expenses to file expenses
+	Renamed to File expenses.
+	* expenses: name=File expenses
+	@ expenses
+now make it 30 minutes
+	Set the duration to 30 minutes for File expenses.
+	* expenses: minutes=30
+
+>>
+add a habit to journal every night
+	Added the habit Journal, every night.
+	+ Journal: type=keepup target=1 minutes=30 hours=20:00-00:00
+	@ new
+actually 10 minutes
+	Set the duration to 10 minutes for Journal.
+	* new: minutes=10
+
+>>
+set pay rent to 30 minutes
+	Set the duration to 30 minutes for Pay rent.
+	* rent: minutes=30
+	@ rent
+and put it under home
+	Pay rent is already in Home.
+
+>>
+add yoga class tuesday at 6 pm
+	Added the event Yoga class for Tuesday at 6 PM, lasting 30 minutes.
+	+ Yoga class: type=task minutes=30 event=2026-03-10 18:00 once
+	@ new
+make it an hour and a half
+	Set the duration to 1 hour 30 minutes for Yoga class.
+	* new: minutes=90
+
+>>
+move lunch with omar to 1
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+	@ omar
+add a reminder an hour before
+	Reminders only come from the Tings phone app.
+
+>>
+add pick up the dry cleaning tomorrow
+	Added the task Pick up the dry cleaning due tomorrow.
+	+ Pick up the dry cleaning: type=task minutes=30 due=2026-03-05
+	@ new
+that's errands
+	Set the topic to Errands for Pick up the dry cleaning.
+	* new: topics=Errands
+
+>>
+push team standup to 10
+	Push Team standup to 10 on all dates, or only one?
+	@ standup
+shorten it to 15 minutes
+	Set Team standup to 15 minutes on all dates, or only one?
+
+>>
+add dinner with sam on friday at 7
+	Added the event Dinner with sam for Friday at 7 PM, lasting 30 minutes.
+	+ Dinner with sam: type=task minutes=30 event=2026-03-06 19:00 once
+	@ new
+at the night owl diner
+	Set the place to Night Owl Diner for Dinner with sam.
+	* new: places=diner
+
+>>
+make finish report top priority
+	Set the priority to urgent for Finish report.
+	* report: priority=0
+	@ report
+remind me at 2
+	Reminders only come from the Tings phone app.
+
+>>
+add water the fern to today
+	Added the task Water the fern due today.
+	+ Water the fern: type=task minutes=30 due=2026-03-04
+	@ new
+5 minutes
+	Set the duration to 5 minutes for Water the fern.
+	* new: minutes=5
+
+>>
+change gym to 4 times a week
+	Set the frequency to 4 times a week for Gym.
+	* gym: target=1.75
+	@ gym
+also set a reminder for 6 in the morning
+	Reminders only come from the Tings phone app.
+
+>>
+move the dentist to 4 pm
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+	@ dentist
+now push lunch with omar to 1
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+	@ omar
+
+>>
+mark take vitamins done
+	Marked Take vitamins done.
+	* vitamins: logs=2026-03-03,2026-03-04
+	@ vitamins
+and stretch too
+	Marked Stretch done.
+	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
+	@ stretch
+
+>>
+set finish report to high priority
+	Nothing changed. It is already set that way.
+	@ report
+submit expenses too
+	Set the priority to high for Submit expenses.
+	* expenses: priority=1
+	@ expenses
+
+>>
+mark call mom done
+	Marked Call mom done.
+	* mom: logs=2026-03-04
+	@ mom
+book flights as well
+	Marked Book flights done.
+	* flights: logs=2026-03-04
+	@ flights
+
+>>
+add a habit to floss every night
+	Added the habit Floss, every night.
+	+ Floss: type=keepup target=1 minutes=30 hours=20:00-00:00
+	@ new
+and walking the dog every morning
+	? Add “Walking the dog every morning” as something new?
+
+>>
+move the dentist to 2 pm
+	Dentist is now Friday at 2 PM.
+	* dentist: event=2026-03-06 14:00 once
+	@ dentist
+push my lunch thursday to 1 too
+	I didn’t catch that change. Try move it to 3 PM, or 45 minutes.
+	[Move Lunch with Omar to tomorrow at 1 PM | None of these]
+
+>>
+mark walk done
+	Marked Walk done.
+	* walk: logs=2026-03-03,2026-03-04
+	@ walk
+vacuum's done too
+	Marked Vacuum done.
+	* vacuum: logs=2026-03-01,2026-03-04
+	@ vacuum
+
+>>
+change read to 4 times a week
+	Set the frequency to 4 times a week for Read.
+	* read: target=1.75
+	@ read
+water plants should be twice a week
+	Set the frequency to twice a week for Water plants.
+	* plants: target=3.5
+	@ plants
+
+>>
+what's due tomorrow
+	Buy groceries is due tomorrow.
+	@ groceries
+and what about friday
+	Book flights is due Friday.
+	@ flights
+
+>>
+what's my next event
+	Your next event is Team standup, tomorrow at 9:30 AM.
+	@ standup
+how long is it
+	Team standup takes 15 minutes.
+
+>>
+when am i free today
+	Today has 8 hours 5 minutes open: 3 PM to 11 PM.
+put finish report there
+	I didn’t catch that change. Try due Friday, 45 minutes, or high priority.
+	[Mark done | Move it | Open it]
+	@ report
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+mark call mom done
+	Marked Call mom done.
+	* mom: logs=2026-03-04
+	@ mom
+
+>>
+when's lunch with omar
+	Lunch with Omar is tomorrow at noon, for 1 hour.
+	@ omar
+how long to get there from the office
+	Lunch with Omar has no place in Tings, so I can’t tell.
+
+>>
+what did i get done yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Walk.
+hmm and the day before
+	On Monday you did Stretch and Read.
+
+>>
+what's due this week
+	Due this week: Finish report today, Buy groceries tomorrow, Book flights Friday, Return library books Saturday, Mow the lawn Sunday and Pay rent Monday. Overdue: Submit expenses and Call mom.
+move mow the lawn to next week
+	Mow the lawn moved, now due Wednesday, March 11.
+	* lawn: due=2026-03-11
+	@ lawn
+
+>>
+when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+how long does it take to get there
+	From Home to Smile Dental it’s about 18 minutes by car, 5.6 miles.
+
+>>
+what's open right now
+	Open now: Gym until 11 PM, Supermarket until 9 PM and Library until 6 PM.
+is the library open saturday
+	Yes, Library is open 10 AM to 6 PM Saturday.
+
+>>
+what habits are left today
+	Today you have left: Stretch now, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM, Water plants at 2:20 PM and Read at 2:30 PM.
+mark vitamins done
+	Marked Take vitamins done.
+	* vitamins: logs=2026-03-03,2026-03-04
+	@ vitamins
+
+>>
+what's my first thing tomorrow
+	The first thing tomorrow is Meditate at 5 AM.
+	@ meditate
+move it an hour later
+	There is no time set yet, so I can’t move it. What time should it be?
+
+>>
+move lunch with omar
+	When should I move Lunch with Omar to?
+	@ omar
+make it 1 pm
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+
+>>
+mark it done
+	Which item? Say its name, or tap it.
+uh the gym one
+	Gym, 3 times a week. What should I change?
+	@ gym
+
+>>
+delete the lawn one
+	I didn’t catch that change. Try due Friday, 45 minutes, or high priority.
+	[Delete Mow the lawn | None of these]
+	@ lawn
+yeah
+	? Delete Mow the lawn?
+
+>>
+move pay rent
+	When should I move Pay rent to?
+	@ rent
+to the 13th
+	Set the due date to Friday, March 13 for Pay rent.
+	* rent: due=2026-03-13
+
+>>
+add a habit to journal at night
+	Added the habit Journal to repeat daily, in the night.
+	+ Journal: type=keepup target=1 minutes=30 hours=20:00-00:00
+	@ new
+every night
+	Nothing changed. It is already set that way.
+
+>>
+move my walk
+	When should I move Walk to?
+	@ walk
+to like 6 pm
+	Set the preferred time to 6 PM to 7 PM for Walk.
+	* walk: prefers=18:00-19:00
+
+>>
+cancel my dentist appointment
+	? Delete Dentist?
+	@ dentist
+yep
+	Deleted Dentist.
+	- Dentist
+	@ nothing
+
+>>
+push something back
+	I couldn’t find “something back”. Say its saved name, or tap it.
+um, the report
+	Finish report, due today. What should I change?
+	@ report
+
+>>
+move the dentist to thursday
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+no i said tuesday
+	Dentist is now Tuesday at 3 PM.
+	* dentist: event=2026-03-10 15:00 once
+same time though
+	I didn’t catch that change. Try move it to 3 PM, or 45 minutes.
+	[Undo it | Wrong item | Wrong day | Wrong time]
+
+>>
+set finish report to 30 minutes
+	Set the duration to 30 minutes for Finish report.
+	* report: minutes=30
+	@ report
+that's not what i said
+	Sorry. I undid that. Say it another way.
+	* report: minutes=90
+
+>>
+add a task to buy cat food due monday
+	Added the task Buy cat food due Monday.
+	+ Buy cat food: type=task minutes=30 due=2026-03-09
+	@ new
+actually friday not monday
+	Buy cat food is now due Friday.
+	* new: due=2026-03-06
+
+>>
+move book flights to next friday
+	Book flights moved, now due Friday, March 13.
+	* flights: due=2026-03-13
+	@ flights
+no this friday, the 6th
+	Book flights is now due Friday.
+	* flights: due=2026-03-06
+
+>>
+remind me at 8 pm
+	What should I remind you about?
+in the morning, 8 am
+	What should I remind you about?
+
+>>
+move lunch with omar to 1
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+	@ omar
+no, 2 o'clock
+	Lunch with Omar is now tomorrow at 2 PM.
+	* omar: event=2026-03-05 14:00 once
+
+>>
+set pay rent to high priority
+	Nothing changed. It is already set that way.
+	@ rent
+the top one, urgent
+	? I didn’t catch “the top one”. Set the priority to urgent for Pay rent?
+
+>>
+add a task to call the electrician saturday
+	Added the task Call the electrician due Saturday.
+	+ Call the electrician: type=task minutes=30 due=2026-03-07
+	@ new
+no sunday
+	Call the electrician is now due Sunday.
+	* new: due=2026-03-08
+
+>>
+move the standup to 9
+	Move Team standup to 9 on all dates, or only one?
+	@ standup
+move it to 9 45
+	Move Team standup to 9:45 on all dates, or only one?
+
+>>
+set the walk to 2 hours
+	Set the duration to 2 hours for Walk.
+	* walk: minutes=120
+	@ walk
+half an hour, not 2 hours
+	Set the duration to 30 minutes for Walk.
+	* walk: minutes=30
+
+>>
+snooze call mom till thursday
+	Snoozed Call mom until tomorrow.
+	* mom: snoozed=2026-03-05
+	@ mom
+no friday please
+	I undid that. Snoozed Call mom until Friday.
+	* mom: snoozed=2026-03-06
+
+>>
+move the library books to monday
+	Return library books moved, now due Monday.
+	* books: due=2026-03-09
+	@ books
+move the library books to friday
+	Set the due date to Friday for Return library books.
+	* books: due=2026-03-06
+
+>>
+add a task to buy a card due today
+	Added the task Buy a card due today.
+	+ Buy a card: type=task minutes=30 due=2026-03-04
+	@ new
+no it's for saturday
+	Buy a card is now due Saturday.
+	* new: due=2026-03-07
+
+>>
+set the reminder for 9
+	What should I remind you about?
+9 pm
+	What should I remind you about?
+
+>>
+make the report due friday
+	Finish report is now due Friday.
+	* report: due=2026-03-06
+	@ report
+no next friday, the 13th
+	Set the due date to Friday, March 13 for Finish report.
+	* report: due=2026-03-13
+
+>>
+add yoga class monday at 6 pm
+	Added the event Yoga class for Monday at 6 PM, lasting 30 minutes.
+	+ Yoga class: type=task minutes=30 event=2026-03-09 18:00 once
+	@ new
+am, 6 in the morning
+	Nothing is planned today at 6 AM.
+
+>>
+mark the walk done
+	Marked Walk done.
+	* walk: logs=2026-03-03,2026-03-04
+	@ walk
+no i said the gym
+	I undid that. Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	* walk: logs=2026-03-03
+	@ gym
+
+>>
+move mow the lawn to monday
+	Mow the lawn moved, now due Monday.
+	* lawn: due=2026-03-09
+	@ lawn
+not that one, i meant the library books
+	I undid that. Return library books moved, now due Monday.
+	* lawn: due=2026-03-08
+	* books: due=2026-03-09
+	@ books
+
+>>
+set take vitamins to high priority
+	Set the priority to high for Take vitamins.
+	* vitamins: priority=1
+	@ vitamins
+nope, wrong one
+	Sorry. I undid that. Which item did you mean?
+	* vitamins: priority=2
+
+>>
+snooze submit expenses
+	How long should I hide Submit expenses? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ expenses
+no, call mom
+	How long should I hide Call mom? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ mom
+yeah the one that's late
+	How long should I hide Call mom? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+
+>>
+mark read done
+	Marked Read done.
+	* read: logs=2026-03-02,2026-03-04
+	@ read
+no, water plants
+	I undid that. Marked Water plants done.
+	* read: logs=2026-03-02
+	* plants: logs=2026-02-23,2026-03-04
+	@ plants
+
+>>
+mark stretch done
+	Marked Stretch done.
+	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
+	@ stretch
+no no, take vitamins
+	I undid that. Marked Take vitamins done.
+	* stretch: logs=2026-03-02,2026-03-03
+	* vitamins: logs=2026-03-03,2026-03-04
+	@ vitamins
+
+>>
+delete the dentist
+	? Delete Dentist?
+	@ dentist
+no no, lunch with omar
+	? Delete Lunch with Omar?
+	@ omar
+
+>>
+finish report is done
+	Marked Finish report done.
+	* report: logs=2026-03-04
+	@ report
+no the expenses one
+	I undid that. Marked Submit expenses done.
+	* report: logs=none
+	* expenses: logs=2026-03-04
+	@ expenses
+
+>>
+set the gym reminder to 6
+	Reminders only come from the Tings phone app.
+	@ gym
+no, my stretch one
+	Reminders only come from the Tings phone app.
+	@ stretch
+
+>>
+add a reminder to the dentist
+	Reminders only come from the Tings phone app.
+	@ dentist
+no, the standup
+	Reminders only come from the Tings phone app.
+	@ standup
+
+>>
+mark the dentist done
+	Events reserve their time and cannot be marked done.
+	@ dentist
+no i wanted to move it
+	When should I move Dentist to?
+to friday at 4
+	Moved Dentist to Friday and moved it to 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+
+>>
+delete the walk
+	? Delete Walk?
+	@ walk
+no just skip it today
+	Snoozed Walk until tomorrow.
+	* walk: snoozed=2026-03-05
+
+>>
+add a task to call mom
+	? You already have Call mom. Add another one?
+no it's already there, just mark it done
+	Marked Call mom done.
+	* mom: logs=2026-03-04
+	@ mom
+
+>>
+mark submit expenses done
+	Marked Submit expenses done.
+	* expenses: logs=2026-03-04
+	@ expenses
+that's not what i wanted
+	Sorry. I undid that. Say it another way.
+	* expenses: logs=none
+
+>>
+move the gym to friday
+	Planned Gym on Friday.
+	* gym: logs=2026-02-28,plan 2026-03-06
+	@ gym
+no, skip it today
+	I undid that. Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05 logs=2026-02-28
+
+>>
+mark the walk done
+	Marked Walk done.
+	* walk: logs=2026-03-03,2026-03-04
+	@ walk
+i didn't do it yet, i was just thinking out loud
+	Undone.
+	* walk: logs=2026-03-03
+
+>>
+delete renew passport
+	? Delete Renew passport?
+	@ passport
+no, just hide it till next week
+	Snoozed Renew passport until Monday.
+	* passport: snoozed=2026-03-09
+
+>>
+change the dentist to 4 pm
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+	@ dentist
+no, just tell me when it is
+	Dentist is Friday at 4 PM, for 45 minutes.
+
+>>
+mark meditate done
+	Marked Meditate done.
+	* meditate: logs=2026-03-03,2026-03-04
+	@ meditate
+no, set a reminder for it
+	I undid that. Reminders only come from the Tings phone app.
+	* meditate: logs=2026-03-03
+
+>>
+delete the standup
+	? Delete Team standup, with all its dates?
+	@ standup
+no, only this friday
+	Cancelled Team standup on Friday.
+	* standup: dates=2026-03-06
+
+>>
+mark take vitamins done
+	Marked Take vitamins done.
+	* vitamins: logs=2026-03-03,2026-03-04
+	@ vitamins
+no, remind me at 9 tonight
+	I undid that. Reminders only come from the Tings phone app.
+	* vitamins: logs=2026-03-03
+
+>>
+add a task to stretch
+	? You already have Stretch. Add another one?
+no it's my habit, change it to evenings
+	Set Stretch to happen only from 5 PM to 9 PM.
+	* stretch: hours=17:00-21:00
+	@ stretch
+
+>>
+snooze the report
+	How long should I hide Finish report? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ report
+no, mark it done, i finished it
+	Marked Finish report done.
+	* report: logs=2026-03-04
+
+>>
+add a habit to call the dentist
+	Added the habit Call the dentist to repeat daily.
+	+ Call the dentist: type=keepup target=1 minutes=30
+	@ new
+no that's wrong
+	Sorry. What was wrong?
+
+>>
+add a task to deep clean the kitchen, 4 hours
+	Added the task Deep clean the kitchen taking 4 hours.
+	+ Deep clean the kitchen: type=task minutes=240
+	@ new
+no like an hour
+	Set the duration to 1 hour for Deep clean the kitchen.
+	* new: minutes=60
+
+>>
+add a task to fix the sink, put it under work
+	Added the task Fix the sink, in Work.
+	+ Fix the sink: type=task minutes=30 topics=Work
+	@ new
+no that's home stuff
+	Set the topic to Home for Fix the sink.
+	* new: topics=Home
+
+>>
+add a task to call doctor lee
+	Added the task Call doctor lee.
+	+ Call doctor lee: type=task minutes=30
+	@ new
+no, dr levy
+	Renamed to Call doctor levy.
+	* new: name=Call doctor levy
+
+>>
+add a task to get the car serviced due today
+	Added the task Get the car serviced due today.
+	+ Get the car serviced: type=task minutes=30 due=2026-03-04
+	@ new
+no, due in two weeks
+	Get the car serviced is now due Wednesday, March 18.
+	* new: due=2026-03-18
+
+>>
+add a task to rsvp to the wedding, reminder at 8 am
+	Added the task Rsvp to the wedding for tomorrow at 8 AM.
+	+ Rsvp to the wedding: type=task minutes=30 due=2026-03-05 at=2026-03-05 08:00
+	@ new
+make the reminder 8 pm
+	Reminders only come from the Tings phone app.
+
+>>
+what's due tomorrow
+	Buy groceries is due tomorrow.
+	@ groceries
+no i meant today
+	Finish report is due today. Overdue: Submit expenses and Call mom.
+
+>>
+what's the weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+no this weekend, saturday
+	Saturday: mostly clear, a high of 72 degrees and a low of 50. Rain is unlikely. Sunday: overcast, a high of 59 degrees and a low of 46. The chance of rain is 20 percent.
+
+>>
+when's the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+no i asked how long it takes to get there
+	From Home to Smile Dental it’s about 18 minutes by car, 5.6 miles.
+
+>>
+what's overdue
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+just the work stuff
+	Submit expenses, was due Friday, February 27. What should I change?
+	@ expenses
+
+>>
+when does the library close
+	Library closes at 6 PM today.
+no, is it open right now
+	Yes, Library is open until 6 PM.
+
+>>
+what habits are left today
+	Today you have left: Stretch now, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM, Water plants at 2:20 PM and Read at 2:30 PM.
+just tell me the most important thing left
+	I’m not sure what you mean by “most important”. Ask about today or a day in the next six days.
+
+>>
+what's my next event
+	Your next event is Team standup, tomorrow at 9:30 AM.
+	@ standup
+no i meant what's due friday
+	Book flights is due Friday.
+	@ flights
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the topic to work
+	Set the topic to Work for Pay rent.
+	* rent: topics=Work
+
+>>
+tag pay rent errands
+	Set the topics to Home and Errands for Pay rent.
+	* rent: topics=Home,Errands
+	@ rent
+
+>>
+tag pay rent as errands
+	Set the topics to Home and Errands for Pay rent.
+	* rent: topics=Home,Errands
+	@ rent
+
+>>
+push team standup to 10
+	Push Team standup to 10 on all dates, or only one?
+	@ standup
+shorten it to 15 minutes
+	Set Team standup to 15 minutes on all dates, or only one?
+all dates
+	Nothing changed. It is already set that way.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+put it in errands
+	Set the topics to Home and Errands for Pay rent.
+	* rent: topics=Home,Errands
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+add the work topic
+	Set the topics to Home and Work for Pay rent.
+	* rent: topics=Home,Work
+
+>>
+add sunday dinner
+	Added the task Dinner due Sunday.
+	+ Dinner: type=task minutes=30 due=2026-03-08
+	@ new
+
+>>
+add friday night lights
+	Added the task Lights for Friday night.
+	+ Lights: type=task minutes=30 due=2026-03-06 hours=20:00-00:00
+	@ new
+
+>>
+fix the lawn with a tag home
+	? Add “Fix the lawn with a tag home” as something new?
+no work
+	3 Work items: Finish report, Submit expenses and Team standup. What should I change?
+	@ report,expenses,standup
+
+>>
+push team standup to 10
+	Push Team standup to 10 on all dates, or only one?
+	@ standup
+shorten it to 15 minutes
+	Set Team standup to 15 minutes on all dates, or only one?
+all dates
+	Nothing changed. It is already set that way.
+
+>>
+push team standup to 10
+	Push Team standup to 10 on all dates, or only one?
+	@ standup
+shorten it to 10 minutes
+	Set Team standup to 10 minutes on all dates, or only one?
+all dates
+	Set the duration to 10 minutes on all dates for Team standup.
+	* standup: minutes=10
+
+>>
+push team standup to 10
+	Push Team standup to 10 on all dates, or only one?
+	@ standup
+no the dentist
+	Dentist is now Friday at 10 AM.
+	* dentist: event=2026-03-06 10:00 once
+	@ dentist
+
+# Answers to a question in other words, and "next Friday" for something that is on this Friday.
+
+>>
+set team standup to ten
+	Set Team standup to ten on all dates, or only one?
+	@ standup
+just this one
+	Moved Team standup to 10 AM tomorrow.
+	* standup: dates=2026-03-05*
+
+>>
+set team standup to ten
+	Set Team standup to ten on all dates, or only one?
+	@ standup
+all of them
+	Moved Team standup to 10 AM on all dates.
+	* standup: event=2026-02-25 10:00 weekly
+
+>>
+set team standup to ten
+	Set Team standup to ten on all dates, or only one?
+	@ standup
+only on friday
+	Moved Team standup to 10 AM on Friday.
+	* standup: dates=2026-03-06*
+
+>>
+set team standup to ten pm
+	Set Team standup to ten PM on all dates, or only one?
+	@ standup
+i said am
+	Move Team standup to 10 AM on all dates, or only one?
+every time
+	Moved Team standup to 10 AM on all dates.
+	* standup: event=2026-02-25 10:00 weekly
+
+>>
+make team standup 20 minutes
+	Make Team standup 20 minutes on all dates, or only one?
+	@ standup
+just once
+	Set the duration to 20 minutes tomorrow for Team standup.
+	* standup: dates=2026-03-05*
+
+>>
+move dentist to next friday
+	Dentist is now Friday, March 13 at 3 PM.
+	* dentist: event=2026-03-13 15:00 once
+	@ dentist
+
+>>
+push book flights to sunday
+	Book flights is now due Sunday.
+	* flights: due=2026-03-08
+	@ flights
+no, next sunday
+	Book flights is now due Sunday, March 15.
+	* flights: due=2026-03-15
+
+>>
+push book flights to sunday
+	Book flights is now due Sunday.
+	* flights: due=2026-03-08
+	@ flights
+next sunday, not this one
+	Book flights is now due Sunday, March 15.
+	* flights: due=2026-03-15
+
+>>
+move book flights to next sunday
+	Book flights moved, now due Sunday.
+	* flights: due=2026-03-08
+	@ flights
+
+>>
+push pay rent to next monday
+	Pay rent is now due Monday, March 16.
+	* rent: due=2026-03-16
+	@ rent
+
+>>
+delete the gym
+	? Delete Gym?
+	@ gym
+actually no, leave it
+	Okay, nothing changed.
+
+>>
+delete the gym
+	? Delete Gym?
+	@ gym
+no no, stop
+	Okay, nothing changed.
+
+>>
+delete the gym
+	? Delete Gym?
+	@ gym
+nuh uh
+	Okay, nothing changed.
+
+>>
+move all my overdue tasks to friday
+	? Set the due date to Friday for both items? Call mom and Submit expenses.
+	@ mom,expenses
+uh huh
+	Set the due date to Friday for both items.
+	* mom: due=2026-03-06
+	* expenses: due=2026-03-06
+
+>>
+delete renew passport
+	? Delete Renew passport?
+	@ passport
+don't delete it, snooze it till monday
+	Snoozed Renew passport until Monday.
+	* passport: snoozed=2026-03-09
+
+>>
+delete the walk
+	? Delete Walk?
+	@ walk
+whoa, no, skip it today
+	Snoozed Walk until tomorrow.
+	* walk: snoozed=2026-03-05
+
+>>
+skip the walk today
+	Snoozed Walk until tomorrow.
+	* walk: snoozed=2026-03-05
+	@ walk
+never mind, undo
+	Undone.
+	* walk: snoozed=none
+
+>>
+add buy groceries
+	? You already have Buy groceries. Add another one?
+i already have that, mark it done
+	Marked Buy groceries done.
+	* groceries: logs=2026-03-04
+	@ groceries
+
+>>
+add dentist tuesday at 2
+	You already have Dentist. Move it, or add a new one?
+	@ dentist
+move the existing one
+	Dentist is now Tuesday at 2 PM.
+	* dentist: event=2026-03-10 14:00 once
+
+>>
+snooze submit expenses
+	How long should I hide Submit expenses? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+	@ expenses
+i did it, tick it off
+	Marked Submit expenses done.
+	* expenses: logs=2026-03-04
+
+>>
+tag book flights home
+	Set the topic to Home for Book flights.
+	* flights: topics=Home
+	@ flights
+errands
+	I undid that. Set the topic to Errands for Book flights.
+	* flights: topics=Errands
+
+>>
+tag book flights home
+	Set the topic to Home for Book flights.
+	* flights: topics=Home
+	@ flights
+and errands too
+	Set the topics to Home and Errands for Book flights.
+	* flights: topics=Home,Errands
+
+>>
+tag vacuum home
+	Vacuum is already in Home.
+	@ vacuum
+and the gym
+	Set the topics to Health and Home for Gym.
+	* gym: topics=Health,Home
+	@ gym
+
+>>
+add pick up the cake
+	Added the task Pick up the cake.
+	+ Pick up the cake: type=task minutes=30
+	@ new
+put that under errands
+	Set the topic to Errands for Pick up the cake.
+	* new: topics=Errands
+
+>>
+add piano lesson saturday at 11 at office
+	Added the event Piano lesson for Saturday at 11 AM, lasting 30 minutes, at Office.
+	+ Piano lesson: type=task minutes=30 event=2026-03-07 11:00 once places=office
+	@ new
+not the office
+	Which place should it be?
+library
+	Set the place to Library for Piano lesson.
+	* new: places=library
+
+>>
+add email sara
+	Added the task Email sara.
+	+ Email sara: type=task minutes=30
+	@ new
+you spelled it wrong
+	What should it be called?
+change it to email zahra
+	Renamed to Email zahra.
+	* new: name=Email zahra
+
+>>
+make finish report 15 minutes
+	Set the duration to 15 minutes for Finish report.
+	* report: minutes=15
+	@ report
+fifty, not fifteen
+	Set the duration to 50 minutes for Finish report.
+	* report: minutes=50
+
+>>
+set the walk's place to office
+	Set the place to Office for Walk.
+	* walk: places=office
+	@ walk
+haha no, river park
+	I undid that. Set the place to River Park for Walk.
+	* walk: places=park
+
+>>
+set dentist place to night owl diner
+	Set the place to Night Owl Diner for Dentist.
+	* dentist: places=diner
+	@ dentist
+no, smile dental
+	I undid that, so it is as it was before.
+	* dentist: places=dentistry
+
+>>
+mark vacuum done
+	Marked Vacuum done.
+	* vacuum: logs=2026-03-01,2026-03-04
+	@ vacuum
+the lawn, i said mow the lawn
+	I undid that. Marked Mow the lawn done.
+	* vacuum: logs=2026-03-01
+	* lawn: logs=2026-03-04
+	@ lawn
+
+>>
+move call mom to tuesday
+	Call mom moved, now due Tuesday.
+	* mom: due=2026-03-10
+	@ mom
+wrong one
+	Sorry. I undid that. Which item did you mean?
+	* mom: due=2026-03-02
+book flights to tuesday
+	Book flights moved, now due Tuesday.
+	* flights: due=2026-03-10
+	@ flights
+
+# One date of something that repeats.
+
+>>
+push team standup back an hour tomorrow
+	Moved Team standup to 10:30 AM tomorrow.
+	* standup: dates=2026-03-05*
+	@ standup
+no, half an hour
+	I undid that. Moved Team standup to 10 AM tomorrow.
+
+>>
+move team standup up 15 minutes on friday
+	Moved Team standup to 9:15 AM on Friday.
+	* standup: dates=2026-03-06*
+	@ standup
+
+>>
+push the dentist back an hour on friday
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+	@ dentist
+
+>>
+push the dentist back an hour on monday
+	I didn’t catch that change. Say the new time, like “monday at 3 PM”.
+	@ dentist
+
+>>
+add call bob tomorrow at 4
+	Added the task Call bob for tomorrow at 4 PM.
+	+ Call bob: type=task minutes=30 due=2026-03-05 at=2026-03-05 16:00
+	@ new
+push it back an hour tomorrow
+	Call bob is now set for tomorrow at 5 PM.
+	* new: at=2026-03-05 17:00
+
+>>
+cancel tomorrow's standup
+	Cancelled Team standup tomorrow.
+	* standup: dates=2026-03-05
+	@ standup
+undo
+	Undone.
+	* standup: dates=none
+
+>>
+move tomorrow's standup to 10
+	Moved Team standup to 10 AM tomorrow.
+	* standup: dates=2026-03-05*
+	@ standup
+no 11
+	Moved Team standup to 11 AM tomorrow.
+
+>>
+move friday's dentist to 4
+	Moved Dentist to Friday and moved it to 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+	@ dentist
+
+>>
+push tomorrow's lunch to friday
+	Lunch with Omar is now Friday at noon.
+	* omar: event=2026-03-06 12:00 once
+	@ omar
+
+>>
+skip team standup
+	Cancelled Team standup tomorrow.
+	* standup: dates=2026-03-05
+	@ standup
+
+>>
+push the dentist back an hour
+	Dentist is now Friday at 4 PM.
+	* dentist: event=2026-03-06 16:00 once
+	@ dentist
+no, half an hour
+	I undid that. Dentist is now Friday at 3:30 PM.
+	* dentist: event=2026-03-06 15:30 once
+
+>>
+push book flights back a day
+	Book flights is now due Saturday.
+	* flights: due=2026-03-07
+	@ flights
+no, 2 days
+	I undid that. Book flights is now due Sunday.
+	* flights: due=2026-03-08
+
+>>
+push team standup back an hour
+	Push Team standup back an hour on all dates, or only one?
+	@ standup
+no, half an hour
+	Push Team standup back half an hour on all dates, or only one?
+tomorrow
+	Moved Team standup to 10 AM tomorrow.
+	* standup: dates=2026-03-05*

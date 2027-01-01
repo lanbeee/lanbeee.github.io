@@ -76,7 +76,7 @@ function undoOf(before){
 function flip(row,want){
   const now=Boolean(sortSettings[row.key]);
   const name=row.title.replace(/^(?:show|use) /,''), label=name.charAt(0).toUpperCase()+name.slice(1);
-  const many=/[^s]s$/.test(name) && !/progress$/.test(name), state=`${many?'are':'is'} ${want?'on':'off'}`;
+  const many=/[^s]s$/.test(name) && !/progress$|^weather /i.test(name), state=`${many?'are':'is'} ${want?'on':'off'}`;
   if(now===want)return {say:`${label} ${many?'are':'is'} already ${want?'on':'off'}.`};
   const before=snapshot();
   toggleAppSettingButton({dataset:{settingToggle:row.key}});
@@ -97,7 +97,7 @@ const valueOf=(choice,text)=>Object.entries(choice.values).find(([,words])=>new 
 // A clock time that says which half of the day it is in. "10:30" does not.
 const EXACT=/[ap]m\b|noon|midnight|^(?:0\d|00|1[3-9]|2[0-3]):/;
 const WEEK=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
-function readDays(text){
+export function readDays(text){
   if(!text || /^(?:every ?day|daily|each day|all week)$/.test(text))return [];
   if(/week ?days|monday (?:to|through) friday/.test(text))return [1,2,3,4,5];
   if(/week ?ends?/.test(text))return [0,6];
@@ -123,7 +123,7 @@ function busyTimes(q){
     return {say:all.length ? 'Your busy times: '+all.slice(0,6).map(sayBlock).join('; ')+'.' : 'You have no busy times. Say “I work from 9 to 5 on weekdays” to add one.'};
   }
   const find=label=>blocks().findIndex(block=>block.label.toLowerCase()===label || new RegExp(`\\b${label.replace(/[^\w ]/g,'')}\\b`).test(block.label.toLowerCase()));
-  const asked=q.match(/^(?:when|what time) (?:do i|is my|am i) (?:usually )?(?:go to )?(sleep|bed ?time|bed|wake up|get up|work|(?:have |eat )?(?:lunch|dinner|breakfast))$/);
+  const asked=q.match(/^(?:when|what time) (?:do i|is my|am i) (?:usually )?(?:go to )?(sleep|asleep|sleeping|bed ?time|bed|wake up|get up|work|(?:have |eat )?(?:lunch|dinner|breakfast))$/);
   if(asked){
     const label=/sleep|bed|up/.test(asked[1]) ? 'sleep' : asked[1].replace(/^(?:have|eat) /,''), block=blocks()[find(label)];
     if(!block)return null;
@@ -186,9 +186,9 @@ function topicsAndPlaces(q,locked){
   const topics=topicOptions(), known=name=>topics.find(topic=>topic.toLowerCase()===name.replace(/^the /,'').trim());
   if(/^(?:what|which)(?: are)?(?: my)? (?:topics|tags|categories)(?: do i have| are there| exist)?$|^(?:list|show(?: me)?|read)(?: all)?(?: my| the)? (?:topics|tags|categories)$/.test(q))
     return {say:topics.length ? 'Your topics are '+sayList(topics)+'.' : 'You have no topics. Say “add a topic called Work”.'};
-  if(/^(?:what|which)(?: are)?(?: my)?(?: saved)? (?:places|locations)(?: do i have| are there| are saved)?$|^(?:list|show(?: me)?|read)(?: all)?(?: my| the)?(?: saved)? (?:places|locations)$/.test(q)){
+  if(/^how many (?:saved )?(?:places|locations) do i have$|^(?:what|which)(?: are)?(?: my)?(?: saved)? (?:places|locations)(?: do i have| are there| are saved)?$|^(?:list|show(?: me)?|read)(?: all)?(?: my| the)?(?: saved)? (?:places|locations)$/.test(q)){
     const places=locationOptions().map(row=>row.name);
-    return {say:places.length ? 'Your places are '+sayList(places.slice(0,12))+(places.length>12 ? ', and more' : '')+'.' : 'You have no saved places yet. Say “add a place”.'};
+    return {say:places.length ? /^how many/.test(q) ? `You have ${places.length} places.` : 'Your places are '+sayList(places.slice(0,12))+(places.length>12 ? ', and more' : '')+'.' : 'You have no saved places yet. Say “add a place”.'};
   }
   const add=!locked && q.match(/^(?:add|create|make|new)(?: a| an| the| another)?(?: new)? (?:topic|tag|category)(?: (?:called|named|for))? (.+)$/);
   if(add){
@@ -232,7 +232,7 @@ function topicsAndPlaces(q,locked){
     document.getElementById('loc-open-picker')?.click();
     return {say:'Find the address here, then save it.',close:true};
   }
-  if(/^(?:rename|change|edit|delete|remove|update|move|set)(?: the| my| a)? (?:(?:place|location|address)(?: .+)?|(?:home|work|office) address)$/.test(q) && !locked){
+  if(/^(?:rename|change|edit|delete|remove|update|move|set)(?: the| my| a)? (?:(?:place|location|address)(?: (?!(?:of|for|on) (?!(?:the |my )?(?:home|work|office)$)).+)?|(?:home|work|office) address)$/.test(q) && !locked){
     if(!openSettings('locations'))return null;
     document.getElementById('open-locations-manager')?.click();
     return {say:'Here are your places.'};

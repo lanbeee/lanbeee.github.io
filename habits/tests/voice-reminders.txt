@@ -1,0 +1,1384 @@
+# Reminders in the phone app. "! rent: due 1 09:00" is the day before it is due, at 9 AM,
+
+# and "! dentist: start 60" an hour before it starts.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me at 6
+	Pay rent is due Monday. Which day should I remind you?
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+remind me at 6
+	A reminder for an event comes before it. How long before Dentist?
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+remind me at 6
+	? Do Gym at 6 PM from now on, with a reminder?
+
+>>
+buy groceries
+	Buy groceries, due tomorrow. What should I change?
+	@ groceries
+remind me at 6
+	Buy groceries is due tomorrow. Which day should I remind you?
+
+>>
+finish report
+	Finish report, due today. What should I change?
+	@ report
+remind me at 2
+	I’ll remind you about Finish report today at 2 PM.
+	! report: due 0 14:00
+
+>>
+renew passport
+	Renew passport. What should I change?
+	@ passport
+remind me at 6
+	? Renew passport has no date. Set it for today at 6 PM, with a reminder?
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me sunday at 9 am
+	I’ll remind you about Pay rent on Sunday at 9 AM.
+	! rent: due 1 09:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me tomorrow at 9
+	? Pay rent is due Monday. Move it to tomorrow at 9 AM, with a reminder?
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me tomorrow morning
+	? Pay rent is due Monday. Move it to tomorrow at 9 AM, with a reminder?
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+remind me tomorrow
+	I’ll remind you 1 day before Dentist.
+	! dentist: start 1440
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+remind me the day before at 9 am
+	A reminder for an event comes before it. How long before Dentist?
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+remind me an hour before
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+remind me at 2
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+remind me
+	I’ll remind you when Gym starts.
+	! gym: start 0
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me
+	I’ll remind you about Pay rent on Monday at 9 AM.
+	! rent: due 0 09:00
+
+>>
+renew passport
+	Renew passport. What should I change?
+	@ passport
+remind me
+	I’ll remind you when Renew passport is planned.
+	! passport: start 0
+
+>>
+renew passport
+	Renew passport. What should I change?
+	@ passport
+remind me tomorrow at 9
+	? Renew passport has no date. Set it for tomorrow at 9 AM, with a reminder?
+
+>>
+renew passport
+	Renew passport. What should I change?
+	@ passport
+remind me tomorrow
+	? Renew passport has no date. Set it for tomorrow at 9 AM, with a reminder?
+
+>>
+remind me about the dentist
+	I’ll remind you 15 minutes before Dentist.
+	! dentist: start 15
+	@ dentist
+
+>>
+remind me about the dentist an hour before
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+	@ dentist
+
+>>
+remind me about the dentist 30 minutes before
+	I’ll remind you 30 minutes before Dentist.
+	! dentist: start 30
+	@ dentist
+
+>>
+remind me about buy groceries tomorrow at 9
+	I’ll remind you about Buy groceries tomorrow at 9 AM.
+	! groceries: due 0 09:00
+	@ groceries
+
+>>
+remind me about the rent at 6
+	Pay rent is due Monday. Which day should I remind you?
+	@ rent
+
+>>
+remind me to pay rent at 6
+	Pay rent is due Monday. Which day should I remind you?
+	@ rent
+
+>>
+remind me to pay rent
+	I’ll remind you about Pay rent on Monday at 9 AM.
+	! rent: due 0 09:00
+	@ rent
+
+>>
+remind me to call mom at 6
+	? Call mom is overdue. Set it for today at 6 PM, with a reminder?
+	@ mom
+
+>>
+remind me to buy milk at 6
+	Added the task Buy milk for today at 6 PM. I’ll remind you then.
+	+ Buy milk: type=task minutes=30 due=2026-03-04 at=2026-03-04 18:00
+	! new: start 0
+	@ new
+
+>>
+remind me to take out the trash tomorrow at 7
+	Added the task Take out the trash for tomorrow at 7 AM. I’ll remind you then.
+	+ Take out the trash: type=task minutes=30 due=2026-03-05 at=2026-03-05 07:00
+	! new: start 0
+	@ new
+
+>>
+remind me to drink water every day at 3
+	Added the habit Drink water to repeat daily at 3 PM. I’ll remind you then.
+	+ Drink water: type=keepup target=1 minutes=30 hours=15:00-16:00
+	! new: start 0
+	@ new
+
+>>
+add a habit to take pills every morning at 8
+	Added the habit Take pills, every morning at 8 AM. I’ll remind you then.
+	+ Take pills: type=keepup target=1 minutes=30 hours=08:00-09:00
+	! new: start 0
+	@ new
+
+>>
+add dinner with ana friday at 7
+	Added the event Dinner with ana for Friday at 7 PM, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Dinner with ana: type=task minutes=30 event=2026-03-06 19:00 once
+	! new: start 15
+	@ new
+
+>>
+add a task to call the vet tomorrow
+	Added the task Call the vet due tomorrow. I’ll remind you that day at 9 AM.
+	+ Call the vet: type=task minutes=30 due=2026-03-05
+	! new: due 0 09:00
+	@ new
+
+>>
+add a task to sort photos
+	Added the task Sort photos.
+	+ Sort photos: type=task minutes=30
+	@ new
+
+>>
+remind me to sort photos
+	Added the task Sort photos. I’ll remind you when it is planned.
+	+ Sort photos: type=task minutes=30
+	! new: start 0
+	@ new
+
+>>
+add a task to call the vet tomorrow with a reminder
+	Added the task Call the vet due tomorrow. I’ll remind you that day at 9 AM.
+	+ Call the vet: type=task minutes=30 due=2026-03-05
+	! new: due 0 09:00
+	@ new
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+no reminder
+	Dentist has no reminder.
+remind me the day before
+	I’ll remind you 1 day before Dentist.
+	! dentist: start 1440
+
+>>
+stop reminding me about the gym
+	Gym has no reminder.
+	@ gym
+
+>>
+set an alarm for pay rent
+	An alarm will ring for Pay rent on Monday at 9 AM.
+	! rent: alarm due 0 09:00
+	@ rent
+
+>>
+set the gym reminder to 6
+	? Do Gym at 6 PM from now on, with a reminder?
+	@ gym
+
+>>
+set the reminder for 9
+	What should I remind you about?
+the dentist
+	A reminder for an event comes before it. How long before Dentist?
+	@ dentist
+
+>>
+set a reminder
+	What should I remind you about?
+the dentist one
+	I’ll remind you 15 minutes before Dentist.
+	! dentist: start 15
+	@ dentist
+
+>>
+set a reminder
+	What should I remind you about?
+call the vet
+	Added the task Call the vet. I’ll remind you when it is planned.
+	+ Call the vet: type=task minutes=30
+	! new: start 0
+	@ new
+
+>>
+remind me at 8 pm
+	What should I remind you about?
+in the morning, 8 am
+	What should I remind you about?
+pay rent
+	Pay rent is due Monday. Which day should I remind you?
+	@ rent
+
+>>
+remind me at 8 pm
+	What should I remind you about?
+never mind
+	Okay.
+
+>>
+what's next today
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+remind me 15 minutes before
+	Which one? 1, Stretch and 2, Call mom.
+
+>>
+add a task to buy stamps
+	Added the task Buy stamps.
+	+ Buy stamps: type=task minutes=30
+	@ new
+remind me at 6
+	? Buy stamps has no date. Set it for today at 6 PM, with a reminder?
+yes
+	Buy stamps is now today at 6 PM, with a reminder.
+	* new: due=2026-03-04 at=2026-03-04 18:00
+	! new: start 0
+undo
+	Undone.
+	* new: due=none at=none
+	! new: no reminder
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me 5 days before at 6 pm
+	Pay rent is due Monday. I can remind you that day, or 1, 2 or 7 days before.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me 5 days before it's due at 6 pm
+	Pay rent is due Monday. I can remind you that day, or 1, 2 or 7 days before.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me on the due date at 6 pm
+	I’ll remind you about Pay rent on Monday at 6 PM.
+	! rent: due 0 18:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me on the day at 6 pm
+	I’ll remind you about Pay rent on Monday at 6 PM.
+	! rent: due 0 18:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me when it's due at 6 pm
+	I’ll remind you about Pay rent on Monday at 6 PM.
+	! rent: due 0 18:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me the day before at 9 am
+	I’ll remind you about Pay rent on Sunday at 9 AM.
+	! rent: due 1 09:00
+no, 2 days before
+	I’ll remind you about Pay rent on Saturday at 9 AM.
+	! rent: due 2 09:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me the day before at 9 am
+	I’ll remind you about Pay rent on Sunday at 9 AM.
+	! rent: due 1 09:00
+stop reminding me
+	No more reminders for Pay rent.
+	! rent: no reminder
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me when it starts
+	I’ll remind you when Pay rent is planned.
+	! rent: start 0
+remove the reminder
+	No more reminders for Pay rent.
+	! rent: no reminder
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me two hours before
+	Pay rent has no set time, so I can’t say what is 2 hours before it. Say a day or a time.
+
+>>
+buy groceries
+	Buy groceries, due tomorrow. What should I change?
+	@ groceries
+remind me the morning of
+	I’ll remind you about Buy groceries tomorrow at 9 AM.
+	! groceries: due 0 09:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+set an alarm
+	An alarm will ring for Pay rent on Monday at 9 AM.
+	! rent: alarm due 0 09:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me the day before at 9 am
+	I’ll remind you about Pay rent on Sunday at 9 AM.
+	! rent: due 1 09:00
+no, 10 am
+	I’ll remind you about Pay rent on Sunday at 10 AM.
+	! rent: due 1 10:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me the day before
+	I’ll remind you about Pay rent on Sunday at 9 AM.
+	! rent: due 1 09:00
+at 9 am
+	I’ll remind you about Pay rent on Sunday at 9 AM.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me the day before
+	I’ll remind you about Pay rent on Sunday at 9 AM.
+	! rent: due 1 09:00
+make the reminder 8 pm
+	I’ll remind you about Pay rent on Sunday at 8 PM.
+	! rent: due 1 20:00
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+remind me the day before
+	I’ll remind you about Pay rent on Sunday at 9 AM.
+	! rent: due 1 09:00
+8 pm
+	I’ll remind you about Pay rent on Sunday at 8 PM.
+	! rent: due 1 20:00
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+remind me an hour before
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+no two hours
+	I’ll remind you 2 hours before Dentist.
+	! dentist: start 120
+
+>>
+add a task water the roses tomorrow at 5
+	Added the task Water the roses for tomorrow at 5 PM. I’ll remind you then.
+	+ Water the roses: type=task minutes=30 due=2026-03-05 at=2026-03-05 17:00
+	! new: start 0
+	@ new
+remind me an hour before
+	I’ll remind you 1 hour before Water the roses.
+	! new: start 60
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+no reminder please
+	No more reminders for Lunch with sam.
+	! new: no reminder
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+don't remind me
+	No more reminders for Lunch with sam.
+	! new: no reminder
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+remind me the day before
+	I’ll remind you 1 day before Lunch with sam.
+	! new: start 1440
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+change the reminder to an hour before
+	I’ll remind you 1 hour before Lunch with sam.
+	! new: start 60
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+undo
+	Undone.
+	- Lunch with sam
+	! new: no reminder
+	@ nothing
+
+>>
+remind me to call the bank at 3
+	Added the task Call the bank for today at 3 PM. I’ll remind you then.
+	+ Call the bank: type=task minutes=30 due=2026-03-04 at=2026-03-04 15:00
+	! new: start 0
+	@ new
+make it 4
+	Call the bank is now set for today at 4 PM.
+	* new: at=2026-03-04 16:00
+
+>>
+remind me to call the bank at 3
+	Added the task Call the bank for today at 3 PM. I’ll remind you then.
+	+ Call the bank: type=task minutes=30 due=2026-03-04 at=2026-03-04 15:00
+	! new: start 0
+	@ new
+no 3 tomorrow
+	I didn’t catch that change. Try due Friday, 45 minutes, or high priority.
+	[Undo it | Wrong name | Wrong day | Wrong time]
+
+>>
+remind me to call the bank at 3
+	Added the task Call the bank for today at 3 PM. I’ll remind you then.
+	+ Call the bank: type=task minutes=30 due=2026-03-04 at=2026-03-04 15:00
+	! new: start 0
+	@ new
+no the dentist
+	I undid that. Dentist, Friday at 3 PM. What should I change?
+	- Call the bank
+	! new: no reminder
+	@ dentist
+
+>>
+remind me to call the bank tomorrow
+	Added the task Call the bank due tomorrow. I’ll remind you that day at 9 AM.
+	+ Call the bank: type=task minutes=30 due=2026-03-05
+	! new: due 0 09:00
+	@ new
+at 10
+	Call the bank is now set for tomorrow at 10 AM. I’ll remind you then.
+	* new: at=2026-03-05 10:00
+	! new: start 0
+
+>>
+remind me to call the bank
+	Added the task Call the bank. I’ll remind you when it is planned.
+	+ Call the bank: type=task minutes=30
+	! new: start 0
+	@ new
+friday morning
+	Call the bank is now due Friday, in the morning. I’ll remind you that day at 9 AM.
+	* new: due=2026-03-06 hours=06:00-12:00
+	! new: due 0 09:00
+
+>>
+add milk
+	Added the task Milk.
+	+ Milk: type=task minutes=30
+	@ new
+remind me tonight
+	? Milk has no date. Set it for today at 8 PM, with a reminder?
+
+>>
+add milk
+	Added the task Milk.
+	+ Milk: type=task minutes=30
+	@ new
+with a reminder at 6
+	? Milk has no date. Set it for today at 6 PM, with a reminder?
+
+>>
+i need to remember to take the trash out tonight
+	Added the task Take the trash out for tonight. I’ll remind you when it is planned.
+	+ Take the trash out: type=task minutes=30 due=2026-03-04 hours=20:00-00:00
+	! new: start 0
+	@ new
+
+>>
+don't let me forget to call mom tomorrow
+	You already have Call mom. Move it, or add a new one?
+	@ mom
+
+>>
+remind me to take my pills every day at 8 am
+	Added the habit Take my pills to repeat daily at 8 AM. I’ll remind you then.
+	+ Take my pills: type=keepup target=1 minutes=30 hours=08:00-09:00
+	! new: start 0
+	@ new
+
+>>
+remind me to stretch every two hours
+	I can’t repeat something that way. Try every Monday, every 2 weeks or every month.
+
+>>
+remind me in 20 minutes to check the oven
+	Added the task Check the oven for today at 10:20 AM. I’ll remind you then.
+	+ Check the oven: type=task minutes=30 due=2026-03-04 at=2026-03-04 10:20
+	! new: start 0
+	@ new
+
+>>
+remind me in an hour
+	What should I remind you about?
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+remind me in an hour
+	A reminder for an event comes before it. How long before Dentist?
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+remind me at 6 am
+	? Do Gym at 6 AM from now on, with a reminder?
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+no reminders
+	Gym has no reminder.
+
+>>
+when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+set an alarm for it
+	An alarm will ring 15 minutes before Dentist.
+	! dentist: alarm start 15
+
+>>
+remind me when to leave for the dentist
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+	@ dentist
+
+>>
+what reminders do i have
+	Nothing has a reminder yet. Say “remind me about”, and the item.
+
+>>
+do i have a reminder for the dentist
+	? Dentist has no reminder. Do you want one?
+	@ dentist
+
+>>
+is there a reminder on pay rent
+	? Pay rent has no reminder. Do you want one?
+	@ rent
+
+>>
+remind me about everything tomorrow
+	I can set a reminder for one item at a time. Say its name, or tap it.
+
+>>
+remind me about all overdue tasks
+	I can set a reminder for one item at a time. Say its name, or tap it.
+
+>>
+remind me about the dentist and the gym
+	Which one? 1, Dentist and 2, Gym.
+
+>>
+mark gym done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+remind me about it tomorrow
+	A habit’s reminder comes when it is planned. Should I remind you when Gym starts?
+
+>>
+do i have a reminder for the dentist
+	? Dentist has no reminder. Do you want one?
+	@ dentist
+remind me an hour before
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+when will you remind me about the dentist
+	I’ll remind you 1 hour before Dentist.
+turn it off
+	No more reminders for Dentist.
+	! dentist: no reminder
+
+>>
+remind me about the dentist
+	I’ll remind you 15 minutes before Dentist.
+	! dentist: start 15
+	@ dentist
+remind me about pay rent
+	I’ll remind you about Pay rent on Monday at 9 AM.
+	! rent: due 0 09:00
+	@ rent
+what reminders do i have
+	You have reminders for Pay rent and Dentist.
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+is there a reminder for it
+	? Pay rent has no reminder. Do you want one?
+yes
+	I’ll remind you about Pay rent on Monday at 9 AM.
+	! rent: due 0 09:00
+no
+	? Undo that?
+
+>>
+does gym have a reminder
+	? Gym has no reminder. Do you want one?
+	@ gym
+
+>>
+when is my reminder for the rent
+	? Pay rent has no reminder. Do you want one?
+	@ rent
+
+>>
+will you remind me about the standup
+	? Team standup has no reminder. Do you want one?
+	@ standup
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+when will you remind me
+	I’ll remind you 15 minutes before Lunch with sam.
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+will you remind me
+	I’ll remind you 15 minutes before Lunch with sam.
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+turn off the reminder
+	No more reminders for Lunch with sam.
+	! new: no reminder
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+remove the reminder
+	No more reminders for Lunch with sam.
+	! new: no reminder
+what reminders do i have
+	Nothing has a reminder yet. Say “remind me about”, and the item.
+
+>>
+show my reminders
+	Nothing has a reminder yet. Say “remind me about”, and the item.
+
+>>
+what are my reminders for today
+	Finish report, due today. What should I change?
+	@ report
+
+>>
+do i have any reminders today
+	Finish report, due today. What should I change?
+	@ report
+
+>>
+is there an alarm for stretch
+	? Stretch has no reminder. Do you want one?
+	@ stretch
+
+>>
+set an alarm for 7
+	What should I remind you about?
+to feed the cat
+	Added the task Feed the cat for today at 7 PM. An alarm will ring then.
+	+ Feed the cat: type=task minutes=30 due=2026-03-04 at=2026-03-04 19:00
+	! new: alarm start 0
+	@ new
+
+>>
+set an alarm for 7 am
+	What should I remind you about?
+feed the cat
+	Added the task Feed the cat for tomorrow at 7 AM. An alarm will ring then.
+	+ Feed the cat: type=task minutes=30 due=2026-03-05 at=2026-03-05 07:00
+	! new: alarm start 0
+	@ new
+
+>>
+set an alarm
+	What should I remind you about?
+wake up at 7
+	Added the task Wake up for tomorrow at 7 AM. An alarm will ring then.
+	+ Wake up: type=task minutes=30 due=2026-03-05 at=2026-03-05 07:00
+	! new: alarm start 0
+	@ new
+
+>>
+turn off notifications
+	Which item? Say its name, or tap it. You can turn all of them off in settings.
+
+>>
+remind me to call dad
+	Added the task Call dad. I’ll remind you when it is planned.
+	+ Call dad: type=task minutes=30
+	! new: start 0
+	@ new
+remind me to buy soap
+	Added the task Buy soap. I’ll remind you when it is planned.
+	+ Buy soap: type=task minutes=30
+	! new: start 0
+remind me to sing at 5
+	Added the task Sing for today at 5 PM. I’ll remind you then.
+	+ Sing: type=task minutes=30 due=2026-03-04 at=2026-03-04 17:00
+	! new: start 0
+
+>>
+remind me to call the bank tomorrow
+	Added the task Call the bank due tomorrow. I’ll remind you that day at 9 AM.
+	+ Call the bank: type=task minutes=30 due=2026-03-05
+	! new: due 0 09:00
+	@ new
+at 10
+	Call the bank is now set for tomorrow at 10 AM. I’ll remind you then.
+	* new: at=2026-03-05 10:00
+	! new: start 0
+undo
+	Undone.
+	* new: at=none
+	! new: due 0 09:00
+
+>>
+add milk friday
+	Added the task Milk due Friday. I’ll remind you that day at 9 AM.
+	+ Milk: type=task minutes=30 due=2026-03-06
+	! new: due 0 09:00
+	@ new
+move it to saturday
+	Milk moved, now due Saturday.
+	* new: due=2026-03-07
+
+>>
+add milk friday
+	Added the task Milk due Friday. I’ll remind you that day at 9 AM.
+	+ Milk: type=task minutes=30 due=2026-03-06
+	! new: due 0 09:00
+	@ new
+at 9
+	Milk is now set for Friday at 9 AM. I’ll remind you then.
+	* new: at=2026-03-06 09:00
+	! new: start 0
+change it to 11
+	Milk is now set for Friday at 11 AM.
+	* new: at=2026-03-06 11:00
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+move it to 1
+	Lunch with sam is now Friday at 1 PM.
+	* new: event=2026-03-06 13:00 once
+
+>>
+add lunch with sam friday at noon
+	Added the event Lunch with sam for Friday at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with sam: type=task minutes=30 event=2026-03-06 12:00 once
+	! new: start 15
+	@ new
+remind me an hour before
+	I’ll remind you 1 hour before Lunch with sam.
+	! new: start 60
+move it to 1
+	Lunch with sam is now Friday at 1 PM.
+	* new: event=2026-03-06 13:00 once
+
+>>
+remind me to call the bank tomorrow
+	Added the task Call the bank due tomorrow. I’ll remind you that day at 9 AM.
+	+ Call the bank: type=task minutes=30 due=2026-03-05
+	! new: due 0 09:00
+	@ new
+remind me at 4
+	I’ll remind you about Call the bank tomorrow at 4 PM.
+	! new: due 0 16:00
+make it at 5
+	I’ll remind you about Call the bank tomorrow at 5 PM.
+	! new: due 0 17:00
+
+>>
+set an alarm to take my pills tomorrow at 7 am
+	Added the task Take my pills for tomorrow at 7 AM. An alarm will ring then.
+	+ Take my pills: type=task minutes=30 due=2026-03-05 at=2026-03-05 07:00
+	! new: alarm start 0
+	@ new
+make it 8
+	Take my pills is now set for tomorrow at 8 AM.
+	* new: at=2026-03-05 08:00
+
+>>
+take vitamins
+	Take vitamins, daily. What should I change?
+	@ vitamins
+move it to 9 pm
+	Take vitamins at 9 pm: once, or every time?
+once
+	Planned Take vitamins today at 9 PM.
+	* vitamins: logs=2026-03-03,plan 2026-03-04
+
+>>
+gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+move it to 6 am
+	Gym at 6 am: once, or every time?
+every time
+	Set Gym to happen only from 6 AM to 7 AM.
+	* gym: hours=06:00-07:00
+
+>>
+remind me to pay rent
+	I’ll remind you about Pay rent on Monday at 9 AM.
+	! rent: due 0 09:00
+	@ rent
+sunday night at seven
+	I’ll remind you about Pay rent on Sunday at 7 PM.
+	! rent: due 1 19:00
+
+>>
+skip water plants this week
+	Snoozed Water plants until Monday.
+	* plants: snoozed=2026-03-09
+	@ plants
+i don't want to skip i want a reminder for it
+	I undid that. I’ll remind you when Water plants starts.
+	* plants: snoozed=none
+	! plants: start 0
+
+>>
+give me an hour's notice before the dentist
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+	@ dentist
+
+>>
+push lunch with omar to one
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+	@ omar
+ten minute heads up before
+	I’ll remind you 10 minutes before Lunch with Omar.
+	! omar: start 10
+
+>>
+remind me about take vitamins at eight in the morning
+	? Do Take vitamins at 8 AM from now on, with a reminder?
+	@ vitamins
+actually half past eight is better
+	? Do Take vitamins at 8:30 AM from now on, with a reminder?
+
+>>
+put the vitamins reminder at 8
+	? Do Take vitamins at 8 PM from now on, with a reminder?
+	@ vitamins
+actually 7 30
+	? Do Take vitamins at 7:30 PM from now on, with a reminder?
+
+>>
+remind me about return library books at nine
+	Return library books is due Saturday. Which day should I remind you?
+	@ books
+and buy groceries at ten
+	Buy groceries is due tomorrow. Which day should I remind you?
+	@ groceries
+
+>>
+remind me a day before dentist
+	I’ll remind you 1 day before Dentist.
+	! dentist: start 1440
+	@ dentist
+nope that's off
+	Sorry. I undid that. Say it another way.
+	! dentist: no reminder
+
+>>
+add a task pick up soccer cleats tomorrow
+	Added the task Pick up soccer cleats due tomorrow. I’ll remind you that day at 9 AM.
+	+ Pick up soccer cleats: type=task minutes=30 due=2026-03-05
+	! new: due 0 09:00
+	@ new
+remind me at three
+	I’ll remind you about Pick up soccer cleats tomorrow at 3 PM.
+	! new: due 0 15:00
+
+>>
+change read to five times a week
+	Set the frequency to 5 times a week for Read.
+	* read: target=1.4
+	@ read
+and remind me at eight pm
+	? Do Read at 8 PM from now on, with a reminder?
+
+>>
+remind me to renew nursing license next friday
+	Added the task Renew nursing license due Friday. I’ll remind you that day at 9 AM.
+	+ Renew nursing license: type=task minutes=30 due=2026-03-06
+	! new: due 0 09:00
+	@ new
+tag it work
+	Set the topic to Work for Renew nursing license.
+	* new: topics=Work
+top priority
+	Set the priority to urgent for Renew nursing license.
+	* new: priority=0
+
+>>
+when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+remind me an hour before
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+
+>>
+remind me to call mom at four
+	? Call mom is overdue. Set it for today at 4 PM, with a reminder?
+	@ mom
+oh no that's the wrong time
+	What time should it be?
+make it two o'clock
+	? Call mom is overdue. Set it for today at 2 PM, with a reminder?
+
+>>
+remind me about book flights at nine pm
+	Book flights is due Friday. Which day should I remind you?
+	@ flights
+ugh undo that
+	Okay, nothing changed.
+nine in the morning
+	I didn’t catch that change. Try due Friday, 45 minutes, or high priority.
+
+>>
+remind me five minutes before dentist
+	I’ll remind you 5 minutes before Dentist.
+	! dentist: start 5
+	@ dentist
+half an hour before
+	I’ll remind you 30 minutes before Dentist.
+	! dentist: start 30
+
+>>
+remind me about renew passport at five
+	? Renew passport has no date. Set it for today at 5 PM, with a reminder?
+	@ passport
+actually return library books
+	Return library books is due Saturday. Which day should I remind you?
+	@ books
+
+>>
+move book flights to five pm
+	Book flights is now set for Friday at 5 PM.
+	* flights: at=2026-03-06 17:00
+	@ flights
+no keep it friday just remind me at five
+	I didn’t catch that change. Try due Friday, 45 minutes, or high priority.
+	[Undo it | Wrong item | Wrong day | Wrong time]
+
+>>
+move dentist to monday at two
+	Dentist is now Monday at 2 PM.
+	* dentist: event=2026-03-09 14:00 once
+	@ dentist
+remind me an hour before
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+
+>>
+remind me fifteen minutes before dentist
+	I’ll remind you 15 minutes before Dentist.
+	! dentist: start 15
+	@ dentist
+same heads up for lunch with omar
+	I’ll remind you 15 minutes before Lunch with Omar.
+	! omar: start 15
+	@ omar
+
+>>
+remind me fifty minutes before standup
+	I can’t do exactly 50 minutes before. Which one is close enough?
+	@ standup
+fifteen not fifty
+	I’ll remind you 15 minutes before Team standup.
+	! standup: start 15
+
+>>
+remind me ten minutes before lunch with omar
+	I’ll remind you 10 minutes before Lunch with Omar.
+	! omar: start 10
+	@ omar
+sorry i meant standup
+	I undid that. I’ll remind you 10 minutes before Team standup.
+	! omar: no reminder
+	! standup: start 10
+	@ standup
+
+>>
+set meditate to twenty minutes
+	Set the duration to 20 minutes for Meditate.
+	* meditate: minutes=20
+	@ meditate
+i meant start a twenty minute reminder
+	Nothing changed. It is already set that way.
+
+>>
+move lunch with omar to one pm tomorrow
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+	@ omar
+no remind me at one tomorrow
+	I undid that. A reminder for an event comes before it. How long before Lunch with Omar?
+	* omar: event=2026-03-05 12:00 once
+
+>>
+move the dentist to monday at two
+	Dentist is now Monday at 2 PM.
+	* dentist: event=2026-03-09 14:00 once
+	@ dentist
+and remind me an hour before
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+
+>>
+remind me about lunch with omar thirty minutes before
+	I’ll remind you 30 minutes before Lunch with Omar.
+	! omar: start 30
+	@ omar
+the same for the dentist
+	I’ll remind you 30 minutes before Dentist.
+	! dentist: start 30
+	@ dentist
+
+>>
+remind me about book flights
+	I’ll remind you about Book flights on Friday at 9 AM.
+	! flights: due 0 09:00
+	@ flights
+tomorrow morning at nine
+	I’ll remind you about Book flights tomorrow at 9 AM.
+	! flights: due 1 09:00
+
+>>
+remind me about the dentist two hours before
+	I’ll remind you 2 hours before Dentist.
+	! dentist: start 120
+	@ dentist
+not two hours two days before
+	I didn’t catch that change. Try move it to 3 PM, or 45 minutes.
+	[Undo it | Wrong item | Wrong time]
+
+>>
+add a reminder for take vitamins at eight pm
+	? Do Take vitamins at 8 PM from now on, with a reminder?
+	@ vitamins
+in the morning please not the evening
+	? Do Take vitamins at 8 AM from now on, with a reminder?
+
+>>
+remind me about team standup ten minutes before
+	I’ll remind you 10 minutes before Team standup.
+	! standup: start 10
+	@ standup
+no the lunch with omar
+	I undid that. I’ll remind you 10 minutes before Lunch with Omar.
+	! standup: no reminder
+	! omar: start 10
+	@ omar
+
+>>
+add call the plumber to my list
+	Added the task Call the plumber.
+	+ Call the plumber: type=task minutes=30
+	@ new
+set a reminder for 9
+	? Call the plumber has no date. Set it for today at 9 PM, with a reminder?
+
+>>
+bump book flights to high priority
+	Set the priority to high for Book flights.
+	* flights: priority=1
+	@ flights
+and remind me tomorrow morning
+	I’ll remind you about Book flights tomorrow at 9 AM.
+	! flights: due 1 09:00
+
+>>
+move lunch with omar to 1
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+	@ omar
+add a reminder an hour before
+	I’ll remind you 1 hour before Lunch with Omar.
+	! omar: start 60
+
+>>
+make finish report top priority
+	Set the priority to urgent for Finish report.
+	* report: priority=0
+	@ report
+remind me at 2
+	I’ll remind you about Finish report today at 2 PM.
+	! report: due 0 14:00
+
+>>
+change gym to 4 times a week
+	Set the frequency to 4 times a week for Gym.
+	* gym: target=1.75
+	@ gym
+also set a reminder for 6 in the morning
+	? Do Gym at 6 AM from now on, with a reminder?
+
+>>
+remind me about the rent
+	I’ll remind you about Pay rent on Monday at 9 AM.
+	! rent: due 0 09:00
+	@ rent
+the day before, 9 am
+	I’ll remind you about Pay rent on Sunday at 9 AM.
+	! rent: due 1 09:00
+
+>>
+set a reminder
+	What should I remind you about?
+for the dentist one
+	I’ll remind you 15 minutes before Dentist.
+	! dentist: start 15
+	@ dentist
+
+>>
+remind me at 8 pm
+	What should I remind you about?
+in the morning, 8 am
+	What should I remind you about?
+
+>>
+set the reminder for 9
+	What should I remind you about?
+9 pm
+	What should I remind you about?
+
+>>
+add a reminder to buy groceries
+	I’ll remind you about Buy groceries tomorrow at 9 AM.
+	! groceries: due 0 09:00
+	@ groceries
+no, to pay rent
+	I undid that. I’ll remind you about Pay rent on Monday at 9 AM.
+	! groceries: no reminder
+	! rent: due 0 09:00
+	@ rent
+
+>>
+set the gym reminder to 6
+	? Do Gym at 6 PM from now on, with a reminder?
+	@ gym
+no, my stretch one
+	? Do Stretch at 6 PM from now on, with a reminder?
+	@ stretch
+
+>>
+add a reminder to the dentist
+	I’ll remind you 15 minutes before Dentist.
+	! dentist: start 15
+	@ dentist
+no, the standup
+	I undid that. I’ll remind you 15 minutes before Team standup.
+	! dentist: no reminder
+	! standup: start 15
+	@ standup
+
+>>
+mark meditate done
+	Marked Meditate done.
+	* meditate: logs=2026-03-03,2026-03-04
+	@ meditate
+no, set a reminder for it
+	I undid that. I’ll remind you when Meditate starts.
+	* meditate: logs=2026-03-03
+	! meditate: start 0
+
+>>
+mark take vitamins done
+	Marked Take vitamins done.
+	* vitamins: logs=2026-03-03,2026-03-04
+	@ vitamins
+no, remind me at 9 tonight
+	I undid that. A habit’s reminder comes when it is planned. Should I remind you when Take vitamins starts?
+	* vitamins: logs=2026-03-03
+
+>>
+add a task to rsvp to the wedding, reminder at 8 am
+	Added the task Rsvp to the wedding for tomorrow at 8 AM. I’ll remind you then.
+	+ Rsvp to the wedding: type=task minutes=30 due=2026-03-05 at=2026-03-05 08:00
+	! new: start 0
+	@ new
+make the reminder 8 pm
+	Rsvp to the wedding is due tomorrow. Which day should I remind you?
+
+>>
+remind me 50 minutes before the dentist
+	I can’t do exactly 50 minutes before. Which one is close enough?
+	@ dentist
+an hour before
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+
+>>
+remind me 5 minutes before the dentist
+	I’ll remind you 5 minutes before Dentist.
+	! dentist: start 5
+	@ dentist
+no, 20 minutes
+	I can’t do exactly 20 minutes before. Which one is close enough?
+
+>>
+remind me 3 hours before lunch with omar
+	I can’t do exactly 3 hours before. Which one is close enough?
+	@ omar

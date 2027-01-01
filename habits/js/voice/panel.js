@@ -3,7 +3,8 @@
 // tappable.
 import {canContinue, canListen, listen, listening, stopListening} from './listen.js';
 
-const EXAMPLES=['What’s next?','All overdue tasks','Remind me to call Sam tomorrow at 4'];
+// In the evening the day behind matters more than the weather ahead.
+const starters=()=>['What’s next?',new Date(Date.now()).getHours()<17 ? 'Will it rain today?' : 'What did I miss today?','All overdue tasks','Remind me to call Sam tomorrow at 4'];
 const EDITS=['Move it to tomorrow','Mark it done','High priority'];
 const SILENCE='I didn’t hear anything.';
 // How long a changed card is kept in view while the day is planned again.
@@ -145,7 +146,7 @@ function drawChoices(rows,hints=false){
   ui.choices.dataset.key=key;
   ui.choices.classList.toggle('is-examples',hints);
   ui.choices.scrollLeft=ui.choices.scrollTop=0;
-  ui.choices.replaceChildren(...(rows || []).slice(0,8).map(({label,say:text,main,icon:name,kind=''})=>make('button',{type:'button',class:'voice-choice '+(main ? 'is-main' : kind),onclick:()=>void hear(text,{label})},...(name ? [icon(name)] : []),label)));
+  ui.choices.replaceChildren(...(rows || []).slice(0,8).map(({label,say:text,main,icon:name,kind=''})=>make('button',{type:'button',class:'voice-choice '+(main ? 'is-main' : kind),onclick:()=>void hear(text,{label,tapped:true})},...(name ? [icon(name)] : []),label)));
   ui.choices.hidden=!rows?.length;
 }
 // The answer, and below it what can be tapped next: the answers to a question,
@@ -159,7 +160,8 @@ function show(reply){
     ui.words.scrollTop=0;
     if(reply.choices?.length)drawChoices(reply.choices.map((row,i)=>({...row,main:reply.confirm && i===0})));
     else if(reply.changed && reply.canUndo)drawChoices([{label:'Undo',say:'undo',icon:'arrow-back-up',kind:'voice-undo'}]);
-    else if(reply.ask || reply.help)examples();
+    // A question about one thing wants that answer, and not another change.
+    else if(reply.help || reply.ask && !/^(?:What should it be called|When |How |Until when|Which (?:day|time|place|topic|priority)|What time)\b/.test(say))examples();
     else drawChoices(null);
   });
   if(fresh)move(ui.answer,[{opacity:0},{opacity:1}],200);
@@ -167,7 +169,7 @@ function show(reply){
 }
 function examples(){
   const count=talk?.locked().length || 0;
-  drawChoices((count ? EDITS : EXAMPLES).map(label=>count>1 ? label.replace(/\bit\b/,'them') : label).map(label=>({label,say:label.replace(/’/g,"'")})),true);
+  drawChoices((count ? EDITS : starters()).map(label=>count>1 ? label.replace(/\bit\b/,'them') : label).map(label=>({label,say:label.replace(/’/g,"'")})),true);
 }
 
 // --------------------------------------------------------------- one request
@@ -175,7 +177,11 @@ function examples(){
 // Frames stop in a hidden tab, so never wait long for one.
 const painted=()=>new Promise(done=>{requestAnimationFrame(()=>setTimeout(done,0));setTimeout(done,50);});
 
-async function hear(text,{others=[],spoken=false,label=text}={}){
+// A spoken conversation goes on after a button was tapped. `voiced` is false from
+// the moment somebody types.
+let voiced=false;
+async function hear(text,{others=[],spoken=false,tapped=false,label=text}={}){
+  if(!tapped)voiced=spoken;
   const mine=++serial, before=talk?.locked().join() || '', held=holdsFocus();
   stopListening(true);
   // Show at once that it was heard, before the work starts.
@@ -196,7 +202,7 @@ async function hear(text,{others=[],spoken=false,label=text}={}){
   }
   if(reply.missed && mine===serial && opened)reply=await talk.rescue(text,reply);
   if(mine!==serial || !opened)return;
-  const next=loaded && !reply.close && spoken && canContinue();
+  const next=loaded && !reply.close && (spoken || tapped && voiced) && canContinue();
   working=false;
   if(!next)drawMic('idle');
   show(reply);

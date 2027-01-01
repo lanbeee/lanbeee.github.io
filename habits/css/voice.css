@@ -27,6 +27,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .voice-panel{
 .voice-panel.is-gliding{justify-content:flex-end;overflow:hidden;}
 .voice-panel.is-gliding>*{overflow-y:hidden;}
 .voice-answer,.is-hearing .voice-heard{font-size:1.14rem;font-weight:600;color:var(--text);}
+.voice-answer{white-space:pre-line;}
 /* While someone talks, their words take the place of the last answer. */
 .is-hearing .voice-heard:not(:empty)+.voice-answer,.is-hearing .voice-choices{display:none;}
 .is-hearing .voice-heard::before,.is-hearing .voice-heard::after{content:none;}

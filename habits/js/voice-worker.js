@@ -77,8 +77,9 @@ const engine = import('./voice/engine.js');
 const RealDate = Date;
 
 // Run one request against the page's data at the page's clock.
-async function answer({now,snapshot,week,needle,...input}){
+async function answer({now,snapshot,week,needle,coord,...input}){
   const {runVoice} = await engine;
+  setPlannerCurrentCoord(coord);
   self.voiceNeedle = Boolean(needle);
   self.Date = class extends RealDate{
     constructor(...args){super(...(args.length ? args : [now]));}

@@ -36,9 +36,12 @@ const HEADS=[
   [/^(?:when(?:'s| is| are| was| were| do i(?: have| need to| have to| see| go to| meet)?| am i(?: doing)?| should i(?: do)?| will i(?: do)?| can i)|what (?:time|day|date)(?:'s| is| are| do i(?: have)?| should i(?: do)?| does))\s+(.+)$/,'when'],
   [/^(?:do i have|have i got|is there|is|are) (.+)$/,'maybe'],
   [/^do i (?:still )?(?:need|have) to (?:do |go to )?(.+)$/,'maybe'],
+  [/^(?:can|could|should) (?:i|we) (?:still )?(?:do |go to |have )?(.+)$/,'can'],
   [/^(?:tell me (?:more )?about|describe|what about|how about|details (?:of|for|on)) (.+)$/,'about'],
   [/^(?:what(?:'s| is)|show(?: me)?|where(?:'s| is)) (.+)$/,'perhaps'],
 ];
+HEADS.unshift([/^(?:what(?:'s| is)|how long is|how's|show me)(?: my| the)? streak (?:for|on|with|of|at) (.+)$/,'streak'],[/^(?:what(?:'s| is)|how long is|how's|show me)(?: my| the)? (.+?) streak$/,'streak']);
+HEADS.unshift(...['after','before'].map(way=>[new RegExp(`^what(?:'s| is| comes| happens)?(?: on| next| planned| right| scheduled| else| do i have| have i got| am i doing)* ${way} (?:the |my )?(?!\\d|noon|midday|midnight|lunch$|dinner$|breakfast$|work$|school$|bed|that$|this$|(?:to|sun|mon|tues|wednes|thurs|fri|satur)day|tomorrow|tonight|one\\b|two\\b|three\\b|four\\b|five\\b|six\\b|seven\\b|eight\\b|nine\\b|ten\\b|eleven\\b|twelve\\b)(.+)$`),way]));
 const LOOSE_END=new RegExp(`\\s(?:${PAST_DAY}|tomorrow|tonight|due|scheduled|planned|supposed to (?:start|be|happen)|starts?|starting|happening|again|next|yet|already|done|left|on my (?:calendar|schedule|list|agenda)|on|at)$`);
 
 export function speakable(data){return assistantHabitRows(data).filter(row=>row.hid);}
@@ -64,7 +67,7 @@ function questionItem(q,data,recent,now){
     if(/^(?:it|that|this|that one|this one)$/.test(subject)){
       if(kind==='perhaps')return null;
       const rows=speakable(data).filter(row=>recent && Date.now()-recent.at<600000 && row.hid===recent.hid);
-      return rows.length===1 ? {rows,intent,q:when} : kind==='maybe' ? null : {error:'Please say the item name. I have no recent item.'};
+      return rows.length===1 ? {rows,intent,q:when} : ['maybe','can'].includes(kind) ? null : {error:'Please say the item name. I have no recent item.'};
     }
     const words=plainWords(subject);
     const meaning=words.filter(word=>!GENERIC.has(word) && !isFiller(word));
@@ -80,7 +83,7 @@ function questionItem(q,data,recent,now){
       if(other.length)return {error:'I’m not sure what you’re asking about '+(names.length===1 ? names[0] : 'that')+'. You can ask when it is, how long it takes, or when you last did it.',unsure:true};
       return {rows:preferOpen(found.rows),intent,q:when};
     }
-    if(['maybe','perhaps'].includes(kind))return null;
+    if(['maybe','perhaps','can','after','before'].includes(kind))return null;
     // "When did I last ..." and "how long is ..." can only be about an item.
     return {error:'I couldn’t find '+subject+' in Tings. Please say its saved name.'};
   }
@@ -112,6 +115,16 @@ function plannedRow(hid,context){
   }
   return best;
 }
+// When an item happens next, and the place the plan has for it.
+export function plannedWith(row,context){
+  if(!row)return null;
+  const places=habitResolvedLocationIds(row.habit,context.settings.locations), event=isEventItem(row.habit);
+  const at=event ? nextOccurrence(row.habit,context.now) : plannedRow(row.hid,context);
+  if(!at)return null;
+  const day=weekDays(context).find(day=>day.dayBase===assistantDayBase(at.start));
+  const planned=(day?.timeline || []).find(one=>one.start===at.start && (one.h || context.data[one.i])?.hid===row.hid);
+  return {start:at.start,end:at.end,locationId:planned?.locationId || (places.length===1 || event ? places[0] : null) || null};
+}
 const atText=(ts,now)=>dayLabel(ts,now)+' at '+clockAt(ts);
 function pastDay(ts,now){
   const days=Math.round((assistantDayBase(now)-assistantDayBase(ts))/86400000);
@@ -122,7 +135,7 @@ function pastDay(ts,now){
 }
 const doneLogs=h=>normalizeLogs(h.logs).filter(log=>!isPlanLog(log)).map(logTime).sort((a,b)=>a-b);
 
-function whenText(row,context){
+export function whenText(row,context){
   const h=row.habit, now=context.now, name=row.name;
   if(isEventItem(h)){
     const next=nextOccurrence(h,now);
@@ -144,7 +157,7 @@ function whenText(row,context){
   }else if(!task && completedToday(h,now))parts.push('You’ve done '+name+' today.');
   if(planned && planned.start<=now)parts.push((parts.length?'It':name)+' is planned right now, until '+clockAt(planned.end)+'.');
   else if(planned)parts.push((parts.length?'It':name)+' is planned '+atText(planned.start,now)+'.');
-  else if(!parts.length)parts.push(name+' isn’t planned in the next seven days.');
+  else if(!parts.length)parts.push(task ? name+' has no due date, and it isn’t planned this week.' : name+' isn’t planned in the next seven days.');
   return parts.join(' ');
 }
 function lastText(row,now){
@@ -178,17 +191,36 @@ function didText(row,q,now){
   const last=logs[logs.length-1];
   return 'No, not '+label+'.'+(last?' You last did '+row.name+' '+pastDay(last,now)+'.':'');
 }
+// The run the item's own page shows: times in a row within its rhythm.
+function streakText(row,now){
+  const h=row.habit;
+  if(isEventItem(h) || h.type==='task')return row.name+' does not repeat, so it has no streak.';
+  const {num}=currentRun(h), last=doneLogs(h).length ? ' '+lastText(row,now).replace(row.name,'it') : '';
+  if(h.type!=='keepup')return Number.isFinite(num) ? row.name+': '+num+(num===1 ? ' day' : ' days')+' clear.' : 'Nothing is logged for '+row.name+' yet.';
+  return num>0 ? 'Your streak for '+row.name+' is '+num+'.'+last : 'You have no streak for '+row.name+' right now.'+last;
+}
 function rhythmText(h){
   if(isEventItem(h) || h.type==='task')return 'does not repeat';
   const {times,days}=rhythmParts(h.target);
   return 'is '+spokenRhythm(times,days);
 }
-function oftenText(row,now){
-  const h=row.habit;
-  if(h.appointment && h.appointment.repeat!=='once')return row.name+' repeats '+(h.appointment.repeat==='weekly'?'every week':'every month')+'.';
+function oftenText(row,now,q=''){
+  const h=row.habit, days=h.appointment?.weekdays || [];
+  if(h.appointment && h.appointment.repeat!=='once'){
+    const names=days.map(day=>['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][day]);
+    return row.name+' repeats '+(h.appointment.repeat!=='weekly' ? 'every month' : !days.length ? 'every week' : days.length===7 ? 'every day' : days.length===5 && !days.includes(0) && !days.includes(6) ? 'every weekday' : 'every '+sayList(names))
+      +(h.appointment.startMinute!=null && h.appointment.repeat==='weekly' ? ' at '+sayClock(h.appointment.startMinute) : '')+'.';
+  }
   if(isEventItem(h) || h.type==='task')return row.name+' happens once.';
-  const month=doneLogs(h).filter(ts=>ts>assistantAddCalendarDays(assistantDayBase(now),-30)).length;
-  return row.name+' '+rhythmText(h)+'. You '+(month?'did it '+(month===1 ? 'once' : month===2 ? 'twice' : month+' times'):'haven’t done it')+' in the last 30 days.';
+  const today=assistantDayBase(now), span=q.match(/\b(this|last) (week|month)\b/), count=(from,to=now+1)=>doneLogs(h).filter(ts=>ts>=from && ts<to).length, times=n=>n ? 'did it '+(n===1 ? 'once' : n===2 ? 'twice' : n+' times') : 'haven’t done it';
+  if(span){
+    // "How many times have I been to the gym this week?"
+    const at=new Date(today), monday=assistantAddCalendarDays(today,-((at.getDay()+6)%7)), first=new Date(at.getFullYear(),at.getMonth(),1).getTime(), before=new Date(at.getFullYear(),at.getMonth()-1,1).getTime();
+    const n=span[2]==='week' ? span[1]==='this' ? count(monday) : count(assistantAddCalendarDays(monday,-7),monday) : span[1]==='this' ? count(first) : count(before,first);
+    return 'You '+(n ? times(n).replace('it',row.name) : (span[1]==='this' ? 'haven’t done '+row.name+' yet' : 'didn’t do '+row.name))+' '+span[0]+'. It '+rhythmText(h)+'.';
+  }
+  const month=count(assistantAddCalendarDays(today,-30)+1);
+  return row.name+' '+rhythmText(h)+'. You '+times(month)+' in the last 30 days.';
 }
 function aboutText(row,context){
   const h=row.habit, event=isEventItem(h);
@@ -200,6 +232,14 @@ function aboutText(row,context){
   return bits.join(' ').replaceAll('. '+row.name+' is','. It is').replaceAll('You last did '+row.name,'You last did it').replaceAll('You haven’t logged '+row.name,'You haven’t logged it');
 }
 
+// "What's after the dentist?"
+function besideText(row,way,context){
+  const at=plannedWith(row,context), day=at && weekDays(context).find(day=>day.dayBase===assistantDayBase(at.start));
+  if(!day)return whenText(row,context);
+  const rows=assistantQueryDayRows(day,context.data).filter(other=>other.hid!==row.hid && (way==='after' ? other.start>=at.end : other.end<=at.start && other.end>context.now)), one=way==='after' ? rows[0] : rows.pop();
+  const when=dayLabel(day.dayBase,context.now);
+  return one ? (way==='after' ? 'After ' : 'Before ')+row.name+', '+when+': '+one.name+(one.start<=context.now ? ' now.' : ' at '+clockAt(one.start)+'.') : 'Nothing is planned '+way+' '+row.name+' '+when.replace(/^(?=[A-Z])/,'on ')+'.';
+}
 // Answer a question about one named item, or return null to try the schedule.
 export function answerItem(q,context,recent){
   const found=questionItem(q,context.data,recent,context.now);
@@ -210,9 +250,11 @@ export function answerItem(q,context,recent){
   if(found.rows.length>4)return 'Several items match that. Please say the full name.';
   const texts=found.rows.map(row=>{
     switch(found.intent){
+      case 'after':case 'before':return besideText(row,found.intent,context);
       case 'last':return lastText(row,context.now);
+      case 'streak':return streakText(row,context.now);
       case 'did':return didText(row,q,context.now);
-      case 'often':case 'frequency':return oftenText(row,context.now);
+      case 'often':case 'frequency':return oftenText(row,context.now,q);
       case 'length':case 'duration':return row.name+' takes '+sayLength(row.habit.durationMinutes)+'.';
       case 'priority':return 'The priority for '+row.name+' is '+spokenValue(assistantPriorityFacts(row.habit).priority)+'.';
       case 'topics':return normalizeTopics(row.habit.topics).length ? row.name+' has the topic'+(row.habit.topics.length>1 ? 's ' : ' ')+sayList(normalizeTopics(row.habit.topics))+'.' : row.name+' has no topic.';
@@ -224,10 +266,10 @@ export function answerItem(q,context,recent){
       case 'about':return aboutText(row,context);
       default:{
         // "Do I have gym tomorrow?" wants a yes or a no first.
-        const days=found.intent==='maybe' && !/\bdue\b/.test(q) && readScope(q,context.now).days, on=days?.length===1 && weekDays(context).find(day=>day.dayBase===days[0]);
+        const days=['maybe','can'].includes(found.intent) && !/\bdue\b/.test(q) && readScope(q,context.now).days, on=days?.length===1 && weekDays(context).find(day=>day.dayBase===days[0]);
         if(!on)return whenText(row,context);
         const at=assistantQueryDayRows(on,context.data).find(other=>other.hid===row.hid);
-        return at ? at.start>context.now ? 'Yes, '+row.name+' is '+atText(at.start,context.now)+'.' : whenText(row,context) : 'Not '+dayLabel(on.dayBase,context.now).replace(/^(?=[A-Z])/,'on ')+'. '+whenText(row,context);
+        return at ? at.start>context.now ? 'Yes, '+row.name+' is '+atText(at.start,context.now)+'.' : whenText(row,context) : (found.intent==='can' ? 'Not planned ' : 'Not ')+dayLabel(on.dayBase,context.now).replace(/^(?=[A-Z])/,'on ')+'. '+whenText(row,context);
       }
     }
   });
@@ -237,7 +279,7 @@ export function answerItem(q,context,recent){
 
 // ------------------------------------------------------------------ schedule
 
-function weekDays(context){
+export function weekDays(context){
   const today=assistantDayBase(context.now);
   return (assistantQueryWeek(context.data,context.settings)?.days || []).filter(day=>day.dayBase>=today).slice(0,7);
 }
@@ -402,6 +444,38 @@ export function answerBriefing(context){
 
 // -------------------------------------------------------------- free time only
 // The lock screen can run this. It must never say the name of an item.
+
+// Stretches of time, as people say them.
+export const endClock=(ts,from,now)=>clockAt(ts)+(assistantDayBase(ts-1)===assistantDayBase(from) ? '' : ' '+sayDay(ts,now));
+export const fromTo=(run,now)=>run.start<=now && run.end>now ? 'until '+endClock(run.end,now,now) : 'from '+clockAt(run.start)+' to '+endClock(run.end,run.start,now);
+// "today from 3 PM to 6 PM and tomorrow from noon to 2 PM"
+export function sayRuns(list,now,{day=true,max=3,longest=false}={}){
+  const days=new Map();
+  if(longest)list=list.filter(run=>!list.some(other=>other!==run && assistantDayBase(Math.max(other.start,now))===assistantDayBase(Math.max(run.start,now)) && (other.end-other.start>run.end-run.start || other.end-other.start===run.end-run.start && other.start<run.start)));
+  for(const run of list){
+    const key=assistantDayBase(Math.max(run.start,now));
+    days.set(key,[...(days.get(key) || []),fromTo(run,now)]);
+  }
+  const parts=[...days].slice(0,max).map(([key,texts])=>{
+    const spans=sayList(texts.slice(0,3));
+    return day ? /^until/.test(spans) && key===assistantDayBase(now) ? 'now '+spans : sayDay(key,now)+' '+spans : spans;
+  });
+  return sayList(parts);
+}
+// Free time inside other hours, such as dry weather or an open shop.
+// `hoursOn` gives those hours for one day, `need` is the shortest useful time.
+export function freeDuring(context,hoursOn,need,days=null){
+  const {now,settings}=context, out=[];
+  for(const day of weekDays(context)){
+    if(days && !days.includes(day.dayBase))continue;
+    const hours=hoursOn(day.dayBase);
+    if(hours.length)for(const gap of computeDayFreeGaps(day,settings,now).gaps)for(const run of hours){
+      const start=Math.max(gap.start,run.start), end=Math.min(gap.end,run.end);
+      if(end-start>=need)out.push({start,end});
+    }
+  }
+  return out;
+}
 
 const RETRY='Please give a time like 5 PM, a range like 2 to 4 PM, or say all day.';
 const LIFE={breakfast:540,lunch:780,school:960,work:1020,dinner:1200};

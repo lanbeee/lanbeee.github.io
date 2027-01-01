@@ -1,13 +1,18 @@
 import {spokenAnswer} from './speech.js';
 import {dayLife, matchSpoken, phrases, plainNext, readWhen, renamed, sayDay, splitLength, splitWhen, tidy, titled, twoDays} from './words.js';
-import {clearlyNew, sayCreation, soundsNew, spokenCreation, timeLast} from './create.js';
-import {moveEvent, moveTask, resize, spokenEdit} from './edits.js';
+import {firstReminder, wantsReminder} from './reminders.js';
+import {asNew, clearlyNew, placed, sayCreation, soundsNew, spokenCreation, timeLast, qualities} from './create.js';
+import {plainly} from './plain.js';
+import {sameAs} from './asks.js';
+import {moveEvent, moveTask, resize, shiftOn, spokenEdit} from './edits.js';
 import {systemChange, systemItems} from './typed.js';
 import {readCompletion, taskDeadlineEdit, runCommand} from './commands.js';
 import {mergeChanges} from './merge.js';
 import {asksForPlan} from './scope.js';
 import {speakable} from './answers.js';
 import {nameIn} from './mention.js';
+import {readAround} from './around.js';
+import {readItemUndone, readUndone} from './undone.js';
 import {
   asCandidates,
   itemLabel,
@@ -194,10 +199,19 @@ export async function runVoice(input,{planWeek}){
     if(kind && /^(?:with|for|about|at|called|named) /i.test(said) || kind && !splitWhen('x '+said,Date.now()).title?.replace(/^x\b/,'').trim())command={...command,text:more.replace(/ called$/,'')+' '+said,context:undefined};
     else     command={...command,text:more+' '+(/ (?:on|at)$/.test(more) ? command.text.replace(/^\s*(?:on|at|for|by)\s+/i,'') : / to$/.test(more) ? command.text.replace(/^\s*to\s+/i,'') : / called$/.test(more) ? command.text.replace(/^\s*(?:(?:it's |it is )?(?:called|named)|call it|to|it's)\s+/i,'') : command.text)};
   }
-  if(command.identify && !command.focus)command={...command,text:timeLast(command.text,Date.now())};
-  const askedCompletion=command.identify && !command.focus && readCompletion(command.text,before,'ask');
+  // "Can you please", "uh" and "thanks" say nothing about the request.
+  if(command.identify && !command.focus && !command.context){
+    const text=plainly(command.text);
+    command={...command,text:sameAs(text) || text};
+  }
+  // "Will it rain on Friday" and "is the gym open" never name or change an item.
+  // "Things I didn't do today" is a question too, not something new.
+  const around=command.identify && !command.focus && !command.context ? readAround(command.text,{data:assistantHabitRows(before).map(row=>row.habit),settings:sortSettings,now:Date.now(),recent,closed:!input.page})
+    || (readUndone(command.text,Date.now()) || readItemUndone(command.text,before,Date.now()) ? {by:'undone'} : null) : null;
+  if(command.identify && !command.focus && !around)command={...command,text:timeLast(command.text,Date.now())};
+  const askedCompletion=command.identify && !command.focus && !around && readCompletion(command.text,before,'ask');
   let named=false;
-  if(command.identify && !command.focus && !askedCompletion && !soundsNew(command.text)
+  if(command.identify && !command.focus && !around && !askedCompletion && !soundsNew(command.text)
     && !before.some(h=>assistantNormText(h.name)===assistantNormText(command.text))){
     // One sentence that names an item and its change goes straight to the
     // editor. The proposal says both, so one yes is enough.
@@ -222,6 +236,13 @@ export async function runVoice(input,{planWeek}){
     const found = before.filter(h=>h.hid === hid);
     if(found.length !== 1)return decline('That item is no longer available. Please select it again.');
     const h = found[0];
+    const shifted = shiftOn(command.text);
+    if(shifted && h.appointment && h.appointment.repeat!=='once')command={...command,text:shifted.day,context:{hid,scopeRequest:shifted.shift}};
+    else if(shifted){
+      const at=h.appointment ? appointmentOccurrence(h,h.appointment.startDate)?.start : h.eventTime ?? h.dueDate, day=readWhen(shifted.day,Date.now())?.day;
+      if(at==null || assistantDayBase(at)!==day)return decline('I didn’t catch that change. Say the new time, like “'+shifted.day+' at 3 PM”.');
+      command={...command,text:shifted.shift};
+    }
     const length = resize(command.text,h);
     command={...command,text:renamed(length || command.text)};
     if(itemLabel(h) !== command.focus.label)return decline('That item changed. Please select it again.');
@@ -407,6 +428,8 @@ export async function runVoice(input,{planWeek}){
       {context:{needsName:true,date:askedCompletion.date}});
     if(askedCompletion.error)return decline(askedCompletion.error);
     request={action:'complete',text:askedCompletion.text,completion:askedCompletion,recent};
+  } else if(around){
+    request.readOnly=true;request.around=around;
   } else if(command.identify){
     const now=Date.now(), q=assistantNormText(command.text).replace(/[?.!]+$/,'');
     // "Omar can't make it tomorrow" is news, not something to do.
@@ -420,13 +443,13 @@ export async function runVoice(input,{planWeek}){
     }
     // "Lunch with Omar tomorrow at noon" needs no "add" to be clear.
     if(!create && !asks && !isQuestion(q.replace(new RegExp(` (?:(?:by|on|before) )?(?:${phrases.DAY}|tonight|next)$`),'')) && !/^(?:i|i'm|i've|i'll|we|we're|you|he|she|it|it's|they|that|this)\b/.test(q) && !remark){
-      const body=splitLength(dayLife(tidy(command.text))).text, first=splitWhen(body,now,{anywhere:true});
+      const clean=splitLength(dayLife(qualities(asNew('add '+tidy(command.text))).body.replace(/^add /,''))).text, body=placed(clean)?.name || clean, first=splitWhen(body,now,{anywhere:true});
       // "Tomorrow call the bank": the day may also come first.
       const when=splitWhen(body,now).when || (clearlyNew(first.title) ? first.when : null);
       // So is "yoga every Tuesday at 6 PM".
       const guess=when || /\b(?:every|each|daily|weekly|(?:once|twice|times) (?:a|per))\b/i.test(command.text) ? spokenCreation('add '+tidy(command.text),now) : null;
       // Without "add" it must read like a thing to do, not like a remark or an order to Tings.
-      const plain=guess && !guess.unclear && !/^(?:(?:\w+ me|gimme|can|could|should|would|will|may|might|must|shall|have|has|had|play|start|stop|find|search|explain|describe|select|open|close|show|filter|turn|use|set|change|move|mark|delete|remove|rename|undo|skip|never|don't|do not|no|not|maybe|perhaps|only|just|if|unless|what)\b)|\b(?:is|are|was|were|isn't|aren't|has been|have been|will be|should be)\b/i.test(guess.text || '');
+      const plain=guess && !guess.unclear && !/^(?:(?:\w+ me|clear (?:my|the) (?:day|schedule|calendar|week|weekend|morning|afternoon|evening)|gimme|slide|bump|shift|postpone|reschedule|delay|shove|drag|untag|unmark|call off|can|could|should|would|will|may|might|must|shall|have|has|had|play|start|stop|find|search|explain|describe|select|open|close|show|filter|turn|use|set|change|move|mark|delete|remove|rename|undo|skip|never|don't|do not|no|not|maybe|perhaps|only|just|if|unless|what)\b)|\b(?:is|are|was|were|isn't|aren't|has been|have been|will be|should be)\b/i.test(guess.text || '');
       if(guess && (when || guess.repeat || guess.weekly || guess.error) && (plain || guess.error && !guess.unclear))create={...guess,unsure:!guess.error && !guess.repeat && !guess.weekly && (guess.when?.minute==null || TELLS.test(guess.text)) && !clearlyNew(guess.text)};
       // "Shove the dentist to next week" is about the saved dentist, not a new task.
       if(create?.unsure && nameIn(create.text,before)?.sure)create=null;
@@ -434,6 +457,10 @@ export async function runVoice(input,{planWeek}){
     // "Add Sana to lunch": lunch is saved, and has no list inside it.
     const inside=create?.text && /^(?:add|put) /i.test(command.text) && create.text.match(/^.+ (?:to|onto|into) (?:the |my )?(.+)$/i);
     if(inside && ['exact','same','contains','part'].includes(matchSpoken(speakable(before),inside[1]).kind))create.unsure=true;
+    // A name that holds leftovers of the sentence is shown before it is added.
+    if(create?.odd)create.unsure=true;
+    // "Let's meet at six" says nothing to add. "Remind me to leave at 6" does.
+    if(create && /^(?:meet|go|do|get|take|make|call|talk|see|leave|come|eat|start|finish|be|try|wait)$/i.test(create.text || '') && !/^(?:add|remind|create|new|put|schedule|don't|i\b)/i.test(command.text))create.unsure=true;
     if(create?.error)return decline(create.error,create.context?{context:create.context}:{});
     if(create){
       request = create;
@@ -449,9 +476,11 @@ export async function runVoice(input,{planWeek}){
 
   request.canAsk=true;
   let answer = directAnswer != null ? directAnswer : await runWithAppWeek(request,planWeek);
-  if(request.missed && (/^(?:i|we|he|she|they)\b/i.test(tidy(command.text)) || !isQuestion(tidy(command.text).toLowerCase())) && !asksForPlan(tidy(command.text),Date.now()))
+  if(request.missed && !around && (/^(?:i|we|he|she|they)\b/i.test(tidy(command.text)) || !isQuestion(tidy(command.text).toLowerCase())) && !asksForPlan(tidy(command.text),Date.now()))
     answer=command.focus ? 'I didn’t catch that change. Say one change, like 45 minutes or high priority.' : 'I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.';
   if(command.focus && request.action==='ask' && /^Try asking/.test(answer))answer='I didn’t catch that change. Say one change, like 45 minutes or high priority.';
+  // The page shows buttons for these.
+  if(/^I (?:didn’t catch that change\.|don’t see a change in that\.)/.test(answer))request.missed=true;
   if(request.parts)return {answer,updates:[],parts:request.parts};
   // Several saved names fit what was said. Swift asks which one.
   if(request.candidates)return {answer,updates:[],candidates:asCandidates(request.candidates),
@@ -483,6 +512,19 @@ export async function runVoice(input,{planWeek}){
       settingsDelta={...settingsDelta,reminder:{owner,old,item,enabled:edited.enabled,wasEnabled:prefs.enabled}};
     }
   }
+  // A new item gets its phone reminder in the same change, by the rule of the add
+  // screen. Without permission, the open app can still ask for it (`minds`).
+  let minds;
+  if(updates.length===1 && !updates[0].old){
+    const text=command.text || '', hid=updates[0].item.hid, asked=Boolean(command.remind) || command.action==='ask' && wantsReminder(text);
+    const first=firstReminder(updates[0].item,{asked,alarm:asked && /\balarm\b/i.test(text),prefs},Date.now());
+    if(first && command.notificationsAllowed){
+      const owner='item:'+hid;
+      nextPrefs={...prefs,enabled:true,items:{...prefs.items,[owner]:first.patch}};
+      settingsDelta={...settingsDelta,reminder:{owner,old:{},item:first.patch,enabled:true,wasEnabled:prefs.enabled}};
+      answer+=' '+first.say;
+    }else if(first)minds={...first,asked};
+  }
   // Settings-only edits still need a confirmed target in the native journal.
   if(!updates.length && command.focus && proposal && settingsDelta){
     const {hid,name}=before.find(row=>row.hid===command.focus.hid);
@@ -493,7 +535,7 @@ export async function runVoice(input,{planWeek}){
     const currentSelection = command.focus ? {hid:command.focus.hid, label:command.focus.label} : undefined;
     const more = named && request.action !== 'complete' ? {hid:command.focus.hid} : undefined;
     return {answer, updates, selected:request.recent?.selected || command.focus?.hid, selection:currentSelection, context:more,
-      needs:request.needs, ...(request.missed ? {missed:true} : {})};
+      needs:request.needs, ...(request.map ? {map:request.map} : {}), ...(request.listed ? {listed:request.listed} : {}), ...(request.missed ? {missed:true} : {})};
   }
   // Reject incidental changes to unrelated records (for example quota pruning).
   if(updates.length !== 1)throw Error('Unexpected multi-item edit');
@@ -510,6 +552,7 @@ export async function runVoice(input,{planWeek}){
     ? {hid:changed.hid, name:changed.name, label:itemLabel(changed)} : undefined;
   const out = {answer, updates, items, proposal, said, selection, unsure:!!request.unsure};
   if(nextPrefs)out.prefs=nextPrefs;
+  if(minds)out.minds=minds;
   if(settingsDelta){
     out.settingsDelta = settingsDelta;
     out.settingsJson = localStorage.getItem('tings_app_settings_v2');

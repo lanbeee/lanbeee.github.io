@@ -3831,7 +3831,7 @@ async function assistantFocusCommitNow(session, fingerprint){
       if(typeof reconcileNativeRemindersNow === 'function')await reconcileNativeRemindersNow();
       else if(typeof reconcileNativeReminders === 'function')await reconcileNativeReminders();
       if(Object.hasOwn(reminderStaged.patch,'dnd')&&typeof reconcileNativeQuiet==='function')await reconcileNativeQuiet();
-    }
+    }else if(session.operation === 'create' && typeof nativeApplyNewItemReminders === 'function')void nativeApplyNewItemReminders([saved]);
     if(session.operation === 'edit')session.source = assistantFocusClone(saved);
     session.savedFingerprint = fingerprint;
     session.savedResult = {ok:true, hid:saved.hid, name:saved.name, index:normalized.indexOf(saved)};

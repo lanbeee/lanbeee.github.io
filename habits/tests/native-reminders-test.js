@@ -16,6 +16,9 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         localStorage.setItem('tings_coach_install_v2','done');
         localStorage.setItem('tings_coach_essentials_v2','done');
       });
+      // A new event starts at the next half hour. Close to it, the reminder
+      // moves to the start, so the clock must not decide this check.
+      await page.clock.setFixedTime(new Date().setHours(9,5,0,0));
       await page.goto(BASE,{waitUntil:'load'});
       assert.equal(await page.locator('#native-reminder-defaults').count(),0);
       await page.evaluate(()=>{
@@ -49,7 +52,12 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
           {hid:'routine',type:'keepup',priority:0},
           {hid:'limit',type:'reduce',priority:1},
           {hid:'stop',type:'zero',priority:0},
-          {hid:'ordinary',type:'keepup',priority:2}
+          {hid:'ordinary',type:'keepup',priority:2},
+          // Without a high priority it takes a set time or a due date.
+          {hid:'dated',type:'task',priority:2,dueDate:Date.now()+86400000},
+          {hid:'clock',type:'keepup',priority:2,durationMinutes:10,allowedTimeStart:480,allowedTimeEnd:540},
+          {hid:'mornings',type:'keepup',priority:2,durationMinutes:10,allowedTimeStart:360,allowedTimeEnd:720},
+          {hid:'someday',type:'task',priority:2}
         ];
         await nativeApplyNewItemReminders(items);
         const setTiming = (key,value)=>{
@@ -69,10 +77,24 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       const start = {start:'notification'};
       assert.deepEqual(batch,[1,true,{
         'item:deadline':{due:'notification',dueDaysBefore:0,dueMinute:540},
+        'item:dated':{due:'notification',dueDaysBefore:0,dueMinute:540},'item:clock':start,
         'item:early':{start:'notification',startLeadMinutes:10},
         'item:work':{start:'notification',startLeadMinutes:30},
         'item:late':start,'item:timed':start,'item:undated':start,'item:routine':start,'item:limit':start
       }]);
+      // An ordinary task with a due date, saved on the add screen, and an event that
+      // is closer than its usual 15 minutes.
+      await page.evaluate(()=>{document.querySelectorAll('.sheet-wrap.open').forEach(sheet=>closeSheet(sheet.id));});
+      await page.locator('#open-add').click();
+      await page.locator('#type-seg [data-v="task"]').click();
+      await page.locator('#ting-message').fill('Return the drill');
+      await page.evaluate(()=>{const input = $('ting-due-date') || $('due-date');input.value = dateKey(Date.now()+86400000);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));});
+      await page.locator('#do-save').click();
+      assert.deepEqual(await page.evaluate(()=>{
+        const h = load().find(h=>h.name==='Return the drill'), soon = new Date(Date.now()+300000);
+        return [Boolean(h.dueDate),nativeReminderPreferences().items['item:'+h.hid],
+          nativeNewItemReminder({type:'task',priority:2,durationMinutes:30,appointment:{repeat:'once',startDate:dateKey(soon),startMinute:soon.getHours()*60+soon.getMinutes(),exceptions:{}}},{events:'15'})];
+      }),[true,{due:'notification',dueDaysBefore:0,dueMinute:540},start]);
       const denied = await page.evaluate(async()=>{
         localStorage.removeItem(NATIVE_REMINDERS_KEY);
         window.TingsNative.notifications.requestPermissions = async()=>{window.prompts++;return {display:'denied'};};

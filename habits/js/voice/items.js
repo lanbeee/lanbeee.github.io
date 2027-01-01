@@ -252,7 +252,10 @@ export function formatFocusChanges(session){
       continue;
     }
     const label=row.label.toLowerCase();
-    if(row.id==='pinned')parts.push(after.pinned?'pin it':'unpin it');
+    if(row.id==='weatherProfile'){
+      const profile=normalizeWeatherProfiles(sortSettings.weatherProfiles).find(one=>one.id===after.weatherProfileId);
+      parts.push(profile ? `plan it only in ${profile.name}${/weather/i.test(profile.name) ? '' : ' weather'}` : 'plan it in any weather');
+    }else if(row.id==='pinned')parts.push(after.pinned?'pin it':'unpin it');
     else if(row.id==='breakable')parts.push(after.breakable?'allow multiple sessions':'keep it in one session');
     else if(['allowedWeekdays','preferredWeekdays','appointmentWeekdays'].includes(row.id)){
       const days=after.appointment && row.id==='appointmentWeekdays'?after.appointment.weekdays:after[row.id];

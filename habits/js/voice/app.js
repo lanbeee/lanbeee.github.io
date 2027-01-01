@@ -4,8 +4,9 @@
 import {matchSpoken, readWhen, sayDay, sayLength, sayList, sayWhen, tidy} from './words.js';
 import {itemLabel} from './items.js';
 import {mergeChanges, mergeReminders, mergeSettings} from './merge.js';
-import {plainDays, readScope} from './scope.js';
 import {settingsCommand} from './settings.js';
+import {generalCommand} from './general.js';
+import {firstReminder, reminderItem} from './reminders.js';
 
 const rowOf=hid=>{const data=load(), index=data.findIndex(h=>h?.hid===hid);return {data,index,h:data[index]};};
 const page=id=>document.getElementById(id);
@@ -75,7 +76,7 @@ async function send(command,recent){
   const {storage,prefs}=nativeBackgroundSnapshot(), data=load();
   const settled=typeof _homeRenderedWeek!=='undefined' && _homeRenderedWeek && _optimizerHomeReadyDirtyKey===homePlannerDirtyKey(data);
   const message={now:Date.now(),command:{...command,...await permission()},recent:recent || {},snapshot:{storage,prefs},
-    page:{native:window.TingsNative?.isNative ? window.TingsNative.platform : ''},needle:needleReady(),week:settled ? leanAgendaWeek(_homeRenderedWeek) : null};
+    page:{native:window.TingsNative?.isNative ? window.TingsNative.platform : ''},coord:currentCoord && {lat:currentCoord.lat,lng:currentCoord.lng},needle:needleReady(),week:settled ? leanAgendaWeek(_homeRenderedWeek) : null};
   return new Promise((resolve,reject)=>{
     waiting.set(++serial,{resolve,reject});
     engineWorker().postMessage({id:serial,...message});
@@ -129,6 +130,60 @@ export function saveChanges(results){
     return kept.length<updates.length;
   };
   return {undo,conflicts};
+}
+
+// ------------------------------------------------------------- phone reminders
+
+const phone=()=>window.TingsNative?.isNative && window.TingsNative.notifications || null;
+export const onPhone=()=>Boolean(phone());
+export const reminderOf=hid=>({item:reminderItem(rowOf(hid).h,Date.now()),now:nativeReminderPreferences().items['item:'+hid] || {}});
+// Everything that has a reminder now.
+export function reminded(){
+  const {items,enabled}=nativeReminderPreferences();
+  return enabled ? load().filter(h=>!(h.type==='task' && !isEventItem(h) && isTaskDone(h)) && ['start','due'].some(edge=>/^(?:notification|alarm)$/.test(items['item:'+h.hid]?.[edge] || ''))).map(h=>h.hid) : [];
+}
+// Ask the phone once, when it is needed. Returns why there can be no reminder, or null.
+async function mayRemind(alarm){
+  const api=phone(), ok=async(state,ask,key)=>{let now=await api[state]?.();if(now && now[key]!=='granted' && now[key]!=='denied' && api[ask])now=await api[ask]();return !now || now[key]==='granted';};
+  try{
+    if(!await ok('permissions','requestPermissions','display'))return 'Notifications are off for Tings, so there is no reminder. You can turn them on in your phone’s settings.';
+    if(alarm && !await ok('exactAlarmPermission','requestExactAlarmPermission','exact_alarm'))return 'Alarms are off for Tings, so there is no alarm. You can turn them on in your phone’s settings.';
+    return null;
+  }catch{return 'I couldn’t set the phone reminder.';}
+}
+const reminderDelta=(hid,patch)=>{
+  const prefs=nativeReminderPreferences(), owner='item:'+hid, old=prefs.items[owner] || {};
+  return {reminder:{owner,old,item:{...old,...patch},enabled:true,wasEnabled:prefs.enabled}};
+};
+// `out` is what the engine changed in the same turn, or null for the reminder alone.
+export async function remind(hid,patch,{alarm=false,out=null}={}){
+  const off=Object.values(patch).every(value=>value==='off'), stop=off ? null : await mayRemind(alarm);
+  if(stop)return {stop};
+  const name=nameOf(hid), base=out?.updates?.length ? out : {updates:[{item:{hid,name},old:{hid,name},fields:[]}]};
+  return {...base,settingsDelta:{...base.settingsDelta,...reminderDelta(hid,patch)}};
+}
+// "Remind me to call the bank tomorrow", then "at 10": an automatic reminder of 9 AM
+// becomes one at 10. Null when it stays, or when somebody chose it.
+export function followReminder(hid,out){
+  const update=out.updates?.[0], h=rowOf(hid).h, prefs=nativeReminderPreferences(), now=prefs.items['item:'+hid];
+  if(!phone() || !now || !update?.old || !h || out.settingsDelta?.reminder)return null;
+  const changed={...h,...Object.fromEntries(update.fields.map(key=>[key,update.item[key]]))};
+  const on=mode=>/^(?:notification|alarm)$/.test(mode || ''), live=row=>JSON.stringify([on(row.start) && [row.start,row.startLeadMinutes || 0],on(row.due) && [row.due,row.dueDaysBefore || 0,row.dueMinute ?? 540]]);
+  const rule=(h,asked)=>firstReminder(h,{asked,alarm:[now.start,now.due].includes('alarm'),prefs},Date.now()), next=rule(changed,true);
+  if(!next || live(next.patch)===live(now) || ![true,false].some(asked=>live(rule(h,asked)?.patch || {})===live(now)))return null;
+  const patch={...(on(now.start) ? {start:'off'} : {}),...(on(now.due) ? {due:'off'} : {}),...next.patch};
+  return {out:{...out,settingsDelta:{...out.settingsDelta,...reminderDelta(hid,patch)}},say:next.say};
+}
+// A new item's reminder that was waiting for the phone's permission.
+export async function addReminder(out,told=false){
+  const {minds}=out, hid=out.updates[0].item.hid;
+  if(!minds)return out;
+  if(!phone())return minds.asked && !told ? {...out,answer:out.answer+' Reminders only come from the Tings phone app.'} : out;
+  // Nobody asked for this one, so the phone asks for permission once and never again.
+  const prefs=nativeReminderPreferences();
+  if(!minds.asked && !prefs.enabled)localStorage.setItem(ASSISTANT_FOCUS_REMINDER_KEY,JSON.stringify({...prefs,firstReminderPrompt:'requested'}));
+  const ready=await remind(hid,minds.patch,{alarm:Object.values(minds.patch).includes('alarm'),out});
+  return ready.stop ? minds.asked ? {...out,answer:out.answer+' '+ready.stop} : out : {...ready,answer:out.answer+' '+minds.say};
 }
 
 export function remove(hids){
@@ -210,34 +265,18 @@ function presence(q){
   return {say:'Okay, you’re at '+place.name+'. The plan follows from there.',undo:()=>{old ? setManualLocationId(old) : clearPinnedLocation();return true;}};
 }
 
-function weather(q){
-  const rain=/\b(?:rain|umbrella|snow|wet|storm)/.test(q), wind=/\bwind/.test(q);
-  if(!/\b(?:weather|forecast)\b(?! (?:rule|profile|setting|unit|during|(?:on|for) (?!(?:the |this |next |later )*(?:to|week(?!days)|\d|rest|(?:mon|tues|wednes|thurs|fri|satur|sun)day\b))))|^(?:will|is) it (?:going to |gonna )?(?:rain|snow|be |storm|cold|hot|warm|windy|sunny|nice)|^(?:do|will) i need (?:an umbrella|a (?:coat|jacket))|^how (?:hot|cold|warm|windy) |^what(?:'s| is) the temperature/.test(q)
-    || !/^(?:what|how|will|is|do|show|tell|weather|forecast|the weather|today|tomorrow)/.test(q))return null;
-  // Only whole days at home are known. Paris, or next month, is not answered with today.
-  const now=Date.now(), scope=readScope(plainDays(q),now,'weather forecast rain raining rainy snow snowing wet dry umbrella coat jacket wind windy storm storming stormy cold hot warm cool sunny cloudy nice temperature degrees outside how how\'s will gonna need wear');
-  const home=q.includes(' at home') ? scope.rest.filter(word=>word!=='home') : scope.rest;
-  if(home.length)return {say:'I’m not sure what you mean by “'+home.join(' ')+'”. I know the weather at home, today and in the coming days.',missed:true};
-  if(scope.odd || scope.nextWeek || scope.week || scope.days?.length>2)return {say:'Ask about the weather on one day, like tomorrow or Friday.',missed:true};
-  const say=[...new Set((scope.days || [assistantDayBase(now)]).map(day=>dayWeather(day,rain,wind)))].join(' ');
-  return {say:(scope.hours && !/^I /.test(say) ? 'I only know whole days. ' : '')+say};
-}
-function dayWeather(day,rain,wind){
-  const now=Date.now(), found=weatherDisplayDaySummary(day,sortSettings);
-  if(!found)return weatherHomeCoords(sortSettings) ? 'I have no forecast for '+sayDay(day,now)+' right now.' : 'I need your home city for the weather. You can set it in the weather settings.';
-  const chance=found.precipitationChance, wet=/snow/.test(found.condition?.label || '') ? 'snow' : 'rain', degrees=value=>weatherTempDisplay(value).replace(/°.*/,'')+' degrees';
-  const name=sayDay(day,now), head=name.charAt(0).toUpperCase()+name.slice(1);
-  const bits=[found.condition?.label && found.condition.label!=='forecast' ? found.condition.label : '',found.high!=null ? 'a high of '+degrees(found.high) : '',found.low!=null ? 'a low of '+degrees(found.low) : ''].filter(Boolean);
-  const drops=chance!=null && (rain || chance>=30) ? ' The chance of '+wet+' is '+Math.round(chance)+' percent.' : '';
-  const blow=wind && found.wind!=null ? ' Wind up to '+Math.round(weatherWindConverted(found.wind))+(weatherWindUsesMph(sortSettings) ? ' miles' : ' kilometers')+' per hour.' : '';
-  return (rain && chance!=null ? (chance>=50 ? 'Probably. ' : chance>=20 ? 'Maybe. ' : 'Probably not. ') : '')+head+': '+sayList(bits)+'.'+drops+blow;
-}
-
 function scroller(){
   const inner=openPages()[0]?.querySelector('.settings-stack,.sheet,.detail-page') || document.querySelector('.pane-list');
   let node=inner;
   while(node && node!==document.body && node.scrollHeight<=node.clientHeight+4)node=node.parentElement;
   return !node || node===document.body ? document.scrollingElement : node;
+}
+
+export const placeName=id=>places().find(place=>place.id===id)?.name;
+function map(q){
+  const said=q.match(/^open (?:the |a )?(?:maps?|directions|navigation) (?:for|to) (?:the |my )?(.+)$/);
+  const found=said && matchSpoken(places(),said[1]);
+  return found?.rows.length && !found.rest.length ? openTravelLegInMaps(found.rows[0].id) ? {say:'Here is the map.'} : {say:found.rows[0].name+' has no pin on the map yet.'} : null;
 }
 
 function pages(q){
@@ -288,8 +327,9 @@ export function filterHome(filter){
 export function appCommand(text,locked){
   const q=tidy(text).toLowerCase().replace(/^(?:(?:can|could|would|will) you (?:please )?|please |let's )/,'').replace(/ (?:please|for me)$/,'');
   if(!locked && /^(?:set|start|run|begin)(?: a| an| the| my)?(?: new)? (?:(?:\d+|\w+)[ -](?:minutes?|hours?|mins?) )?(?:timer|stopwatch|countdown)(?: (?:for|of) (?:\d+|an?|\w+|half an) (?:minutes?|hours?|mins?|seconds?))?$/.test(q))return {say:'I time one of your items. Say “start the timer for” and its name.'};
+  if(/^(?:pause|hold|suspend)(?: the| my)? (?:timer|session|stopwatch|clock)(?: for .+)?$/.test(q))return {say:typeof habitTimer!=='undefined' && habitTimer ? 'A timer can’t be paused. Say “stop the timer” to end it.' : 'No timer is running.'};
   if(/^(?:stop|end|finish)(?: the| my)? (?:timer|session|stopwatch|clock)$|^i'm done with (?:the|my) (?:timer|session)$/.test(q))return stopTimer();
-  return presence(q) || weather(q) || pages(q) || settingsCommand(text,locked);
+  return presence(q) || map(q) || generalCommand(q.replace(/[.?!]+$/,'')) || pages(q) || settingsCommand(text,locked);
 }
 
 export const view={
@@ -307,7 +347,13 @@ export function fitting(minutes){
   return load().filter(h=>h?.hid && !h.appointment && h.durationMinutes>0 && h.durationMinutes<=minutes && !['reduce','zero'].includes(h.type) && !(h.type==='task' ? isTaskDone(h) : (h.logs || []).some(log=>assistantDayBase(log)===today)))
     .sort((a,b)=>rank(a)-rank(b) || (a.priority ?? 2)-(b.priority ?? 2) || b.durationMinutes-a.durationMinutes).map(h=>h.hid);
 }
+// Work that repeats every day has its own turn tomorrow.
+export const canWait=hid=>{const {h}=rowOf(hid);return Boolean(h) && !h.appointment && (h.type==='task' || h.target>1);};
+// The one place an item happens at.
+export const placeOf=hid=>{const ids=rowOf(hid).h?.locationIds || [];return ids.length===1 ? placeName(ids[0]) : null;};
 export const nameOf=hid=>rowOf(hid).h?.name || '';
+// Has it a clock time of its own?
+export const timed=hid=>{const {h}=rowOf(hid);return Boolean(h && (h.appointment || h.eventTime!=null || h.type!=='task'));};
 export const labelOf=hid=>{const {h}=rowOf(hid);return h ? itemLabel(h) : '';};
 // "Dentist, Friday at 3 PM": enough to know it is the right one.
 export const brief=hid=>{
@@ -334,6 +380,11 @@ export function nextDate(hid){
 export function isOn(hid,said){
   const {h}=rowOf(hid), when=readWhen(said,Date.now());
   return !when || !h?.appointment || !!appointmentOccurrence(h,dateKey(when.day));
+}
+// The one day an item is on, or null.
+export function dayOf(hid){
+  const {h}=rowOf(hid), at=h?.appointment ? h.appointment.repeat==='once' ? appointmentOccurrence(h,h.appointment.startDate)?.start : null : h?.type==='task' ? h.eventTime ?? h.dueDate : null;
+  return at==null ? null : assistantDayBase(at);
 }
 export const repeats=hid=>{const {h}=rowOf(hid);return Boolean(h?.appointment && h.appointment.repeat!=='once');};
 export const focusOf=hid=>{const {h}=rowOf(hid);return h && {hid,label:itemLabel(h),name:h.name};};

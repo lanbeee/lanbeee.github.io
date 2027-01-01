@@ -1,0 +1,1586 @@
+# The world around the plan: weather, weather profiles, opening hours, travel, the sun, calendars.
+
+# The same format as voice-sentences.txt, with the home city, forecast, hours and travel
+
+# times of openVoicePage({outside:true}) in tests/helpers/voice-test-helpers.js.
+
+@
+when will it be comfy
+	Comfy weather: today from 1 PM to 6 PM, Friday from 10 AM to 9 PM and Saturday from 7 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+is it comfy outside
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+when is the best time to go for a walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+what's the weather tonight
+	Tonight: light rain, 44 to 49 degrees, and it feels like 41 to 46 degrees. Rain is likely from 8 PM to midnight, up to 70 percent.
+will it rain at 5
+	Probably not. The chance of rain today at 5 PM is 10 percent.
+when will it rain
+	Rain is likely today from 8 PM to midnight and tomorrow from noon to 7 PM, up to 80 percent.
+what's the weather this week
+	Today: light rain, 44 to 57, 70 percent chance of rain. Tomorrow: light rain, 43 to 50, 80 percent chance of rain. Friday: clear, 45 to 66. Saturday: mostly clear, 50 to 72. Sunday: overcast, 46 to 59. Monday: snow, 23 to 32, 75 percent chance of snow. Tuesday: clear, 27 to 41.
+how long does it take to get to the gym
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+when should i leave for the dentist
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+	@ dentist
+how far is the office
+	Office is 15 miles from Home, about 35 minutes by car.
+is the supermarket open
+	Yes, Supermarket is open until 9 PM.
+when does the supermarket close
+	Supermarket closes at 9 PM today.
+what are the gym's hours
+	Gym: 8 AM to 6 PM on Sundays and 5 AM to 11 PM on other days.
+is the gym open on sunday
+	Yes, Gym is open 8 AM to 6 PM Sunday.
+what's open now
+	Open now: Gym until 11 PM, Supermarket until 9 PM and Library until 6 PM.
+where do i have to go tomorrow
+	Tomorrow you go to Supermarket for Buy groceries at 1 PM. That is 8 minutes of travel.
+	@ groceries
+how much driving do i have tomorrow
+	You have 8 minutes of travel tomorrow, in one trip.
+when is sunset
+	Sunset is at 5:51 PM today.
+what time is maghrib
+	Maghrib is at 5:51 PM today.
+prayer times
+	Today: Fajr at 5:10 AM, Dhuhr at 12:09 PM, Asr at 3:20 PM, Maghrib at 5:51 PM and Isha at 7:06 PM.
+what calendars do i have
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+is my calendar connected
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+when did my calendar last sync
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+refresh my calendar
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+what do i have to do at the supermarket
+	Buy groceries, due tomorrow.
+	@ groceries
+where is the gym
+	Gym is on your map, without an address. It’s about 12 minutes from Home by car.
+what's the address of the office
+	Office is at 200 Broad Street. It’s about 35 minutes from Home by car.
+do i need a jacket
+	Yes. It feels like 42 to 54 degrees today. Take an umbrella: the chance of rain is 70 percent.
+what should i wear tomorrow
+	A warm coat. It feels like 40 to 46 degrees tomorrow. Take an umbrella: the chance of rain is 80 percent.
+use the comfy profile for stretch
+	Planned Stretch only in Comfy weather.
+	* stretch: weather=comfy
+	@ stretch
+what's my streak for meditate
+	Your streak for Meditate is 1. You last did it yesterday.
+	@ meditate
+how many habits do i have
+	You have 8 habits: Stretch, Meditate, Read, Gym, Water plants, Vacuum, Take vitamins and Walk.
+when do i go to sleep
+	You have sleep from 11 PM to 5 AM, every day.
+when do i work
+	I couldn’t find work in Tings. Please say its saved name.
+can i make it to the supermarket before it closes
+	Yes. Supermarket is open until 9 PM. It’s about 8 minutes from Home, so leave by 8:52 PM at the latest.
+what weather profiles do i have
+	You have one weather profile. Comfy means chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+how do i get to the gym
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+what's the weather for the dentist
+	For Dentist, Friday at 3 PM: clear, 66 degrees, and it feels like 63 degrees. Rain is unlikely.
+	@ dentist
+will it rain during gym
+	Probably not. The chance of rain for Gym, today at 1:20 PM is 10 percent.
+	@ gym
+how is the traffic
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+what's the weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+what's the weather like
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+what's the weather today
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+how's the weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+how is the weather looking for the weekend
+	Saturday: mostly clear, a high of 72 degrees and a low of 50. Rain is unlikely. Sunday: overcast, a high of 59 degrees and a low of 46. The chance of rain is 20 percent.
+what's the forecast for saturday
+	Saturday: mostly clear, a high of 72 degrees and a low of 50. Rain is unlikely.
+what will the weather be like on friday afternoon
+	Friday afternoon: clear, 60 to 66 degrees, and it feels like 56 to 63 degrees. Rain is unlikely.
+what's the weather at 3
+	Today at 3 PM: partly cloudy, 57 degrees, and it feels like 54 degrees. The chance of rain is 10 percent.
+what's the weather going to be tomorrow morning
+	Tomorrow morning: overcast, 44 to 47 degrees, and it feels like 40 to 44 degrees. The chance of rain is 25 percent.
+is it going to rain today
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+is it raining
+	Probably not. The chance of rain now is 10 percent. Rain is likely later, from 8 PM to midnight.
+is it gonna rain tomorrow
+	Yes, probably. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+will it rain tonight
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+will it rain tomorrow afternoon
+	Yes, probably. Rain is likely tomorrow from noon to 5 PM, up to 80 percent.
+will it rain this week
+	Yes, probably. Rain is likely today from 8 PM to midnight and tomorrow from noon to 7 PM, up to 80 percent. Snow is likely Monday from midnight to 3 PM.
+will it rain on the weekend
+	Probably not. The chance of rain Saturday and Sunday is up to 20 percent Sunday.
+do i need an umbrella
+	Yes, take one. Rain is likely today from 8 PM to midnight, up to 70 percent.
+do i need an umbrella tomorrow
+	Yes, take one. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+should i bring an umbrella tonight
+	Yes, take one. Rain is likely today from 8 PM to midnight, up to 70 percent.
+should i take a jacket
+	Yes. It feels like 42 to 54 degrees today. Take an umbrella: the chance of rain is 70 percent.
+when does the rain start
+	Rain is likely today from 8 PM to midnight and tomorrow from noon to 7 PM, up to 80 percent.
+when will the rain stop
+	It shouldn’t be raining now. The next rain is likely today from 8 PM to midnight.
+when will it stop raining
+	It shouldn’t be raining now. The next rain is likely today from 8 PM to midnight.
+what are the chances of rain tomorrow
+	Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+what's the chance of rain at 9 pm
+	The chance of rain today at 9 PM is 70 percent.
+is it going to snow
+	No snow is expected today. The next snow is likely Monday from midnight to 3 PM.
+when will it snow
+	Snow is likely Monday from midnight to 3 PM.
+will it snow on monday
+	Yes, snow is likely Monday from midnight to 3 PM, about 4.7 inches.
+how much snow will we get monday
+	Snow is likely Monday from midnight to 3 PM, about 4.7 inches.
+how cold is it
+	It’s 49 degrees, and it feels like 46 degrees.
+how cold is it outside
+	It’s 49 degrees, and it feels like 46 degrees.
+how hot will it get tomorrow
+	Tomorrow it’s between 43 and 50 degrees, and it feels like 39 to 46 degrees.
+how warm will it be on saturday
+	Saturday it’s between 50 and 72 degrees, and it feels like 46 to 68 degrees.
+what's the temperature
+	It’s 49 degrees, and it feels like 46 degrees.
+what's the temperature right now
+	It’s 49 degrees, and it feels like 46 degrees.
+what's the temperature at 8 pm
+	Today at 8 PM it’s 49 degrees, and it feels like 46 degrees.
+what's the high today
+	The high today is 57 degrees.
+what's the low tonight
+	The low tonight is 44 degrees.
+what's the high and low tomorrow
+	Tomorrow it’s between 43 and 50 degrees, and it feels like 39 to 46 degrees.
+is it cold outside
+	Yes. It’s 49 degrees, and it feels like 46 degrees.
+will it be cold tonight
+	Yes. Tonight it’s between 44 and 49 degrees, and it feels like 41 to 46 degrees.
+is it hot out
+	Not really. It’s 49 degrees, and it feels like 46 degrees.
+is it warm enough for shorts on saturday
+	Better not. It feels like 49 to 68 degrees Saturday.
+how windy is it
+	The wind now is 8 miles per hour, with gusts of 16.
+is it windy on saturday
+	Yes. The wind Saturday reaches 19 miles per hour, with gusts of 37.
+will it be windy tomorrow
+	Not really. The wind tomorrow reaches 8 miles per hour, with gusts of 16.
+is it sunny today
+	Partly. It should be partly cloudy now until 6 PM.
+will it be sunny on friday
+	Yes. It should be sunny Friday from 6 AM to 6 PM.
+when will it be sunny
+	It should be sunny Friday from 6 AM to 6 PM and Saturday from 6 AM to 6 PM.
+is it cloudy
+	Partly. It should be partly cloudy now.
+what's the uv index
+	The UV today is at most 1.
+do i need sunscreen on friday
+	Yes. The UV Friday is at most 5, and it is strong from 11 AM to 4 PM.
+what's the air quality
+	Tings only checks the air quality when one of your weather profiles uses it.
+how humid is it
+	Tings has no humidity. It knows rain, temperature, wind, UV, and what it feels like.
+when is it going to warm up
+	It should be warm Saturday from 2 PM to 5 PM. It feels like 66 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+when will it get warmer
+	It should be warm Saturday from 2 PM to 5 PM. It feels like 66 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+which day is the warmest this week
+	Saturday looks warmest, with a high of 72 degrees and a low of 50.
+what's the coldest day this week
+	Monday looks coldest, with a high of 32 degrees and a low of 23.
+which day will it rain
+	Rain is likely today and tomorrow.
+what's the best day to go outside this week
+	Saturday looks best, with Comfy weather from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+what's the nicest day this week
+	Saturday looks best, with Comfy weather from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+which day has the best weather
+	Saturday looks best, with Comfy weather from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+which day is best for a picnic
+	Saturday looks best, with Comfy weather from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+when can i go outside
+	Comfy weather: today from 1 PM to 6 PM, Friday from 10 AM to 9 PM and Saturday from 7 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+when can i go for a walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+when should i go for a walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+when should i go for a run tomorrow
+	No Comfy weather tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+what's the best time to walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+what's a good time for a run
+	You’re free in Comfy weather today from 3 PM to 6 PM, Friday from 3:45 PM to 9 PM and Saturday from 11:40 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+is now a good time for a walk
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ walk
+is it a good time to go for a walk
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ walk
+best time to go outside today
+	Comfy weather: today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+is it nice outside
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+is it nice out
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+is it nice enough to go for a walk
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ walk
+can i go for a walk now
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ walk
+can i go for a walk tomorrow
+	No, not tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ walk
+when will it be nice out
+	Comfy weather: today from 1 PM to 6 PM, Friday from 10 AM to 9 PM and Saturday from 7 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+will it be nice tomorrow
+	No, not tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+will it be comfy tomorrow
+	No, not tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+will it be comfy on saturday
+	Yes, it’s Comfy weather Saturday from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+will it be comfortable tomorrow
+	No, not tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+is it comfy right now
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+is it comfy
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+when is it comfy today
+	Comfy weather: today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+when is it comfy this week
+	Comfy weather: today from 1 PM to 6 PM, Friday from 10 AM to 9 PM and Saturday from 7 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+when's it comfy tomorrow
+	No Comfy weather tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+how long will it stay comfy
+	It isn’t Comfy weather now. Next Comfy weather: today from 1 PM to 6 PM.
+how long is it comfy today
+	Comfy weather: today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+until when is it comfy
+	It isn’t Comfy weather now. Next Comfy weather: today from 1 PM to 6 PM.
+when is the next comfy time
+	Comfy weather: today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+when's the next comfy day
+	Comfy weather: today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+which days are comfy
+	Comfy weather: today from 1 PM to 6 PM, Friday from 10 AM to 9 PM and Saturday from 7 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+what's the best time for comfy weather
+	Comfy weather: today from 1 PM to 6 PM, Friday from 10 AM to 9 PM and Saturday from 7 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+what does comfy mean
+	Comfy means chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+what is comfy
+	Comfy means chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+what's the comfy profile
+	Comfy means chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+what are my weather profiles
+	You have one weather profile. Comfy means chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+which items use comfy
+	Walk and Mow the lawn use Comfy weather.
+what uses the comfy profile
+	Walk and Mow the lawn use Comfy weather.
+which tasks need good weather
+	Walk and Mow the lawn use a weather profile.
+best time to mow the lawn
+	Mow the lawn is due Sunday. It is planned Sunday at 11 AM. That is Comfy weather. It feels like 50 degrees, with a 20 percent chance of rain.
+	@ lawn
+when should i mow the lawn
+	Mow the lawn is due Sunday. It is planned Sunday at 11 AM. That is Comfy weather. It feels like 50 degrees, with a 20 percent chance of rain.
+	@ lawn
+when can i mow the lawn
+	Mow the lawn is due Sunday. It is planned Sunday at 11 AM. That is Comfy weather. It feels like 50 degrees, with a 20 percent chance of rain.
+	@ lawn
+is tomorrow a good day to mow the lawn
+	No, not tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ lawn
+when am i free and it's comfy
+	You’re free in Comfy weather today from 3 PM to 6 PM, Friday from 3:45 PM to 9 PM and Saturday from 11:40 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+when am i free and it's nice outside
+	You’re free in Comfy weather today from 3 PM to 6 PM, Friday from 3:45 PM to 9 PM and Saturday from 11:40 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+when am i free and it isn't raining
+	You’re free in dry weather today from 3 PM to 8 PM, tomorrow from 7 PM to 11 PM and Friday from 3:45 PM to 11 PM. First, it feels like 47 to 54 degrees, with a 10 percent chance of rain.
+when will it be dry
+	It should be dry now until 8 PM and tomorrow from 6 AM to noon and from 7 PM to 11 PM.
+will it be dry tomorrow
+	Probably not. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+is it dry on friday
+	Yes. Rain is unlikely Friday.
+will it rain during my walk
+	Probably not. The chance of rain for Walk, today at 12:40 PM is 10 percent.
+	@ walk
+will it rain during the dentist
+	No. Rain is unlikely for Dentist, Friday at 3 PM.
+	@ dentist
+what's the weather for my walk
+	For Walk, today at 12:40 PM: partly cloudy, 54 degrees, and it feels like 50 degrees. The chance of rain is 10 percent.
+	@ walk
+what will the weather be during lunch with omar
+	For Lunch with Omar, tomorrow at noon: light rain, 48 degrees, and it feels like 44 degrees. The chance of rain is 80 percent.
+	@ omar
+will it be comfy for my walk
+	Yes, it’s Comfy weather for Walk, today at 12:40 PM. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+what should i wear
+	A jacket. It feels like 42 to 54 degrees today. Take an umbrella: the chance of rain is 70 percent.
+what should i wear today
+	A jacket. It feels like 42 to 54 degrees today. Take an umbrella: the chance of rain is 70 percent.
+what should i wear for the dentist
+	Something light. It feels like 63 degrees for Dentist, Friday at 3 PM.
+	@ dentist
+do i need a coat tonight
+	Yes. It feels like 42 to 46 degrees tonight. Take an umbrella: the chance of rain is 70 percent.
+do i need gloves
+	Not needed. It feels like 42 to 54 degrees today. Take an umbrella: the chance of rain is 70 percent.
+will it rain in the next hour
+	Probably not. The chance of rain until 11 AM is 10 percent.
+will it rain in two hours
+	Probably not. The chance of rain at noon is 10 percent.
+will it rain in the next 3 hours
+	Probably not. The chance of rain until 1 PM is 10 percent.
+what's the weather in paris
+	I’m not sure what you mean by “paris”. I know the weather at home and at your saved places, today and in the coming days.
+what's the weather at the office
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+will it rain at the gym
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+what's the weather next week
+	I know the weather for about a week. Ask about today or a day in the next six days.
+what's the weather next month
+	I know the weather for about a week. Ask about today or a day in the next six days.
+what was the weather yesterday
+	I only know the weather from now on.
+did it rain yesterday
+	I only know the weather from now on.
+will it rain in 10 days
+	My forecast only reaches Wednesday, March 11.
+	[What’s on Saturday, March 14? | When am I free Saturday, March 14? | None of these]
+is there a storm coming
+	No thunderstorms are expected today.
+any thunderstorms this week
+	No thunderstorms are expected this week.
+any rain today
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+any chance of rain
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+rain tomorrow
+	Yes, probably. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+temperature tomorrow
+	Tomorrow it’s between 43 and 50 degrees, and it feels like 39 to 46 degrees.
+is it freezing
+	No. It’s 49 degrees, and it feels like 46 degrees.
+will it freeze tonight
+	No. Tonight it’s between 44 and 49 degrees, and it feels like 41 to 46 degrees.
+is it safe to drive
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+how's it looking outside
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+tell me the weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+can you tell me the weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+do you know if it will rain tomorrow
+	Yes, probably. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+what about the weather on sunday
+	Sunday: overcast, a high of 59 degrees and a low of 46. The chance of rain is 20 percent.
+what's it like outside
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+how does it feel outside
+	It’s 49 degrees, and it feels like 46 degrees.
+what does it feel like outside
+	It’s 49 degrees, and it feels like 46 degrees.
+what's the real feel
+	It’s 49 degrees, and it feels like 46 degrees.
+is it better to go for a walk today or tomorrow
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+should i go for a walk today or tomorrow
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+which is better for a walk friday or saturday
+	The plan has Walk today at 12:40 PM. You’re free in Comfy weather Friday from 3:45 PM to 9 PM and Saturday from 11:40 AM to 11 PM. First, it feels like 52 to 63 degrees, and rain is unlikely.
+	@ walk
+is the gym open
+	Yes, Gym is open until 11 PM.
+is the gym open now
+	Yes, Gym is open until 11 PM.
+is the gym still open
+	Yes, Gym is open until 11 PM.
+is the gym open tomorrow
+	Yes, Gym is open 5 AM to 11 PM tomorrow.
+is the gym open at 11 pm
+	No, Gym is closed at 11 PM today. It is open 5 AM to 11 PM that day.
+is the gym open late
+	Yes, Gym is open until 11 PM.
+is the library open on sunday
+	No, Library is closed Sunday. It opens Monday at 10 AM.
+is the library closed on sunday
+	Yes, Library is closed Sunday. It opens Monday at 10 AM.
+is the library open today
+	Yes, Library is open 10 AM to 6 PM today.
+is the library open friday at 5:30
+	No, Library is closed at 5:30 PM Friday. It is open 10 AM to 5 PM that day.
+is the library closed now
+	No, Library is open until 6 PM.
+is the supermarket closed
+	No, Supermarket is open until 9 PM.
+what time does the supermarket open
+	Supermarket opened at 8 AM and is open until 9 PM.
+what time does the supermarket close
+	Supermarket closes at 9 PM today.
+what time does the supermarket open tomorrow
+	Supermarket opens at 8 AM tomorrow.
+what time does the library close on friday
+	Library closes at 5 PM Friday. It opens at 10 AM.
+when does the gym open on sunday
+	Gym opens at 8 AM Sunday.
+when does the library open
+	Library opened at 10 AM and is open until 6 PM.
+how late is the supermarket open
+	Supermarket closes at 9 PM today.
+how late is the supermarket open tonight
+	Supermarket closes at 9 PM today.
+until when is the library open
+	Library closes at 6 PM today.
+how long is the library open
+	Library closes at 6 PM today.
+how early does the gym open
+	Gym opened at 5 AM and is open until 11 PM.
+supermarket hours
+	Supermarket is open 8 AM to 9 PM every day.
+library hours on friday
+	Library is open 10 AM to 5 PM Friday.
+what are the library's hours
+	Library: 10 AM to 5 PM on Fridays, closed on Sundays and 10 AM to 6 PM on other days.
+what are the opening hours of the library
+	Library: 10 AM to 5 PM on Fridays, closed on Sundays and 10 AM to 6 PM on other days.
+what are the hours for the supermarket
+	Supermarket is open 8 AM to 9 PM every day.
+opening hours of the gym
+	Gym: 8 AM to 6 PM on Sundays and 5 AM to 11 PM on other days.
+when is the mosque open
+	Mosque: 1 PM to 2 PM on Fridays and closed on other days.
+is the mosque open on friday
+	Yes, Mosque is open 1 PM to 2 PM Friday.
+is the mosque open today
+	No, Mosque is closed today. It opens Friday at 1 PM.
+is the office open
+	Tings has no opening hours for Office. You can add them to the place in settings.
+what are the office hours
+	Tings has no opening hours for Office. You can add them to the place in settings.
+is the night owl diner open
+	Yes, Night Owl Diner is open 6 PM to 2 AM today.
+is the diner open now
+	No, Night Owl Diner is closed now. It opens today at 6 PM.
+is the diner open tonight
+	Yes, Night Owl Diner is open 6 PM to 2 AM today.
+is the diner open at 1 am
+	Yes, Night Owl Diner is open at 1 AM tomorrow, until 2 AM.
+when does the diner close
+	Night Owl Diner is open 6 PM to 2 AM today.
+when does the diner close tonight
+	Night Owl Diner is open 6 PM to 2 AM today.
+is the diner open on monday
+	No, Night Owl Diner is closed Monday. It opens Tuesday at 6 PM.
+what's open
+	Open now: Gym until 11 PM, Supermarket until 9 PM and Library until 6 PM.
+what is open now
+	Open now: Gym until 11 PM, Supermarket until 9 PM and Library until 6 PM.
+which places are open now
+	Open now: Gym until 11 PM, Supermarket until 9 PM and Library until 6 PM.
+which stores are open tomorrow
+	Open tomorrow: Gym 5 AM to 11 PM, Supermarket 8 AM to 9 PM, Library 10 AM to 6 PM and Night Owl Diner 6 PM to 2 AM.
+what's open on sunday
+	Open Sunday: Supermarket 8 AM to 9 PM, Gym 8 AM to 6 PM and Night Owl Diner 6 PM to 2 AM.
+what's open tonight
+	Open tonight: Night Owl Diner 6 PM to 2 AM, Gym 5 AM to 11 PM and Supermarket 8 AM to 9 PM.
+what places are closed now
+	Closed now: Night Owl Diner and Mosque.
+is anything open at midnight
+	Open at midnight today: Night Owl Diner 6 PM to 2 AM.
+what days is the library open
+	Library: 10 AM to 5 PM on Fridays, closed on Sundays and 10 AM to 6 PM on other days.
+what days is the library closed
+	Library: 10 AM to 5 PM on Fridays, closed on Sundays and 10 AM to 6 PM on other days.
+which days is the gym open
+	Gym: 8 AM to 6 PM on Sundays and 5 AM to 11 PM on other days.
+is the bakery open
+	I couldn’t find “bakery” in your places. Your places are Home, Office, Gym, Supermarket, Library and 4 more.
+when does costco close
+	I couldn’t find “costco” in your places. Your places are Home, Office, Gym, Supermarket, Library and 4 more.
+when does school close
+	I couldn’t find “school” in your places. Your places are Home, Office, Gym, Supermarket, Library and 4 more.
+how long to get to the gym
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+how long does it take to get to the office
+	From Home to Office it’s about 35 minutes by car, 15 miles.
+how long does it take to get home
+	Tings has you at Home already.
+how long does it take to walk to the gym
+	From Home to Gym it’s roughly 1 hour 14 minutes on foot, 3.9 miles.
+how long would it take to bike to the gym
+	From Home to Gym it’s roughly 25 minutes by bike, 3.9 miles.
+how long is the drive to the office
+	From Home to Office it’s about 35 minutes by car, 15 miles.
+how long is the commute
+	From Home to Office it’s about 35 minutes by car, 15 miles.
+how long is my commute
+	From Home to Office it’s about 35 minutes by car, 15 miles.
+how long is the drive to the dentist
+	From Home to Smile Dental it’s about 18 minutes by car, 5.6 miles.
+	@ dentist
+how far is the gym
+	Gym is 3.9 miles from Home, about 12 minutes by car.
+how far away is the office
+	Office is 15 miles from Home, about 35 minutes by car.
+how far is it to the library
+	Library is 4.3 miles from Home, about 15 minutes by car.
+how far is the gym from the office
+	Gym is 13 miles from Office, about 30 minutes by car.
+how far is it from home to the library
+	Library is 4.3 miles from Home, about 15 minutes by car.
+how many miles to the office
+	Office is 15 miles from Home, about 35 minutes by car.
+how long from the gym to the supermarket
+	From Gym to Supermarket it’s about 7 minutes by car, 1.6 miles.
+how long does it take from home to the office
+	From Home to Office it’s about 35 minutes by car, 15 miles.
+what's the distance to the office
+	Office is 15 miles from Home, about 35 minutes by car.
+what's the travel time to the gym
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+travel time to the library
+	From Home to Library it’s about 15 minutes by car, 4.3 miles.
+when should i leave
+	Leave today at 1:08 PM for Gym. It takes 12 minutes from Home.
+when do i need to leave
+	Leave today at 1:08 PM for Gym. It takes 12 minutes from Home.
+what time should i leave
+	Leave today at 1:08 PM for Gym. It takes 12 minutes from Home.
+do i need to leave soon
+	Not yet. Leave today at 1:08 PM for Gym. It takes 12 minutes from Home.
+should i leave now
+	Not yet. Leave today at 1:08 PM for Gym. It takes 12 minutes from Home.
+when should i leave for work
+	Nothing is planned at Office. It’s about 35 minutes from Home. Say when you want to be there, like “by 6 PM”.
+when should i leave for the gym
+	Leave today at 1:08 PM. Gym is today at 1:20 PM, 12 minutes from Home.
+	@ gym
+when do i have to leave for the dentist
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+	@ dentist
+what time should i leave for the dentist on friday
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+	@ dentist
+when should i leave to get to the dentist on time
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+	@ dentist
+when should i leave to be at the office by 9 tomorrow
+	Leave by 8:25 AM tomorrow. It takes about 35 minutes from Home to Office.
+when should i leave for the library to be there by 5
+	Leave by 4:45 PM today. It takes about 15 minutes from Home to Library.
+when should i leave the house
+	Leave today at 1:08 PM for Gym. It takes 12 minutes from Home.
+when do i leave for lunch with omar
+	Lunch with Omar is tomorrow at noon, but it has no place in Tings, so I can’t tell when to leave.
+	@ omar
+what time do i need to leave to be at the gym at 6
+	Leave by 5:48 PM today. It takes about 12 minutes from Home to Gym.
+where do i have to go today
+	Today you go to Gym at 1:20 PM. That is 12 minutes of travel.
+where am i going today
+	Today you go to Gym at 1:20 PM. That is 12 minutes of travel.
+where do i need to be next
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+what trips do i have today
+	Today you go to Gym at 1:20 PM. That is 12 minutes of travel.
+do i have to go anywhere today
+	Yes. Today you go to Gym at 1:20 PM. That is 12 minutes of travel.
+do i have to drive today
+	Yes. Today you go to Gym at 1:20 PM. That is 12 minutes of travel.
+do i need to leave the house today
+	Yes. Today you go to Gym at 1:20 PM. That is 12 minutes of travel.
+am i going out today
+	Yes. Today you go to Gym at 1:20 PM. That is 12 minutes of travel.
+how much driving do i have today
+	You have 12 minutes of travel today, in one trip.
+how much travel do i have this week
+	You have 1 hour 16 minutes of travel this week, in 7 trips.
+how long will i be driving today
+	You have 12 minutes of travel today, in one trip.
+when is my next trip
+	Leave today at 1:08 PM for Gym. It takes 12 minutes from Home.
+can i make it to the library before it closes
+	Yes. Library is open until 6 PM. It’s about 15 minutes from Home, so leave by 5:45 PM at the latest.
+can i get to the supermarket before it closes
+	Yes. Supermarket is open until 9 PM. It’s about 8 minutes from Home, so leave by 8:52 PM at the latest.
+will i make it to the dentist on time
+	Yes. Dentist is Friday at 3 PM, and it’s 10 minutes from Gym. Leave by 2:50 PM.
+	@ dentist
+can i make it to the dentist
+	Yes. Dentist is Friday at 3 PM, and it’s 10 minutes from Gym. Leave by 2:50 PM.
+	@ dentist
+will i be late for the dentist
+	No. Dentist is Friday at 3 PM, and it’s 10 minutes from Gym. Leave by 2:50 PM.
+	@ dentist
+do i have time to get to the library before it closes
+	Yes. Library is open until 6 PM. It’s about 15 minutes from Home, so leave by 5:45 PM at the latest.
+directions to the gym
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+get directions to the office
+	From Home to Office it’s about 35 minutes by car, 15 miles.
+navigate to the library
+	From Home to Library it’s about 15 minutes by car, 4.3 miles.
+take me to the gym
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+take me home
+	You are on the home screen.
+how do i get to the supermarket
+	From Home to Supermarket it’s about 8 minutes by car, 2.1 miles.
+how do i get home
+	Tings has you at Home already.
+where is the office
+	Office is at 200 Broad Street. It’s about 35 minutes from Home by car.
+where's the library
+	Library is on your map, without an address. It’s about 15 minutes from Home by car.
+what's the address of the dentist
+	Smile Dental is at 12 Main Street. It’s about 18 minutes from Home by car.
+where is the dentist
+	Dentist is at Smile Dental.
+	@ dentist
+address of smile dental
+	Smile Dental is at 12 Main Street. It’s about 18 minutes from Home by car.
+where's the gym
+	Gym is on your map, without an address. It’s about 12 minutes from Home by car.
+when is sunrise
+	Sunrise was at 6:25 AM today. Tomorrow it’s at 6:24 AM.
+when is sunrise tomorrow
+	Sunrise is at 6:24 AM tomorrow.
+what time does the sun set
+	Sunset is at 5:51 PM today.
+what time is sunset on friday
+	Sunset is at 5:53 PM Friday.
+when does it get dark
+	Sunset is at 5:51 PM today.
+when will it get dark tonight
+	Sunset is at 5:51 PM today.
+when does the sun come up
+	Sunrise was at 6:25 AM today. Tomorrow it’s at 6:24 AM.
+how long until sunset
+	Sunset is in 7 hours 51 minutes, at 5:51 PM.
+how much daylight is left
+	Sunset is in 7 hours 51 minutes, at 5:51 PM.
+when is fajr
+	Fajr was at 5:10 AM today. Tomorrow it’s at 5:09 AM.
+when is fajr tomorrow
+	Fajr is at 5:09 AM tomorrow.
+what time is zuhr
+	Dhuhr is at 12:09 PM today.
+what time is asr today
+	Asr is at 3:20 PM today.
+when is isha
+	Isha is at 7:06 PM today.
+what are the prayer times
+	Today: Fajr at 5:10 AM, Dhuhr at 12:09 PM, Asr at 3:20 PM, Maghrib at 5:51 PM and Isha at 7:06 PM.
+what are the prayer times tomorrow
+	Tomorrow: Fajr at 5:09 AM, Dhuhr at 12:08 PM, Asr at 3:21 PM, Maghrib at 5:52 PM and Isha at 7:07 PM.
+prayer times for friday
+	Friday: Fajr at 5:07 AM, Dhuhr at 12:08 PM, Asr at 3:21 PM, Maghrib at 5:53 PM and Isha at 7:08 PM.
+when's the next prayer
+	The next prayer is Dhuhr, today at 12:09 PM, in 2 hours 9 minutes.
+what's the next prayer
+	The next prayer is Dhuhr, today at 12:09 PM, in 2 hours 9 minutes.
+how long until maghrib
+	Maghrib is in 7 hours 51 minutes, at 5:51 PM.
+when do i pray next
+	The next prayer is Dhuhr, today at 12:09 PM, in 2 hours 9 minutes.
+which calendars are connected
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+is my phone calendar connected
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+sync my calendar
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+update my calendars
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+which calendars are shared
+	Here is shared calendar, in settings.
+is my calendar shared
+	Here is shared calendar, in settings.
+who do i share my calendar with
+	Here is shared calendar, in settings.
+what places do i have
+	Your places are Gym, Home, Library, Mosque, Night Owl Diner, Office, River Park, Smile Dental and Supermarket.
+what are my saved places
+	Your places are Gym, Home, Library, Mosque, Night Owl Diner, Office, River Park, Smile Dental and Supermarket.
+list my places
+	Your places are Gym, Home, Library, Mosque, Night Owl Diner, Office, River Park, Smile Dental and Supermarket.
+what locations are saved
+	Your places are Gym, Home, Library, Mosque, Night Owl Diner, Office, River Park, Smile Dental and Supermarket.
+what topics do i have
+	Your topics are Health, Work, Home and Errands.
+what are my topics
+	Your topics are Health, Work, Home and Errands.
+what are my busy times
+	Your busy times: sleep from 11 PM to 5 AM, every day.
+when am i asleep
+	You have sleep from 11 PM to 5 AM, every day.
+when do i sleep
+	You have sleep from 11 PM to 5 AM, every day.
+what time do i go to bed
+	You have sleep from 11 PM to 5 AM, every day.
+am i busy at 2
+	You’re busy from 2 PM to 3 PM today.
+what can i do at home
+	You have no items at Home.
+what can i do at the supermarket
+	Buy groceries, due tomorrow.
+	@ groceries
+what do i need to do at the gym
+	Gym is planned today at 1:20 PM.
+	@ gym
+what's at the library
+	Return library books, due Saturday.
+	@ books
+what do i have at the office
+	You have no items at Office.
+anything to do at the supermarket
+	Buy groceries, due tomorrow.
+	@ groceries
+what can i do outside
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+what can i do in the rain
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+what should i do if it rains
+	I’m not sure what you mean by “if rains”. Ask about today or a day in the next six days.
+what's the default duration
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+how many tasks do i have
+	You have 9 open tasks: Submit expenses, overdue, Call mom, overdue, Finish report due today, Buy groceries due tomorrow, Book flights due Friday, Return library books due Saturday, Mow the lawn due Sunday, Pay rent due Monday and Renew passport.
+how many places do i have
+	You have 9 places.
+how many events this week
+	In the next seven days: Team standup tomorrow at 9:30 AM, Lunch with Omar tomorrow at noon and Dentist Friday at 3 PM.
+the library is closed on sundays
+	Library: 10 AM to 5 PM on Fridays, closed on Sundays and 10 AM to 6 PM on other days.
+the library is closed on mondays
+	Library: 10 AM to 6 PM on Tuesdays, Wednesdays, Thursdays and Saturdays, closed on Mondays and Sundays and 10 AM to 5 PM on Fridays.
+	$ locations=library: 10:00-18:00, closed 01, 5=10:00-17:00
+set the gym hours to 6 am to 10 pm
+	Gym: 8 AM to 6 PM on Sundays and 6 AM to 10 PM on other days.
+	$ locations=gym: 06:00-22:00, 0=08:00-18:00
+change the supermarket hours to 7 to 10
+	Supermarket is open 7 AM to 10 PM every day.
+	$ locations=super: 07:00-22:00
+the gym closes at 10
+	Gym: 8 AM to 6 PM on Sundays and 5 AM to 10 PM on other days.
+	$ locations=gym: 05:00-22:00, 0=08:00-18:00
+the gym opens at 6
+	Gym: 8 AM to 6 PM on Sundays and 6 AM to 11 PM on other days.
+	$ locations=gym: 06:00-23:00, 0=08:00-18:00
+the supermarket is open until 10
+	Supermarket is open 8 AM to 10 PM every day.
+	$ locations=super: 08:00-22:00
+the gym is open from 6 to 10
+	Gym: 8 AM to 6 PM on Sundays and 6 AM to 10 PM on other days.
+	$ locations=gym: 06:00-22:00, 0=08:00-18:00
+add opening hours to the office
+	Say them in one go, like “Office is open from 9 to 5”.
+the office is open 9 to 5
+	Office is open 9 AM to 5 PM every day.
+	$ locations=office: 09:00-17:00
+the office is open 9 to 5 on weekdays
+	Office: 9 AM to 5 PM on weekdays and closed at weekends.
+	$ locations=office: any, closed 06, 1=09:00-17:00, 2=09:00-17:00, 3=09:00-17:00, 4=09:00-17:00, 5=09:00-17:00
+only stretch when it's comfy
+	Planned Stretch only in Comfy weather.
+	* stretch: weather=comfy
+	@ stretch
+stretch only in comfy weather
+	Planned Stretch only in Comfy weather.
+	* stretch: weather=comfy
+	@ stretch
+do stretch when it's comfy
+	Planned Stretch only in Comfy weather.
+	* stretch: weather=comfy
+	@ stretch
+set the weather profile for stretch to comfy
+	Planned Stretch only in Comfy weather.
+	* stretch: weather=comfy
+	@ stretch
+add comfy weather to stretch
+	Planned Stretch only in Comfy weather.
+	* stretch: weather=comfy
+	@ stretch
+remove the weather profile from walk
+	Planned Walk in any weather.
+	* walk: weather=any
+	@ walk
+what weather does walk need
+	Walk uses Comfy: chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+	@ walk
+what's the weather profile for walk
+	Walk uses Comfy: chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+	@ walk
+what profile does the walk use
+	Walk uses Comfy: chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+	@ walk
+does the walk depend on the weather
+	Walk uses Comfy: chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+	@ walk
+add a weather profile
+	You can change weather profiles here.
+make a new weather profile
+	You can change weather profiles here.
+edit the comfy profile
+	You can change weather profiles here.
+open weather profiles
+	Here is weather profiles, in settings.
+change comfy to 60 to 75 degrees
+	You can change weather profiles here.
+open the weather
+	Here is the weather.
+show me the weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+show the weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+open the forecast
+	Here is the weather.
+open weather settings
+	Here is weather guidance, in settings.
+show weather on busy times
+	Weather on busy times is on.
+	$ showWeatherOnBusyTimes=true
+use celsius
+	The temperature unit is Celsius now.
+	$ weatherTempUnit=c
+what units are you using
+	The weather is in Fahrenheit, with rain in inches and wind in miles per hour.
+what's my home city
+	Your home city is Newark.
+change my home city
+	You can choose your home city here.
+set my home city to boston
+	You can choose your home city here.
+what's my travel mode
+	The usual way to travel is driving.
+what travel mode am i using
+	The usual way to travel is driving.
+switch to walking
+	Walk, daily. What should I change?
+	@ walk
+how do i travel
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+is it prayer time
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+turn on prayer times
+	Here is relative times, in settings.
+what can you do
+	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+what can i ask
+	I’m made for simple requests, one at a time. Say an item, like “dentist”, or several, like “all overdue tasks”. You can also tap them. Then say the change: “move it to Friday at 3”, “45 minutes” or “mark it done”. You can also ask things like “when am I free tomorrow”, “what did I miss today”, “will it rain tonight”, “is the gym open” or “when should I leave for the dentist”.
+what's my name
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+what version is this
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+what's today's date
+	It’s Wednesday, March 4, 10 AM.
+what day is it
+	It’s Wednesday, March 4, 10 AM.
+how many days until friday
+	2 days until Friday, March 6.
+what's the date on saturday
+	Saturday is March 7.
+what day is march 20
+	That is Friday, March 20.
+how's the traffic
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+call the dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+play music
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+what did i do yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Walk.
+the gym is closed on sunday
+	? Should Gym be closed every Sunday?
+	Gym: closed on Sundays and 5 AM to 11 PM on other days.
+	$ locations=gym: 05:00-23:00, closed 0
+the gym is open 24 hours
+	Gym: 8 AM to 6 PM on Sundays and open all day on other days.
+	$ locations=gym: 00:00-23:59, 0=08:00-18:00
+the supermarket is open 7 am to midnight
+	Supermarket is open 7 AM to midnight every day.
+	$ locations=super: 07:00-00:00
+library hours are 9 to 5 monday through friday
+	Library: 9 AM to 5 PM on weekdays, 10 AM to 6 PM on Saturdays and closed on Sundays.
+	$ locations=library: 10:00-18:00, closed 0, 1=09:00-17:00, 2=09:00-17:00, 3=09:00-17:00, 4=09:00-17:00, 5=09:00-17:00
+the night owl diner is open from 6 pm to 3 am
+	Night Owl Diner: closed on Mondays and 6 PM to 3 AM on other days.
+	$ locations=diner: 18:00-03:00, closed 1
+remove the supermarket's hours
+	Supermarket has no opening hours now.
+	$ locations=super: any
+the office closes at 6
+	Say both, like “Office is open from 9 to 5”.
+the library closes at 8 on thursdays
+	Library: 10 AM to 6 PM on Mondays, Tuesdays, Wednesdays and Saturdays, 10 AM to 8 PM on Thursdays, 10 AM to 5 PM on Fridays and closed on Sundays.
+	$ locations=library: 10:00-18:00, closed 0, 4=10:00-20:00, 5=10:00-17:00
+how many days until christmas
+	I couldn’t find christmas in Tings. Please say its saved name.
+how many days till march 20
+	16 days until Friday, March 20.
+how many weeks until friday
+	2 days until Friday, March 6.
+what's the date tomorrow
+	Tomorrow is Thursday, March 5.
+what day is the 20th
+	That is Friday, March 20.
+what's my walk streak
+	Your streak for Walk is 1. You last did it yesterday.
+	@ walk
+how long is my meditate streak
+	Your streak for Meditate is 1. You last did it yesterday.
+	@ meditate
+remove the gym's opening hours
+	Gym has no opening hours now.
+	$ locations=gym: any
+when is ramadan
+	I couldn’t find ramadan in Tings. Please say its saved name.
+what's the weather and when should i leave
+	One question at a time, please.
+	[When is Water plants? | None of these]
+will it rain before the dentist
+	No. Rain is unlikely for Dentist, Friday at 3 PM.
+	@ dentist
+is it going to rain when i leave
+	Probably not. The chance of rain when you leave today at 1:08 PM is 10 percent.
+do i need an umbrella for the dentist
+	No need. Rain is unlikely for Dentist, Friday at 3 PM.
+	@ dentist
+when should i go to the supermarket
+	Buy groceries is planned there tomorrow at 1 PM.
+	@ groceries
+when should i go to the library
+	Return library books is planned there Saturday at 10 AM.
+	@ books
+best time to go to the gym
+	Gym is planned today at 1:20 PM.
+	@ gym
+when is the supermarket open and i'm free
+	Buy groceries is planned there tomorrow at 1 PM.
+	@ groceries
+can i go to the library after the dentist
+	I couldn’t find “library after dentist” in your places. Your places are Home, Office, Gym, Supermarket, Library and 4 more.
+	[Can i go to the library after the dentist? | None of these]
+when can i get to the library
+	Return library books is planned there Saturday at 10 AM.
+	@ books
+is the library open when i get there
+	Yes, Library is open until 6 PM.
+is there time to walk before it rains
+	Yes. Rain is likely today from 8 PM, in 10 hours. Walk is planned today at 12:40 PM.
+	@ walk
+can i walk before it rains
+	Yes. Rain is likely today from 8 PM, in 10 hours. Walk is planned today at 12:40 PM.
+	@ walk
+when is it warmest today
+	Today it’s warmest around 3 PM, when it feels like 54 degrees.
+what's the warmest part of the day
+	Today it’s warmest around 3 PM, when it feels like 54 degrees.
+what's the coldest it will get tonight
+	Tonight it’s between 44 and 49 degrees, and it feels like 41 to 46 degrees.
+is saturday nicer than sunday
+	Yes. Saturday has 16 hours of Comfy weather, and Sunday has 9 hours. Saturday has a high of 72 degrees, and Sunday has 59.
+compare saturday and sunday
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+is tomorrow colder than today
+	Yes. Tomorrow has a high of 50 degrees, and today has 57.
+will it be warmer tomorrow
+	No. Tomorrow has a high of 50 degrees, and today has 57.
+is it colder tomorrow
+	Yes. Tomorrow has a high of 50 degrees, and today has 57.
+how's the weekend looking
+	Saturday: Meditate at 5 AM, Take vitamins at 5:15 AM, Read at 5:20 AM, Stretch at 6 AM, Gym at 6:10 AM, Return library books at 10 AM and Walk at 11 AM. You have 14 hours 55 minutes free. Sunday: Meditate at 5 AM, Take vitamins at 5:15 AM, Vacuum at 5:20 AM, Stretch at 6 AM, Mow the lawn at 11 AM and Walk at noon. You have 15 hours 20 minutes free.
+how's the weather for the weekend
+	Saturday: mostly clear, a high of 72 degrees and a low of 50. Rain is unlikely. Sunday: overcast, a high of 59 degrees and a low of 46. The chance of rain is 20 percent.
+should i walk today
+	Yes, it’s Comfy weather for Walk, today at 12:40 PM. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+should i mow the lawn today
+	Yes, it’s Comfy weather today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+	@ lawn
+can i mow the lawn on saturday
+	Yes, it’s Comfy weather Saturday from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+	@ lawn
+when can i mow the lawn this week
+	Mow the lawn is due Sunday. It is planned Sunday at 11 AM. That is Comfy weather. It feels like 50 degrees, with a 20 percent chance of rain.
+	@ lawn
+when is the best time to mow the lawn this weekend
+	Mow the lawn is due Sunday. It is planned Sunday at 11 AM. That is Comfy weather. It feels like 50 degrees, with a 20 percent chance of rain.
+	@ lawn
+is saturday good for the lawn
+	Yes, it’s Comfy weather Saturday from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+	@ lawn
+when is it comfy and i'm free tomorrow
+	No Comfy weather tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+am i free when it's comfy
+	You’re free in Comfy weather today from 3 PM to 6 PM, Friday from 3:45 PM to 9 PM and Saturday from 11:40 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+find a comfy time for a walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+find me a good time for a walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+plan my walk when it's comfy
+	Nothing changed. It is already set that way.
+	@ walk
+move walk to when it's comfy
+	Nothing changed. It is already set that way.
+	@ walk
+can i go to the library today
+	Yes. You’re free while Library is open today from 3 PM to 6 PM. It’s about 15 minutes from Home.
+can i go to the supermarket now
+	Not now. You’re free while Supermarket is open today from 3 PM to 9 PM. It’s about 8 minutes from Home.
+can i go to the supermarket tomorrow
+	Buy groceries is planned there tomorrow at 1 PM.
+	@ groceries
+should i go to the gym today
+	Gym is planned today at 1:20 PM.
+	@ gym
+when can i go to the office
+	You’re free today from 3 PM to 11 PM, tomorrow from 1:45 PM to 11 PM and Friday from 3:45 PM to 11 PM. It’s about 35 minutes from Home. Tings has no opening hours for Office.
+do i have time to go to the supermarket today
+	Yes. You’re free while Supermarket is open today from 3 PM to 9 PM. It’s about 8 minutes from Home.
+what's the best day to go to the library
+	Return library books is planned there Saturday at 10 AM.
+	@ books
+when can i go home
+	I couldn’t find go home in Tings. Please say its saved name.
+is there time to go to the library tomorrow
+	Yes. You’re free while Library is open tomorrow from 1:45 PM to 6 PM. It’s about 15 minutes from Home.
+can i visit the museum tomorrow
+	I couldn’t find “museum” in your places. Your places are Home, Office, Gym, Supermarket, Library and 4 more.
+	[What’s on tomorrow? | When am I free tomorrow? | None of these]
+will it rain on my way
+	Probably not. The chance of rain when you leave today at 1:08 PM is 10 percent.
+what's the weather when i leave
+	When you leave today at 1:08 PM: partly cloudy, 54 degrees, and it feels like 50 degrees. The chance of rain is 10 percent.
+how long before it rains
+	Rain is likely today from 8 PM, in 10 hours.
+how long until it rains
+	Rain is likely today from 8 PM to midnight and tomorrow from noon to 7 PM, up to 80 percent.
+is it windier tomorrow
+	About the same. The wind reaches 8 miles per hour tomorrow and 8 today.
+is friday wetter than saturday
+	No. The chance of rain is up to 0 percent Friday and 5 percent Saturday.
+what's the coldest part of the day tomorrow
+	Tomorrow it’s coldest around 5 AM, when it feels like 39 degrees.
+when is it hottest on saturday
+	Saturday it’s warmest around 3 PM, when it feels like 68 degrees.
+can i call mom today
+	Yes, Call mom is today at 10:10 AM.
+	@ mom
+should i do laundry today
+	I’m not sure what you mean by “laundry”. Ask about today or a day in the next six days.
+	[What’s on today? | When am I free today? | None of these]
+can i do the report tomorrow
+	Not planned tomorrow. Finish report is due today. It is planned today at 10:35 AM.
+	@ report
+should i go for a run today
+	Yes, it’s Comfy weather today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+can we have a picnic on saturday
+	Yes, it’s Comfy weather Saturday from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+is sunday good for a bbq
+	Yes, it’s Comfy weather Sunday from 11 AM to 8 PM. It feels like 50 to 55 degrees, with a 20 percent chance of rain.
+is tomorrow ok for a walk
+	No, not tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ walk
+compare the weather on saturday and sunday
+	Saturday: mostly clear, a high of 72 degrees and a low of 50. Rain is unlikely. Sunday: overcast, a high of 59 degrees and a low of 46. The chance of rain is 20 percent.
+can i go to the museum tomorrow
+	I couldn’t find “museum” in your places. Your places are Home, Office, Gym, Supermarket, Library and 4 more.
+	[What’s on tomorrow? | When am I free tomorrow? | None of these]
+can i go to the beach on saturday
+	Yes, it’s Comfy weather Saturday from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+should i go to the beach today
+	Yes, it’s Comfy weather today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+can i go to bed at 10
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[What’s on today at 10 PM? | When am I free today at 10 PM? | None of these]
+what time of day is it warmest
+	Today it’s warmest around 3 PM, when it feels like 54 degrees.
+should i finish the report now
+	Finish report, due today. What should I change?
+	@ report
+can i skip gym today
+	Snoozed Gym until tomorrow.
+	* gym: snoozed=2026-03-05
+	@ gym
+can i vacuum on friday
+	Not planned on Friday. Vacuum is planned Sunday at 5:20 AM.
+	@ vacuum
+can you add milk
+	Added the task Milk.
+	+ Milk: type=task minutes=30
+	@ new
+can i add a task
+	I didn’t catch that. Say one new item, like “add call Mom tomorrow at 3”.
+should i meditate today
+	Yes, Meditate is today at 12:20 PM.
+	@ meditate
+what's the weather like for the dentist
+	For Dentist, Friday at 3 PM: clear, 66 degrees, and it feels like 63 degrees. Rain is unlikely.
+	@ dentist
+what will the weather be like for my walk
+	For Walk, today at 12:40 PM: partly cloudy, 54 degrees, and it feels like 50 degrees. The chance of rain is 10 percent.
+	@ walk
+is it a good day for a walk
+	Yes, it’s Comfy weather for Walk, today at 12:40 PM. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+is it a good day to mow the lawn
+	Yes, it’s Comfy weather for Mow the lawn, Sunday at 11 AM. It feels like 50 degrees, with a 20 percent chance of rain.
+	@ lawn
+is today a good day for the lawn
+	Yes, it’s Comfy weather today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+	@ lawn
+what's the best day for a walk this week
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+when's the best time to go outside today
+	Comfy weather: today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+how hot will it get today
+	Today it’s between 44 and 57 degrees, and it feels like 41 to 54 degrees.
+will i need a jacket tonight
+	Yes. It feels like 42 to 46 degrees tonight. Take an umbrella: the chance of rain is 70 percent.
+how cold will it be tonight
+	Tonight it’s between 44 and 49 degrees, and it feels like 41 to 46 degrees.
+do i need sunscreen
+	No need. The UV today is at most 1.
+is it too cold for a walk
+	Yes. It’s 49 degrees, and it feels like 46 degrees.
+	@ walk
+is it too cold to walk
+	Yes. It’s 49 degrees, and it feels like 46 degrees.
+	@ walk
+is it safe to walk now
+	I’m not sure what you’re asking about Walk. You can ask when it is, how long it takes, or when you last did it.
+what's the temperature outside
+	It’s 49 degrees, and it feels like 46 degrees.
+temperature tomorrow morning
+	Tomorrow morning it’s between 44 and 47 degrees, and it feels like 40 to 44 degrees.
+weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+weather this week
+	Today: light rain, 44 to 57, 70 percent chance of rain. Tomorrow: light rain, 43 to 50, 80 percent chance of rain. Friday: clear, 45 to 66. Saturday: mostly clear, 50 to 72. Sunday: overcast, 46 to 59. Monday: snow, 23 to 32, 75 percent chance of snow. Tuesday: clear, 27 to 41.
+forecast
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+how's the weather at the office
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+how's the weather near the gym
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+when is it going to snow
+	Snow is likely Monday from midnight to 3 PM.
+what's the forecast for tonight
+	Tonight: light rain, 44 to 49 degrees, and it feels like 41 to 46 degrees. Rain is likely from 8 PM to midnight, up to 70 percent.
+is it raining right now
+	Probably not. The chance of rain now is 10 percent. Rain is likely later, from 8 PM to midnight.
+will it rain during standup
+	Probably not. The chance of rain for Team standup, tomorrow at 9:30 AM is 25 percent.
+	@ standup
+should i take an umbrella tomorrow
+	Yes, take one. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+do i need a coat tomorrow morning
+	Yes. It feels like 40 to 44 degrees tomorrow morning.
+what's it going to be like on friday
+	Friday: clear, a high of 66 degrees and a low of 45. Rain is unlikely.
+is friday going to be nice
+	Yes, it’s Comfy weather Friday from 10 AM to 9 PM. It feels like 52 to 63 degrees, and rain is unlikely.
+which day is the nicest this week
+	Saturday looks best, with Comfy weather from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+which days will it rain this week
+	Rain is likely today and tomorrow.
+what's the best day to go to the park
+	You’re free today from 3 PM to 11 PM, tomorrow from 1:45 PM to 11 PM and Friday from 3:45 PM to 11 PM. It’s about 14 minutes from Home. Tings has no opening hours for River Park.
+can i go to the park on friday
+	Yes. You’re free Friday from 3:45 PM to 11 PM. It’s about 14 minutes from Home. Tings has no opening hours for River Park.
+is the park nice on saturday
+	Yes, it’s Comfy weather Saturday from 7 AM to 11 PM. It feels like 51 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+when is it nice outside today
+	Comfy weather: today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+is it comfy tonight
+	No, not tonight. At best the chance of rain is 70 percent (around 8 PM) and it feels like 46 degrees (around 8 PM), and Comfy is chance of rain up to 40 percent and feels like 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+when does it stop being comfy
+	It isn’t Comfy weather now. Next Comfy weather: today from 1 PM to 6 PM.
+which tasks use comfy
+	Walk and Mow the lawn use Comfy weather.
+which tasks depend on the weather
+	Walk and Mow the lawn use a weather profile.
+does walk need good weather
+	Walk uses Comfy: chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+	@ walk
+why is walk planned at that time
+	Walk is planned today at 12:40 PM. The planner fit it around fixed time, travel, priorities, windows, and other eligible work.
+	@ walk
+why is the walk at 12:40
+	Walk is planned today at 12:40 PM. The planner fit it around fixed time, travel, priorities, windows, and other eligible work.
+	@ walk
+what's the best time to walk tomorrow
+	The plan has Walk today at 12:40 PM. No Comfy weather tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ walk
+what's the best time to mow the lawn
+	Mow the lawn is due Sunday. It is planned Sunday at 11 AM. That is Comfy weather. It feels like 50 degrees, with a 20 percent chance of rain.
+	@ lawn
+when is a good time to run
+	You’re free in Comfy weather today from 3 PM to 6 PM, Friday from 3:45 PM to 9 PM and Saturday from 11:40 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+when is a good time to go running tomorrow
+	No Comfy weather tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+good time for a bike ride this weekend
+	You’re free in Comfy weather Saturday from 11:40 AM to 11 PM and Sunday from 12:40 PM to 8 PM. First, it feels like 53 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+can i bike today
+	Yes, it’s Comfy weather today from 1 PM to 6 PM. It feels like 50 to 54 degrees, with a 10 percent chance of rain.
+is it a good time for a walk now
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+	@ walk
+when should i walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+when should i do the lawn
+	Mow the lawn is due Sunday. It is planned Sunday at 11 AM. That is Comfy weather. It feels like 50 degrees, with a 20 percent chance of rain.
+	@ lawn
+is there a better time for my walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+is the library open
+	Yes, Library is open until 6 PM.
+is the library open tomorrow
+	Yes, Library is open 10 AM to 6 PM tomorrow.
+what time does the library close
+	Library closes at 6 PM today.
+when does the gym close tonight
+	Gym closes at 11 PM today.
+what are the gym hours
+	Gym: 8 AM to 6 PM on Sundays and 5 AM to 11 PM on other days.
+library hours
+	Library: 10 AM to 5 PM on Fridays, closed on Sundays and 10 AM to 6 PM on other days.
+gym hours on sunday
+	Gym is open 8 AM to 6 PM Sunday.
+which places are closed today
+	Closed now: Night Owl Diner and Mosque.
+is anything open late tonight
+	Open tonight: Night Owl Diner 6 PM to 2 AM, Gym 5 AM to 11 PM and Supermarket 8 AM to 9 PM.
+how far is the library
+	Library is 4.3 miles from Home, about 15 minutes by car.
+how long is the drive to the gym
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+how long to walk to the gym
+	From Home to Gym it’s roughly 1 hour 14 minutes on foot, 3.9 miles.
+how long to get from the gym to the supermarket
+	From Gym to Supermarket it’s about 7 minutes by car, 1.6 miles.
+distance to the library
+	Library is 4.3 miles from Home, about 15 minutes by car.
+when do i need to leave for the dentist
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+	@ dentist
+when do i leave
+	Leave today at 1:08 PM for Gym. It takes 12 minutes from Home.
+when's my next trip
+	Leave today at 1:08 PM for Gym. It takes 12 minutes from Home.
+do i have to drive anywhere tomorrow
+	Yes. Tomorrow you go to Supermarket for Buy groceries at 1 PM. That is 8 minutes of travel.
+	@ groceries
+will i make it to the library before it closes
+	Yes. Library is open until 6 PM. It’s about 15 minutes from Home, so leave by 5:45 PM at the latest.
+can i make it to the dentist on time
+	Yes. Dentist is Friday at 3 PM, and it’s 10 minutes from Gym. Leave by 2:50 PM.
+	@ dentist
+am i going to be late for the dentist
+	No. Dentist is Friday at 3 PM, and it’s 10 minutes from Gym. Leave by 2:50 PM.
+	@ dentist
+directions to the dentist
+	From Home to Smile Dental it’s about 18 minutes by car, 5.6 miles.
+	@ dentist
+navigate to the gym
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+take me to the library
+	From Home to Library it’s about 15 minutes by car, 4.3 miles.
+open the map for the gym
+	Here is the map.
+what are my places
+	Your places are Gym, Home, Library, Mosque, Night Owl Diner, Office, River Park, Smile Dental and Supermarket.
+what are my saved locations
+	Your places are Gym, Home, Library, Mosque, Night Owl Diner, Office, River Park, Smile Dental and Supermarket.
+sync now
+	Phone calendars connect in the Tings app for iPhone and Android. In a browser you can only import a calendar file, in settings.
+how do i connect my calendar
+	Here is calendars, in settings.
+open calendar settings
+	Here is calendars, in settings.
+import a calendar
+	Here is calendars, in settings.
+add a place
+	Find the address here, then save it.
+add a new place called bakery
+	Find the address here, then save it.
+open my places
+	Here is locations, in settings.
+the library closes at 8 on friday
+	Library: 10 AM to 8 PM on Fridays, closed on Sundays and 10 AM to 6 PM on other days.
+	$ locations=library: 10:00-18:00, closed 0, 5=10:00-20:00
+the library opens at 9
+	Library: 10 AM to 5 PM on Fridays, closed on Sundays and 9 AM to 6 PM on other days.
+	$ locations=library: 09:00-18:00, closed 0, 5=10:00-17:00
+set the library hours to 9 to 5 on weekdays
+	Library: 9 AM to 5 PM on weekdays, 10 AM to 6 PM on Saturdays and closed on Sundays.
+	$ locations=library: 10:00-18:00, closed 0, 1=09:00-17:00, 2=09:00-17:00, 3=09:00-17:00, 4=09:00-17:00, 5=09:00-17:00
+change gym hours to 6 to 10
+	Gym: 8 AM to 6 PM on Sundays and 6 AM to 10 PM on other days.
+	$ locations=gym: 06:00-22:00, 0=08:00-18:00
+what's the date today
+	It’s Wednesday, March 4, 10 AM.
+what week is it
+	Your week: 11 items today, 6 tomorrow, 9 Friday, 7 Saturday, 6 Sunday, 7 Monday and 4 Tuesday.
+how many days until the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+how long until the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+what time is sunset
+	Sunset is at 5:51 PM today.
+when is maghrib
+	Maghrib is at 5:51 PM today.
+is it dark yet
+	No. Sunset is at 5:51 PM today.
+show temperature in fahrenheit
+	The temperature unit is already Fahrenheit.
+use kilometers
+	The wind unit is kilometers per hour now.
+	$ weatherWindUnit=kmh
+show the weather on the cards
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+turn off weather
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+what's new in tings
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+can i walk before sunset
+	Yes. Sunset is at 5:51 PM, in 7 hours 51 minutes. Walk is planned today at 12:40 PM.
+	@ walk
+is there time for a walk before maghrib
+	Yes. Maghrib is at 5:51 PM, in 7 hours 51 minutes. Walk is planned today at 12:40 PM.
+	@ walk
+can i walk to the supermarket
+	From Home to Supermarket it’s roughly 41 minutes on foot, 2.1 miles.
+is the night owl diner open now
+	No, Night Owl Diner is closed now. It opens today at 6 PM.
+do i have anything at the library
+	Return library books, due Saturday.
+	@ books
+when will it stop being cold
+	It should be warm Saturday from 2 PM to 5 PM. It feels like 66 to 68 degrees, and rain is unlikely. It’s windy, with gusts of 37 miles per hour.
+
+@ stretch
+use the comfy profile
+	Planned Stretch only in Comfy weather.
+	* stretch: weather=comfy
+only when it's comfy
+	Planned Stretch only in Comfy weather.
+	* stretch: weather=comfy
+only in comfy weather
+	Planned Stretch only in Comfy weather.
+	* stretch: weather=comfy
+will it rain
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+
+@ walk
+remove the weather profile
+	Planned Walk in any weather.
+	* walk: weather=any
+what weather does it need
+	Walk uses Comfy: chance of rain up to 40 percent, feels like 50 to 80 degrees and UV up to 6.
+will it rain
+	Probably not. The chance of rain for Walk, today at 12:40 PM is 10 percent.
+is it comfy then
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+when should i do it
+	Walk is planned today at 12:40 PM.
+what's the best time for it
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+will it rain tomorrow
+	Yes, probably. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+
+@ dentist
+when should i leave
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+will it rain
+	No. Rain is unlikely for Dentist, Friday at 3 PM.
+when should i leave for it
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+how far is it
+	Smile Dental is 5.6 miles from Home, about 18 minutes by car.
+how long does it take to get there
+	From Home to Smile Dental it’s about 18 minutes by car, 5.6 miles.
+what should i wear
+	Something light. It feels like 63 degrees for Dentist, Friday at 3 PM.
+do i need an umbrella
+	No need. Rain is unlikely for Dentist, Friday at 3 PM.
+is it raining
+	Probably not. The chance of rain now is 10 percent. Rain is likely later, from 8 PM to midnight.
+will it be cold
+	Not really. For Dentist, Friday at 3 PM it’s 66 degrees, and it feels like 63 degrees.
+
+@ groceries
+is it open now
+	Yes, Supermarket is open until 9 PM.
+when does it close
+	Supermarket closes at 9 PM today.
+
+@ gym
+is it open now
+	Yes, Gym is open until 11 PM.
+
+>>
+will it rain today
+	Yes, probably. Rain is likely today from 8 PM to midnight, up to 70 percent.
+and tomorrow
+	Yes, probably. Rain is likely tomorrow from noon to 7 PM, up to 80 percent.
+what about saturday
+	No. Rain is unlikely Saturday.
+
+>>
+when will it be comfy
+	Comfy weather: today from 1 PM to 6 PM, Friday from 10 AM to 9 PM and Saturday from 7 AM to 11 PM. First, it feels like 50 to 54 degrees, with a 10 percent chance of rain.
+tomorrow
+	No Comfy weather tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+
+>>
+is the library open today
+	Yes, Library is open 10 AM to 6 PM today.
+and on sunday
+	No, Library is closed Sunday. It opens Monday at 10 AM.
+what about the supermarket
+	Yes, Supermarket is open 8 AM to 9 PM Sunday.
+
+>>
+how far is the gym
+	Gym is 3.9 miles from Home, about 12 minutes by car.
+and the library
+	Library is 4.3 miles from Home, about 15 minutes by car.
+
+>>
+when should i leave for the dentist
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+	@ dentist
+will it rain then
+	No. Rain is unlikely for Dentist, Friday at 3 PM.
+
+>>
+best time for my walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+what about tomorrow
+	The plan has Walk today at 12:40 PM. No Comfy weather tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+move it to tomorrow
+	Planned Walk tomorrow.
+	* walk: logs=2026-03-03,plan 2026-03-05
+
+>>
+when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+do i need an umbrella
+	No need. Rain is unlikely for Dentist, Friday at 3 PM.
+how far is it
+	Smile Dental is 5.6 miles from Home, about 18 minutes by car.
+when should i leave
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+
+>>
+what's the weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+and at 5
+	Today at 5 PM: partly cloudy, 54 degrees, and it feels like 50 degrees. The chance of rain is 10 percent.
+and this weekend
+	Saturday: mostly clear, a high of 72 degrees and a low of 50. Rain is unlikely. Sunday: overcast, a high of 59 degrees and a low of 46. The chance of rain is 20 percent.
+
+>>
+is the gym open
+	Yes, Gym is open until 11 PM.
+add milk
+	Added the task Milk.
+	+ Milk: type=task minutes=30
+	@ new
+
+>>
+what's the weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+am i free
+	Today has 8 hours 5 minutes open: 3 PM to 11 PM.
+and friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+
+>>
+when is sunset
+	Sunset is at 5:51 PM today.
+and tomorrow
+	Sunset is at 5:52 PM tomorrow.
+
+>>
+when is the dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+do i need an umbrella
+	No need. Rain is unlikely for Dentist, Friday at 3 PM.
+how far is it
+	Smile Dental is 5.6 miles from Home, about 18 minutes by car.
+when should i leave
+	Leave Friday at 2:50 PM. Dentist is Friday at 3 PM at Smile Dental, 10 minutes from Gym.
+
+>>
+best time for my walk
+	Walk is planned today at 12:40 PM. That is Comfy weather. It feels like 50 degrees, with a 10 percent chance of rain.
+	@ walk
+what about tomorrow
+	The plan has Walk today at 12:40 PM. No Comfy weather tomorrow. At best it feels like 44 degrees (around 11 AM), and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+move it to tomorrow
+	Planned Walk tomorrow.
+	* walk: logs=2026-03-03,plan 2026-03-05
+
+>>
+when is the gym open
+	Gym: 8 AM to 6 PM on Sundays and 5 AM to 11 PM on other days.
+when should i go
+	I couldn’t find go in Tings. Please say its saved name.
+and sunday
+	Gym is open 8 AM to 6 PM Sunday.
+
+>>
+is it comfy now
+	Not now. It feels like 46 degrees, and Comfy is 50 to 80 degrees. Next Comfy weather: today from 1 PM to 6 PM.
+when will it be
+	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+am i free then
+	Please give a time like 5 PM, a range like 2 to 4 PM, or say all day.

@@ -19,8 +19,55 @@ A sentence that names the item and the change ("move the dentist to 4") does bot
 steps. Adding items, questions about the day, settings, pages, filters and the
 timer need no locked item.
 
-After a change, "no, Friday" corrects it, "that's wrong" takes it back, and a bare
-"no" asks whether to undo it.
+## What people say next
+
+Conversations are short, but nearly everybody says one more thing. Every turn is
+kept as `did`: the words of the change, the items, what kind of change it was
+(`field`), whether something was saved, and the answer. `run()` in `talk.js` gives the
+next sentence to `mend.js` first:
+
+- **Something was wrong** (`react()`). `readReaction()` in `follow.js` takes off "no",
+  "I said", "not the gym", "that's wrong" and says what is left. "No, Friday" puts the
+  same change right. "No, the walk" takes it back and does it for the walk. "I meant
+  skip it" takes it back and skips. A new item is corrected, not added twice.
+- **Nothing was wrong** (`carryOn()`). "Same for the walk", "and the report to an
+  hour", "make it 4 times", "at 10". `valueFor()` reads a bare value as the same kind
+  of thing as before: after "make it 2 hours", "3" is three hours.
+- **Not clear.** The buttons say what may be wrong: "Undo it", "Wrong item", "Wrong
+  day", "Wrong time", "Wrong name". The next tap or sentence then answers one question.
+
+Keep these true when you add a rule there:
+
+- A correction never leaves the first change behind (two planned days, two new items).
+- An open question may not swallow a new request. "Mark it done" after "How long should
+  I hide it?" marks it done.
+- A bare time after a reminder is about the reminder and never moves the item.
+- "Not that important" is the opposite of "important". Take off "not that" only before a
+  comma or a name.
+- A question before a change names the change: "Move Team standup to 10 AM on all dates,
+  or only one?" A wrong one is then seen before it is made.
+- "Next Friday" for something that is on this Friday is a week later (`dayOf()`).
+- "Push it back an hour tomorrow" is a move of one date, never a length (`shiftOn()` in
+  `edits.js`, shared with Siri).
+
+Needle was tried for follow-ups and was right about three times in ten, so it only
+ranks the questions in "did you mean".
+
+## Reminders
+
+`reminders.js` reads "remind me the day before at 9", "set the gym reminder to 6", "no
+reminder" and "do I have a reminder for the dentist". `planReminder()` only sets what
+the phone can really do: when an item starts or 5, 10, 15, 30 or 60 minutes before, 2
+hours to 2 days before an event, and for a task also on its due day or 1, 2 or 7 days
+before. Anything else is asked. In a browser the answer is that reminders only come
+from the phone app, once in a conversation for new items.
+
+A **new item** gets its reminder in the same change and the answer says when. The rule
+is `nativeNewItemReminder()` in `js/native-reminders.js`, the same for the add screen,
+adding several at once, the Summary tab, the voice panel and Siri: events, and whatever
+has a set time or a due date, and P0 and P1 items. "Remind me to …" always gets one. An
+automatic reminder follows the item when its time changes in the same conversation
+(`followReminder()` in `app.js`); one that somebody chose stays.
 
 ## Every word counts
 
@@ -37,18 +84,94 @@ skipped. So no reader may drop a word it does not know:
 - **Changes.** Two days to choose from, a weekday that is not on that date, or
   "starting next month" change nothing and say why.
 
-Prefer a refusal over a clever rule. Words nobody understood are then handled once,
-in `talk.rescue()`, after the recognizer's other guesses failed too:
+## One sentence, step by step
 
-1. An item was named: it is locked, and Needle may read the change (4 seconds at
-   most). What it reads is only ever a yes-or-no question.
-2. A question: up to two of the closest questions Tings can answer become buttons
-   (`rescue.js`). Needle ranks them by meaning. Without it, the day that was said
-   decides.
+`command()` in `talk.js` tries these in order, and the first that fits answers:
+
+1. `plain.js` takes off what people say around a request: "can you please", "uh",
+   "I think I need to", "thanks", and a correction ("at two, no wait, two thirty").
+2. `asks.js` turns other wordings of a question into one that Tings answers
+   ("got anything tonight" is "what's on tonight").
+3. The rules in `understand()` and `engine.js`.
+4. `askedItem()` in `asks.js`: one saved item and one fact about it, in any order.
+5. `slots.js`: one saved item and one change, in any order ("bump pay rent up to
+   high priority"). It takes the item and the change out of the sentence. Every word
+   left must be in its list of harmless words.
+6. The sentence without the reason behind it ("skip the gym, my knee hurts").
+
+**What is saved at once, and what is asked.** Step 5 acts alone only when it is
+`sure`: the name was said (not just something that means or sounds the same), no
+other item fits as well, no word is left over, and there is a word for the change.
+"Meeting with Omar at 2" has none, so it may be another meeting. A new item whose
+name still holds a leftover ("Wash the car on Saturday its") is always asked first:
+`oddName()` in `create.js`. Prefer one more rule there over one more clever reader.
+
+**When nothing is sure, there are buttons.** `talk.rescue()` runs after the
+recognizer's other guesses failed too. It offers up to four things: the change it
+thinks it heard, the new item, saved items with a similar name (`near.js`), or the
+closest questions (`rescue.js`, ranked by Needle when it is there). Each change is
+tried on a copy first, and one that would do nothing is left out. "None of these"
+is always the last button. Saying "the second one" works too. A remark to somebody
+in the room gets no buttons (`saysNothing()`), and deleting is never offered for an
+item that only means something similar.
+
+This is for simple requests, one at a time. Do not add rules for long or clever
+sentences. Add the sentence to the tests only if many people would say it that way.
 
 Needle is not used as a chooser of actions: it picked wrong too often, and its own
 confidence says nothing. Comparing the meaning of two sentences works well and
 takes about 40 ms.
+
+## The world around the plan
+
+`around.js` reads questions about the weather, saved places and the sun before
+anything else, so "will it rain on Friday" never changes the locked item:
+
+- **Weather** (`sky.js`): any day or hour of the next week, rain, snow, heat, wind,
+  UV, what to wear, two days compared.
+- **Weather profiles** (`sky.js`): when it will be comfy, what "comfy" means, which
+  items use it, the best time for an item, and free time in that weather. Without a
+  profile "nice" has its own simple limits. The planner's own check decides what
+  fits (`weatherFitAssessmentUncached`), so both always agree.
+- **Places** (`places.js`): opening hours, distance, when to leave, trips, and when
+  there is free time to go while a place is open.
+- **The sun and prayer times** (`sky.js`), **dates** (`around.js`).
+
+Three rules keep these reliable:
+
+- A reader (`readSky`, `readPlaces`, `readSun`) only looks at the words, saved items
+  and settings. Only the answerer may look at the plan, because planning the week
+  is slow and restarts the request.
+- A forecast, a travel time or opening hours that are not saved are never guessed.
+  The answer says what is missing. A straight-line distance says that it is one.
+- "And tomorrow?" and "what about the gym?" repeat the last question with the new
+  day or place (`followUp()` in `talk.js`).
+
+The open page also changes opening hours and answers about the phone's calendars
+(`general.js`), and puts a weather profile on an item (`weatherGuide()` in
+`talk.js`). Siri cannot, and says so (`appOnly()` in `around.js`).
+
+## Missed, not done, no place
+
+`undone.js` reads four kinds of question: what was **missed**, what is **not done**,
+what found **no place** on the plan, and what **moved** to another day. They can be
+about one item ("why isn't the gym on today's plan"), one kind, one topic, or only
+what is important.
+
+- **Today** comes from the same lists as Home's "missed" pill
+  (`js/agenda-missed.js`, which the worker and Siri load too). `undoneToday()` puts
+  each item in one list.
+- **A past day** comes from the plan that was saved that day
+  (`tings_today_suggested_v1`, about five weeks). Days without one are never
+  reported as "nothing missed": the answer says how many days it knows. Until
+  4 AM "today" is the day that just ended.
+- **A later day** has "no room" only for what becomes due then. The planner gives an
+  open item a place on the day it is due and again when the next day starts, so the
+  answer for an older item is "still open, Tings tries it again tomorrow".
+
+The items of the answer are locked, so "move them to tomorrow", "why", "the tasks
+only" and "and yesterday?" can follow. Moving several items leaves out what repeats
+every day anyway. "Everything I missed" works as a filter in `pick.js`.
 
 ## The panel
 
@@ -74,6 +197,14 @@ takes about 40 ms.
 | `talk.js` | the conversation: what is locked, questions, undo |
 | `pick.js` | which items a sentence names, including filters |
 | `scope.js` | which days and hours a question is about, and the words nobody read |
+| `around.js` | questions about the weather, places, the sun and dates |
+| `sky.js`, `places.js` | the weather and the sun; opening hours and travel |
+| `undone.js` | what was missed, is not done, or found no place |
+| `follow.js`, `mend.js` | what people say after an answer; putting the last change right |
+| `reminders.js` | phone reminders, and the first reminder of a new item |
+| `general.js` | the page only: phone calendars, changing opening hours, weather pages |
+| `plain.js`, `asks.js` | the request without its wrapping; other wordings of a question |
+| `near.js`, `slots.js` | items with a similar name; one item and one change in any order |
 | `rescue.js` | the closest known questions when the rules give up |
 | `app.js` | saving, undo, pages and timer; talks to the worker |
 | `settings.js` | settings, busy times, places, topics |
@@ -88,7 +219,7 @@ can never change live data by itself. The page merges the returned fields
 (`merge.js`), which keeps edits made in the meantime. **Siri runs the same
 `engine.js`**: the Tings wrapper bundles it for JavaScriptCore. After a change here
 run `npm run build`, `scripts/test-siri.mjs` and `scripts/test-siri-phrases.mjs`
-there. Functions that exist only on the page (`topicOptions`, `locationOptions`)
+there, and `scripts/test-ios-engine.sh` with habits served on port 4181. Functions that exist only on the page (`topicOptions`, `locationOptions`)
 are not available in the engine; use `sortSettings`.
 
 Answers about the day use the plan on the home screen once it has settled. Before
@@ -112,7 +243,15 @@ downloaded for voice.
 ## Tests
 
 `tests/voice-sentences.txt` lists about 2,400 sentences with the answer and the exact
-change to the data. Add a sentence there, then:
+change to the data. `tests/voice-outside.txt` has about 700 more with a forecast,
+opening hours and travel times, and `tests/voice-evening.txt` about 300 at 9 PM, when
+some of the plan was missed. `tests/voice-everyday.txt` holds about 300 plain
+requests from people who had not seen the rules, many of which must change nothing.
+`tests/voice-followups.txt` holds about 440 short conversations, half of them after a
+mistake, and `tests/voice-reminders.txt` about 170 in the phone app, where `! dentist:
+start 60` is a reminder an hour before.
+A line in `[brackets]` is the buttons for a sentence that was not understood. Add a
+sentence there, then:
 
 ```bash
 UPDATE=1 node tests/voice-assistant-test.js   # writes the answers; read the git diff

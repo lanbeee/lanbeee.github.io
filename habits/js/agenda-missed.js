@@ -219,3 +219,169 @@ function partitionDroppedItems(dropped, now = Date.now()){
   return {visible, hidden};
 }
 
+// ------------------------------------------------ what the day's plan accounts for
+
+// Planner-backed fallback for a user who first opens after an allowed window
+// has closed. It reconstructs the Fast planner from the day's first open
+// minute, then keeps its dated week expectations so skipped app-days remain
+// auditable. This deliberately records committed rows, not the whole overdue
+// candidate pool.
+function plannerDayExpectation(data,day,rendered = false){
+  const rows = (day.timeline || []).filter(row=>
+    (row.kind === 'fill' || row.kind === 'scheduled') && row.i != null && data[row.i]);
+  return {
+    hids:[...new Set(rows.map(row=>data[row.i].hid).filter(Boolean))],
+    renderedHids:rendered ? [...new Set(rows.map(row=>data[row.i].hid).filter(Boolean))] : [],
+    occurrences:normalizeSuggestedOccurrences(rows.filter(row=>habitHasMultipleDailyOccurrences(data[row.i]))
+      .map(row=>({hid:data[row.i].hid,occurrenceKey:row.occurrenceKey,
+        scheduleOptionId:row.scheduleOptionId,start:row.start,end:row.end,dropAt:row.dropAt,rendered})))
+  };
+}
+
+// `week` is a plan the caller already has (the voice engine). Home's is the one
+// on the screen. The same goes for the two lists below.
+function renderedPlannerExpectationMap(data,now = Date.now(),withOccurrences = false,week = mountedAgendaWeek(now)){
+  if(!week)return {};
+  const out = {};
+  for(const day of week.days){
+    const key = day.dayKey || dateKey(day.dayBase);
+    const entry = plannerDayExpectation(data,{...day,timeline:day.homeDisplayedTimeline || day.timeline},true);
+    out[key] = withOccurrences ? entry : entry.hids;
+  }
+  return out;
+}
+
+function mountedAgendaWeek(now = Date.now()){
+  // Only the page has a classic agenda day. The voice engine and Siri plan a week.
+  const classic = typeof _homeClassicAgendaDay !== 'undefined' ? _homeClassicAgendaDay : null;
+  const week = _homeRenderedWeek || (classic ? {days:[classic]} : null);
+  if(!week || !Array.isArray(week.days) || !week.days.length)return null;
+  if(dayStart(week.days[0].dayBase) !== dayStart(now))return null;
+  return week;
+}
+
+function unplacedLinkReason(week, hid, dayBase){
+  for(const day of week && week.days || []){
+    if(day.dayBase !== dayBase)continue;
+    const hit = (day.linkOmissions || []).find(item=>item && item.subjectHid === hid && item.reason);
+    if(hit)return hit.reason;
+  }
+  return '';
+}
+
+// Reconcile today's displayed occurrences and Missed against the saved
+// rhythm. Tomorrow's row can never discharge today's obligation.
+function collectUnplacedAgendaItems(data, settings, missedRows, now = Date.now(), week = mountedAgendaWeek(now)){
+  data = Array.isArray(data) ? data : load();
+  settings = settings || sortSettings || {};
+  if(!week)return [];
+  const todayBase = dayStart(now);
+  const day = week.days[0];
+  const accounted = new Map();
+  const currentHids = new Set(data.map(h=>h?.hid));
+  const record = (hid,row)=>{
+    if(!accounted.has(hid))accounted.set(hid,[]);
+    accounted.get(hid).push(row);
+  };
+  for(const row of day.homeDisplayedTimeline || day.timeline || []){
+    if(row.kind !== 'fill' && row.kind !== 'scheduled')continue;
+    // Unsaved legacy records may receive fresh IDs on load.
+    const hid = row.hid || row.h?.hid;
+    record(currentHids.has(hid) ? hid : data[row.i]?.hid,row);
+  }
+  for(const row of missedRows || [])record(row.hid,row);
+  const items = [];
+  for(let i = 0;i < data.length;i += 1){
+    const h = data[i];
+    if(!h || !h.hid)continue;
+    const missing = unaccountedAgendaSessions(h,todayBase,accounted.get(h.hid) || []);
+    if(!missing.length || !agendaDayObligation(h,settings,todayBase,now).due)continue;
+    for(const session of missing){
+      const subject = session.subject || h;
+      const reason = unplacedLinkReason(week,h.hid,todayBase)
+        || agendaUnplacedWindowReason(subject,todayBase,now,settings);
+      const window = session.scheduleOptionId ? timeWindowSummary(subject) : '';
+      items.push({
+        hid:h.hid,name:h.name,emoji:h.emoji,idx:i,first:now,
+        expectedDay:dateKey(now),priority:effectivePriority(h),
+        occurrenceKey:session.occurrenceKey,scheduleOptionId:session.scheduleOptionId,scheduledDay:dateKey(now),
+        reason:reason || window || (session.count>1 ? session.count+' sessions not placed' : 'No room on the agenda'),
+        unplaced:true
+      });
+    }
+  }
+  items.sort((a,b)=>(a.priority - b.priority) || String(a.name || '').localeCompare(String(b.name || '')));
+  return items;
+}
+
+// Reconcile a future mounted agenda day (e.g. tomorrow) against items due or
+// planned on that day, skipping one-off/sparse work already placed earlier.
+function collectUnplacedAgendaItemsForDay(data, settings, dayBase, now = Date.now(), week = mountedAgendaWeek(now)){
+  data = Array.isArray(data) ? data : load();
+  settings = settings || sortSettings || {};
+  const todayBase = dayStart(now);
+  const targetBase = dayStart(dayBase);
+  if(targetBase <= todayBase)return collectUnplacedAgendaItems(data, settings, [], now, week);
+  if(!week)return [];
+  const day = week.days.find(d=>dayStart(d.dayBase) === targetBase);
+  if(!day)return [];
+  const currentHids = new Set(data.map(h=>h?.hid));
+  const rowHid = row=>{
+    const hid = row.hid || row.h?.hid;
+    return currentHids.has(hid) ? hid : data[row.i]?.hid;
+  };
+  const accounted = new Map();
+  for(const row of day.homeDisplayedTimeline || day.timeline || []){
+    if(row.kind !== 'fill' && row.kind !== 'scheduled')continue;
+    const hid = rowHid(row);
+    if(!hid)continue;
+    if(!accounted.has(hid))accounted.set(hid,[]);
+    accounted.get(hid).push(row);
+  }
+  const priorPlacedHids = new Set();
+  const laterPlacementLabelByHid = new Map();
+  for(const other of week.days){
+    const otherBase = dayStart(other.dayBase);
+    if(otherBase === targetBase)continue;
+    for(const row of other.homeDisplayedTimeline || other.timeline || []){
+      if(row.kind !== 'fill' && row.kind !== 'scheduled')continue;
+      const hid = rowHid(row);
+      if(!hid)continue;
+      if(otherBase < targetBase){
+        priorPlacedHids.add(hid);
+      }else if(!laterPlacementLabelByHid.has(hid)){
+        const label = new Date(otherBase).toLocaleDateString(undefined,{weekday:'short'});
+        laterPlacementLabelByHid.set(hid,label);
+      }
+    }
+  }
+  const items = [];
+  for(let i = 0;i < data.length;i += 1){
+    const h = data[i];
+    if(!h || !h.hid)continue;
+    const missing = unaccountedAgendaSessions(h,targetBase,accounted.get(h.hid) || []);
+    if(!missing.length || !agendaDayObligation(h,settings,targetBase,now).due)continue;
+    const plannedTarget = hasPlannedForDay(h,targetBase);
+    const daily = h.type !== 'task' && rhythmFillsEveryEligibleDay(h);
+    if(!plannedTarget && !daily && priorPlacedHids.has(h.hid))continue;
+    if(!plannedTarget && !daily && h.type !== 'task' && h.lastLog == null
+      && habitPlanByDate(h) == null && laterPlacementLabelByHid.has(h.hid))continue;
+    for(const session of missing){
+      const subject = session.subject || h;
+      const laterLabel = laterPlacementLabelByHid.get(h.hid) || '';
+      const reason = unplacedLinkReason(week,h.hid,targetBase)
+        || agendaUnplacedWindowReason(subject,targetBase,targetBase,settings)
+        || (laterLabel ? `Placed ${laterLabel}` : '');
+      const window = session.scheduleOptionId ? timeWindowSummary(subject) : '';
+      items.push({
+        hid:h.hid,name:h.name,emoji:h.emoji,idx:i,first:targetBase,
+        expectedDay:dateKey(targetBase),priority:effectivePriority(h),
+        occurrenceKey:session.occurrenceKey,scheduleOptionId:session.scheduleOptionId,scheduledDay:dateKey(targetBase),
+        reason:reason || window || (session.count>1 ? session.count+' sessions not placed' : 'No room on the agenda'),
+        unplaced:true,future:true
+      });
+    }
+  }
+  items.sort((a,b)=>(a.priority - b.priority) || String(a.name || '').localeCompare(String(b.name || '')));
+  return items;
+}

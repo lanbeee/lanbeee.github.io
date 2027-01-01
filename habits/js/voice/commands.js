@@ -4,6 +4,8 @@ import {readDetails, sayQualities, sayRepeat, whenWindow} from './create.js';
 import {notUnderstood, plainDays, readScope} from './scope.js';
 import {nameIn} from './mention.js';
 import {answerBriefing, answerDay, answerDue, answerNextDue, answerItem, answerList, answerNext, answerOverdue, answerDone, answerProgress, answerToday, answerWeek, availability, preferOpen, speakable} from './answers.js';
+import {answerAround, readAround} from './around.js';
+import {answerItemUndone, answerUndone, readItemUndone, readUndone} from './undone.js';
 const PRONOUN=/^(it|its|that|that one|that item|this|this item|the last item|the item i just added)$/;
 const MISSING=name=>'I couldn’t find '+(name || 'that item')+' in Tings. Please say its saved name.';
 
@@ -348,7 +350,7 @@ export async function runCommand(command){
   }
   if(['ask','next','today','free','briefing'].includes(action)){
     const answer = await answerQuestion(action, text, assistantBuildContext(),command);
-    const spoken=spokenAnswer(answer,action==='free'?[]:load().map(h=>h.name)).replace(/\s*[·\n]+\s*/g, '. ');
+    const spoken=spokenAnswer(answer,action==='free'?[]:load().map(h=>h.name)).replace(command.lines ? /\s*·+\s*/g : /\s*[·\n]+\s*/g, '. ');
     return action==='today' ? spoken : spoken.slice(0,1000);
   }
   if(!text || text.length > ASSISTANT_NAME_MAX)return `Please give a name of up to ${ASSISTANT_NAME_MAX} characters.`;
@@ -388,10 +390,36 @@ async function answerQuestion(action, text, context, command){
   if(action === 'today')return answerToday(context);
   if(action === 'free')return availability(q,context);
   if(action === 'next')return answerNext(context,nextKind && kindOf(nextKind));
+  // The weather, opening hours, the sun and the way there.
+  const around=command.around?.by==='undone' ? null : command.around || readAround(text,{data:context.data,settings:context.settings,now,recent});
+  if(around){
+    const {say,hid,map,missed}=answerAround(around,context,recent);
+    command.map=map;command.lines=/\n/.test(say);  // a week of weather, one day on each line
+    if(hid && recent)recent.selected=hid;
+    return missed ? unsure(say) : say;
+  }
+  // What was missed, is not done, or found no place. Also for one named item.
+  const undone=readUndone(text,now), lost=!undone && readItemUndone(text,context.data,now);
+  if(undone || lost){
+    const {say,hids,day,hid,missed}=undone ? answerUndone(undone,context) : answerItemUndone(lost,context);
+    if(hids?.length)command.listed={hids,day:day ?? 'today'};
+    if(hid && recent)recent.selected=hid;
+    return missed ? unsure(say) : say;
+  }
   const done=answerDone(q,context);
   if(done)return done;
   if(/^what's (?:up|going on|happening)$/.test(q))return answerBriefing(context) || answerToday(context);
   if(/^what(?:'s| is)? (?:the )?time(?: is it)?(?: now)?$/.test(q))return 'It’s '+clockOf(now)+'.';
+  // These know only about today. Another day must not get today's answer.
+  const onlyToday=(own,say,answer)=>{
+    const scope=scopeOf(own);
+    return scope.rest.length ? unsure(notUnderstood(scope)) : scope.today ? answer() : unsure(say);
+  };
+  const progress=/\b(?:how am i doing|how did i do|how (?:did|has) (?:it|my day|today|everything|this day|the day) (?:go|gone|been)|how was (?:my day|today|the day|it)|(?:did i have|have i had|was (?:it|today|my day|this)) (?:a )?(?:good|productive|busy|successful)(?: day)?|how(?:'s| is) (?:it|my day|today|everything|this day) going|(?:what's |what is |show )?(?:my )?progress|what happened (?:today|to (?:my day|today))|how far (?:along )?am i)\b/;
+  if(progress.test(q))return onlyToday(progress,'I can tell how today is going, or what you did on a past day. Try “what did I do yesterday”.',()=>answerProgress(context));
+  // "How was yesterday?" is what was done and what was missed.
+  const past=q.match(/^how (?:was|did) (?:my )?(yesterday|this week|week|last night|(?:last )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: go)?$/)?.[1].replace(/^week$/,'this week');
+  if(past)return answerDone('what did i do '+past,context)+' '+answerUndone(readUndone('what did i miss '+past,now),context).say.replace(/^(?:Yesterday|On \w+|Last week|In the last 7 days) you /,'You ');
   // A question that names an item is about that item, whatever else it says.
   const item=/\b(?:have|got|enough|any) time (?:for|to)\b/.test(q) ? null : answerItem(q,context,recent);
   if(item?.unsure)return unsure(item.unsure);
@@ -415,14 +443,7 @@ async function answerQuestion(action, text, context, command){
     const no=notUnderstood(scopeOf(/\b(?:freest|quietest|least busy)\b/g));
     return no ? unsure(no) : (await assistantAnswerSchedule({query:'freest'},context)).text;
   }
-  // These know only about today. Another day must not get today's answer.
-  const onlyToday=(own,say,answer)=>{
-    const scope=scopeOf(own);
-    return scope.rest.length ? unsure(notUnderstood(scope)) : scope.today ? answer() : unsure(say);
-  };
-  if(/\bmiss(?:ed)?\b/.test(q))return onlyToday(/\b(?:did|miss(?:ed)?)\b/g,'I can only tell what you missed today.',async()=>(await assistantAnswerSchedule({query:'missed'},context)).text.replace(/^Nothing missed\b.*/,'You haven’t missed anything today.'));
-  const progress=/\b(?:how am i doing|how did i do|how(?:'s| is) (?:it|my day|today|everything|this day) going|(?:what's |what is |show )?(?:my )?progress|how far (?:along )?am i)\b/;
-  if(progress.test(q))return onlyToday(progress,'I can tell how today is going, or what you did on a past day. Try “what did I do yesterday”.',()=>answerProgress(context));
+  if(/\bmiss(?:ed)?\b/.test(q))return onlyToday(/\b(?:did|miss(?:ed)?)\b/g,'I can only tell what you missed today.',()=>answerUndone({kind:'missed',kinds,days:[assistantDayBase(now)]},context).say);
   if(/\b(?:overdue|past due|over due|late|behind)\b/.test(q)){
     const scope=scopeOf(/\b(?:overdue|past due|over due|late|behind)\b/g,/^how many\b/), no=notUnderstood(scope);
     if(no)return unsure(no);

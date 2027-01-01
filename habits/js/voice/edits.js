@@ -55,6 +55,11 @@ const AMOUNT=`(${MANY}(?: and a half)?|half an?) (minutes?|mins?|hours?|hrs?|day
 const MOVE=/^(?:move|reschedule|postpone|push|shift|delay|change|bring|set|make|put|start) (?:it|this|(?:its|the) (?:date|day|time|start|start time|date and time))(?: back| forward| up| out| over)? (?:(?:to|until|till|for|at|on) )?(.+)$/i;
 const SHIFT=new RegExp(`^(?:move|push|postpone|delay|shift|bring|reschedule|make|start|put) (?:it|this)(?: (back|forward|up|ahead|out|down|later|earlier))?(?: by)? ${AMOUNT}(?: (later|earlier|back|forward|ahead|sooner|up))?$`,'i');
 
+// "Push it back an hour tomorrow": the shift, and the day it is for.
+export function shiftOn(text){
+  const hit=tidy(text).match(new RegExp(`^(.+?) (?:(?:on|for) )?(${phrases.DAY})$`,'i')), shift=hit?.[1].match(SHIFT);
+  return shift && /^[mh]/i.test(shift[3]) && (shift[1] || shift[4] || / by /i.test(hit[1]) || /^(?:push|postpone|delay)/i.test(hit[1])) ? {shift:hit[1],day:hit[2]} : null;
+}
 // The new start for "push it back an hour" or "move it to Friday at 3".
 // `from` is the current start, `timed` whether it has a clock time.
 export function readMove(text,{from,timed},now){
@@ -81,7 +86,9 @@ export function readMove(text,{from,timed},now){
   }
   const said=q.match(MOVE)?.[1] ?? q;
   const old=from==null ? null : new Date(from), minute=timed ? old.getHours()*60+old.getMinutes() : null;
-  let when=readWhen(said,now,{near:minute}) || (/^\w+(?::\d\d| (?:thirty|fifteen))?$/.test(said) && MOVE.test(q) ? readWhen('at '+said,now,{near:minute}) : null);
+  // "At 10" about something due tomorrow is in the morning, also when it is noon now.
+  const how={near:minute,repeats:from!=null && assistantDayBase(from)>assistantDayBase(now)};
+  let when=readWhen(said,now,how) || (/^\w+(?::\d\d| (?:thirty|fifteen))?$/.test(said) && MOVE.test(q) ? readWhen('at '+said,now,how) : null);
   if(!when)return null;
   // "In the evening" keeps the day it already has.
   const partOnly=/^(?:in |at |during )?(?:the )?(?:morning|afternoon|evening|night)$/.test(said);
@@ -120,6 +127,8 @@ export function moveEvent(text,h,now){
 export function resize(text,h){
   const q=tidy(text).toLowerCase().replace(POLITE,'');
   const amount=`(${MANY}(?: and a half)? (?:minutes?|mins?|hours?|hrs?)|half an hour)`;
+  const to=q.match(new RegExp(`^(?:shorten|lengthen|extend|increase|decrease|reduce|trim|cut) (?:it|its (?:duration|length))(?: down| up)? to ${amount}$`));
+  if(to)return 'set it to '+to[1];
   const match=q.match(new RegExp(`^(extend|lengthen|shorten|increase|decrease|reduce) (?:it|its (?:duration|length)) by ${amount}$`))
     || q.match(new RegExp(`^(add|take) ${amount} (?:to|off|from) (?:it|its (?:duration|length))$`))
     || q.match(new RegExp(`^make (?:it )?${amount} (longer|shorter)$`));
