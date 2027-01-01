@@ -1842,6 +1842,81 @@ function assert(value,message){
       `${direction} ${adjacency}: planned once, and in order (${JSON.stringify(days)})`);
   }
 
+  // ══════════════════════════════════════════════════════════════════════
+  // M. Required partners on opposite sides of the day. "After Gym" and
+  // "before Visit" cannot both hold once Gym is evening-only: no slot meets
+  // both, the exact model had no solution and both engines dropped the item.
+  // ══════════════════════════════════════════════════════════════════════
+  console.log('\n[M] either/or partners that cannot both be met');
+  {
+    const split = await page.evaluate(async useExact=>{
+      const RealDate = Date;
+      const base = new RealDate(2026,7,7).getTime();   // a Friday
+      const minute = n=>base + n * 60000;
+      const out = {};
+      try{
+        for(const [name,clock,work] of [
+          ['midday',11 * 60 + 36,false],['midday with protected work',11 * 60 + 36,true],
+          ['visit over',15 * 60,false]
+        ]){
+          const now = minute(clock);
+          globalThis.Date = class extends RealDate{
+            constructor(...args){ super(...(args.length ? args : [now])); }
+            static now(){ return now; }
+          };
+          localStorage.removeItem('tings_v2');
+          localStorage.removeItem('tings_order_constraints_v1');
+          const settings = {...loadSortSettings(),agendaOptimizer:true,
+            availabilityMinutes:Array(7).fill(1440),availabilityOverrides:{},
+            locations:[],travel:{},blockedTimes:[{label:'Sleep',days:[],start:0,end:420}]};
+          const ago = n=>base - n * 86400000 + 43200000;
+          const data = normalize([
+            {hid:'wash',name:'Wash',type:'keepup',target:2,earlyWindowDays:3,logs:[ago(2)],durationMinutes:10,priority:2,
+              scheduleLinks:[
+                {anchorHid:'gym',direction:'after',adjacency:'direct',requireSameDay:true},
+                {anchorHid:'visit',direction:'before',adjacency:'sometime',requireSameDay:true}
+              ]},
+            {hid:'gym',name:'Gym',type:'keepup',target:3,logs:[ago(7)],durationMinutes:45,priority:1,
+              allowedTimeStart:17 * 60,allowedTimeEnd:23 * 60},
+            {hid:'visit',name:'Visit',type:'keepup',target:7,logs:[ago(7)],durationMinutes:20,priority:0,
+              allowedWeekdays:[5],allowedTimeStart:12 * 60 + 15,allowedTimeEnd:13 * 60},
+            {hid:'nails',name:'Nails',type:'keepup',target:11,logs:[ago(20)],durationMinutes:10,priority:4,
+              scheduleLinks:[{anchorHid:'wash',direction:'after',adjacency:'direct',requireSameDay:false}]},
+            {hid:'call',name:'Call',type:'keepup',target:2,logs:[ago(5)],durationMinutes:30,priority:2},
+            ...(work ? [{hid:'work',name:'Work',type:'keepup',target:1,logs:[ago(1)],breakable:true,
+              durationMinutes:480,minChunkMinutes:30,priority:0,allowedTimeStart:9 * 60,allowedTimeEnd:20 * 60}] : [])
+          ]);
+          save(data);
+          const rows = week=>(week.days[0].timeline || []).filter(r=>r.kind === 'fill')
+            .map(r=>({hid:r.h.hid,start:Math.round((r.start - base) / 60000),end:Math.round((r.end - base) / 60000)}));
+          out[name] = {fast:rows(buildWeekAgenda(load(),settings,7,{skipDropAnnotation:true}))};
+          if(useExact){
+            const week = await buildWeekAgendaAsync(load(),settings,7,{skipDropAnnotation:true});
+            out[name].exact = rows(week);
+            out[name].status = week.plannerDiagnostics?.daySolves?.find(s=>s.phase === 'fixed-pack')?.status;
+          }
+        }
+      }finally{ globalThis.Date = RealDate; }
+      return out;
+    },!FAST_ONLY);
+    for(const [name,result] of Object.entries(split)){
+      for(const engine of ['fast','exact']){
+        const rows = result[engine];
+        if(!rows)continue;
+        const at = hid=>rows.find(r=>r.hid === hid);
+        const wash = at('wash'),gym = at('gym'),visit = at('visit');
+        const text = JSON.stringify(rows);
+        assert(wash && gym,`${engine}, ${name}: the linked item and the evening partner are both planned (${text})`);
+        assert(wash && ((visit && wash.end <= visit.start) || (gym && wash.start === gym.end)),
+          `${engine}, ${name}: one side of the link is honored`);
+        if(name === 'midday' || (engine === 'exact' && name !== 'visit over')){
+          assert(wash && visit && wash.end <= visit.start,`${engine}, ${name}: the earlier chance is used first`);
+        }
+      }
+      if(result.status)assert(result.status === 'optimal',`${name}: the exact plan has a solution (${result.status})`);
+    }
+  }
+
   assert(errors.length === 0,'no page errors' + (errors.length ? ': ' + errors.join('; ') : ''));
   await browser.close();
   console.log(`\n${pass} passed, ${fail} failed`);
