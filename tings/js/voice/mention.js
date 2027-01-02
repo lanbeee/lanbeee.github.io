@@ -2,7 +2,7 @@
 // "dentist takes an hour", "lunch with Omar is cancelled", "paid rent",
 // "gym every other day". Each one is rewritten as an edit of "it", so the same
 // editor as everywhere else decides what it means.
-import {dayPart, matchSpoken, phrases, plainWords, readWhen, tidy} from './words.js';
+import {dayPart, matchSpoken, phrases, plainWords, readWhen, spokenDay, tidy} from './words.js';
 import {preferOpen, speakable} from './answers.js';
 
 const DAY='(?:today|tonight|tomorrow|yesterday|\\d+ days ago|this (?:morning|afternoon|evening|week)|last night|(?:on |this |next |last )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)';
@@ -75,7 +75,7 @@ function said(rest,now){
   if(hit=is(text,'(?:is|are|starts?|begins?|will be|should be|needs to be|has to be|is going to be|\'s)(?: now)? (?:on |at |set for )?(.+)') || is(text,'now (?:on |at |is )?(.+)'))return readWhen(hit[1],now) || /^\d/.test(hit[1]) && readWhen('at '+hit[1],now) ? {words:'move it to '+hit[1]} : null;
   // "Dentist on Tuesday" could be the saved one or another one.
   const bare=text.replace(/^on /i,'');
-  return readWhen(bare,now) ? {words:/^at /i.test(bare) ? 'move it '+bare : 'move it to '+bare,bare:true} : null;
+  return readWhen(bare,now) || spokenDay(bare,now) ? {words:/^at /i.test(bare) ? 'move it '+bare : 'move it to '+bare,bare:true} : null;
 }
 
 // Words that report something finished. Any other past verb ("skipped",

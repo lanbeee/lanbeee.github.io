@@ -173,6 +173,7 @@ export const dayLife=text=>text.replace(/\b(?:today|tomorrow|(?:mon|tues|wednes|
 export const PARTS={morning:[360,720],afternoon:[720,1020],evening:[1020,1320],night:[1200,1440]};
 
 // Keep the capital letters of a title. Only spacing and "5 p.m." change.
+const LONG_DAY={mon:'Monday',tue:'Tuesday',wed:'Wednesday',thu:'Thursday',fri:'Friday',sat:'Saturday',sun:'Sunday'};
 export function tidy(text){
   return String(text || '').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"')
     // Typed in a hurry
@@ -195,6 +196,8 @@ export function tidy(text){
     // "7 in the evening"
     .replace(/\b(\d{1,2}(?::\d\d)?)(?: o'?clock)? (?:in the (morning|afternoon|evening)|at (night))\b/gi,(all,at,part,night)=>{const hour=parseInt(at,10);return hour<1 || hour>12 || night && (hour<6 || hour===12) || /evening/i.test(part || '') && (hour<4 || hour===12) ? all : at+(/morning/i.test(part || '') ? ' am' : ' pm');})
     .replace(/ (to|until|till) the weekend$/i,' $1 this weekend')
+    // "Gym mon wed fri", "dentist thu at 3". "Sat" and "sun" are also words.
+    .replace(/(?<![\w'-])(mon|tue|tues|thu|thur|thurs|fri)(?=$|[ ,])/gi,(all,day)=>LONG_DAY[day.slice(0,3).toLowerCase()]).replace(/\b((?:mon|tues|thurs|fri|satur|sun|wednes)day(?:,| and|, and| to| or)?|on|every|each|next|this|by|until|till|due|from|last|to|for) (wed|sat|sun)(?=$|,| (?:and|or|to|at|from|in|morning|afternoon|evening|night|noon|midnight|\d|wed|sat|sun|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)/gi,(all,lead,day)=>lead+' '+LONG_DAY[day.toLowerCase()]).replace(/^(?!(?:i|we|he|she|they|you|who|it|and) )(\S+(?: \S+){0,7}) (?<!\b(?:i|we|he|she|they|you|who|it|the|a|my|in|cat|dog|baby) )(wed|sat|sun)(?= (?:at )?(?:noon|midnight|\d{1,2}(?::\d\d)?(?: ?[ap]m)?)$)/i,(all,lead,day)=>lead+' '+LONG_DAY[day.toLowerCase()])
     // "Next week Tuesday" and "Tuesday of next week" are "Tuesday next week".
     .replace(/\bnext week(?:,| on)? ((?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/gi,'$1 next week').replace(/\b((?:mon|tues|wednes|thurs|fri|satur|sun)day) (?:of|in) next week\b/gi,'$1 next week')
     // Spoken lists have no commas: "Monday Wednesday and Friday".

@@ -3,14 +3,17 @@
 // ranks them when it is on the device. Without it the day that was said decides.
 import {plainDays, readScope, sayHours} from './scope.js';
 import {sayDay} from './words.js';
-import {clearlyNew} from './create.js';
+import {clearlyNew, oddName} from './create.js';
 
 // Somebody talking to somebody else in the room, or thinking aloud. There is
 // nothing in it to offer. `name` is what would have been added.
 const ROOM=/\b(?:you're|your|you guys|honey|babe|sweetie|hold on|hang on|watch out|leaving|(?:we're|we are) (?:going|late|ready|leaving|almost|here|home)|let's go|come (?:on|here)|be right (?:there|back)|one (?:sec|second|moment)|(?:can|could|did|do|will|would|have|are|were) you|i love you|see you|thank you|sorry|excuse me|wow|lol|haha|oh my|what the)\b/i;
 export const saysNothing=(text,name=text)=>ROOM.test(name) && !/^(?:add|create|new|remind|schedule|move|delete|mark|set) /i.test(text) || /^(?:add|create|remind me to) (?:u+h+ |u+m+ )?(?:wait|hold on|hang on|never ?mind|no)\b/i.test(text) || text.split(' ').length>26;
+// "Car MOT", "new batteries for the smoke alarm": the name of something to get or do.
+const THING=/^(?!(?:nah|bro|oh|same|push|pull|keep|put|skip|got|first|last|more|less|another|other|just|only|again|later|now|then|any|all|every|each|some|too|so|very|really|best|bad|good|great|nice|like|please|stop|start|make|set|change|find|search|give|use|try|repeat|undo|redo|sort|filter|star|top|split|back|open|close|snooze|forget|finished|play|blah|bla|nothing|something|anything|everything|whatever|hello|hi|hey|next|quiet|dark|light|one|two|three)\b)[\p{L}\p{N}][\p{L}\p{N}'’&.-]*(?: [\p{L}\p{N}'’&.-]+(?: [\p{L}\p{N}'’&.-]+)?)$/iu;
+const NO_THING=/\b(?:the|a|an|it|that|this|them|my|your|our|his|her|i|you|we|he|she|they|is|are|was|were|be|said|says|looks?|took|smells?|about|to|in|on|at|of|with|by|from|off|out|up|and|or|but|mode|list|normal|everything|anything|nothing|something|thing|things|stuff|please|later|though|now|not|no|yes)\b/i;
 // Worth a button as something new: it reads like an errand or an appointment.
-export const worthAdding=(text,name)=>!/^(?:clear (?:my|the) (?:day|schedule|calendar|week|weekend|morning|afternoon|evening)|play|navigate|(?:open|close)(?= (?:it|this|that|up|everything|all)\b|$)|turn|what|where|when|who|why|how|is|are|do(?= (?:i|we|you|they|it|that|this|not|nothing)\b)|does|did|am|no|yes|yeah|okay|i|we|he|she|they|it|it's|that|that's|this|thanks|maybe|check off|mark|move|skip|delete|hide|tell|show|read me)\b/i.test(name) && (clearlyNew(name) || / due (?:on |by |next |this )?(?:\w+day|today|tomorrow|the \d|[a-z]+ \d)/i.test(text) || /^make (?!it\b|this\b|that\b|them\b|the (?:text|font|screen)\b|sure\b|me\b).+/i.test(name) || /^(?:open|close|shut) (?:an?|the|my) (?!maps?\b)\w{3,}/i.test(name));
+export const worthAdding=(text,name)=>!/^(?:clear (?:my|the) (?:day|schedule|calendar|week|weekend|morning|afternoon|evening)|play|navigate|(?:open|close)(?= (?:it|this|that|up|everything|all)\b|$)|turn|what|where|when|who|why|how|is|are|do(?= (?:i|we|you|they|it|that|this|not|nothing)\b)|does|did|am|no|yes|yeah|okay|i|we|he|she|they|it|it's|that|that's|this|thanks|maybe|check off|mark|move|skip|delete|hide|tell|show|read me)\b/i.test(name) && (clearlyNew(name) || / due (?:on |by |next |this )?(?:\w+day|today|tomorrow|the \d|[a-z]+ \d)/i.test(text) || /^make (?!it\b|this\b|that\b|them\b|the (?:text|font|screen)\b|sure\b|me\b).+/i.test(name) || /^(?:open|close|shut) (?:an?|the|my) (?!maps?\b)\w{3,}/i.test(name) || text.split(' ').length<8 && THING.test(name) && !NO_THING.test(name) && !oddName(name));
 
 // How people ask each question Tings can answer. "other" is what it cannot.
 const KNOWN={

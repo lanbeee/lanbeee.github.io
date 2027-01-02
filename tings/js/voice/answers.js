@@ -701,6 +701,8 @@ function within(row,from,to,label,duration){
   return 'You have '+sayLength(free)+' free '+label+(spans?': '+spans:'')+'.';
 }
 
+// "Am I busy at 3?" wants a yes when there is something.
+export const whenBusy=say=>/^No, you’re busy/.test(say) ? say.replace('No, ','Yes, ') : say.replace(/^Yes, (?=you’re free|you have )/,'No, ').replace(/^You’re (completely )?free/,'No, you’re $1free').replace(/^You’re busy/,'Yes, you’re busy').replace(/^You have no free time/,'Yes, you have no free time');
 function yesNo(from,to,week,context,minutes){
   const now=context.now, day=week.find(row=>from>=row.day.dayBase && from<stampIn(row.day,1440));
   if(!day)return NEXT_SIX;
@@ -717,7 +719,7 @@ function yesNo(from,to,week,context,minutes){
   const label=clock(start)+' to '+clock(end)+' '+dayLabel(day.day.dayBase,now);
   const open=minutesIn(clip(gaps,from,to)), total=Math.round((to-from)/60000);
   if(open>=total)return 'Yes, you’re free from '+label+'.';
-  if(!open)return 'You’re busy from '+label+'.';
+  if(!open)return 'No, you’re busy from '+label+'.';
   return 'Only '+sayLength(open)+' '+(open===1 || open===60?'is':'are')+' free from '+label+'.';
 }
 
