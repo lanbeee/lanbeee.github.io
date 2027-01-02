@@ -137,6 +137,7 @@ function homeSelectEnter(initialHid){
   homeSelectedHids = new Set();
   if(item && item.hid)homeSelectedHids.add(item.hid);
   syncHomeSelectDom();
+  syncBrowserBack();
   return true;
 }
 
@@ -146,6 +147,7 @@ function homeSelectExit(){
   homeSelectMode = false;
   homeSelectedHids = new Set();
   syncHomeSelectDom();
+  syncBrowserBack();
 }
 
 function homeSelectToggle(hid){

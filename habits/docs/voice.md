@@ -263,8 +263,16 @@ every day anyway. "Everything I missed" works as a filter in `pick.js`.
 - Below the answer is what can be tapped next: the answers to a question, Undo
   after a change, or a few suggestions. These never scroll off the panel, and an
   open question stays after a silence.
-- Escape and the phone's Back button close one thing at a time: the panel, then the
-  selection, then an open sheet, then the search (`appBackPlan()` in `shell-ui.js`).
+- One assistant on one page. A page the assistant opened belongs to the conversation, so
+  the panel stays and the page's own "Ask assistant" is hidden. A page opened by hand, a
+  text field outside the panel, voice typing on a page or the tour closes the panel
+  (`pageOpens()` and `byHand()` in `panel.js`). A forgiving tap is replayed without a
+  trusted event, so it goes through `replayTap()` in `tap.js`. When the app goes to the
+  background, the microphone stops and the panel stays.
+- Escape, the phone's Back button and a swipe from the left edge undo the last thing
+  first: a page that came after the panel, then the panel, then the selection, then an
+  open sheet, then the search (`appBackPlan()` in `shell-ui.js`). When a page is closed by
+  hand, the panel asks again and no longer talks about that page.
 - The list scrolls to the locked card, and again when a change moves it. Touching
   the list stops that.
 - On a phone on its side the panel sits beside the list. Check 320 px, 667 × 375

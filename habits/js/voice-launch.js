@@ -18,6 +18,9 @@
   window.tingsVoice = {
     open,
     close:()=>panel?.closeVoice(),
+    // Told by openSheet and closeSheet.
+    pageOpens:()=>panel?.pageOpens(),
+    pageCloses:()=>panel?.pageCloses(),
     active:()=>Boolean(panel?.voiceOpen()),
     // True when the tap was used to select the item.
     tap(hid){

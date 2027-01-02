@@ -194,18 +194,27 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       await page.waitForFunction(()=>!$('settings-sheet').classList.contains('open') && !appBackHistoryCleaning);
       assert.ok(await page.locator('#detail-sheet.open').count(), 'left edge dismisses only top page');
       await edgeSettled();
+      // What was closed stays closed: the right edge does nothing, also with a
+      // page that the Forward button of a browser would still open.
+      assert.ok(await page.evaluate(()=>browserNavigationIndex < browserNavigationEntries.length - 1));
       mid = await swipeEdge({edge:'right', target:'#detail-sheet .detail-page', release:false});
-      assert.equal(mid.hint, true, 'right edge previews Forward');
-      assert.equal(mid.transform, '', 'Forward leaves current page in place');
+      assert.deepEqual([mid.hint,mid.transform], [false,''], 'right edge offers nothing');
       await swipeEdge({edge:'right', release:'end'});
-      await page.waitForFunction(()=>$('settings-sheet').classList.contains('open'));
-      assert.ok(await page.locator('#detail-sheet.open').count(), 'Forward restores Settings above habit');
-      await swipeEdge({target:'#settings-sheet .settings-stack'});
-      await page.waitForFunction(()=>!$('settings-sheet').classList.contains('open') && !appBackHistoryCleaning);
-      await edgeSettled();
+      await page.waitForTimeout(300);
+      assert.deepEqual(await page.evaluate(()=>browserOpenPages().map(p=>p.id)), ['detail-sheet'], 'right edge does not open Settings again');
       await swipeEdge({target:'#detail-sheet .detail-page'});
-      await page.waitForFunction(()=>!$('detail-sheet').classList.contains('open'));
+      await page.waitForFunction(()=>!$('detail-sheet').classList.contains('open') && !appBackHistoryCleaning);
       await edgeSettled();
+
+      // A drawer came from below and leaves that way: it does not slide aside.
+      await page.evaluate(()=>openSheet('day-capacity-sheet'));
+      await page.waitForFunction(()=>!document.querySelector('.sheet-entering'));
+      mid = await swipeEdge({target:'#day-capacity-sheet .sheet', release:false});
+      assert.deepEqual([mid.hint,mid.dragging,mid.transform], [true,false,''], 'a drawer stays in place under the finger');
+      await swipeEdge({release:'end'});
+      assert.ok(await page.locator('#day-capacity-sheet.sheet-exiting').count(), 'the drawer drops');
+      await page.waitForFunction(()=>!$('day-capacity-sheet').matches('.open,.sheet-exiting') && !appBackHistoryCleaning);
+      assert.equal(await page.evaluate(()=>Boolean(history.state?.tingsSheetBack)), false, 'and takes its history entry along');
 
       await page.evaluate(()=>openDetail(0));
       await page.locator('#detail-name').click();
@@ -458,10 +467,47 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
       await goForward();assert.deepEqual(await stack(),['detail-sheet']);
       await home();
 
-      await page.evaluate(()=>openDetail(0));
+      // Search, picking items and the voice panel close with Back too. Each has an
+      // entry of its own, so Back never leaves Tings while one of them is open.
+      await page.evaluate(h=>{save(Array.from({length:30},(_,i)=>({...h,hid:'row-'+i,name:'Row '+i})));render();},baseHabit({}));
+      await page.waitForFunction(()=>window.tingsVoice && document.querySelectorAll('#list .ting-card').length > 10);
+      const layers = [
+        ['search',()=>setSearchOpen(true,{focus:false}),()=>isSearchOpen()],
+        ['home-select',()=>homeSelectEnter('row-1'),()=>homeSelectActive()],
+        ['voice',()=>tingsVoice.open({mic:false}),()=>tingsVoice.active()]
+      ];
+      const base = await page.evaluate(()=>browserNavigationIndex);
+      for(const [id,open,isOpen] of layers){
+        await page.evaluate(open);
+        await page.waitForFunction(isOpen);await settled();
+        assert.deepEqual(await stack(),[id]);
+        await page.evaluate(()=>window.scrollTo({top:500,behavior:'instant'}));
+        await goBack();
+        assert.deepEqual(await stack(),[],'Back closes '+id);
+        assert.equal(await page.evaluate(()=>browserNavigationIndex),base,id+' needs one Back');
+        await page.waitForTimeout(100);
+        assert.ok(Math.abs(await page.evaluate(()=>scrollY) - 500) < 60,'the list stays where it was after '+id);
+        // Forward has nothing to open.
+        await goForward();await settled();
+        assert.deepEqual(await stack(),[]);
+        assert.equal(await page.evaluate(()=>browserNavigationIndex),base);
+        await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+      }
+      assert.equal(await page.evaluate(()=>history.scrollRestoration),'auto');
+      // A page that follows a closed layer takes its place, so one Back is enough.
+      await page.evaluate(()=>tingsVoice.open({mic:false}));
+      await page.waitForFunction(()=>tingsVoice.active());await settled();
+      await page.evaluate(()=>openSheet('home-filter-sheet'));await settled();
+      assert.deepEqual(await stack(),['home-filter-sheet'],'the voice panel steps aside');
       await goBack();
-      await page.evaluate(()=>openSheet('settings-sheet'));
-      assert.equal(await page.evaluate(()=>edgeNavigationPlan(-1)),null);
+      assert.deepEqual(await stack(),[]);
+      assert.equal(await page.evaluate(()=>browserNavigationIndex),base);
+      // So does an item that was searched for: opening it ends the search.
+      await page.evaluate(()=>setSearchOpen(true,{focus:false}));await settled();
+      await page.evaluate(()=>openDetail(1));await settled();
+      assert.deepEqual(await stack(),['detail-sheet']);
+      await goBack();assert.deepEqual(await stack(),[]);
+      assert.equal(await page.evaluate(()=>browserNavigationIndex),base);
       await home();
 
       assert.deepEqual(errors,[]);
@@ -517,14 +563,70 @@ const BASE = process.env.HABITS_URL || 'http://127.0.0.1:4181/';
         return {owns:browserOwnsEdgeNavigation(),results};
       });
       assert.equal(observed.owns,true,'iPhone WebKit owns edge swipe navigation');
-      assert.deepEqual(observed.results,[
-        {start:false,moves:[false,false,false,false],dragging:false,transform:''},
-        {start:false,moves:[false,false,false,false],dragging:false,transform:''}
-      ]);
+      assert.deepEqual(observed.results[0],{start:false,moves:[false,false,false,false],dragging:false,transform:''},'the system slides a whole page away');
       await page.goBack();await settled();
       assert.deepEqual(await stack(),[]);
       await page.goForward();await settled();
       assert.deepEqual(await stack(),['detail-sheet']);
+      await page.goBack();await settled();
+
+      // One finger that starts at the edge. What is prevented never reaches the system.
+      const finger = (x,path,target='body')=>page.evaluate(({x,path,target})=>{
+        const node = document.querySelector(target), from = x < 0 ? innerWidth + x : x;
+        const fire = (type,at)=>{
+          const touch = {identifier:9,clientX:at[0],clientY:at[1],target:node};
+          const event = new Event(type,{bubbles:true,cancelable:true});
+          Object.assign(event,{touches:type === 'touchend' ? [] : [touch],changedTouches:[touch]});
+          node.dispatchEvent(event);
+          return event.defaultPrevented;
+        };
+        fire('touchstart',[from,300]);
+        const held = path.map(([dx,dy])=>fire('touchmove',[from + dx,300 + dy]));
+        fire('touchend',[from + path.at(-1)[0],300 + path.at(-1)[1]]);
+        return held;
+      },{x,path,target});
+      const inward = [[-3,0],[-40,2],[-200,4]], outward = inward.map(([x,y])=>[-x,y]), down = [[-1,4],[-2,60],[-60,160]];
+      assert.ok(await page.evaluate(()=>browserNavigationIndex < browserNavigationEntries.length - 1),'a closed page is still in the history');
+      assert.deepEqual(await finger(-6,inward),[true,true,true],'a swipe from the right is stopped from its first movement');
+      assert.deepEqual(await finger(-6,down),[false,false,false],'scrolling along the edge is left alone');
+      assert.deepEqual(await finger(-60,inward),[false,false,false],'and so is everything beside the edge');
+      // After a reload Tings starts a new history, but the phone still has the old one.
+      await page.reload();
+      await page.waitForFunction(()=>window.tingsVoice && typeof browserOpenPages === 'function');
+      // A reload breaks off what the old page was still fetching.
+      assert.deepEqual(errors.splice(0).filter(message=>message !== 'Load failed'),[]);
+      await page.evaluate(h=>{save([h]);render();},baseHabit({hid:'wk-nav-a',name:'First habit'}));
+      assert.equal(await page.evaluate(()=>browserNavigationEntries.length),1);
+      assert.deepEqual(await finger(-6,inward),[true,true,true],'nor can it lead to a page from before the reload');
+      assert.deepEqual(await finger(6,outward),[false,false,false],'a browser tab may go back to another website');
+      await page.evaluate(()=>{window.isStandalonePwa = ()=>true;});
+      assert.deepEqual(await finger(6,outward),[true,true,true],'an app on the home screen has nothing before its list');
+
+      // A drawer, and what lies on a page, is closed by Tings itself.
+      await page.evaluate(()=>openSheet('day-capacity-sheet'));
+      assert.deepEqual(await finger(6,outward,'#day-capacity-sheet .sheet'),[true,true,true]);
+      await page.waitForFunction(()=>!$('day-capacity-sheet').classList.contains('open') && !appBackHistoryCleaning);
+      await page.evaluate(()=>openDetail(0));await settled();
+      await page.waitForFunction(()=>!document.querySelector('.sheet-entering'));
+      await page.evaluate(()=>setDetailSearchOpen(true));
+      await page.waitForTimeout(300);
+      assert.deepEqual(await finger(6,outward,'#detail-search-input'),[true,true,true],'also from a field at the edge');
+      await page.waitForFunction(()=>$('detail-search-panel').hidden);
+      assert.deepEqual(await stack(),['detail-sheet'],'only the search is closed');
+      // The pages of an item still turn from the very edge.
+      await page.evaluate(()=>openSheet('settings-sheet'));await settled();
+      await page.evaluate(()=>handleAppBack());await settled();
+      await page.waitForFunction(()=>!document.querySelector('.sheet-entering,.sheet-exiting'));
+      assert.deepEqual(await finger(-6,inward,'#detail-sheet .detail-page'),[true,true,true]);
+      await page.waitForFunction(()=>document.querySelector('.detail-pager').scrollLeft > innerWidth * .8);
+      assert.deepEqual(await stack(),['detail-sheet']);
+      await page.evaluate(()=>handleAppBack());await settled();
+      // Layers have no entry here: an iPhone has no Back button that would need one.
+      const entries = await page.evaluate(()=>history.length);
+      await page.evaluate(()=>setSearchOpen(true,{focus:false}));await settled();
+      assert.equal(await page.evaluate(()=>history.length),entries);
+      assert.deepEqual(await finger(6,outward),[true,true,true]);
+      await page.waitForFunction(()=>!isSearchOpen());
       assert.deepEqual(errors,[]);
       console.log('PASS iPhone WebKit navigation: iOS edge ownership and Back/Forward replay');
     }finally{await browser.close();}

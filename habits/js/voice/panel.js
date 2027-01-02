@@ -60,6 +60,12 @@ function build(){
     closeVoice();
   });
   input.addEventListener('focus',hush);
+  // Somebody who types on a page is done talking, and the keyboard needs the room.
+  document.addEventListener('focusin',({target})=>{
+    if(opened && !working && !root.contains(target) && target.matches('input:not([type=checkbox],[type=radio],[type=range],[type=button]),textarea,select,[contenteditable="true"]'))closeVoice({refocus:false});
+  });
+  // Nobody is listened to behind another app or a locked screen.
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)hush();});
   // Scrolling or tapping the list ends the follow-up after a change.
   for(const type of ['pointerdown','wheel'])document.addEventListener(type,()=>{followUntil=0;},{capture:true,passive:true});
   document.body.append(root);
@@ -266,7 +272,7 @@ async function hear(text,{others=[],spoken=false,tapped=false,label=text}={}){
   if(mine!==serial || !opened)return;
   // The closest things to tap are still a guess.
   if(unsure && reply.choices?.length && !reply.changed)reply={...reply,missed:true};
-  const next=loaded && !reply.close && (spoken || tapped && voiced) && canContinue();
+  const next=loaded && !reply.close && (spoken || tapped && voiced) && canContinue() && !document.hidden;
   working=false;
   if(!next)drawMic('idle');
   show(reply);
@@ -348,8 +354,11 @@ function typing(on){
 
 export function openVoice({hids=[],mic=true,from}={}){
   if(!ui)build();
+  // The button in the app bar stays in reach. It then works like Talk.
+  if(opened && !hids.length){toggleMic();return;}
   returnTo=from || document.activeElement;
   leave();
+  if(typeof detailVoiceCancel==='function')detailVoiceCancel();
   ui.root.hidden=false;
   document.body.classList.add('voice-open');
   ui.root.classList.toggle('no-mic',!canListen());
@@ -357,6 +366,8 @@ export function openVoice({hids=[],mic=true,from}={}){
   drawMic('idle');
   show({say:hids.length ? 'What should I change?' : 'Ask for one simple thing at a time.',ask:true});
   opened=true;
+  ui.root.dataset.backSequence=nextBackSequence();
+  syncBrowserBack();
   measure();
   markPicked();
   move(ui.root,[{opacity:0,translate:'0 28px'},{opacity:1,translate:'0 0'}],260);
@@ -374,10 +385,11 @@ export function openVoice({hids=[],mic=true,from}={}){
     reveal();
   });
 }
-export function closeVoice(){
+export function closeVoice({refocus=true}={}){
   if(!opened)return;
   serial++;
   opened=working=false;
+  syncBrowserBack();
   stopListening(true);
   followUntil=0;
   stopGlide();
@@ -388,8 +400,8 @@ export function closeVoice(){
   app?.stopEngine();
   markPicked();
   // The button that opened it may be gone, such as the one in the selection bar.
-  const back=[returnTo,...['open-voice','bar-open-voice'].map(id=>document.getElementById(id))].find(node=>node?.isConnected && node.offsetWidth && node!==document.body);
-  back?.focus({preventScroll:true});
+  const back=refocus && [returnTo,...['open-voice','bar-open-voice'].map(id=>document.getElementById(id))].find(node=>node?.isConnected && node.offsetWidth && node!==document.body);
+  if(back)back.focus({preventScroll:true});
   // It is closed from here on. What is left on the screen only fades away.
   ui.root.inert=true;
   const mine=leaving=move(ui.root,[{opacity:1,translate:'0 0'},{opacity:0,translate:'0 28px'}],180);
@@ -408,6 +420,21 @@ function leave(){
   ui.input.value='';
 }
 export const voiceOpen=()=>opened;
+// One assistant on one page. What the assistant opens is part of the conversation, so
+// the panel stays. Whoever opens a page by hand has moved on, and the panel would only
+// lie on it: on an item it stood next to that page's own “Ask assistant”.
+const byHand=()=>{
+  if(tapReplaying)return true;
+  const event=window.event;
+  // The assistant presses buttons too, and those are not trusted.
+  return Boolean(event?.isTrusted && /^(?:click|pointerup|touchend|keydown)$/.test(event.type) && !ui.root.contains(event.target));
+};
+export function pageOpens(){if(opened && (!working || byHand()))closeVoice({refocus:false});}
+// The page it talked about was closed by hand, so its “Back” and “Next day” are old.
+export function pageCloses(){
+  if(!opened || working || !shown?.quiet || ui.root.classList.contains('is-hearing'))return;
+  show({say:talk.locked().length ? 'What should I change?' : 'What else?',ask:true});
+}
 // A tapped card locks or unlocks that item.
 export function pick(hid){
   if(!talk){void ready().then(ok=>{if(ok && voiceOpen())pick(hid);});return;}

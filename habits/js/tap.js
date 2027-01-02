@@ -16,6 +16,14 @@ const TAP_PAN_IGNORE_MS = 500;
 const TAP_GHOST_CLICK_MS = 400;
 const TAP_GHOST_CLICK_PX = 28;
 
+// True while a finger's tap is being replayed by the app. The replay has no trusted
+// event, and the voice panel must still know that a person opened the page.
+let tapReplaying = false;
+function replayTap(run){
+  tapReplaying = true;
+  try{run();}finally{tapReplaying = false;}
+}
+
 // When a touch tap activates immediately on pointerup, Chromium still
 // synthesizes a trailing click ~15 ms later at the same coordinates. If the
 // tap opened a new full-screen sheet, that ghost click would land on a control
@@ -125,7 +133,7 @@ function bindTap(el, activate, opts){
     activate(event);
   }
   function fireRecoveredTap(tap,x = tap.x,y = tap.y){
-    fire({target:tap.target,type:'click',clientX:x,clientY:y,preventDefault(){},stopPropagation(){}},tap.tapId);
+    replayTap(()=>fire({target:tap.target,type:'click',clientX:x,clientY:y,preventDefault(){},stopPropagation(){}},tap.tapId));
   }
   function recover(tap){
     recovery = tap;

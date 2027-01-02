@@ -102,6 +102,7 @@ function unmountPane() {
   delete pane.dataset.activeSheet;
   document.body.classList.remove('pane-active');
   syncBrowserBack();
+  window.tingsVoice?.pageCloses();
 }
 
 // PURE: calendar date without relative words, e.g. "Thu, Dec 31"
@@ -1192,13 +1193,21 @@ function ensureSheetExit(id){
 
 // System Back reuses the visible screen's dismissal control, including its
 // cleanup/return behavior. Android invokes this through MainActivity. The
-// browser back button and trackpad swipe pop the history entry below. Touch
-// bezels use browser history on iOS; other touch browsers use the fallback
-// handler. A browser-owned traversal aborts any fallback drag first.
+// browser back button and trackpad swipe pop the history entry below.
+//
+// A finger from the left edge goes back. On iOS the system slides a whole page
+// away; a drawer, and anything that lies on a page, is closed here instead,
+// because that slide would show a page that is not the one underneath. Other
+// touch browsers use this handler for all of it.
+// A finger from the right edge does nothing: what somebody closed stays closed.
 let sheetOpenSequence = 0;
+function nextBackSequence(){ return String(++sheetOpenSequence); }
 const EDGE_BACK_ZONE = 28;
+// The system listens to the outermost points only. Cards start right beside them.
+const IOS_EDGE_ZONE = 20;
 const EDGE_BACK_SLOP = 8;
-const EDGE_BACK_IGNORE = 'button, a, input, textarea, select, [role="slider"], [contenteditable="true"], .leaflet-container, .free-day-track, .free-day-chips';
+const EDGE_DRAG_OWNERS = 'input[type="range"], [role="slider"], .leaflet-container, .free-day-track, .free-day-chips';
+const EDGE_BACK_IGNORE = 'button, a, input, textarea, select, [contenteditable="true"], ' + EDGE_DRAG_OWNERS;
 
 function edgeBackSurface(id){
   const pane = getPane();
@@ -1208,12 +1217,14 @@ function edgeBackSurface(id){
 }
 
 // What one Back press dismisses. `surface` is the sheet that should track the
-// finger; inner overlays (picker, menu, in-sheet search, a day-log step) leave
-// it null so the page underneath stays put.
+// finger; drawers and inner overlays (picker, menu, in-sheet search, a day-log
+// step) leave it null so the page underneath stays put. `entry` says whether it
+// has a browser history entry of its own.
 function appBackPlan(){
   const visible = button=>button && !button.disabled && button.getClientRects().length > 0;
   const click = button=>()=>{if(!visible(button))return false; button.click(); return true;};
-  const plan = (signature, run, surface)=>({signature, run, surface:surface || null});
+  const plan = (signature, run, surface, entry)=>({signature, run, surface:surface || null, entry:Boolean(entry)});
+  const page = (signature, run, id)=>plan(signature, run, isBottomSheet(id) && !paneTierActive() ? null : edgeBackSurface(id), true);
   if($('time-step-picker')?.classList.contains('open')){
     return plan('time-picker', click($('time-step-picker-done')));
   }
@@ -1226,8 +1237,12 @@ function appBackPlan(){
     // Reuse the tour's two-tap end control on its first screen too.
     return plan('coach', click(document.querySelector('[data-coach-skip]')));
   }
-  // The voice panel lies on top of the page it opened.
-  if(window.tingsVoice?.active())return plan('voice', ()=>{window.tingsVoice.close();return true;});
+  // The voice panel stays below the pages it opened: Back undoes the last thing first.
+  const panel = window.tingsVoice?.active() && $('voice-panel');
+  const newer = id=>Number($(id)?.dataset.backSequence || 0) > Number(panel.dataset.backSequence || 0);
+  if(panel && ![...document.querySelectorAll('.sheet-wrap.open')].some(wrap=>newer(wrap.id)) && !newer(getPane()?.dataset.activeSheet)){
+    return plan('voice', ()=>{window.tingsVoice.close();return true;}, null, browserLayerEntries());
+  }
   const sheets = [...document.querySelectorAll('.sheet-wrap.open')];
   sheets.sort((a,b)=>Number(getComputedStyle(b).zIndex || 0) - Number(getComputedStyle(a).zIndex || 0)
     || Number(b.dataset.backSequence || 0) - Number(a.dataset.backSequence || 0));
@@ -1251,7 +1266,7 @@ function appBackPlan(){
       if(detailEditActive())return plan('detail-edit', ()=>{restoreDetailTune();return true;});
       if(typeof detailVoiceActive === 'function' && detailVoiceActive())return plan('detail-voice', ()=>{detailVoiceCancel();return true;});
       if(getSheetInner('detail-sheet')?.classList.contains('detail-ask-on') && detailSummaryDraft())return plan('detail-draft', ()=>detailSummaryClearDraft());
-      return plan('detail:' + $(id)?.dataset.backSequence, ()=>{dismissDetail();return true;}, edgeBackSurface(id));
+      return page('detail:' + $(id)?.dataset.backSequence, ()=>{dismissDetail();return true;}, id);
     }
     if(id === 'snooze-sheet' && visible($('snooze-back')))return plan('snooze-step', click($('snooze-back')));
     if(id === 'day-logs-sheet' && visible($('day-logs-back')))return plan('day-logs-step', click($('day-logs-back')));
@@ -1260,7 +1275,7 @@ function appBackPlan(){
       if(visible($('backup-import-no')))return plan('settings-import', click($('backup-import-no')));
       if(visible($('calendar-pdf-cancel')))return plan('settings-pdf', click($('calendar-pdf-cancel')));
     }
-    return plan('sheet:' + id + ':' + $(id)?.dataset.backSequence, ()=>{
+    return page('sheet:' + id + ':' + $(id)?.dataset.backSequence, ()=>{
       ensureSheetExit(id);
       const exit = getSheetInner(id)?.querySelector('[data-sheet-dismissal]');
       if(visible(exit)){exit.click(); return true;}
@@ -1268,13 +1283,13 @@ function appBackPlan(){
       // contributed sheets dismissible too, without choosing a save action.
       closeSheet(id);
       return true;
-    }, edgeBackSurface(id));
+    }, id);
   }
   if(picking){
-    return plan('home-select', ()=>{homeSelectExit();return true;});
+    return plan('home-select', ()=>{homeSelectExit();return true;}, null, browserLayerEntries());
   }
   if(typeof isSearchOpen === 'function' && isSearchOpen()){
-    return plan('search', ()=>{closeSearch(); return true;});
+    return plan('search', ()=>{closeSearch(); return true;}, null, browserLayerEntries());
   }
   return null;
 }
@@ -1307,12 +1322,28 @@ function nativeOwnsBackStack(){
   return window.Capacitor?.isNativePlatform?.() && window.Capacitor.getPlatform?.() !== 'ios';
 }
 
+// The voice panel, picking items and search lie on Home without being pages. Each
+// has an entry, so that the Back button of a phone or a browser closes it instead
+// of leaving Tings. They are not opened again by Forward. An iPhone has no such
+// button, and its edge swipe closes them without an entry.
+function browserLayerEntries(){
+  return !nativeOwnsBackStack() && !browserOwnsEdgeNavigation();
+}
+function browserOpenLayers(){
+  if(!browserLayerEntries())return [];
+  return [
+    typeof isSearchOpen === 'function' && isSearchOpen() && 'search',
+    typeof homeSelectActive === 'function' && homeSelectActive() && 'home-select',
+    window.tingsVoice?.active() && 'voice'
+  ].filter(Boolean).map(id=>({id,key:id,layer:true}));
+}
+
 function browserOpenPages(){
   const wraps = [...document.querySelectorAll('.sheet-wrap.open')];
   const paneId = getPane()?.dataset.activeSheet;
   if(paneId && !wraps.some(wrap=>wrap.id === paneId))wraps.push($(paneId));
-  return wraps.sort((a,b)=>Number(a.dataset.backSequence || 0) - Number(b.dataset.backSequence || 0))
-    .map(wrap=>browserSheetPages.get(wrap.id) || {id:wrap.id,key:wrap.id,reopen:()=>openSheet(wrap.id)});
+  return browserOpenLayers().concat(wraps.sort((a,b)=>Number(a.dataset.backSequence || 0) - Number(b.dataset.backSequence || 0))
+    .map(wrap=>browserSheetPages.get(wrap.id) || {id:wrap.id,key:wrap.id,reopen:()=>openSheet(wrap.id)}));
 }
 
 function browserSamePages(a,b){
@@ -1418,10 +1449,15 @@ function syncBrowserBack(immediate = false,nextPages = null){
       history.go(prior - browserNavigationIndex);
       return;
     }
-    browserNavigationIndex++;
+    // A closed layer is nothing to come back to, so what follows takes its place.
+    const replace = current.some(page=>page.layer && !pages.some(open=>open.key === page.key));
+    if(!replace)browserNavigationIndex++;
     browserNavigationEntries.length = browserNavigationIndex;
     browserNavigationEntries.push(pages);
-    history.pushState({...history.state,tingsSheetBack:pages.length > 0,
+    // The list stays where it is when a layer closes. A browser would put it back
+    // where it was when the layer opened.
+    if(pages.some(page=>page.layer))history.scrollRestoration = 'manual';
+    history[replace ? 'replaceState' : 'pushState']({...history.state,tingsSheetBack:pages.length > 0,
       tingsNavigation:{session:browserNavigationSession,index:browserNavigationIndex}},'');
   };
   if(immediate)apply();
@@ -1447,7 +1483,7 @@ function restoreBrowserPages(target){
       if(!handleAppBack())break;
     }
     for(const page of target){
-      if(browserOpenPages().some(open=>open.key === page.key))continue;
+      if(page.layer || browserOpenPages().some(open=>open.key === page.key))continue;
       page.reopen();
     }
     // Apply before paint, then again after openDetail's queued initial pager
@@ -1482,9 +1518,7 @@ function browserOwnsEdgeNavigation(){
 }
 
 function edgeNavigationPlan(dir){
-  if(dir > 0)return appBackPlan();
-  if(appBackHistoryCleaning || browserNavigationIndex >= browserNavigationEntries.length - 1)return null;
-  return {signature:'forward:' + browserNavigationIndex, surface:null, run:()=>{history.forward();return true;}};
+  return dir > 0 ? appBackPlan() : null;
 }
 
 function edgeBackClearSurface(surface){
@@ -1653,10 +1687,40 @@ function edgeBackRelease(commit){
   edgeBackFinish(gesture, commit && (flung || dragged));
 }
 
-function edgeBackZone(x){
-  if(x <= EDGE_BACK_ZONE)return 1;
-  if(x >= window.innerWidth - EDGE_BACK_ZONE)return -1;
+function edgeBackZone(x,width = EDGE_BACK_ZONE){
+  if(x <= width)return 1;
+  if(x >= window.innerWidth - width)return -1;
   return 0;
+}
+
+// From the right, iOS slides to the next history entry: a page somebody closed. From
+// the left on Home it may slide to what was open before Tings was loaded again. Such
+// a slide can only be stopped in the very first movement. Up and down still scrolls,
+// cards still swipe, and an item's pages still turn.
+let edgeHold = null;
+function edgeLeadsNowhere(dir){
+  // A reload forgets our entries, but the browser still has them.
+  const older = history.length > browserNavigationEntries.length;
+  if(dir < 0)return older || browserNavigationIndex < browserNavigationEntries.length - 1;
+  // In a browser tab there may be another website to go back to.
+  return older && browserNavigationIndex === 0 && Boolean(window.Capacitor?.isNativePlatform?.() || isStandalonePwa());
+}
+function stopEdgeHold(){
+  document.removeEventListener('touchmove',holdEdge,true);
+  edgeHold = null;
+}
+function holdEdge(e){
+  const t = e.touches[0];
+  const dx = Math.abs(t.clientX - edgeHold.x), dy = Math.abs(t.clientY - edgeHold.y);
+  if(e.touches.length > 1 || (!edgeHold.held && dx <= dy)){stopEdgeHold();return;}
+  edgeHold.held = true;
+  edgeHold.dx = dx;
+  if(e.cancelable)e.preventDefault();
+}
+function finishEdgeHold(){
+  const {dx = 0,pager} = edgeHold;
+  stopEdgeHold();
+  if(dx > 48)pager?.scrollBy({left:pager.clientWidth,behavior:'smooth'});
 }
 
 function edgeBackFromTouch(e, id){
@@ -1665,7 +1729,7 @@ function edgeBackFromTouch(e, id){
 }
 
 document.addEventListener('touchstart', e=>{
-  if(nativeOwnsBackStack() || browserOwnsEdgeNavigation() || appBackHistoryCleaning)return;
+  if(nativeOwnsBackStack() || appBackHistoryCleaning)return;
   if(edgeBack && e.touches.length > 1){
     edgeBack.cancelled = true;
     edgeBackRelease(false);
@@ -1673,11 +1737,18 @@ document.addEventListener('touchstart', e=>{
   }
   if(edgeBack || edgeBackSettling || e.touches.length !== 1)return;
   const t = e.touches[0];
-  const dir = edgeBackZone(t.clientX);
+  const ios = browserOwnsEdgeNavigation();
+  const dir = edgeBackZone(t.clientX,ios ? IOS_EDGE_ZONE : EDGE_BACK_ZONE);
   if(!dir)return;
-  if(e.target?.closest?.(EDGE_BACK_IGNORE))return;
+  if(e.target?.closest?.(ios ? EDGE_DRAG_OWNERS : EDGE_BACK_IGNORE))return;
   const plan = edgeNavigationPlan(dir);
-  if(!plan)return;
+  if(ios && !plan && edgeLeadsNowhere(dir)){
+    edgeHold = {x:t.clientX,y:t.clientY,pager:dir < 0 ? e.target?.closest?.('.detail-pager') : null};
+    document.addEventListener('touchmove',holdEdge,{capture:true,passive:false});
+    return;
+  }
+  // iOS slides a whole page away itself.
+  if(!plan || (ios && plan.surface))return;
   // Observe first: preventing touchstart also consumes taps and vertical
   // scrolling. Claim only a horizontal drag while touchmove is cancelable.
   edgeBack = {
@@ -1692,7 +1763,8 @@ document.addEventListener('touchstart', e=>{
     claimed:false,
     cancelled:false,
     signature:plan.signature,
-    surface:null
+    surface:null,
+    ios
   };
   // Only a viable edge gesture needs a cancelable move listener. Ordinary
   // scrolling and system-owned navigation can stay on the compositor.
@@ -1718,6 +1790,8 @@ function trackEdgeBack(e){
       stopEdgeTracking();
       return;
     }
+    // Taken from the first movement on, or iOS starts a slide of its own.
+    if(edgeBack.ios && inward > dy && e.cancelable)e.preventDefault();
     if(inward < EDGE_BACK_SLOP || inward <= dy)return;
     if(!e.cancelable){
       stopEdgeTracking();
@@ -1732,12 +1806,14 @@ function trackEdgeBack(e){
 }
 
 document.addEventListener('touchend', e=>{
+  if(edgeHold)finishEdgeHold();
   if(!edgeBack)return;
   if(!edgeBackFromTouch(e, edgeBack.id))return;
   edgeBackRelease(true);
 }, {capture:true, passive:true});
 
 document.addEventListener('touchcancel', ()=>{
+  if(edgeHold)stopEdgeHold();
   if(!edgeBack)return;
   edgeBack.cancelled = true;
   edgeBackRelease(false);
@@ -1750,6 +1826,7 @@ window.addEventListener('popstate',event=>{
   const target = browserNavigationEntries[navigation.index];
   if(!target)return;
   if(edgeBack || edgeBackSettling)edgeBackAbort();
+  if(!target.some(page=>page.layer))history.scrollRestoration = 'auto';
   if(appBackHistoryCleaning){
     appBackHistoryCleaning = false;
     browserNavigationIndex = navigation.index;
@@ -1760,7 +1837,7 @@ window.addEventListener('popstate',event=>{
   const plan = appBackPlan();
   // Transient pickers/search live inside their page. Back closes that layer
   // first and returns to the same history entry without discarding Forward.
-  if(navigation.index < browserNavigationIndex && plan && !plan.surface){
+  if(navigation.index < browserNavigationIndex && plan && !plan.entry){
     browserNavigationApplying = true;
     try{plan.run();}finally{browserNavigationApplying = false;}
     appBackHistoryCleaning = true;
@@ -1773,8 +1850,15 @@ window.addEventListener('popstate',event=>{
   appBackHistoryArmed = browserOpenPages().length > 0;
   // A deleted habit cannot be reopened; replace this entry with the pages
   // that actually survived instead of leaving a phantom detail in history.
-  browserNavigationEntries[browserNavigationIndex] = browserOpenPages();
+  const open = browserNavigationEntries[browserNavigationIndex] = browserOpenPages();
   history.replaceState({...history.state,tingsSheetBack:appBackHistoryArmed},'');
+  // Nothing is left of this entry, so nobody should have to go back twice.
+  const below = browserNavigationEntries[browserNavigationIndex - 1];
+  if(below && target.length && browserSamePages(open,below)){
+    appBackHistoryCleaning = true;
+    history.back();
+    return;
+  }
   syncBrowserBack();
 });
 
@@ -1964,6 +2048,7 @@ document.addEventListener('focusin',event=>{
 });
 function openSheet(id,opts = {}){
   const wasOpen = $(id).classList.contains('open');
+  if(!wasOpen && !browserNavigationApplying && !(paneTierActive() && id === 'overview-sheet'))window.tingsVoice?.pageOpens();
   if(edgeBack || edgeBackSettling)edgeBackAbort();
   registerBrowserPage(id,opts.reopen,Boolean(opts.fromAdd),opts.detailHid || null);
   $(id).dataset.backSequence = String(++sheetOpenSequence);
@@ -2237,6 +2322,7 @@ function closeSheet(id){
   }
   wrap.style.zIndex = '';
   updateFullPageState();
+  if(wasOpen)window.tingsVoice?.pageCloses();
   if(isFullPageSheet(id))suppressBottomNav(450);
   if(id === 'presence-picker-sheet' || id === 'add-sheet' || id === 'assistant-sheet' || id === 'detail-sheet' || id === 'settings-sheet' || id === 'location-picker-sheet' || id === 'home-filter-sheet' || id === 'calendar-filter-sheet' || id === 'locations-manager-sheet' || id === 'weather-manager-sheet' || id === 'busy-manager-sheet' || id === 'family-sheet' || id === 'snooze-sheet')syncSheetKeyboardLift();
   if(exitInner){
@@ -3222,7 +3308,7 @@ function deferForgivingClick(scrollers,btn,opts){
     // click (a cancelled gesture can still synthesize one over the button)
     // is eaten by the suppression listener.
     suppressNativeButton = null;
-    btn.click();
+    replayTap(()=>btn.click());
     suppressNativeButton = btn;
     setTimeout(()=>{if(suppressNativeButton === btn)suppressNativeButton = null;},80);
   }

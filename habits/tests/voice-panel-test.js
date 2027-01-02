@@ -226,6 +226,95 @@ const tests = {
     await said(page, '^Search is closed');
     return page;
   },
+  // One assistant on one page. A page that somebody opens by hand ends the
+  // conversation, one that the assistant opens is a part of it.
+  async 'one assistant at a time'(browser){
+    const page = await start(browser, { hasTouch:true });
+    const active = () => page.evaluate(() => tingsVoice.active()), sheets = () => page.evaluate(() => [...document.querySelectorAll('.sheet-wrap.open')].map(sheet => sheet.id).join());
+    const ended = async what => { await page.waitForFunction(() => !tingsVoice.active() && !mic.open() && document.querySelector('.voice-panel').hidden).catch(() => assert.fail('the panel stays ' + what)); };
+    const talk = async () => { await page.click('#open-voice'); await listening(page); };
+    // The item page has an “Ask assistant” of its own once the model is downloaded.
+    await page.evaluate(() => { assistantNeedleCanSend = () => true; updateSortSetting({ localAssistant:true, localAssistantProvider:'needle' }); });
+
+    await talk();
+    await page.click('#open-about');
+    await ended('over the settings');
+    assert.equal(await sheets(), 'settings-sheet');
+    await page.click('#settings-close');
+    await page.waitForFunction(() => !document.querySelector('.sheet-wrap.open'));
+
+    await talk();
+    await hear(page, 'open the details of gym');
+    await said(page, '^Here is Gym');
+    assert.equal(await sheets(), 'detail-sheet');
+    assert.equal(await active(), true, 'what the assistant opens is part of the conversation');
+    assert.equal(await page.evaluate(() => detailSummaryAskReady() && !document.getElementById('detail-ask').hidden), true);
+    assert.equal(await page.locator('#detail-ask').isVisible(), false, 'there is one place to ask');
+    await hear(page, 'make it 45 minutes');
+    await said(page, '45 minutes');
+    assert.equal(await active(), true);
+    // Back undoes the last thing: the page goes, and the panel no longer talks about it.
+    await hear(page, 'open the details of gym');
+    await said(page, '^Here is Gym');
+    assert.ok(await page.evaluate(() => handleAppBack()));
+    await page.waitForFunction(() => !document.querySelector('.sheet-wrap.open'));
+    assert.equal(await active(), true);
+    await said(page, '^What should I change\\?$');
+    assert.ok(!(await choices(page)).includes('Back'));
+    assert.ok(await page.evaluate(() => handleAppBack()));
+    await ended('after Back');
+
+    // The page's own assistant is there again, and only one of the two listens.
+    await page.locator('#list .swipe-row[data-hid=gym] .ting-card').click();
+    await page.locator('#detail-ask-voice').click();
+    await page.waitForFunction(() => detailVoiceActive());
+    await page.evaluate(() => tingsVoice.open({}));
+    await listening(page);
+    assert.equal(await page.evaluate(() => detailVoiceActive()), false);
+    // Typing on the page ends the conversation.
+    await page.locator('#detail-name').click();
+    await page.evaluate(() => $('detail-habit-message').focus());
+    await ended('while somebody types on the page');
+    await page.evaluate(() => { handleAppBack(); handleAppBack(); });
+    await page.waitForFunction(() => !document.querySelector('.sheet-wrap.open'));
+
+    // Nobody is listened to behind another app.
+    await talk();
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value:true, configurable:true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForFunction(() => !mic.open() && document.querySelector('.voice-panel').dataset.state === 'idle');
+    await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+    assert.equal(await active(), true, 'the panel is still there, and waits for a tap');
+    await page.evaluate(() => startTingsCoach('advanced', { force:true }));
+    await ended('during the tour');
+    await page.close();
+
+    // Somebody does not wait for a slow answer and taps another page. The app replays this tap
+    // a moment later, and that is no reason to take it for the assistant's own.
+    const slow = await start(browser, { hasTouch:true });
+    await slow.evaluate(() => { tingsLoadAssistant = () => new Promise(() => {}); });
+    await slow.click('#open-voice');
+    await hear(slow, 'call mom');
+    assert.equal(await slow.evaluate(() => document.querySelector('.voice-panel').dataset.state), 'working');
+    await slow.tap('#list .free-pill');
+    await slow.waitForSelector('#free-time-sheet.open');
+    await slow.waitForFunction(() => !tingsVoice.active()).catch(() => assert.fail('the panel stays over the page'));
+    await slow.close();
+
+    // The app bar keeps its microphone. It works like Talk and does not start all over.
+    const wide = await start(browser, { viewport:{ width:1180, height:800 } });
+    await wide.click('#bar-open-voice');
+    await hear(wide, 'call mom');
+    await said(wide, '^Call mom, ');
+    await listening(wide);
+    await wide.click('#bar-open-voice');
+    await wide.waitForFunction(() => !mic.open());
+    assert.deepEqual(await chips(wide), ['Call mom']);
+    await wide.click('#bar-open-voice');
+    await listening(wide);
+    await wide.click('#bar-open-add');
+    await wide.waitForFunction(() => !tingsVoice.active() && document.querySelector('#add-sheet.open'));
+    return wide;
+  },
   // It did the wrong thing: said, or tapped. One undo takes it all back.
   async 'putting the last thing right'(browser){
     const page = await start(browser, { viewport:{ width:320, height:640 } });
@@ -456,8 +545,10 @@ const tests = {
     assert.deepEqual(told, { panel:told.panel, list:told.panel, page:told.panel, toast:told.panel, card:'0px' });
     // A page on top has room for it too.
     await page.waitForFunction(() => !document.querySelector('#list').inert);
-    await page.evaluate(() => openDetail(load().findIndex(h => h.hid === 'mom')));
+    await hear(page, 'open the details of call mom');
     await page.waitForFunction(() => document.querySelector('#detail-sheet').matches('.open'));
+    await said(page, '^Here is Call mom');
+    told.panel = await page.evaluate(() => document.querySelector('.voice-panel').offsetHeight + 'px');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#detail-sheet > .sheet')).getPropertyValue('--voice-height').trim()), told.panel);
     return page;
   },
