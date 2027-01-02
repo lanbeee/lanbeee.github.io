@@ -907,6 +907,19 @@ window.__tingsIosKeyboardDidHide = function(){
     returningSearchDock = null;
   }
 };
+// These are written on <html>. Inherited, each change styles every card and
+// every hidden page again, and a page cannot open smoothly on an old phone.
+// Chrome only: Safari does not pass a later change on to what inherits them by
+// name (tokens.css), which would leave footers behind the keyboard.
+const KEYBOARD_VALUES = [
+  '--keyboard-viewport-bottom', '--add-viewport-height', '--keyboard-dock-safe-bottom',
+  '--detail-footer-safe-bottom', '--add-footer-safe-bottom', '--assistant-viewport-top',
+  '--compact-sheet-top', '--picker-viewport-top', '--detail-viewport-top',
+  '--settings-viewport-top', '--search-viewport-top', '--keyboard-lift'
+];
+if(/Chrome\//.test(navigator.userAgent) && window.CSS?.registerProperty){
+  KEYBOARD_VALUES.forEach(name=>CSS.registerProperty({name,syntax:'*',inherits:false}));
+}
 function updateKeyboardLift(){
   const detailMounted = getPane()?.dataset.activeSheet === 'detail-sheet';
   const addOpen = $('add-sheet').classList.contains('open');
@@ -2034,12 +2047,16 @@ function openSheet(id,opts = {}){
     if(bgAnim)bgAnim.playbackRate = 0;
     const unpauseEntry = ()=>{
       if(sheetEnterMotions.get(wrap) !== anim || anim.playState !== 'running')return;
-      anim.currentTime = 0;
-      if(scrimAnim.playState === 'running')scrimAnim.currentTime = 0;
-      if(bgAnim && bgAnim.playState === 'running')bgAnim.currentTime = 0;
-      anim.updatePlaybackRate(1);
-      if(scrimAnim.playState === 'running')scrimAnim.updatePlaybackRate(1);
-      if(bgAnim && bgAnim.playState === 'running')bgAnim.updatePlaybackRate(1);
+      for(const motion of [anim,scrimAnim,bgAnim]){
+        if(motion?.playState !== 'running')continue;
+        // Set the rate, then play again from a pause: the slide counts from its
+        // first painted frame, and runs on the compositor. updatePlaybackRate
+        // leaves it on the main thread in Chrome, where the page can stop it.
+        motion.playbackRate = 1;
+        motion.pause();
+        motion.currentTime = 0;
+        motion.play();
+      }
     };
     const awaitIosKeyboard = Boolean(modalRise && opts.focusEl && keyboardUsesIosNativeInset() && nativeIosKeyboardHeight === 0);
     if(awaitIosKeyboard){
@@ -2120,6 +2137,16 @@ document.addEventListener('click',e=>{
   e.preventDefault();
   e.stopImmediatePropagation();
 },true);
+
+// Waking the hidden pages lays them out. Do it once the phone is idle, not in
+// the frame where the closing page is still landing.
+function wakeHiddenPages(){
+  const wake = ()=>{
+    if(!document.querySelector('.sheet-wrap.sheet-exiting'))document.body.classList.remove('sheet-leaving');
+  };
+  if(window.requestIdleCallback)requestIdleCallback(wake,{timeout:400});
+  else setTimeout(wake,120);
+}
 
 // RENDER: closes a sheet or unmounts its pane
 function closeSheet(id){
@@ -2240,7 +2267,7 @@ function closeSheet(id){
         wrap.classList.remove('sheet-exiting');
         if(!wrap.classList.contains('open'))resetExitScroll();
       }
-      if(!document.querySelector('.sheet-wrap.sheet-exiting'))document.body.classList.remove('sheet-leaving');
+      wakeHiddenPages();
       const cbs = sheetExitCallbacks.get(anim);
       if(cbs){
         sheetExitCallbacks.delete(anim);

@@ -242,6 +242,69 @@ const { chromium, BASE, baseHabit } = require('./helpers/planner-test-helpers');
     assert.ok(feed.count>=30 && feed.scrolled,'exercise multiple screens of real cards');
     assert.equal(feed.end,feed.start,'scrolling through Home keeps card heights stable');
 
+    // Keyboard values reach everything that uses them, and no card: a card that
+    // inherits them is styled again each time the keyboard moves.
+    const keyboard = await page.evaluate(()=>{
+      const root = document.documentElement, missed = new Set(); let used = 0;
+      const was = root.getAttribute('style') || '';
+      KEYBOARD_VALUES.forEach((name,i)=>root.style.setProperty(name,`${i + 1}px`));
+      const walk = rules=>{ for(const rule of rules){
+        if(!rule.selectorText){ if(rule.cssRules)walk(rule.cssRules); continue; }
+        const names = KEYBOARD_VALUES.filter(name=>rule.style.cssText.includes(`var(${name}`));
+        if(!names.length)continue;
+        for(const selector of rule.selectorText.split(/,(?![^(]*\))/)){
+          // The same elements in any state: closed, moving, searching, on a wide screen.
+          const last = selector.trim().replace(/::\w+/g,'').replace(/^body(\[[^\]]*\]|\.[\w-]+|:is\((?:\[[^\]]*\],?)+\))*/,'body')
+            .replace(/\.(open|search-open|sheet-entering|sheet-exiting|detail-ask-on|detail-ask-typing)\b/g,'');
+          for(const el of document.querySelectorAll(last))for(const name of names){
+            used++;
+            if(getComputedStyle(el).getPropertyValue(name).trim() !== root.style.getPropertyValue(name))missed.add(`${last} ${name}`);
+          }
+        }
+      } };
+      for(const sheet of document.styleSheets)walk(sheet.cssRules);
+      const card = getComputedStyle(document.querySelector('#list .ting-card')).getPropertyValue('--keyboard-viewport-bottom');
+      root.setAttribute('style',was);
+      return {used,missed:[...missed],card};
+    });
+    assert.ok(keyboard.used > 60,`rules with a keyboard value are found (${keyboard.used})`);
+    assert.deepEqual(keyboard.missed,[],'a keyboard value is missing where it is used: name the element in tokens.css');
+    assert.equal(keyboard.card,'','a card does not inherit the keyboard values');
+
+    // A page opens and closes on the compositor, so a busy page cannot stop it.
+    const cdp = await page.context().newCDPSession(page);
+    const motions = async run=>{
+      const events = [];
+      const take = e=>events.push(...e.value);
+      cdp.on('Tracing.dataCollected',take);
+      await cdp.send('Tracing.start',{traceConfig:{includedCategories:['blink.animations']}});
+      await run();
+      const done = new Promise(resolve=>cdp.once('Tracing.tracingComplete',resolve));
+      await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected',take);
+      // An id is used again once its animation has ended.
+      const all = [], running = new Map();
+      for(const e of events){
+        if(e.name !== 'Animation')continue;
+        const id = e.id2?.local || e.id;
+        if(e.ph === 'b'){ running.set(id,{}); all.push(running.get(id)); }
+        Object.assign(running.get(id) || {},e.args?.data);
+      }
+      // A page is first held still off screen; its last entry is the slide.
+      return ['class=\'sheet ','pane-list'].map(name=>all.findLast(a=>a.nodeName?.includes(name))?.compositeFailed);
+    };
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+    for(const [open,id,close] of [[()=>openDetail(1),'detail-sheet',()=>closeDetail()],[()=>document.getElementById('open-add').click(),'add-sheet',()=>closeSheet('add-sheet')]]){
+      const opened = await motions(async()=>{ await page.evaluate(open); await page.waitForFunction(id=>document.getElementById(id).matches('.open:not(.sheet-entering)'),id); });
+      assert.deepEqual(opened,[0,0],`${id} and the page under it open on the compositor`);
+      const closed = await motions(async()=>{
+        await page.evaluate(close);
+        if(id === 'detail-sheet')assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#detail-sheet .detail-pager > .detail-page')].map(tab=>tab.matches('.is-active') === (getComputedStyle(tab).contentVisibility === 'visible')).filter(ok=>!ok).length),0,'only the tab on screen is laid out while an item slides away');
+        await page.waitForFunction(id=>!document.getElementById(id).matches('.sheet-exiting'),id);
+      });
+      assert.deepEqual(closed,[0,0],`${id} and the page under it close on the compositor`);
+      await page.waitForFunction(()=>!document.body.classList.contains('sheet-leaving'));
+    }
+
     assert.deepEqual(errors, [], `unexpected page errors: ${errors.join('; ')}`);
     console.log('navigation smoothness: cache safety, containment, batched detail, lazy managers, calendar & week ok');
   } finally {

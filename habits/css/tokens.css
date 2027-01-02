@@ -52,6 +52,25 @@
      --field-bg steps one tone darker so a borderless field still has an edge. */
   --field-bg:#e9e8e2;
 }
+/* Everything that uses a keyboard value from updateKeyboardLift, and each
+   element above it. On Chrome those values are not inherited (see
+   KEYBOARD_VALUES in shell-ui.js), so a new user must be added here. */
+body,body::before,.app,.pane-list,.pane-detail,.sheet-wrap,.sheet,
+.sheet-search-dock,.add-actions,.feedback-actions,.bottom-nav,.home-select-bar,
+.voice-panel,.family-dialog,.agenda-pair-approval-card{
+  --keyboard-viewport-bottom:inherit;
+  --add-viewport-height:inherit;
+  --keyboard-dock-safe-bottom:inherit;
+  --detail-footer-safe-bottom:inherit;
+  --add-footer-safe-bottom:inherit;
+  --assistant-viewport-top:inherit;
+  --compact-sheet-top:inherit;
+  --picker-viewport-top:inherit;
+  --detail-viewport-top:inherit;
+  --settings-viewport-top:inherit;
+  --search-viewport-top:inherit;
+  --keyboard-lift:inherit;
+}
 /* Native controls (date/time/select/scrollbars) follow `color-scheme`, not
    custom properties. System mode stays `light dark`; a manual pick pins it. */
 :root[data-theme="light"] { color-scheme:light; }
