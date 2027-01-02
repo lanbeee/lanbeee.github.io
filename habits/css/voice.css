@@ -1,5 +1,18 @@
 /* The voice panel (js/voice/panel.js): docked at the bottom so the list above
-   stays visible and its cards can be tapped. */
+   stays visible and its cards can be tapped.
+
+   What the colors say:
+   - the button is filled, its bars move and the panel has an edge: the microphone is on;
+   - the same button, pale: it is off, or Tings is busy (three dots);
+   - green: saved. Amber: not understood. Red: something will be deleted.
+   Each has a shape and words too, so nobody has to see the color.
+
+   Only `transform` and `opacity` may move here. Old phones cannot draw a shadow,
+   a color or a height again sixty times a second. */
+/* The height of the open panel. It is set on each thing that needs it and is not
+   inherited, so a new height does not style the whole page again. */
+@property --voice-height{syntax:'<length>';inherits:false;initial-value:0px;}
+.sheet-wrap.open,.sheet-wrap.open>.sheet{--voice-height:inherit;}
 .voice-panel{
   --voice-floor:min(100%,var(--keyboard-viewport-bottom,100dvh));
   position:fixed;left:50%;z-index:180;
@@ -8,32 +21,53 @@
   display:flex;flex-direction:column;gap:12px;
   width:min(calc(100vw - 20px),460px);box-sizing:border-box;
   max-height:min(calc(var(--voice-floor) - 20px - var(--content-safe-top,0px)),max(62dvh,300px));
-  padding:16px;border-radius:28px;
-  background:var(--home-nav-bg,var(--bg));color:var(--text);
-  box-shadow:var(--home-nav-shadow,var(--floating-shadow));
+  padding:16px;border-radius:28px;color:var(--text);
+  contain:layout style;
 }
+/* The surface is a layer of its own, so it can be stretched without the words. It
+   stays one while the panel is open: then nothing is drawn again when it moves. */
+.voice-back{
+  will-change:transform;
+  position:absolute;inset:0;z-index:-1;border-radius:inherit;transform-origin:bottom;
+  background:var(--home-nav-bg,var(--bg));box-shadow:var(--home-nav-shadow,var(--floating-shadow));
+}
+.voice-back::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity 0.22s ease;
+  background:linear-gradient(color-mix(in srgb,var(--teal-icon) 15%,transparent),transparent 84px);
+  box-shadow:inset 0 0 0 2px var(--teal-icon);
+}
+.voice-panel[data-state="listening"] .voice-back::after{opacity:1;}
+.voice-body{display:flex;flex-direction:column;gap:inherit;min-height:0;}
 .voice-panel[hidden],.voice-panel [hidden]{display:none;}
 body:is([data-pane-count="2"],[data-pane-count="3"]) .voice-panel{
   left:auto;right:20px;width:400px;transform:translateY(-100%);
 }
-.voice-panel>*{flex:0 0 auto;}
-.voice-panel>.voice-talk{flex:1 1 auto;min-height:28px;overflow-y:auto;overscroll-behavior:contain;}
-.voice-talk>*{margin:0;line-height:1.4;overflow-wrap:anywhere;transition-property:none;}
+.voice-controls,.voice-body>*{flex:0 0 auto;}
+.voice-panel>.voice-body{flex:1 1 auto;}
+.voice-body>.voice-talk{flex:1 1 auto;min-height:28px;overflow-y:auto;overscroll-behavior:contain;}
+.voice-heard,.voice-answer{margin:0;line-height:1.4;overflow-wrap:anywhere;transition-property:none;}
 .voice-heard:empty{display:none;}
 .voice-heard{margin-bottom:6px;font-size:0.94rem;color:var(--text2,var(--text));}
 .voice-heard::before{content:'“';}
 .voice-heard::after{content:'”';}
-/* What does not fit yet is cut off at the top, so the controls never move. */
-.voice-panel.is-gliding{justify-content:flex-end;overflow:hidden;}
-.voice-panel.is-gliding>*{overflow-y:hidden;}
+/* The words come out from behind the controls, which stay where they are. */
+.voice-panel.is-gliding .voice-body{clip-path:inset(-100vh -16px -4px);}
 .voice-answer,.is-hearing .voice-heard{font-size:1.14rem;font-weight:600;color:var(--text);}
-.voice-answer{white-space:pre-line;}
+.voice-answer{white-space:pre-line;min-width:0;}
+.voice-line{display:flex;align-items:flex-start;gap:10px;}
+.voice-mark{
+  flex:0 0 auto;display:grid;place-items:center;width:28px;height:28px;margin-top:-1px;border-radius:50%;font-size:18px;
+  background:var(--home-nav-btn-bg,var(--bg2));color:var(--text);
+}
+.voice-mark.is-done{background:var(--green-bg);color:var(--green-icon);}
+.voice-mark:is(.is-unsure,.is-blocked){background:var(--amber-bg);color:var(--amber-text);}
+.voice-mark.is-danger{background:var(--red-bg);color:var(--red-icon);}
 /* While someone talks, their words take the place of the last answer. */
-.is-hearing .voice-heard:not(:empty)+.voice-answer,.is-hearing .voice-choices{display:none;}
+.is-hearing .voice-heard:not(:empty)+.voice-line,.is-hearing .voice-choices{display:none;}
 .is-hearing .voice-heard::before,.is-hearing .voice-heard::after{content:none;}
 .voice-picked,.voice-choices{display:flex;flex-wrap:wrap;gap:8px;}
 /* The answers never leave the screen, however long the text above is. */
-.voice-panel>.voice-choices{flex:0 1 auto;min-height:52px;margin:-4px;padding:4px;overflow-y:auto;}
+.voice-body>.voice-choices{flex:0 1 auto;min-height:52px;margin:-4px;padding:4px;overflow-y:auto;}
 .voice-chip,.voice-choice{
   display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:44px;box-sizing:border-box;
   padding:6px 14px;border:0;border-radius:16px;
@@ -45,6 +79,8 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .voice-panel{
 .voice-chip i{font-size:16px;flex:0 0 auto;}
 .voice-choice i{font-size:20px;}
 .voice-chip:not(.is-clear),.voice-choice{animation:voice-item 0.2s var(--ease-snappy,ease-out);}
+/* The words make room first. */
+.voice-chip:not(.is-clear){animation-delay:0.07s;animation-fill-mode:backwards;}
 @keyframes voice-item{from{opacity:0;translate:0 6px;}}
 .voice-chip.is-more{cursor:default;}
 .voice-chip.is-clear{position:sticky;right:-4px;border-radius:0;background:var(--home-nav-bg,var(--bg));color:var(--text);}
@@ -56,18 +92,48 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .voice-panel{
 .voice-picked>.voice-chip{max-width:min(75%,260px);}
 .voice-choice{overflow-wrap:anywhere;}
 .voice-choice.is-main{background:var(--teal-icon);color:var(--teal-bg);}
-.voice-controls{display:flex;align-items:center;gap:10px;}
+.voice-choice.is-main.is-danger{background:var(--red-icon);color:var(--red-bg);}
+.voice-controls{display:flex;align-items:center;gap:10px;container-type:inline-size;}
 .voice-btn{flex:0 0 52px;width:52px;height:52px;min-width:52px;border-radius:20px;background:var(--home-nav-btn-bg,var(--bg2));border-color:transparent;box-shadow:none;}
 .voice-mic{
-  position:relative;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:clamp(4px,2vw,10px);height:56px;min-width:52px;padding:0 10px;
-  border:0;border-radius:22px;background:var(--teal-icon);color:var(--teal-bg);font:inherit;font-size:min(1.06rem,5.4vmin);font-weight:650;white-space:nowrap;cursor:pointer;
-  touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform 0.12s,opacity 0.16s;
+  position:relative;isolation:isolate;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:clamp(4px,2vw,10px);height:56px;min-width:52px;padding:0 10px;
+  border:0;border-radius:22px;background:var(--teal-bg);color:var(--teal-text);font:inherit;font-size:min(1.06rem,5.4vmin);font-weight:650;white-space:nowrap;cursor:pointer;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform 0.12s;
 }
-.voice-mic i{font-size:24px;}
-.voice-mic::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;}
-.voice-panel[data-state="listening"] .voice-mic::after{animation:voice-listening 1.6s ease-out infinite;}
-.voice-panel:is([data-state="starting"],[data-state="working"]) .voice-mic{opacity:0.75;}
-@keyframes voice-listening{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--teal-icon) 55%,transparent);}to{box-shadow:0 0 0 12px color-mix(in srgb,var(--teal-icon) 0%,transparent);}}
+.voice-mic::before,.voice-mic::after{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:var(--teal-icon);opacity:0;}
+.voice-mic::before{transition:opacity 0.16s ease;}
+.voice-panel[data-state="listening"] .voice-mic{color:var(--teal-bg);}
+.voice-panel[data-state="listening"] .voice-mic::before{opacity:1;}
+/* A soft ring that leaves the button, again and again. */
+.voice-mic::after{inset:-10px;border-radius:32px;}
+.voice-panel[data-state="listening"] .voice-mic::after{animation:voice-halo 1.8s ease-out infinite;}
+@keyframes voice-halo{from{opacity:0.5;transform:scale(0.92,0.74);}70%,to{opacity:0;transform:none;}}
+/* The sign: a microphone, five bars that move with the voice, or three dots. */
+.voice-sign{display:grid;place-items:center;flex:0 0 auto;width:28px;height:26px;}
+.voice-sign>*{grid-area:1/1;}
+.voice-sign>.ti{font-size:24px;}
+.voice-wave{display:flex;align-items:center;justify-content:center;gap:3px;height:26px;transform:scaleY(0.55);transition:transform 0.14s ease-out;}
+.voice-wave i{width:3px;height:100%;border-radius:2px;background:currentColor;}
+.voice-panel:not([data-state="listening"],[data-state="working"],[data-state="starting"]) .voice-wave,
+.voice-panel:is([data-state="listening"],[data-state="working"],[data-state="starting"]) .voice-sign>.ti{visibility:hidden;}
+.voice-panel[data-state="listening"] .voice-wave i{animation:voice-bar var(--for) ease-in-out var(--at) infinite alternate;}
+.voice-wave i:is(:nth-child(1),:nth-child(5)){transform:scaleY(0.4);}
+.voice-wave i:is(:nth-child(2),:nth-child(4)){transform:scaleY(0.75);}
+.voice-wave i{--at:-0.2s;--for:0.9s;}
+.voice-wave i:nth-child(2){--at:-0.75s;--for:0.7s;}
+.voice-wave i:nth-child(3){--at:-0.4s;}
+.voice-wave i:nth-child(4){--at:-1.1s;--for:0.75s;}
+.voice-wave i:nth-child(5){--at:-0.6s;--for:1s;}
+@keyframes voice-bar{from{transform:scaleY(0.25);}to{transform:scaleY(1);}}
+.voice-panel:is([data-state="starting"],[data-state="working"]) .voice-wave{transform:none;gap:4px;}
+.voice-panel:is([data-state="starting"],[data-state="working"]) .voice-wave i{width:6px;height:6px;border-radius:50%;transform:none;opacity:0.35;animation:voice-dot 0.9s ease-in-out infinite;}
+.voice-panel:is([data-state="starting"],[data-state="working"]) .voice-wave i:nth-child(2){animation-delay:0.14s;}
+.voice-panel:is([data-state="starting"],[data-state="working"]) .voice-wave i:nth-child(3){animation-delay:0.28s;}
+.voice-panel:is([data-state="starting"],[data-state="working"]) .voice-wave i:nth-child(n+4){display:none;}
+@keyframes voice-dot{0%,60%,to{opacity:0.35;transform:none;}30%{opacity:1;transform:translateY(-4px);}}
+.voice-stop{display:none;flex:0 0 auto;width:14px;height:14px;border-radius:4px;background:currentColor;opacity:0.75;}
+@container (max-width:300px){.voice-mic{gap:4px;padding:0 6px;font-size:min(0.94rem,5.4vmin);}}
+@container (min-width:316px){.voice-panel[data-state="listening"]:not(.is-typing) .voice-stop{display:block;}}
 :is(.voice-mic,.voice-choice,.voice-chip:not(.is-more)):active{transform:scale(0.97);}
 /* Typing: the box takes the row, and the microphone makes way for Send. */
 .voice-form{flex:1 1 auto;min-width:0;display:flex;gap:8px;}
@@ -77,7 +143,7 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .voice-panel{
   font:inherit;font-size:16px;
 }
 .voice-send{background:var(--teal-icon);color:var(--teal-bg);}
-.voice-panel.is-typing .voice-keyboard,.voice-panel.is-typing .voice-mic span,
+.voice-panel.is-typing .voice-keyboard,.voice-panel.is-typing .voice-mic>span:not(.voice-sign),
 .voice-panel.no-mic .voice-mic,.voice-panel.is-typing:has(.voice-input:not(:placeholder-shown)) .voice-mic,
 .voice-panel:not(.no-mic) .voice-input:placeholder-shown~.voice-send{display:none;}
 .voice-panel.is-typing .voice-mic{flex:0 0 52px;width:52px;height:52px;padding:0;border-radius:20px;}
@@ -94,11 +160,12 @@ body:is([data-pane-count="2"],[data-pane-count="3"]) .voice-panel{
   .voice-panel.is-typing :is(.voice-picked,.voice-heard){display:none;}
 }
 @media (prefers-reduced-motion:reduce){
-  .voice-panel[data-state="listening"] .voice-mic::after{animation:none;box-shadow:0 0 0 6px color-mix(in srgb,var(--teal-icon) 40%,transparent);}
+  .voice-panel .voice-wave i,.voice-panel .voice-mic::after{animation:none;}
+  .voice-panel[data-state="listening"] .voice-mic::after{opacity:0.28;transform:scale(0.97,0.9);}
+  .voice-back::after,.voice-mic::before{transition:none;}
 }
 
 body.voice-open :is(.bottom-nav,.home-select-bar){pointer-events:none;opacity:0;visibility:hidden;}
-body.voice-open .swipe-row .ting-card{transition:background-color 0.16s ease,box-shadow 0.16s ease;}
 body.voice-open .pane-list{padding-bottom:calc(var(--voice-height,0px) + 24px);}
 body.voice-open[data-pane-count="1"] .pane-list,html:has(body.voice-open[data-pane-count="1"]){scroll-padding:80px 0 calc(var(--voice-height,0px) + 20px);}
 @media (max-height:480px) and (min-width:560px){body.voice-open[data-pane-count="1"] .pane-list,html:has(body.voice-open[data-pane-count="1"]){scroll-padding-bottom:0;}}

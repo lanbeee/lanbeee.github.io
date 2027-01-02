@@ -7,6 +7,14 @@ import {mergeChanges, mergeReminders, mergeSettings} from './merge.js';
 import {settingsCommand} from './settings.js';
 import {generalCommand} from './general.js';
 import {firstReminder, reminderItem} from './reminders.js';
+import {plainly} from './plain.js';
+import {sameAs} from './asks.js';
+import {readState} from './states.js';
+import {readUndone} from './undone.js';
+import {readScope} from './scope.js';
+import {readAround} from './around.js';
+import {pickByFilter} from './pick.js';
+import {readChange} from './slots.js';
 
 const rowOf=hid=>{const data=load(), index=data.findIndex(h=>h?.hid===hid);return {data,index,h:data[index]};};
 const page=id=>document.getElementById(id);
@@ -63,6 +71,22 @@ export function stopEngine(){
 }
 // Loading the engine takes a moment. Do it while the person is still talking.
 export const warmEngine=()=>void engineWorker();
+// The first sentence is the slowest: a browser prepares a rule when it is used for the
+// first time, and that kept an old phone busy for over a second. So read two sentences
+// beforehand, one rule book at a time with a pause between them, while the person is
+// still talking. The readers only look; nothing is answered or changed.
+let warmed=false;
+export async function warmReaders(){
+  if(warmed)return;
+  warmed=true;
+  const pause=()=>new Promise(done=>typeof requestIdleCallback==='function' ? requestIdleCallback(()=>done(),{timeout:400}) : setTimeout(done,30));
+  const data=load(), now=Date.now(), world={data,settings:sortSettings,now};
+  for(const text of ['when is the first one tomorrow','move the first one to friday at 3'])
+    for(const read of [()=>plainly(text),()=>sameAs(text),()=>readState(text),()=>readUndone(text,now),()=>readScope(text,now),()=>readAround(text,world),()=>readWhen(text,now),()=>pickByFilter(text,data,view),()=>readChange(text,data,now)]){
+      await pause();
+      try{read();}catch(error){console.warn('[tings voice] warm',error);}
+    }
+}
 
 const needleReady=()=>typeof assistantNeedleState==='function' && sortSettings.localAssistant!==false
   && sortSettings.localAssistantProvider==='needle' && assistantNeedleState().phase==='downloaded';

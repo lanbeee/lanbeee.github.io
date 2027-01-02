@@ -59,7 +59,8 @@ const fits = async (page, label) => assert.deepEqual(await page.evaluate(() => {
   }
   if(document.querySelector('.voice-answer').textContent && root.querySelector('.voice-talk').offsetHeight < 26)out.push('the answer is hidden');
   const mic = root.querySelector('.voice-mic'), at = mic.getBoundingClientRect();
-  if(mic.scrollWidth > mic.clientWidth)out.push('the microphone label is cut off');
+  // Measured by its parts: the ring around it may stick out.
+  for(const part of mic.children){ const own = part.getBoundingClientRect(); if(own.width && (own.left < at.left + 4 || own.right > at.right - 4 || !part.className && part.scrollWidth > part.clientWidth + 1))out.push(`${part.className || 'the label'} of the microphone is cut off`); }
   if(!root.matches('.is-typing') && Math.abs(at.left + at.right - box.left - box.right) > 2)out.push('the microphone is off center');
   return out;
 }), [], label);
@@ -305,6 +306,159 @@ const tests = {
     await hear(page, 'move it to Friday');
     await said(page, '^Which item');
     await same('the item of the last time is forgotten');
+    return page;
+  },
+  // What is heard, felt and seen at each step: one cue at a time, and never for a
+  // change somebody typed unless it was saved.
+  async 'sounds, vibration and signs'(browser){
+    const page = await start(browser), cues = () => page.evaluate(() => window.cues.splice(0).join(' '));
+    await page.evaluate(() => {
+      window.cues = [];window.buzzes = [];window.tones = 0;
+      const give = tingCue, play = playTingTones;
+      window.tingCue = tingCue = kind => { const given = give(kind); cues.push(given ? kind : `(${kind})`); return given; };
+      window.playTingTones = playTingTones = notes => { tones++; play(notes); };
+      navigator.vibrate = pattern => { buzzes.push([].concat(pattern).join('-')); return true; };
+    });
+    const mark = () => page.evaluate(() => { const node = document.querySelector('.voice-mark'); return node.hidden ? '' : node.className.match(/is-(\w+)/)[1]; });
+    await page.click('#open-voice');
+    await listening(page);
+    assert.equal(await cues(), 'listen', 'once the microphone is on');
+    assert.deepEqual(await page.evaluate(() => [tones, buzzes.join()]), [1, '30-60-55']);
+    assert.equal(await mark(), '');
+    // Ready and listening do not look the same.
+    const face = () => page.evaluate(() => { const style = getComputedStyle(document.querySelector('.voice-mic'), '::before'), edge = getComputedStyle(document.querySelector('.voice-back'), '::after'); return [style.opacity, edge.opacity].join(); });
+    assert.equal(await face(), '1,1');
+    await hear(page, 'when is the dentist');
+    await said(page, '^Dentist is Friday');
+    await listening(page);
+    assert.equal(await cues(), 'heard again');
+    await hear(page, 'move it to monday');
+    await said(page, 'Monday');
+    await listening(page);
+    assert.equal(await mark(), 'done');
+    assert.equal(await cues(), 'heard done (again)', 'after "saved" there is no second sound');
+    await hear(page, 'undo');
+    await said(page, '^Undone');
+    assert.equal(await mark(), 'undone');
+    await hear(page, 'blorp the fizz wug');
+    await said(page, 'didn’t catch');
+    assert.equal(await mark(), 'unsure');
+    await hear(page, 'delete the dentist');
+    await said(page, '^Delete Dentist');
+    assert.equal(await mark(), 'danger');
+    assert.equal(await page.locator('.voice-choice.is-main').evaluate(node => node.matches('.is-danger')), true, 'Delete is red');
+    await hear(page, 'no');
+    await said(page, 'nothing changed');
+    assert.equal(await mark(), '');
+    await listening(page);
+    await cues();
+    await page.evaluate(() => mic.fail('no-speech'));
+    assert.equal(await cues(), 'off', 'it stopped listening by itself');
+    await page.waitForFunction(() => document.querySelector('.voice-panel').dataset.state === 'idle');
+    assert.equal(await face(), '0,0');
+    await page.click('.voice-mic');
+    await listening(page);
+    await page.evaluate(() => mic.fail('not-allowed'));
+    await said(page, 'can’t use the microphone');
+    assert.deepEqual([await mark(), await cues()], ['blocked', 'listen trouble']);
+    // Typing: only what was saved rings.
+    await page.fill('.voice-input', 'blorp the fizz wug');
+    await page.keyboard.press('Enter');
+    await said(page, 'didn’t catch|not sure|don’t understand|Try asking');
+    assert.equal(await cues(), '');
+    await page.fill('.voice-input', 'move the dentist to monday');
+    await page.keyboard.press('Enter');
+    await said(page, 'Monday');
+    assert.equal(await cues(), 'done');
+    // "Gentle sounds" off: the phone still vibrates.
+    await page.evaluate(() => { updateSortSetting({ soundEffects:false }, { renderNow:false }); tones = 0; buzzes.length = 0; tingCue('listen'); });
+    assert.deepEqual(await page.evaluate(() => [tones, buzzes.join()]), [0, '30-60-55']);
+    return page;
+  },
+  // Android rings by itself when its recognizer starts. The iPhone app plays and
+  // vibrates natively, and says how loud it is.
+  async 'sounds on phones'(browser){
+    const page = await start(browser, { userAgent:'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' });
+    const played = await page.evaluate(() => {
+      const out = []; navigator.vibrate = pattern => { out.push('buzz'); return true; }; playTingTones = () => out.push('sound');
+      for(const kind of ['listen', 'again', 'off', 'done', 'trouble'])out.push(kind, tingCue(kind));
+      return out.filter(row => row !== true).join(' ');
+    });
+    assert.equal(played, 'buzz listen buzz again buzz off sound buzz done sound buzz trouble');
+    await page.evaluate(() => {
+      const on = {}, listen = name => run => { on[name] = run; };
+      window.phone = { cues:[], on };
+      window.TingsNative = { isNative:true, platform:'ios', speech:{ start:async () => ({ started:true }), stop:async () => {}, cancel:async () => {}, cue:async ({ kind, notes }) => { phone.cues.push(kind + ' ' + notes.length); },
+        onResult:listen('result'), onState:listen('state'), onError:listen('error'), onLevel:listen('level') } };
+      Object.defineProperty(navigator, 'userAgent', { value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)' });
+    });
+    await page.click('#open-voice');
+    await page.waitForFunction(() => document.querySelector('.voice-panel')?.dataset.state === 'listening');
+    await page.evaluate(() => phone.on.state({ listening:true }));
+    assert.deepEqual(await page.evaluate(() => phone.cues), ['listen 4'], 'once, although the app reports it twice');
+    const bars = () => page.locator('.voice-wave').evaluate(node => node.style.transform);
+    await page.evaluate(() => phone.on.level({ level:.8 }));
+    assert.equal(await bars(), 'scaleY(1.15)');
+    await page.evaluate(() => phone.on.level({ level:0 }));
+    assert.equal(await bars(), '');
+    return page;
+  },
+  // An old phone cannot draw a shadow, a color or a height again for every frame. So
+  // while it listens nothing is laid out or painted, and the panel glides by moving.
+  async 'smooth on a slow phone'(browser){
+    const page = await start(browser, { reducedMotion:'no-preference' });
+    await page.click('#open-voice');
+    await listening(page);
+    const moving = () => page.evaluate(() => document.getAnimations().filter(motion => motion.playState === 'running' && document.querySelector('.voice-panel').contains(motion.effect.target))
+      .flatMap(motion => motion.effect.getKeyframes().flatMap(frame => Object.keys(frame))).filter(key => !['offset', 'easing', 'composite', 'computedOffset'].includes(key)));
+    await page.waitForTimeout(700);
+    const still = new Set(await moving());
+    assert.ok(still.has('transform'), 'the bars move');
+    assert.deepEqual([...still].filter(key => !['transform', 'opacity', 'translate'].includes(key)), []);
+    await page.evaluate(() => {
+      window.glides = new Set();
+      const root = document.querySelector('.voice-panel'), animate = Element.prototype.animate;
+      Element.prototype.animate = function(frames, options){ if(root.contains(this))for(const frame of frames)Object.keys(frame).forEach(key => glides.add(key)); return animate.call(this, frames, options); };
+      window.heights = new Set(); window.controls = new Set();
+      const look = () => { heights.add(root.offsetHeight); controls.add(Math.round(document.querySelector('.voice-controls').getBoundingClientRect().bottom)); if(!window.looked)requestAnimationFrame(look); };
+      look();
+    });
+    await hear(page, 'when is the dentist');
+    await said(page, '^Dentist is Friday');
+    await page.waitForTimeout(600);
+    const seen = await page.evaluate(() => { looked = true; return { glides:[...glides].filter(key => !['offset', 'easing'].includes(key)).sort(), heights:heights.size, controls:controls.size, left:document.querySelector('.voice-panel').matches('.is-gliding') }; });
+    assert.deepEqual(seen.glides, ['opacity', 'transform'], 'nothing else is animated');
+    assert.ok(seen.heights <= 4, `the height is set once for each step, not for each frame: ${seen.heights}`);
+    assert.equal(seen.controls, 1, 'the controls stay where they are');
+    assert.equal(seen.left, false);
+    // An item that is picked by the answer is drawn together with it, in one glide.
+    await page.evaluate(() => {
+      window.stretches = 0;
+      const back = document.querySelector('.voice-back'), animate = Element.prototype.animate;
+      Element.prototype.animate = function(...all){ if(this === back)stretches++; return animate.apply(this, all); };
+    });
+    await hear(page, 'when is the rent due');
+    await said(page, '^Pay rent');
+    assert.deepEqual(await chips(page), ['Pay rent']);
+    assert.ok(await page.evaluate(() => stretches) <= 1, 'one answer moves the panel once');
+    // What is picked already stays as it is, also when the answer changes it.
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { window.fades = 0; document.querySelector('.voice-picked').addEventListener('animationstart', () => fades++); });
+    await hear(page, 'move it to friday');
+    await said(page, '^Pay rent .*Friday');
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => fades), 0, 'the same item does not fade in again');
+    // The height is told to what keeps clear of the panel, and not to every card.
+    const told = await page.evaluate(() => {
+      const of = selector => getComputedStyle(document.querySelector(selector)).getPropertyValue('--voice-height').trim();
+      return { panel:document.querySelector('.voice-panel').offsetHeight + 'px', list:of('.pane-list'), page:of('html'), toast:of('#toast'), card:of('#list .ting-card') };
+    });
+    assert.deepEqual(told, { panel:told.panel, list:told.panel, page:told.panel, toast:told.panel, card:'0px' });
+    // A page on top has room for it too.
+    await page.waitForFunction(() => !document.querySelector('#list').inert);
+    await page.evaluate(() => openDetail(load().findIndex(h => h.hid === 'mom')));
+    await page.waitForFunction(() => document.querySelector('#detail-sheet').matches('.open'));
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#detail-sheet > .sheet')).getPropertyValue('--voice-height').trim()), told.panel);
     return page;
   },
   async 'hear, answer, change, undo'(browser){

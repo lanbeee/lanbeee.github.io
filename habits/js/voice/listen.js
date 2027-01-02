@@ -57,6 +57,7 @@ function bindNative(speech){
     if(payload?.listening){turn.started=true;turn.onState(true);}
     else if(turn.started){const mine=turn;setTimeout(()=>turn===mine && finish(),60);}
   });
+  void speech.onLevel?.(payload=>{if(turn?.native && turn.started)turn.onLevel(Math.min(1,Math.max(0,Number(payload?.level) || 0)));});
   void speech.onError?.(payload=>{
     if(!turn?.native)return;
     finish({code:payload?.permissionDenied ? 'not-allowed' : payload?.code || 'failed',message:MESSAGES[payload?.code] || payload?.message});
@@ -64,10 +65,11 @@ function bindNative(speech){
 }
 
 // Hear one sentence. `hints` are names worth recognizing, for the phone apps.
-export function listen({hints=[],onText,onState,onHeard,onError}){
+// `onLevel` is how loud it is, 0 to 1, about ten times a second. Only the apps know.
+export function listen({hints=[],onText,onState,onHeard,onError,onLevel=()=>{}}){
   stopListening(true);
   if(typeof detailVoiceCancel==='function')detailVoiceCancel();
-  const mine=turn={text:'',others:[],native:false,started:false,dropped:false,timer:0,recognition:null,onText,onState,onHeard,onError};
+  const mine=turn={text:'',others:[],native:false,started:false,dropped:false,timer:0,recognition:null,onText,onState,onHeard,onError,onLevel};
   onState(true,true);
   const speech=native();
   if(speech){

@@ -258,6 +258,8 @@ every day anyway. "Everything I missed" works as a filter in `pick.js`.
   takes the place of the microphone once there is text.
 - While someone talks, their words replace the last answer and the panel keeps its
   height. The button says "One moment…" before the work starts.
+- The filled button with moving bars and the edge around the panel mean that the
+  microphone is on. Pale is off or busy. Nothing else may look like that.
 - Below the answer is what can be tapped next: the answers to a question, Undo
   after a change, or a few suggestions. These never scroll off the panel, and an
   open question stays after a silence.
@@ -267,6 +269,54 @@ every day anyway. "Everything I missed" works as a filter in `pick.js`.
   the list stops that.
 - On a phone on its side the panel sits beside the list. Check 320 px, 667 × 375
   with the keyboard, and large text.
+
+## Signs, sounds and vibration
+
+Someone who talks often does not look at the screen. Each step therefore has a sound, a
+vibration and a sign (`tingCue()` and `TING_TONES` in `js/ui-feedback.js`, `markOf()` in
+`panel.js`):
+
+| Cue | When | Sound | Seen |
+|---|---|---|---|
+| `listen` | the microphone is really on, so speak now | two notes up | filled button, moving bars, edge |
+| `again` | it listens again after an answer | one soft note | the same |
+| `heard` | the sentence is over | only a tick in the hand | three dots |
+| `done` | saved or undone | the app's own chime | green check, or an arrow back |
+| `trouble` | not understood, or no microphone | one low note twice | amber `?` or crossed microphone |
+| `off` | it stopped listening by itself | two notes down | pale button |
+
+A deletion has no sound, but a red bin and a red button. Ordinary answers and questions
+have no mark, or the marks would mean nothing.
+
+- One cue at a time: no `again` right after `done` or `trouble`.
+- Typing gets no `trouble` sound. Whoever types is looking.
+- "Gentle sounds" in Settings turns the sounds off, never the vibration.
+- Android's recognizer makes its own sound when it starts and stops, in Chrome and in the
+  app. `listen`, `again` and `off` only vibrate there.
+- iPhone web pages cannot vibrate. The iPhone app plays and vibrates itself (`cue` in
+  `TingsSpeechPlugin.swift`), with the notes from the page. It uses a system sound, so
+  the mute switch counts.
+- In the apps the bars follow the voice (`onLevel`). Browsers do not say how loud it is, so
+  there they jump when words arrive.
+
+**Slow phones.** Only `transform` and `opacity` may move in the panel. The browser does
+those by itself, also while the page is busy. For a new height the panel gets its final
+size at once. `resize()` stretches the surface behind it and moves the words along. Four
+things cost frames before and must stay as they are:
+
+- A movement starts in the same frame as the change it belongs to. One frame later, the
+  list can be drawn in between and the panel stands still for most of a second.
+- `--voice-height` is not inherited (`@property` in `voice.css`), and `measure()` sets it on
+  the few things that need it. Set for the whole page, every card is styled again.
+- One answer moves the panel once: `show()` draws the picked items together with the
+  answer. The list scrolls after that (`settled()`).
+- Work that holds up the page waits until the panel has arrived, and `warmReaders()` in
+  `app.js` prepares the sentence rules while the person talks.
+
+To count dropped frames, use an Android emulator with `-gpu host`, slow the page down with
+`Emulation.setCPUThrottlingRate`, and read `PipelineReporter` in a trace. A desktop browser
+drops none, whatever you do. At six times slower, opening, listening and an answer drop
+none, and a change a few single ones. The test "smooth on a slow phone" guards the rules.
 
 ## Files
 

@@ -70,6 +70,15 @@ function detailVoiceClearStopTimer(){
   }
 }
 
+// The microphone is on. Apps report it twice, and the cue is given once.
+function detailVoiceLive(){
+  const was = detailVoice.listening;
+  detailVoice.starting = false;
+  detailVoice.listening = true;
+  detailVoiceSyncUi();
+  if(!was && typeof tingCue === 'function')tingCue('listen');
+}
+
 function detailVoiceNotify(message,durationMs){
   const text = String(message || '').trim();
   if(text && typeof showToast === 'function')showToast(text,durationMs);
@@ -136,9 +145,7 @@ function detailVoiceBindNative(native){
       const active = Boolean(payload?.listening);
       if(active){
         if(!detailVoiceActive())return;
-        detailVoice.starting = false;
-        detailVoice.listening = true;
-        detailVoiceSyncUi();
+        detailVoiceLive();
       }else if(detailVoiceActive()){
         detailVoiceFinishSession(detailVoice.sessionId);
       }
@@ -208,9 +215,7 @@ async function detailVoiceStart(){
         detailVoiceNotify(result?.reason || "Voice typing couldn't start right now.",result?.permissionDenied ? 4200 : undefined);
         return false;
       }
-      detailVoice.starting = false;
-      detailVoice.listening = true;
-      detailVoiceSyncUi();
+      detailVoiceLive();
       return true;
     }catch(error){
       if(sid !== detailVoice.sessionId)return false;
@@ -238,9 +243,7 @@ async function detailVoiceStart(){
 
     recognition.onstart = ()=>{
       if(sid !== detailVoice.sessionId)return;
-      detailVoice.starting = false;
-      detailVoice.listening = true;
-      detailVoiceSyncUi();
+      detailVoiceLive();
     };
     recognition.onresult = event=>{
       if(sid !== detailVoice.sessionId || !event?.results)return;
