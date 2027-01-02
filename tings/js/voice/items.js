@@ -68,7 +68,7 @@ const negative=/\b(not|never|don't|dont|cancel|stop|except|instead of|undo|delet
 
 const candidate=({hid,habit})=>({hid,name:habit.name,label:itemLabel(habit)});
 export const asCandidates=rows=>rows.slice(0,8).map(candidate);
-export const isQuestion=q=>/^(?:what|when|how|why|where|who|which|did|do|does|is|are|am|have|has|tell|show|list|read(?! (?!me\b|my\b|out\b|aloud\b|back\b|what|today|tomorrow|the (?:list|plan|agenda|schedule|items?|tasks?|calendar)))|brief|any|anything|if)\b/.test(q)
+export const isQuestion=q=>/^(?:what|when|how|why|where|who|which|did|do|does|is|are|am|was|were|have|has|tell|show|list|read(?! (?!me\b|my\b|out\b|aloud\b|back\b|what|today|tomorrow|the (?:list|plan|agenda|schedule|items?|tasks?|calendar)))|brief|any|anything|if)\b/.test(q)
   || /\b(?:free|agenda|schedule|overdue|due|(?<!\b(?:a|per|every|each) )week|today|tomorrow|tonight|next)$/.test(q);
 
 // A reply that only names an item: "stretch", "edit the dentist", "that one".

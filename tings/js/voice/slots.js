@@ -135,7 +135,7 @@ export function readChange(text,data,now,{locked=null,rows=data}={}){
       clash ||= Boolean(when && when.when.day>assistantDayBase(now));
       words='mark it done'+(past || when && /^(?:yesterday|today|this (?:morning|afternoon|evening))/.test(when.text) ? on : '');
       if(/^(?:this|today)/.test(when?.text || ''))words='mark it done';
-    }else if(act.name==='skip' || off && when && !event)words='leave it out'+(when ? on : ' today');
+    }else if(act.name==='skip' || off && when && !event || act.name==='cancel' && when && h?.type!=='task' && !event)words='leave it out'+(when ? on : ' today');
     else if(act.name==='cancel' || act.name==='delete')words=event && when ? 'cancel it'+(/^(?:today|tomorrow|on )/.test(when.text) ? on : ' on'+on) : act.words;
     else if(act.name==='hide')words='snooze it '+(when ? 'until'+on.replace(/^ (?:until|till|for) /,' ') : values[0]?.startsWith('set it to ') ? values.pop().replace('set it to','for') : 'until tomorrow'), clash=values.length>0;
     else if(act.name==='remind')words=ahead ? 'remind me '+ahead+on : when ? 'remind me'+on : null;

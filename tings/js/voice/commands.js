@@ -3,7 +3,7 @@ import {dayPart, matchSpoken, phrases, plainNext, sayClock, sayDay, sayLength, s
 import {readDetails, sayQualities, sayRepeat, whenWindow} from './create.js';
 import {notUnderstood, plainDays, readScope} from './scope.js';
 import {nameIn} from './mention.js';
-import {answerBriefing, answerDay, answerDue, answerNextDue, answerItem, answerList, answerNext, answerOverdue, answerDone, answerProgress, answerToday, answerWeek, availability, preferOpen, speakable} from './answers.js';
+import {answerBriefing, answerBusiest, answerDay, answerDue, answerNextDue, answerItem, answerList, answerNext, answerOverdue, answerDone, answerProgress, answerConflicts, answerLoad, answerSize, answerWait, answerStreaks, answerToday, answerWeek, availability, preferOpen, speakable, topicIn} from './answers.js';
 import {answerAround, readAround} from './around.js';
 import {answerItemUndone, answerUndone, readItemUndone, readUndone} from './undone.js';
 const PRONOUN=/^(it|its|that|that one|that item|this|this item|the last item|the item i just added)$/;
@@ -385,8 +385,8 @@ async function answerQuestion(action, text, context, command){
   q=q.replace(/^is (?:my )?(.+?) (?:going to be )?(?:a |very |really )*(busy|free|full|packed)(?: day)?$/,(all,when)=>readScope(when,context.now).said ? 'am i busy '+when : all)
     .replace(/\b(free|busy|available|time) (?:for|at|over|during) (breakfast|lunch|dinner)\b/,(all,word,meal)=>word+' from '+({breakfast:'8 am to 9 am',lunch:'12 pm to 1 pm',dinner:'6 pm to 7 pm'})[meal]);
   const now=context.now, recent=command.recent, unsure=say=>{command.missed=true;return say;};
-  const kindOf=word=>/^(?:meeting|appointment)/.test(word) ? 'event' : /^to/.test(word) ? 'task' : word;
-  const kinds=[...new Set([...q.matchAll(/\b(task|habit|event|meeting|appointment|to-?do)s?\b(?! list)/g)].map(match=>kindOf(match[1])))];
+  const kindOf=word=>/^(?:meeting|appointment)/.test(word) ? 'event' : /^(?:to|chore|errand)/.test(word) ? 'task' : word;
+  const kinds=[...new Set([...q.matchAll(/\b(task|habit|event|meeting|appointment|chore|errand|to-?do)s?\b(?! list)/g)].map(match=>kindOf(match[1])))];
   const nextKind=q.match(/\bnext (task|habit|event|meeting|appointment|to-?do)\b/)?.[1];
   const scopeOf=(...own)=>readScope(own.reduce((text,re)=>text.replace(re,' '),q),now);
   if(action === 'briefing')return answerBriefing(context) || 'Open Tings to refresh today’s agenda.';
@@ -419,10 +419,24 @@ async function answerQuestion(action, text, context, command){
     return scope.rest.length ? unsure(notUnderstood(scope)) : scope.today ? answer() : unsure(say);
   };
   const progress=/\b(?:how am i doing|how did i do|how (?:did|has) (?:it|my day|today|everything|this day|the day) (?:go|gone|been)|how was (?:my day|today|the day|it)|(?:did i have|have i had|was (?:it|today|my day|this)) (?:a )?(?:good|productive|busy|successful)(?: day)?|how(?:'s| is) (?:it|my day|today|everything|this day) going|(?:what's |what is |show )?(?:my )?progress|what happened (?:today|to (?:my day|today))|how far (?:along )?am i)\b/;
+  if(/^(?:(?:what(?:'s| is| are)|how(?:'s| is| are)|show(?: me)?|do i have|tell me)(?: (?:about|any|all))? )?(?:my |the |a |any )*(?:(?:best|longest|current|habit) )?streaks?(?: (?:right now|now|today|going|at))?$|^how many days in a row(?: have i| do i have)?$/.test(q))return answerStreaks(context);
   if(progress.test(q))return onlyToday(progress,'I can tell how today is going, or what you did on a past day. Try “what did I do yesterday”.',()=>answerProgress(context));
   // "How was yesterday?" is what was done and what was missed.
   const past=q.match(/^how (?:was|did) (?:my )?(yesterday|this week|last week|week|last night|(?:last )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: go)?$/)?.[1].replace(/^week$/,'this week');
   if(past)return answerDone('what did i do '+past,context)+' '+answerUndone(readUndone('what did i miss '+past,now),context).say.replace(/^(?:Yesterday|On \w+|Last week|In the last 7 days) you /,'You ');
+  const size=q.match(/^what's the (longest|shortest) thing today$/)?.[1];
+  if(size)return answerSize(context,size);
+  if(q==='what can wait today')return answerWait(context);
+  if(q==='which day is the busiest')return answerBusiest(context);
+  if(/^how long will everything take\b/.test(q)){
+    const own=scopeOf(/^how long will everything take\b/);
+    if(!notUnderstood(own) && !own.week && !(own.days?.length>1))return answerLoad(own,context);
+  }
+  const clash=/\b(?:conflict(?:s|ing)?|overlap(?:s|ping)?|clash(?:es|ing)?|double[- ]?booked|at the same time)\b/g;
+  if(clash.test(q) && /^(?:is|are|do|does|have|any(?:thing)?|what|which|show|did)\b/.test(q)){
+    const scope=scopeOf(clash), no=notUnderstood(scope);
+    if(!no)return answerConflicts(scope,context);
+  }
   // A question that names an item is about that item, whatever else it says.
   const item=/\b(?:have|got|enough|any) time (?:for|to)\b/.test(q) ? null : answerItem(q,context,recent);
   if(item?.unsure)return unsure(item.unsure);
@@ -450,7 +464,7 @@ async function answerQuestion(action, text, context, command){
   if(/\b(?:overdue|past due|over due|late|behind)\b/.test(q)){
     const scope=scopeOf(/\b(?:overdue|past due|over due|late|behind)\b/g,/^how many\b/), no=notUnderstood(scope);
     if(no)return unsure(no);
-    return (scope.today || scope.week) && !scope.hours ? answerOverdue(context,kinds) : /\blate\b/.test(q) && !/\bdue\b/.test(q) ? unsure('I’m not sure what you mean by “late”. Ask what’s overdue, or say a time like “after 6 PM”.') : unsure('I can only tell what is overdue now.');
+    return (scope.today || scope.week) && !scope.hours ? answerOverdue(context,kinds,/^how many\b/.test(q)) : /\blate\b/.test(q) && !/\bdue\b/.test(q) ? unsure('I’m not sure what you mean by “late”. Ask what’s overdue, or say a time like “after 6 PM”.') : unsure('I can only tell what is overdue now.');
   }
   const over=/\b(?:done|finished|completed)\b/;
   if(over.test(q)){
@@ -460,6 +474,18 @@ async function answerQuestion(action, text, context, command){
   const left=/\b(?:left|remaining|still|else)\b/.test(q), many=/^how many\b/.test(q);
   const edge=/^(?:what|when|which|show|tell)\b/.test(q) ? /\b(?:first|earliest|start|starts|begin|begins)\b/.test(q) ? 'first' : /\b(?:last|latest|end|ends|finish|finishes)\b(?! (?:week|month|year|night|\w+day))/.test(q) ? 'last' : null : null;
   const scope=scopeOf(/^how(?:'s| is| are| does| do| will| many| much)?\b/,...(edge ? [/^when(?:'s)?\b/,/^what time\b/,/\b(?:first|earliest|starts?|begins?|last(?! (?:week|month|year|night|\w+day))|latest|ends?|finish(?:es)?)\b/g] : []));
+  // "Anything important on Friday?" Without a day these are a filter of the list.
+  const level=q.match(/\b(urgent|critical|important|(?:high|top)[ -]priority)\b/)?.[1];
+  if(level){
+    const own=scopeOf(/\b(?:urgent|critical|important|(?:high|top)[ -]priority)\b/g);
+    if(own.said && !notUnderstood(own))return day(own,{level:level.replace('critical','urgent').replace('-',' ')});
+  }
+  // "Any work stuff tomorrow?" Without a day it is a filter too.
+  const about=/^(?:what|which|any|anything|something|is there|are there|do i have|have i got|show|list|give|how many|how much|my)\b/.test(q) && topicIn(q,context.data);
+  if(about){
+    const own=readScope(about.rest.replace(/^how (?:many|much)\b/,''),now);
+    if(own.said && !notUnderstood(own))return day(own,{topic:about.name});
+  }
   const asksPlan=scope.said || DAY_WORDS.test(q) || BRIEF.test(q);
   if(!asksPlan)return TRY;
   const no=notUnderstood(scope);

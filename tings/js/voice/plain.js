@@ -63,7 +63,8 @@ const CHECK=/^(?:(?:please )?(?:check|see|look|tell me|find out|let me know|show
 // The request without its wrapping. `bare` keeps "can you" and "just", which
 // matter when something is being asked.
 export function plainly(text){
-  let out=corrected(tidy(text).replace(SOUND,''));
+  // "The passport is done or not" asks.
+  let out=corrected(tidy(text).replace(SOUND,'')).replace(/^(?!(?:is|are|was|were|am|do|does|did|have|has|had|can|could|should|will|would|what|when|where|which|who|how|why|if|whether) )(?:the |my )?(.+?) (is|are|was) (.+?),? or not(?: yet)?$/i,'$2 $1 $3');
   for(let turn=0;turn<3;turn++){
     const before=out;
     out=out.replace(SOUND,'').replace(THINK,'').replace(ASKING,'');
@@ -75,6 +76,11 @@ export function plainly(text){
   // "It's raining, can you move the walk to tomorrow"
   const then=out.match(BEFORE);
   if(then && !/\b(?:it|that|this|them|those|these)\b/i.test(then[1]))out=then[1];
+  // "Shorten meditate to 5" means minutes, and "add 30 min run" is a run.
+  out=out.replace(/^((?:shorten|lengthen|extend|cut|reduce|trim) .+? to \d+)$/i,'$1 minutes').replace(/^add (\d+)[ -]?(?:mins?|minutes?) (?!to\b|of\b|for\b|on\b|more\b|earlier\b|later\b|before\b|after\b)(?=[a-z])/i,'add a $1 minute ')
+    .replace(/^tick (?!off\b|it\b|that\b|them\b|all\b)(?:the |my )?(?!.* (?:off|done)$)(.+)$/i,'mark $1 done').replace(/^give (?:the |my )?(.+?) a miss(?: today)?$/i,'skip $1 today').replace(/^i (?:can't|cannot|can not|won't|won't be able to) (?:go for|go to|go on|make it to|do|get to|manage|have) (?:the |my |a )?(.+?) (today|tonight)$/i,'skip $1 today');
+  // "Add school run weekdays at 3", "add a run mondays"
+  out=out.replace(/^((?:add|new|create|schedule|put) .+?) (?<!\b(?:on|every|each|only|and|or|for|all|to|from|until|during|,) )((?:(?:mon|tues|wednes|thurs|fri|satur|sun)days|weekdays|weekends)\b(?:(?:,| and|, and) (?:mon|tues|wednes|thurs|fri|satur|sun)days)*(?: (?:at|from|in) .+)?)$/i,'$1 on $2');
   const add=out.match(SO_ADD);
   if(add && !/^(?:add|create|remind|put (?:it|that|this))\b/i.test(add[1])){
     const what=add[1].replace(SELF,'');

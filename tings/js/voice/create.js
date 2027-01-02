@@ -163,7 +163,7 @@ const STRAY=new RegExp(`\\b(?:its|it is|no (?:date|deadline|rush)|(?:can|should|
 export const oddName=(name,exact)=>!name || !exact && (TALKING.test(name) || STRAY.test(name)) || ENDS_LOOSE.test(name) || LONE.test(name) || HAS_TIME.test(name) || name.split(' ').length>11;
 // A name that is clearly something to do or to attend. Anything else said without
 // "add" is offered, not added: "gimme the lowdown on tomorrow" is no task.
-const CHORE=/^(?:buy|grab|pick|order|call|phone|ring|email|text|message|pay|book|clean|wash|fix|repair|return|send|print|visit|cook|bake|renew|sign|submit|write|get|take|go|do|meet|drop|collect|water|feed|finish|prepare|study|practi[cs]e|read|watch|check|replace|pack|wrap|clear|empty|mow|vacuum|iron|charge|cancel|file|apply|register|schedule|arrange|organi[sz]e|sort|review|update|learn|exercise|work|train|stretch|meditate|pray|journal|sleep|rest|walk|run|swim|cycle)\b/i;
+const CHORE=/^(?:buy|grab|pick|order|call|phone|ring|email|text|message|pay|book|clean|wash|fix|repair|return|send|print|visit|cook|bake|renew|sign|submit|write|get|take|go|do|meet|drop|collect|water|feed|finish|prepare|study|practi[cs]e|read|watch|check|replace|pack|wrap|clear|empty|mow|vacuum|iron|charge|cancel|file|apply|register|schedule|arrange|organi[sz]e|sort|tidy|back ?up|download|install|paint|plant|hang|move (?:the|my) car|review|update|learn|exercise|work|train|stretch|meditate|pray|journal|sleep|rest|walk|run|swim|cycle)\b/i;
 export const clearlyNew=name=>(CHORE.test(name) || EVENT_NOUN.test(name)) && !/^\w+ (?:me|us)\b/i.test(name);
 // "Set an alarm for 7" and "remind me again later" do not say what it is for.
 const NO_NAME=new RegExp(`^(?:(?:again|later|soon|now|then|too|also|instead|sometime|\\d+|${phrases.CLOCK_ANY})\\s?)+$`,'i');
