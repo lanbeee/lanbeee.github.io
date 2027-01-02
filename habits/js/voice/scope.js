@@ -15,9 +15,9 @@ export const plainDays=q=>q.replace(new RegExp(`\\b(${NAMED})'s(?=\\s|$)`,'g'),'
 // Words a question about the plan may hold without changing what it asks.
 const PLAIN=new Set(("what what's whats which is are am do does will would can could should i i'm i've i'll me my mine we we're our us you your have has had got get gotta to the a an any "
   +"anything something everything all of on in at for from and or be being been there there's it it's its that this please just also hey so then now show tell give read list see check know let like about going coming up "
-  +"planned scheduled happening lined booked doing agenda schedule schedules scheduling calendar calendars plan plans planner day days to-do todo to-dos todos list lists task tasks habit habits event events meeting meetings "
-  +"appointment appointments item items thing things stuff left remaining still else other more need want must supposed look looks looking busy summary overview rundown recap briefing brief catch update fill walk run talk "
-  +"through out loud quick quickly full whole entire free time open not-done").split(' '));
+  +"planned scheduled happening lined booked doing agenda schedule schedules scheduling calendar calendars plan plans planner day days to-do todo to-dos todos list lists task tasks habit habits chore chores errand errands event events meeting meetings "
+  +"appointment appointments item items thing things stuff left remaining still else other more need want must supposed look looks looking busy summary overview rundown lowdown breakdown recap briefing brief catch update fill walk run talk "
+  +"through out loud much lot quick quickly full whole entire free time open not-done").split(' '));
 const ask=words=>new Set(words.split(' '));
 
 // `days` is null when no day was said, `odd` is a time outside what Tings can

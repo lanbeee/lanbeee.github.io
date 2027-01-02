@@ -896,7 +896,7 @@ do I have anything overdue
 anything overdue
 	Call mom, Submit expenses, Gym and Water plants are overdue.
 how many overdue tasks do I have
-	Call mom and Submit expenses are overdue.
+	2 tasks are overdue: Call mom and Submit expenses.
 what's due this week
 	Due this week: Finish report today, Buy groceries tomorrow, Book flights Friday, Return library books Saturday, Mow the lawn Sunday and Pay rent Monday. Overdue: Submit expenses and Call mom.
 add change the air filter
@@ -3401,7 +3401,7 @@ gym
 	Gym, 3 times a week. What should I change?
 	@ gym
 how is my progress
-	I’m not sure what you mean by “how”. Ask about today or a day in the next six days.
+	You haven’t finished anything yet today, with 10 left. Call mom, Submit expenses, Gym and Water plants are overdue.
 
 >>
 gym
@@ -4070,7 +4070,7 @@ what did i get done last week
 what did i finish last week
 	Last week you did Buy milk, Gym, Water plants and Vacuum.
 what have i done this month
-	I’m not sure what you mean by “did”. Ask about today or a day in the next six days.
+	This month you did Buy milk, Stretch, Meditate, Read, Vacuum, Take vitamins and Walk.
 how was last week
 	Last week you did Buy milk, Gym, Water plants and Vacuum. I have no plan saved from last week, so I can’t tell what was missed.
 how did last week go
@@ -4486,7 +4486,7 @@ the second one
 what did i finish today
 	Nothing is marked done today.
 and last week
-	Last week you did Buy milk, Gym, Water plants and Vacuum.
+	Last week you did Buy milk, Gym, Water plants and Vacuum. I have no plan saved from last week, so I can’t tell what was missed.
 
 >>
 what did i do last week

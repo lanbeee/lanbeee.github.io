@@ -10,7 +10,7 @@ import {clearlyNew} from './create.js';
 const ROOM=/\b(?:you're|your|you guys|honey|babe|sweetie|hold on|hang on|watch out|leaving|(?:we're|we are) (?:going|late|ready|leaving|almost|here|home)|let's go|come (?:on|here)|be right (?:there|back)|one (?:sec|second|moment)|(?:can|could|did|do|will|would|have|are|were) you|i love you|see you|thank you|sorry|excuse me|wow|lol|haha|oh my|what the)\b/i;
 export const saysNothing=(text,name=text)=>ROOM.test(name) && !/^(?:add|create|new|remind|schedule|move|delete|mark|set) /i.test(text) || /^(?:add|create|remind me to) (?:u+h+ |u+m+ )?(?:wait|hold on|hang on|never ?mind|no)\b/i.test(text) || text.split(' ').length>26;
 // Worth a button as something new: it reads like an errand or an appointment.
-export const worthAdding=(text,name)=>!/^(?:clear (?:my|the) (?:day|schedule|calendar|week|weekend|morning|afternoon|evening)|play|navigate|(?:open|close)(?= (?:it|this|that|up|everything|all)\b|$)|turn|what|where|when|who|why|how|is|are|do|does|did|am|no|yes|yeah|okay|i|we|he|she|they|it|it's|that|that's|this|thanks|maybe|check off|mark|move|skip|delete|hide|tell|show|read me)\b/i.test(name) && (clearlyNew(name) || /^make (?!it\b|this\b|that\b|them\b|the (?:text|font|screen)\b|sure\b|me\b).+/i.test(name) || /^(?:open|close|shut) (?:an?|the|my) (?!maps?\b)\w{3,}/i.test(name));
+export const worthAdding=(text,name)=>!/^(?:clear (?:my|the) (?:day|schedule|calendar|week|weekend|morning|afternoon|evening)|play|navigate|(?:open|close)(?= (?:it|this|that|up|everything|all)\b|$)|turn|what|where|when|who|why|how|is|are|do(?= (?:i|we|you|they|it|that|this|not|nothing)\b)|does|did|am|no|yes|yeah|okay|i|we|he|she|they|it|it's|that|that's|this|thanks|maybe|check off|mark|move|skip|delete|hide|tell|show|read me)\b/i.test(name) && (clearlyNew(name) || / due (?:on |by |next |this )?(?:\w+day|today|tomorrow|the \d|[a-z]+ \d)/i.test(text) || /^make (?!it\b|this\b|that\b|them\b|the (?:text|font|screen)\b|sure\b|me\b).+/i.test(name) || /^(?:open|close|shut) (?:an?|the|my) (?!maps?\b)\w{3,}/i.test(name));
 
 // How people ask each question Tings can answer. "other" is what it cannot.
 const KNOWN={
@@ -50,7 +50,9 @@ const soon=(promise,ms)=>Promise.race([promise,new Promise(done=>setTimeout(done
 
 // Up to two {label, say}. `rank` asks Needle, or is null when it is not there.
 export async function closestQuestions(text,now,rank){
-  const q=plainDays(text.toLowerCase()), scope=readScope(q,now);
+  const q=plainDays(text.toLowerCase()), scope=readScope(q,now), been=q.match(/\b(?:yesterday|last (?:week|night))\b/)?.[0];
+  // A day that has been is about what was done and what was missed.
+  if(been && /^(?:what|which|how|did|was|were|show|list|tell|anything)\b/.test(q) && scope.rest.length<2)return [{label:`What did I do ${been}?`,say:'what did i do '+been},{label:`What did I miss ${been}?`,say:'what did i miss '+been}];
   const day=scope.odd || scope.nextWeek || scope.days?.length>1 && !scope.until ? null : scope.until ? scope.until.lead+' '+sayDay(scope.until.base,now) : scope.days ? sayDay(scope.days[0],now) : scope.week ? 'this week' : scope.hours ? 'today' : '';
   if(day==null)return [];
   const time=day && sayHours(scope,day);

@@ -81,8 +81,8 @@ const tests = {
   async 'not understood'(browser){
     const page = await start(browser), before = await page.evaluate(() => localStorage.getItem(KEY));
     await page.click('#open-voice');
-    await hear(page, "what's on the docket for tomorrow");
-    await said(page, 'not sure what you mean by “docket”.*Did you mean');
+    await hear(page, "what's on the gizmo for tomorrow");
+    await said(page, 'not sure what you mean by “gizmo”.*Did you mean');
     assert.deepEqual(await choices(page), ['What’s on tomorrow?', 'When am I free tomorrow?', 'None of these']);
     await page.click('.voice-choice');
     await said(page, '^Tomorrow: ');

@@ -140,7 +140,11 @@ skipped. So no reader may drop a word it does not know:
    `pastDay()` there turns the ways to say when something was done ("a couple of days
    ago", "last Wednesday" on a Wednesday, "I last watered it on Monday") into the few
    that every reader knows. "Last week" or "the other day" is asked about: which day?
-2. `asks.js` turns other wordings of a question into one that Tings answers
+2. `states.js` reads questions about what is done, not done, due, left, overdue,
+   planned or important. People put the same parts in any order ("what's done today",
+   "show me finished tasks", "did I get anything done so far"), so it finds a state, a
+   kind, a day and harmless words, and returns one plain question. A word that is none of
+   these means the sentence is not its own. `asks.js` does the rest one wording at a time
    ("got anything tonight" is "what's on tonight").
 3. The rules in `understand()` and `engine.js`.
 4. `askedItem()` in `asks.js`: one saved item and one fact about it, in any order.
@@ -155,6 +159,16 @@ other item fits as well, no word is left over, and there is a word for the chang
 "Meeting with Omar at 2" has none, so it may be another meeting. A new item whose
 name still holds a leftover ("Wash the car on Saturday its") is always asked first:
 `oddName()` in `create.js`. Prefer one more rule there over one more clever reader.
+
+**A question mark never changes anything.** "Gym done?", "rent due Friday?" and "I paid
+the rent?" have no question word, so `askedShort()` in `asks.js` makes them whole
+questions. When it cannot, a change is offered as a button and a new item is asked about
+("Add a task called Party, tomorrow?"). "The passport is done or not" asks too. Requests
+with a question mark ("move rent to Friday?", "can you …?") are still requests.
+
+**What sounds done but is not.** "Rent sorted" and "flights booked" mark an item done only
+when the word is the item's own or plainly means finished. "Mom called" and "the library was
+closed" do not.
 
 **When nothing is sure, there are buttons.** `talk.rescue()` runs after the
 recognizer's other guesses failed too. It offers up to four things: the change it
@@ -258,6 +272,7 @@ every day anyway. "Everything I missed" works as a filter in `pick.js`.
 | `reminders.js` | phone reminders, and the first reminder of a new item |
 | `general.js` | the page only: phone calendars, changing opening hours, weather pages |
 | `plain.js`, `asks.js` | the request without its wrapping; other wordings of a question |
+| `states.js` | done, not done, due, left, overdue and important, in any word order |
 | `near.js`, `slots.js` | items with a similar name; one item and one change in any order |
 | `rescue.js` | the closest known questions when the rules give up |
 | `app.js` | saving, undo, closing pages and timer; talks to the worker |
@@ -304,9 +319,14 @@ downloaded for voice.
 
 `tests/voice-sentences.txt` lists about 2,400 sentences with the answer and the exact
 change to the data. `tests/voice-outside.txt` has about 700 more with a forecast,
-opening hours and travel times, and `tests/voice-evening.txt` about 300 at 9 PM, when
-some of the plan was missed. `tests/voice-everyday.txt` holds about 300 plain
+opening hours and travel times, and `tests/voice-evening.txt` about 400 at 9 PM, when
+some of the plan was missed. `tests/voice-everyday.txt` holds about 1,100 plain
 requests from people who had not seen the rules, many of which must change nothing.
+
+To find what is still missing, ask somebody (or a small model) who has not seen the rules
+for 200 everyday sentences and run them once before fixing anything. About one in twenty
+was not understood the last time. For one kind of question, combine every state, kind, day
+and way of asking and look at what falls out. Fixing the reported sentence alone is not enough.
 `tests/voice-followups.txt` holds about 440 short conversations, half of them after a
 mistake, and `tests/voice-reminders.txt` about 170 in the phone app, where `! dentist:
 start 60` is a reminder an hour before. `tests/voice-routing.txt` has about 1,000 sentences

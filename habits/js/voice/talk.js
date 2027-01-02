@@ -20,7 +20,8 @@ import {closestQuestions, saysNothing, worthAdding} from './rescue.js';
 import {pastDay, gaveUp, plainly, withoutReason} from './plain.js';
 import {nearItems, spelledLike} from './near.js';
 import {readChange, readTwo} from './slots.js';
-import {askedItem, otherwise, sameAs} from './asks.js';
+import {askedItem, askedShort, otherwise, sameAs} from './asks.js';
+import {readState} from './states.js';
 import {readAround} from './around.js';
 import {findPlace} from './places.js';
 import {readItemUndone, readUndone} from './undone.js';
@@ -35,7 +36,7 @@ import * as app from './app.js';
 const CLOSE=/^(?:stop(?: listening| talking)?|close|close (?:the )?(?:assistant|voice|panel)|bye|goodbye|good bye|that's (?:all|it|everything)|that is all|that'll be all|(?:i'm |i am )?(?:done|finished) for (?:the day|today|now)|good ?night|nothing(?: else)?|no thanks|no thank you|i'm (?:done|finished|good)|all done|we're done|go away|thank you|thanks(?: a lot| so much)?|quit)$/;
 const THANKS=/^(?:thanks|thank you|that helps|that's (?:great|helpful|perfect))\b(?: \S+){0,5}$/;
 // What follows a whole saved name when something is said about it.
-const ABOUT_IT=/^(?:is|has|needs?|can|should|must|will|only|every|once|twice) /i;
+const ABOUT_IT=/^(?:(?:is|has|can|should|must|will)(?:n't|not)?|can't|won't|(?:doesn't )?needs?|only|every|once|twice) /i;
 const ACK=/^(?:(?:ok|okay|alright|all right|cool|good|great|perfect|nice|awesome|excellent|lovely|got it|sounds good|makes sense|that works|fine|very good|good job|good work|well done|nice one|amazing|wonderful)\b[ ,]*)+(?:then|thanks|thank you|now)?$/;
 const YES=/^(?:yes|yeah|yea|yep|yup|ya|sure|ok|okay|correct|right|that's right|that's correct|exactly|do it|do that|go ahead|go for it|please do|confirm|confirmed|sounds good|looks good|absolutely|definitely|of course|affirmative|fine|perfect|great|yes please|sure thing|save(?: it)?|all of them|both)\b[, ]*/;
 const NO=/^(?:no|nope|nah|skip(?: it| that)?$|leave (?:it|them|that)(?: alone| as (?:it is|they are))?$|don't|do not|wrong|not that(?: one)?|that's (?:wrong|not (?:right|it))|wait|hold on|cancel(?: that| it)?|never ?mind|forget it|stop)\b[, ]*/;
@@ -44,10 +45,10 @@ const CLEAR=/^(?:clear|(?:clear|cancel|drop|forget|reset|empty)(?: the| my)? (?:
 const WHAT=/^(?:what(?:'s| is| are|'re)?|which(?: ones?| items?)?(?: are| is)?|show me what's|read(?: me)?)(?: (?:the|my|these|those|they|them|items?|ones?|currently))* ?(?:selected|locked|picked|chosen|selection|are they|they|them)$|^(?:what|which) (?:item|items|one|ones) (?:is|are) (?:this|that|it|these|those|they|selected|locked)$/;
 const HELP=/^(?:help(?: me)?|what can (?:i|you) (?:say|do|ask)|what (?:do i|should i|can i) say|how does this work|how do(?:es)? (?:i|this) (?:use this|work)|(?:show|tell) me what (?:you|i) can (?:do|say|ask)|what(?:'s| is) (?:this(?: app)?|tings)(?: for)?|who are you|what are you|(?:show |give )?(?:me )?(?:some )?(?:examples?|commands?|options))$/;
 const REPEAT=/^(?:(?:please )?repeat(?: that| it)?|(?:sorry |can you |could you |please )*(?:say|read|tell me) (?:that|it|the name|the last one)(?: to me)?(?: back| again| once more)+(?: to me)?(?: (?:a bit |more )?(?:slower|slowly))?|(?:can you |could you |please )*read (?:that|it) back(?: to me)?|again|what(?: did you say| was that)?|pardon(?: me)?|sorry|huh|come again|i didn't (?:hear|catch)(?: that| you)?)$/;
-const UNDO=/^(?:undo(?: that| it| this)?(?: (?:the |my |that )?last(?: one| change| thing| action| edit)?)?(?: (?:i did|i made|i said|you did|please|again))?|undo (?:the|that|my) (?:change|edit)|take (?:that|it) back|revert(?: that| it)?|put (?:it|that|them) back(?: the way (?:it|they) (?:was|were))?|change (?:it|that) back)$/;
+const UNDO=/^(?:scratch (?:that|it)|undo(?: that| it| this)?(?: (?:the |my |that )?last(?: one| change| thing| action| edit)?)?(?: (?:i did|i made|i said|you did|please|again))?|undo (?:the|that|my) (?:change|edit)|take (?:that|it) back|revert(?: that| it)?|put (?:it|that|them) back(?: the way (?:it|they) (?:was|were))?|change (?:it|that) back)$/;
 // Takes back what was just changed. After an answer there is nothing to take back.
 const WRONG=/^(?:(?:no|nope|oops|sorry)[, ]+)*(?:(?:that's|that is|that was|this is|it's|you got (?:it|that|this)) (?:wrong|incorrect|a mistake|not (?:right|correct|it|what i (?:said|meant|wanted|want|asked(?: for)?)))|not what i (?:said|meant|wanted|asked(?: for)?)|i didn't (?:say|mean|ask for|want) (?:that|it|this|to)|i don't want (?:that|this)|you misunderstood(?: me)?|(?:i made|that was) a mistake|that was an accident|my mistake|oops)$/;
-const CLOCK=/^what(?:'s| is) (?:the )?(?:time|date|day)(?: today| now| is it)?$|^what(?:'s| is) today's date$|^what time$|^what (?:time|day|date)(?: of the week)? is (?:it|today)(?: today| now)?$/;
+const CLOCK=/^what(?:'s| is) (?:the )?(?:time|date|day)(?: today| now| is it)?$|^which day is (?:it|today)(?: today)?$|^what day are we on$|^what(?:'s| is) today's date$|^what time$|^what (?:time|day|date)(?: of the week)? is (?:it|today)(?: today| now)?$/;
 const FROM_TO=new RegExp(`\\b(today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day) (?=${phrases.CLOCK_ANY} (?:to|until|till|-) ${phrases.CLOCK_ANY}$)`,'i');
 const MEET=/^(?:(?:an?|my|the) )?(?:meeting|appointment|interview|lunch|dinner|breakfast|brunch|coffee|call) with \S/i;
 const PLURAL=/\b(?:them all|all of (?:them|those|these)|(?:all )?(?:those|these)(?: (?:items?|ones|tasks?|habits?|events?|things))?|both(?: of them)?|everything selected|the selected (?:items?|ones|tasks?)|them|each of them|(?:the|this|that|my) (?:item|task|habit|event|one|appointment|meeting|reminder)|the selection)\b/i;
@@ -56,7 +57,7 @@ const START=/^(?:start|begin|time|run)(?: (?:it|now|the timer|a timer|the sessio
 const OPEN=/^(?:open|show(?: me)?|view|see|go to|bring up)(?: the details (?:of|for)| details (?:of|for))? it$|^(?:open|show(?: me)?)(?: the| its)? details$|^open$/;
 const FINISHED=/^(?:done|finished|i'm done|all done|complete|completed)$/;
 const UNUSED=new RegExp(`\\b(?:not|no|before|after|until|till|except|unless|only|but|${phrases.DAY}|${phrases.MANY}|[ap]m)\\b`,'i');
-const QUESTION=/^(?:what|when|how|why|where|who|which|did|do (?:i|we|you|they)|does|is|are|am|have|has|tell|show|list|read|brief|any(?! ?(?:day|time|where))|if|will|can i|should|catch me up|any(?:thing|one))\b/;
+const QUESTION=/^(?:what|when|how|why|where|who|which|did|do (?:i|we|you|they)|does|is|are|am|was|were|have|has|tell|show|list|read|brief|any(?! ?(?:day|time|where))|if|will|can i|should|catch me up|any(?:thing|one))\b/;
 const LEADS_CHANGE=/^(?:at|in|on|for|after|before|between|from|by|until|till|to|every|each|only|not|no|once|twice|daily|weekly|monthly|due|with|without|around|during|starting|any ?where|any ?time|when(?:ever)? (?:i|it|the))\b/;
 const NOT_NO=/^no (?:due|deadline|date|time|topic|tag|reminders?|limit|place|location|priority|end|repeat|longer|more|link|note|earlier|later)\b/;
 // Words that begin a chore. Without a day it is only offered, never added.
@@ -107,7 +108,7 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
   const agree=(ask,run)=>readBack && !agreed && ask ? confirm(ask,run) : run();
   const born=new Set();
   let toldPhone=false;
-  let locked=[], pending=null, choosing=null, question=null, last='', recent=null, justChanged=false, clock=null, asked=null, before=null, heard='';
+  let locked=[], pending=null, choosing=null, question=null, last='', recent=null, justChanged=false, clock=null, asked=null, before=null, heard='', doubt=false;
   // What the last turn did or asked, for "no, Tuesday" and "same for the walk":
   // {words, hids, field, changed, pending, say}, {add, name, text} or {answer, text, hid, names}.
   let past=null, did=null, field=null, waiting=null, ended=null;
@@ -255,6 +256,18 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
       {label:'Delete',test:/^(?:delete|remove|get rid of|erase|stop)(?: it| them)?$|^(?:for good|forever|completely)$/,run:()=>askDelete(hids)},
       {label:'Hide for a week',test:/^(?:(?:hide|snooze|pause)(?: it| them)? )?for a week$/,run:()=>change('snooze it for a week',hids)},
       {label:'Hide for a month',test:/^(?:(?:hide|snooze|pause)(?: it| them)? )?for a month$/,run:()=>change('snooze it for a month',hids)}]);
+    // A habit has no due date. "To this evening" needs a time, "to the weekend" a day.
+    const aim=single && !dry && /^the habit /.test(app.labelOf(hids[0])) && q.match(/^(?:move|push|shift|reschedule|schedule|plan|put|do|switch|bump) it (?:to |for |on |until |till )?(?:(tonight|this (?:morning|afternoon|evening))|(?:the |this )?(?:coming )?weekend)$/);
+    if(aim && !aim[1])return change('plan it '+(new Date().getDay()%6 ? 'on saturday' : 'today'),hids);
+    if(aim){
+      const at=new Date(), minute=at.getHours()*60+at.getMinutes(), hours={morning:[8,9,10],afternoon:[13,15,16],evening:[18,19,20],tonight:[19,20,21]}[aim[1].replace('this ','')].filter(hour=>hour*60>minute+5);
+      if(!hours.length)return change('plan it today',hids);
+      clock={hid:hids[0],day:'today',half:aim[1]==='this morning' ? 'am' : 'pm'};
+      return reply(`What time ${aim[1]}?`,{ask:true,choices:hours.map(hour=>({label:sayClock(hour*60),say:`plan it today at ${sayClock(hour*60)}`}))});
+    }
+    // A habit that is off today is skipped. It is not deleted for that.
+    const off=q.match(/^(?:cancel|drop|call off) it (?:for |on )?(today|tonight|this (?:morning|afternoon|evening))$/);
+    if(off && hids.every(hid=>/^the habit /.test(app.labelOf(hid))))return change('skip it today',hids);
     if(DELETE.test(q))return askDelete(hids);
     const date=q.match(/^(?:cancel|delete|remove|skip) it (?:on |for )?(today|tomorrow|(?:next |this )?\w+day)$/);
     if(date && single && eventOnly(hids) && !app.repeats(hids[0]) && !app.isOn(hids[0],date[1]))return reply(`${app.brief(hids[0])}. Nothing was cancelled.`);
@@ -529,7 +542,7 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
     const lead=/^(?:(?:please )?(?:select|pick|choose|lock(?: on(?:to)?| in)?|find|highlight|get|edit|change|update|open|pull up|bring up|show(?: me)?|view|display|see|list|read(?: me)?|use|go to|what(?:'s| is| are)?|which(?: (?:of my|ones?|items?))?(?: are| is)?|i want to (?:edit|change)|(?:do i|have i got|are there) (?:have )?any)\s+)?(.+)$/i.exec(text);
     const verb=text.slice(0,text.length-lead[1].length).trim().toLowerCase();
     // "What's the weather" and "when am I free" are questions, not names.
-    if(!verb && /^(?:i'm|i am|we're|we are|he's|she's|it's|they're|when|how|why|where|who|did|do|does|is|are|am|have|has|tell|brief|any|if|will|can|should)\b/.test(q) && !pickByName(text,data,{strict:true}))return null;
+    if(!verb && /^(?:i'm|i am|we're|we are|he's|she's|it's|they're|when|how|why|where|who|did|do|does|is|are|am|was|were|have|has|tell|brief|any|if|will|can|should)\b/.test(q) && !pickByName(text,data,{strict:true}))return null;
     if(/^(?:open|go to|pull up|bring up)/.test(verb)){
       const pick=pickByName(lead[1],data);
       if(!pick)return null;
@@ -720,7 +733,7 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
     return Boolean(edit?.rows && ['exact','same'].includes(edit.kind) && /^\w+ it (?:to|until|till|by|back|earlier|later|done)\b/i.test(edit.instruction));
   };
   // "And Saturday?" or "after 5?" right after a question about a day.
-  const FINISH=/^(?:what|which)(?: \w+)?(?: all)? (?:did|have|'ve) (?:i|we) (?:all )?(?:do|done|finish|finished|complete|completed|get done|gotten done|got done|accomplish|accomplished)\b(?:.*?\b(today|yesterday|this week|last week|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b)?/;
+  const FINISH=/^(?:what|which|how many)(?: \w+)?(?: all)? (?:did|have|'ve) (?:i|we) (?:all )?(?:do|done|finish|finished|complete|completed|get done|gotten done|got done|accomplish|accomplished)\b(?:.*?\b(today|yesterday|this week|last week|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b)?/;
   // "And the day before?", "no, the whole week" after "what did I finish yesterday".
   function finishedThen(text){
     const q=text.toLowerCase().replace(/[?.!]+$/,'').replace(/^(?:(?:and|or|then|so|no|hmm|also|what about|how about|i (?:meant|mean|said)|for|on|in)[, ]+)+/,''), today=assistantDayBase(Date.now());
@@ -850,8 +863,9 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
     return out && done(out);
   }
   const THESE_ON_LIST=/^(?:(?:can|could) you )?(?:just |only )?(?:show|filter|display|put|list|open|see|pull up)(?: me)?(?: (?:only|just|by|to|for))*(?: (?:them|those|these|that|it|this|the list))?(?: (?:ones?|only|items?|tasks))?(?: (?:on|in|by|to)(?: (?:the|my))?(?: home)?(?: ?(?:list|screen|that|those|them|this))?)?$|^(?:filter|show) (?:the |my )?list$|^apply (?:the |that |this |a )?filter$/;
+  const BARE_TIME=new RegExp(`^(?:(?:at|around|about|make it|maybe|let's say|say) )*(${phrases.CLOCK_ANY})$`,'i');
   async function command(raw){
-    const wait=clock, time=wait && live()[0]===wait.hid && tidy(raw).match(new RegExp(`^(?:(?:at|around|about|make it|maybe|let's say|say) )*(${phrases.CLOCK_ANY})$`,'i'))?.[1];
+    const wait=clock, time=wait && live()[0]===wait.hid && tidy(raw).match(BARE_TIME)?.[1];
     clock=null;
     if(time)return change(`move it to ${wait.day} at ${time}${/^(?:1[0-2]|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?::\d\d| thirty| fifteen| forty[- ]five)?$/i.test(time) ? ' '+wait.half : ''}`,[wait.hid]);
     // "What's the weather that day" after a day was opened or asked about. Without one
@@ -861,13 +875,26 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
       if(!day)return reply('Which day? Say it again with the day.',{missed:true});
       raw=raw.replace(/(?:\b(?:on|for) )?\b(?:that|the same) day\b/i,/^(?:today|tomorrow|yesterday)$/.test(day) ? day : 'on '+day);
     }
-    const plain=plainly(raw.replace(/^not (?:that|this|it)(?:(?: one)?,| one) *(?=\S)/i,'')), text=heard=topicWords(theDays(sameAs(plain) || plain)), which=/^(?:which|what) days\b/i.test(text);
+    const plain=plainly(raw.replace(/^not (?:that|this|it)(?:(?: one)?,| one) *(?=\S)/i,'')), using=live().length>0, text=heard=topicWords(theDays(sameAs(plain,using) || plain)), which=/^(?:which|what) days\b/i.test(text);
     if(gaveUp(raw))return reply('Okay, nothing changed.');
     if(text==='help')return reply(HELP_TEXT,{help:true});
     const hours=live().length && allowedHours(text,live().length===1 && load().find(h=>h.hid===live()[0]));
     if(hours)return change(hours,live());
-    const led=await route(plain);
+    const led=await route(readState(plain,{busy:using}) || plain);
     if(led)return led;
+    // "Vacuumed" and "meditated today" are said of something done.
+    // So are "rent sorted", "flights booked" and "had my walk". "Mom called" is not:
+    // the word has to be the item's own, and done to it by this person.
+    const was=!question && !pending && !QUESTION.test(text.toLowerCase()) && (text.match(/^(?:the |my )?(.+?)(?: got| has been| have been| all)? (sorted|handled|taken care of|(?!called|phoned|texted|emailed|messaged|asked|visited)\w{2,}ed|paid|sent|bought|made|taken)$/i) || text.match(/^(got|had|been to|been on|went for|went on) (?:the |my |a )(.+)$/i));
+    if(was && !/^(?:add|remind|i|we|mark|make|set|get|need|it|that|this)\b|\b(?:is|are|was|were|be|not)$/i.test(was[1])){
+      const went=/^(?:got|had|been|went) ?(?:to|on|for)?$/i.test(was[1]), pick=pickByName(went ? was[2] : was[1],load()), name=pick?.hids?.length===1 && !pick.unsure && !eventOnly(pick.hids) && app.nameOf(pick.hids[0]);
+      if(name && (went || /^(?:sorted|handled|taken|paid|sent|bought|submitted|booked|ordered|renewed)/i.test(was[2]) || plainWords(was[2]).some(word=>plainWords(name).includes(word))))return command(went ? 'i did '+was[2] : `${was[1]} is done`);
+    }
+    // "I can't walk today, it's pouring": the reason changes nothing.
+    const why=/^i (?:can't|cannot|won't) /i.test(text) && withoutReason(text);
+    if(why)return command(why);
+    const did=!question && !pending && text.match(/^(\w{2,}ed)(?: (?:it|already|just now|today|yesterday|this (?:morning|afternoon|evening)))?$/i);
+    if(did && readChange('i '+text,load(),Date.now())?.sure)return command('i '+text);
     const other=text.match(/^switch (?:over )?to (?:the |my )?(.+)$/i), found=other && pickByName(other[1],load(),{strict:true})?.hids;
     if(found?.length===1)return lockSay(found);
     // "Mark all done" with a filter on is about what the list shows.
@@ -1260,7 +1287,7 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
     // "Book flights can be only in the mornings" is about Book flights.
     const about=created && !ADDS.test(heard) && speakable(load()).find(row=>heard.toLowerCase().startsWith(row.name.toLowerCase()+' ') && ABOUT_IT.test(heard.slice(row.name.length+1)));
     if(about)return missed('I’m not sure what you mean.');
-    return keep(out.unsure ? confirm(out.proposal || `Do you mean ${name}?`,run) : await agree(out.proposal,run));
+    return keep(out.unsure || created && doubt ? confirm(out.proposal || `Do you mean ${name}?`,run) : await agree(out.proposal,run));
   }
   async function finish(completing,hids){
     if(hids.length>1)return change('mark it done'+(completing.date ? ' '+completing.date : ''),hids);
@@ -1427,7 +1454,17 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
     const q=text.toLowerCase(), same=ended && !choosing && (!pending || pending.offered) && sameWith(ended.text,ended.say,text);
     ended=null;
     if(same){pending=null;return run(same);}
-    heard=text;
+    heard=text;doubt=false;
+    // "Gym done?" asks. It marks nothing done.
+    if(/\?\s*$/.test(raw) && !pending && !choosing && !question && !clock){
+      const data=load(), full=askedShort(text,name=>{const pick=pickByName(name.replace(/^(?:the|my|our) /,''),data);return pick?.hids?.length===1 && !pick.unsure;});
+      if(full)return run(full);
+      const read=full==='' && !QUESTION.test(q) && readChange(text,data,Date.now());
+      if(read?.exact && read.words)return missed('');
+      doubt=full==='';
+    }
+    // The answer to “What time this evening?”
+    if(clock && !pending && !choosing && live()[0]===clock.hid && BARE_TIME.test(text))return command(text);
     // "Move to Friday" with nothing selected.
     if(!live().length && !pending && !choosing && !waiting && !question && /^(?:move|push|postpone|reschedule|delay) (?:to|until|till|by|for) /.test(q))return reply('Which item? Say its name, or tap it.',{ask:true});
     if(!q)return missed('I didn’t hear anything.');
@@ -1484,6 +1521,8 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
       question=null;
       return justChanged && undos.length ? {...undoLast('Sorry. I undid that. Say it another way.'),ask:true} : reply('Sorry. Nothing was changed. Say it another way.',{ask:true});
     }
+    // "What did you change?" is the last change, said once more.
+    if(/^what (?:did you (?:just )?(?:do|change)|(?:just )?(?:changed|happened)(?: just now)?|have you (?:done|changed))$/.test(q.replace(/[?.!]+$/,'')))return past?.changed && past.say ? {...reply(past.say,{same:true}),choices:undos.length ? [{label:'Undo',say:'undo'}] : undefined} : reply('Nothing was changed just now.');
     // The clock and the calendar on the wall. With an item selected, "what time" is about it.
     if(CLOCK.test(q) && !(q==='what time' && live().length)){
       const at=new Date();
@@ -1540,13 +1579,16 @@ export function createTalk({onLock=()=>{},busy=()=>{},readBack=false}={}){
     };
     const add=async()=>{
       for(const words of [short,text].filter(Boolean)){
-        const given=ADDS.test(words), out=await app.ask({action:'ask',text:given ? words : 'add '+words,identify:true},recent), item=out.updates?.length && !out.updates[0].old && out.updates[0].item;
+        const given=ADDS.test(words), out=await app.ask({action:'ask',text:(given ? words : 'add '+words).replace(/,? (?:sometime|some time|at some point)$/i,''),identify:true},recent), item=out.updates?.length && !out.updates[0].old && out.updates[0].item;
         if(!item || oddName(item.name) || !given && !worthAdding(words,item.name))continue;
         offer(String(out.proposal).replace(/^Add (?:an? )?(task|habit|event|limit|stop habit) called ([^,?]+)(.*?)\?*$/,(all,kind,name,rest)=>`Add “${name}”${rest}`),()=>settle({...out,unsure:false},'add '+words));
         return;
       }
     };
     const clear=near[0]?.score>=.95 && !(near[1]?.score>near[0].score-.12);
+    // "Change call mom to call dad" is a new name.
+    const named=!asks && text.match(/^(?:change|switch) (?:the )?(.+?) (?:to|into) (?!(?:an?|the|my|on|at|in|every|once|twice)\b)(.{3,40})$/i), title=named && pickByName(named[1],data,{strict:true});
+    if(title?.hids?.length===1 && !readScope(named[2],Date.now()).said)await edit('rename it to '+named[2],title.hids[0]);
     // Many words left over say that it is about something else.
     if(read?.words && read.left.length<3)for(const hid of read.hids.slice(0,3))if(!(/^(?:delete|cancel)/.test(read.words) && near.find(row=>row.hid===hid)?.idea))await edit(read.words,hid);
     // "Shift lunch with Omar …" is no new item when that lunch is saved.

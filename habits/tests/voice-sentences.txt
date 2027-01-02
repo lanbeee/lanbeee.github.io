@@ -3549,8 +3549,7 @@ i want to water the plants less often
 	Right now it’s weekly. How often should it be? For example “4 times a week”.
 	@ plants
 plan reading for tonight
-	Planned Read today.
-	* read: logs=2026-03-02,plan 2026-03-04
+	What time tonight?
 	@ read
 do the report before call mom
 	Put Finish report before Call mom.
@@ -3958,8 +3957,7 @@ what's on this month
 	Ask about today or a day in the next six days.
 	[Open the calendar]
 what did i do last month
-	I’m not sure what you mean by “did”. Ask about today or a day in the next six days.
-	[Open last month]
+	Last month you did Gym and Water plants.
 what's on last friday
 	Ask about today or a day in the next six days.
 what's on every friday
@@ -4005,8 +4003,7 @@ what's the weather in paris
 what's the weather next month
 	I know the weather for about a week. Ask about today or a day in the next six days.
 gimme the lowdown on tomorrow
-	I’m not sure what you mean by “gimme lowdown”. Ask about today or a day in the next six days.
-	[Plan Gym tomorrow | What’s on tomorrow? | None of these]
+	Tomorrow: Buy groceries at 5 AM, Meditate at 5:45 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Take vitamins at 1 PM. You have 15 hours 30 minutes free.
 walk me through my friday
 	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM and Dentist at 3 PM. You have 14 hours 30 minutes free.
 summary of friday
@@ -4099,8 +4096,7 @@ make the gym weekly starting next month
 	[Mark done | Move it | Open it]
 	@ gym
 what's on the docket for tomorrow
-	I’m not sure what you mean by “docket”. Ask about today or a day in the next six days.
-	[What’s on tomorrow? | When am I free tomorrow? | None of these]
+	Tomorrow: Buy groceries at 5 AM, Meditate at 5:45 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Take vitamins at 1 PM. You have 15 hours 30 minutes free.
 anything i should know about for tomorrow
 	Tomorrow: Buy groceries at 5 AM, Meditate at 5:45 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Take vitamins at 1 PM. You have 15 hours 30 minutes free.
 how's my day looking
@@ -4116,7 +4112,8 @@ when do i need to be at the dentist
 	Dentist is Friday at 3 PM, for 45 minutes.
 	@ dentist
 who am i having lunch with
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	Lunch with Omar is tomorrow at noon, for 1 hour.
+	@ omar
 where is the dentist
 	Dentist has no place in Tings.
 	@ dentist
@@ -4129,7 +4126,7 @@ what's the last thing on my list today
 how many things do i have left
 	Today you have 9 items: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Gym at 12:40 PM, Water plants at 1:40 PM and 1 more. You have 8 hours 45 minutes free.
 how many tasks are overdue
-	Call mom and Submit expenses are overdue.
+	2 tasks are overdue: Call mom and Submit expenses.
 did i go to the gym this week
 	No, not this week. You last did Gym on Saturday.
 	@ gym
@@ -4167,20 +4164,21 @@ can you fit a nap in today
 do i have time for the gym
 	Today has 8 hours 45 minutes open: 2:20 PM to 11 PM.
 what should i skip today
-	I’m not sure what you mean by “skip”. Ask about today or a day in the next six days.
-	[What’s on today? | When am I free today? | None of these]
+	Read can wait. It is planned today, but not due yet.
+	@ read
 what's the most important thing today
-	2 high priority tasks: Pay rent and Finish report.
+	2 high priority items: Pay rent and Finish report.
 	@ rent,report
 what's urgent
 	Book flights, due Friday.
 	@ flights
 what can wait
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	Read can wait. It is planned today, but not due yet.
+	@ read
 read me my list
 	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Gym at 12:40 PM, Water plants at 1:40 PM and 1 more. You have 8 hours 45 minutes free.
 what was on yesterday
-	I’m not sure what you mean by “was”. Ask about today or a day in the next six days.
+	Yesterday you did Stretch, Meditate and Take vitamins. I have no plan saved for yesterday, so I can’t tell what was missed.
 what did i do on monday
 	On Monday you did Stretch and Read.
 what did i get done this week
@@ -4331,8 +4329,7 @@ put groceries after the gym
 	@ gym
 do groceries on the way home
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
-	[Mark done | Move it | Open it]
-	@ groceries
+	[Add “Do groceries on the way home” | Buy groceries | None of these]
 remind me about the dentist an hour before
 	Reminders only come from the Tings phone app.
 	@ dentist
@@ -4724,8 +4721,7 @@ any deadlines this week
 what should i focus on
 	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
 what's important this week
-	2 high priority items due this week: Pay rent and Finish report. What should I change?
-	@ rent,report
+	In the next seven days, important: Finish report today at 10:35 AM, Book flights Friday at 5 AM and Pay rent Monday at 5 AM.
 when's the rent
 	Pay rent is due Monday. It is planned Monday at 5 AM.
 	@ rent
@@ -4753,7 +4749,7 @@ why is the gym today
 	Gym is planned today at 12:40 PM. The planner fit it around fixed time, travel, priorities, windows, and other eligible work.
 	@ gym
 what was i supposed to do yesterday
-	I’m not sure what you mean by “was”. Ask about today or a day in the next six days.
+	Yesterday you did Stretch, Meditate and Take vitamins. I have no plan saved for yesterday, so I can’t tell what was missed.
 what didn't i finish yesterday
 	I have no plan saved for yesterday, so I can’t tell what was missed.
 schedule lunch with maria next tuesday at 12:30
@@ -5077,7 +5073,7 @@ call it a day
 i'm done for the day
 	Okay.
 i'm bored
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
 what's the meaning of life
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 who are you
@@ -6274,7 +6270,8 @@ book flights to rome
 	+ Book flights to rome: type=task minutes=30
 	@ new
 flights booked
-	Book flights, due Friday. What should I change?
+	Marked Book flights done.
+	* flights: logs=2026-03-04
 	@ flights
 i booked the flights
 	Marked Book flights done.
@@ -6684,8 +6681,9 @@ do I need to pay rent this week
 	@ rent
 what's still open from yesterday
 	Ask about today or a day in the next six days.
+	[What did I do yesterday? | What did I miss yesterday? | None of these]
 which habits did I do today
-	Nothing is marked done today.
+	No habits are marked done today.
 add laundry for tomorrow
 	Added the task Laundry due tomorrow.
 	+ Laundry: type=task minutes=30 due=2026-03-05
@@ -7173,9 +7171,10 @@ what's late
 	@ mom,expenses,gym,plants
 what am I behind on
 	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
 anything important today
-	I’m not sure what you mean by “important”. Ask about today or a day in the next six days.
-	[What’s on today? | When am I free today? | None of these]
+	Today, important: Finish report at 10:35 AM.
+	@ report
 I need to buy diapers
 	Added the task Buy diapers.
 	+ Buy diapers: type=task minutes=30

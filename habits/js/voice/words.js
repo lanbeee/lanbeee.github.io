@@ -175,6 +175,9 @@ export const PARTS={morning:[360,720],afternoon:[720,1020],evening:[1020,1320],n
 // Keep the capital letters of a title. Only spacing and "5 p.m." change.
 export function tidy(text){
   return String(text || '').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"')
+    // Typed in a hurry
+    .replace(/\b(?:pls|plz|plse)\b/gi,'please').replace(/\bgimme\b/gi,'give me').replace(/^wot\b/i,'what').replace(/\b(?:tmrw|tmr|tmrow|2moro|tomoz|tommorow|tommorrow|tomorow)\b/gi,'tomorrow').replace(/\b(can|could|will|would|did|do|are) u\b/gi,'$1 you').replace(/[, ]+(?:lol|haha|thx|ty)[.!?]*$/i,'')
+    .replace(/\bits (?=\w{3,}ing\b)/gi,"it's ").replace(/\b(?:a )?quarter of an hour\b/gi,'15 minutes').replace(/\bthree[- ]quarters of an hour\b/gi,'45 minutes')
     // The microphone writes "to for PM" for "to 4 PM".
     .replace(/\b(at|to|by|until|till|from|before|after) (to|too|for|won|ate)(?= [ap]\.?\s?m\b)/gi,(all,lead,word)=>lead+' '+{to:2,too:2,for:4,won:1,ate:8}[word.toLowerCase()])
     .replace(/\bat (to|too|for|won|ate)$/gi,(all,word)=>'at '+{to:2,too:2,for:4,won:1,ate:8}[word.toLowerCase()])
@@ -186,7 +189,7 @@ export function tidy(text){
     .replace(/\b(thir|four|fif|six|seven|eigh|nine)teen(?=[ -](?:minutes?|mins?|hours?)\b)/gi,(all,lead)=>10+['thir','four','fif','six','seven','eigh','nine'].indexOf(lead.toLowerCase())+3)
     // "First thing tomorrow" is tomorrow morning.
     .replace(/(?<!\b(?:the|my|our) )\b(?:first thing (?:in the morning )?(?:on )?(tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|(tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: morning)?,? first thing)(?: in the)?(?: morning)?\b/gi,(all,a,b)=>(a || b)+' morning')
-    .replace(/\bhalf pass(?:ed)? (?=\w)/gi,'half past ').replace(/\bwhats\b/gi,"what's").replace(/\b(i)(m|ve)\b/gi,"$1'$2").replace(/\b(do|does|did|is|are|was|were|have|has|could|should|would)nt\b/gi,"$1n't").replace(/\bcant\b/gi,"can't").replace(/\bwont\b/gi,"won't").replace(/\bthats\b/gi,"that's")
+    .replace(/\bhalf pass(?:ed)? (?=\w)/gi,'half past ').replace(/\b(what|when|where|how|who|there|here)s\b/gi,"$1's").replace(/\b(today|tomorrow|yesterday|tonight)s (?=[a-z])/gi,"$1's ").replace(/\b(i)(m|ve)\b/gi,"$1'$2").replace(/\b(do|does|did|is|are|was|were|have|has|could|should|would)nt\b/gi,"$1n't").replace(/\bcant\b/gi,"can't").replace(/\bwont\b/gi,"won't").replace(/\bthats\b/gi,"that's")
     // "By the end of April" is April 30.
     .replace(/\bbefore (?=(?:the )?end of )/gi,'by ').replace(new RegExp(`\\b(by|until|till|on|due) (?:the )?end of (${MONTH})\\b`,'gi'),(all,lead,month)=>`${lead} ${month} ${/^f/i.test(month) ? 28 : /^(?:ap|jun|s|n)/i.test(month) ? 30 : 31}`)
     // "7 in the evening"

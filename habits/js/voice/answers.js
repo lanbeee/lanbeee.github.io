@@ -27,7 +27,8 @@ const HEADS=[
   [/^how long (?:is|does|will|do|are|should)(?: i)?(?: do)? (.+?)(?: (?:take|last|need|be))?$/,'length'],
   [/^(?:what(?:'s| is) )?(?:the |its )?(priority|duration|length|frequency) (?:of|for) (.+)$/,'field'],
   [/^how (?:long|much (?:time|longer)|many (?:days|hours))(?: is it| is there| do i have)? (?:until|till|before|to) (.+)$/,'when'],
-  [/^how important is (.+)$/,'priority'],
+  [/^how important is (.+)$/,'priority'],[/^(?:is|are) (.+?) (?:really |very |that )?(?:important|urgent|critical|(?:a )?(?:(?:high|low|top)[ -])?priority)$/,'priority'],
+  [/^(?:is|are|why is|why are) (.+?) (?:already |still |really )?(?:overdue|late|past due|behind(?: schedule)?)(?: now| today)?$|^how (?:late|overdue|behind|far behind) (?:is|are|am i (?:on|with)) (.+)$/,'late'],
   [/^(?:what|which) (?:topics?|tags?)(?: does| do| is| are)? (.+?)(?: have| under| in)?$|^(?:what(?:'s| is|'re| are) )(?:the )?(?:topics?|tags?) (?:of|for|on) (.+)$/,'topics'],
   [/^where(?:'s| is| are) (?:the |my )?(.+)$/,'place'],
   [/^where (?:do|does|should|can|must) (?:i )?(?:do |go for )?(.+?)(?: (?:happen|take place|go))?$|^(?:what(?:'s| is) )(?:the )?(?:place|location|address) (?:of|for) (.+)$/,'place'],
@@ -191,6 +192,14 @@ function didText(row,q,now){
   const last=logs[logs.length-1];
   return 'No, not '+label+'.'+(last?' You last did '+row.name+' '+pastDay(last,now)+'.':'');
 }
+// "Is the gym overdue?"
+function lateText(row,now){
+  const h=row.habit, {overdueDays:days,dueInDays:left}=assistantHabitOverdueFacts(h,now), last=h.type!=='task' && !isEventItem(h) ? ' '+lastText(row,now) : '';
+  if(isEventItem(h))return row.name+' is an event, so it is never overdue.';
+  if(h.type==='task' && isTaskDone(h))return 'No, '+row.name+' is done.';
+  if(days>0)return 'Yes, '+row.name+' is '+(days===1 ? 'a day' : days+' days')+' overdue.'+last;
+  return 'No, '+row.name+(left==null ? ' has no due date.' : ' is due '+dayLabel(assistantAddCalendarDays(now,left),now)+'.')+last;
+}
 // The run the item's own page shows: times in a row within its rhythm.
 function streakText(row,now){
   const h=row.habit;
@@ -257,6 +266,7 @@ export function answerItem(q,context,recent){
       case 'often':case 'frequency':return oftenText(row,context.now,q);
       case 'length':case 'duration':return row.name+' takes '+sayLength(row.habit.durationMinutes)+'.';
       case 'priority':return 'The priority for '+row.name+' is '+spokenValue(assistantPriorityFacts(row.habit).priority)+'.';
+      case 'late':return lateText(row,context.now).replace(/^(?:Yes|No), /,all=>/^why|^how/.test(q) ? '' : all);
       case 'topics':return normalizeTopics(row.habit.topics).length ? row.name+' has the topic'+(row.habit.topics.length>1 ? 's ' : ' ')+sayList(normalizeTopics(row.habit.topics))+'.' : row.name+' has no topic.';
       case 'place':{
         const names=habitResolvedLocationIds(row.habit).map(id=>(context.settings.locations || []).find(place=>place.id===id)?.name).filter(Boolean);
@@ -266,9 +276,11 @@ export function answerItem(q,context,recent){
       case 'about':return aboutText(row,context);
       default:{
         // "Do I have gym tomorrow?" wants a yes or a no first.
-        const days=['maybe','can'].includes(found.intent) && !/\bdue\b/.test(q) && readScope(q,context.now).days, on=days?.length===1 && weekDays(context).find(day=>day.dayBase===days[0]);
+        const asked=readScope(q,context.now), days=['maybe','can'].includes(found.intent) && !/\bdue\b/.test(q) && asked.days, on=days?.length===1 && weekDays(context).find(day=>day.dayBase===days[0]);
         if(!on)return whenText(row,context);
         const at=assistantQueryDayRows(on,context.data).find(other=>other.hid===row.hid);
+        // "Is there time to read tonight?" It is planned, but at 2:30.
+        if(at && at.start>context.now && asked.hours && !inHours(at,on,asked))return 'Not '+sayHours(asked,dayLabel(on.dayBase,context.now)).replace(/^(?=[A-Z])/,'on ')+'. '+whenText(row,context);
         return at ? at.start>context.now ? 'Yes, '+row.name+' is '+atText(at.start,context.now)+'.' : whenText(row,context) : (found.intent==='can' ? 'Not planned ' : 'Not ')+dayLabel(on.dayBase,context.now).replace(/^(?=[A-Z])/,'on ')+'. '+whenText(row,context);
       }
     }
@@ -300,12 +312,13 @@ const kindsText=kinds=>sayList(kinds.map(kind=>kind+'s'));
 
 // "What's on tomorrow afternoon?", "What's left today?", "Anything on Friday?"
 // `edge` asks only for the first or the last thing of the day.
-export function answerDay(scope,context,{kinds=[],left=false,many=false,edge=null}={}){
+export function answerDay(scope,context,{kinds=[],left=false,many=false,edge=null,level='',topic=''}={}){
   const now=context.now, week=weekDays(context);
   if(!week.length)return UNREAD;
   const wanted=scope.days || (scope.week ? week.map(row=>row.dayBase) : [assistantDayBase(now)]);
   const days=week.filter(row=>wanted.includes(row.dayBase));
   if(days.length!==wanted.length)return SCOPE;
+  if(level || topic)return answerSome(days,scope,context,kinds,level || topic,row=>level ? assistantPriorityFacts(row.habit).priorityRank<=(level==='urgent' ? 0 : 1) : hasTopic(row.habit,topic));
   if(days.length>2)return answerWeek(context,days,scope,kinds);
   return days.map(row=>{
     const label=dayLabel(row.dayBase,now), rows=openRows(row,scope,kinds,context), when=sayHours(scope,label);
@@ -318,6 +331,67 @@ export function answerDay(scope,context,{kinds=[],left=false,many=false,edge=nul
     const free=!scope.hours && !kinds.length && computeDayFreeGaps(row,context.settings,now).totalFreeMinutes;
     return sentence(when)+(many ? ' you have '+rows.length+' '+(kinds.length===1 ? kinds[0] : 'item')+(rows.length===1 ? '' : 's')+': ' : left?' you have left: ':': ')+listRows(rows,now)+'.'+(free?' You have '+sayLength(free)+' free.':'');
   }).join(' ');
+}
+// "Anything important tomorrow?" is what has one of the two highest priorities,
+// and "any work stuff today?" what has that topic.
+const sameTopic=name=>name.toLowerCase().replace(/s$/,'');
+const hasTopic=(h,topic)=>normalizeTopics(h.topics).some(name=>sameTopic(name)===sameTopic(topic));
+function answerSome(days,scope,context,kinds,label,fits){
+  const now=context.now, seen=new Set(), when=days.length>2 ? 'in the next seven days' : sayList(days.map(day=>sayHours(scope,dayLabel(day.dayBase,now))));
+  const rows=days.flatMap(day=>openRows(day,scope,kinds,context)).filter(row=>fits(row) && !seen.has(row.hid) && seen.add(row.hid));
+  return rows.length ? sentence(when)+', '+label+': '+sayList(rows.slice(0,8).map(row=>row.name+(row.start<=now ? ' now' : days.length>1 ? ' '+atText(row.start,now) : ' at '+clockAt(row.start))))+'.'
+    : (/^[a-z]/.test(label) ? 'Nothing '+label : 'Nothing with the topic '+label)+' is planned '+when+'.';
+}
+// The topic a question names, as in "any work stuff" and "anything for home".
+// Returns it with the question without it, or null.
+export function topicIn(q,data){
+  const names=[...new Set(assistantHabitRows(data).flatMap(row=>normalizeTopics(row.habit.topics)))].sort((a,b)=>b.length-a.length);
+  for(const name of names){
+    const word=sameTopic(name).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'s?', thing='(?:things?|stuff|items?|tasks?|habits?|events?|meetings?|to-?dos?|chores?)';
+    const hit=q.match(new RegExp(`(?:^| )(?:${word}(?:[- ]related)?(?= ${thing}(?: |$))|(?:for|under|about|related to|tagged)(?: the)? ${word}(?= |$)(?: topic)?|(?<=\\b(?:any|what|which|my|some|do i have|have i got) )${word}(?= (?:is|are|do i|have i|for|on|today|tonight|tomorrow|this|planned|left)(?: |$)))`));
+    if(hit)return {name,rest:(q.slice(0,hit.index)+' '+q.slice(hit.index+hit[0].length)).replace(/\s+/g,' ').trim()};
+  }
+  return null;
+}
+const leftToday=context=>{const day=weekDays(context).find(row=>row.isToday);return day && openRows(day,{},[],context);};
+// "What's the quickest thing on my list?"
+export function answerSize(context,size){
+  const rows=(leftToday(context) || []).filter(row=>!isEventItem(row.habit)).sort((a,b)=>(a.habit.durationMinutes-b.habit.durationMinutes)*(size==='longest' ? -1 : 1));
+  return rows.length ? 'The '+size+' thing left today is '+rows[0].name+', '+sayLength(rows[0].habit.durationMinutes)+'.' : 'Nothing else is planned today.';
+}
+// "What can wait?" is on today's plan, and is not due, late, important or an event.
+export function answerWait(context){
+  const rows=leftToday(context), now=context.now;
+  if(!rows?.length)return 'Nothing else is planned today.';
+  const names=[...new Set(rows.filter(row=>!isEventItem(row.habit) && assistantPriorityFacts(row.habit).priorityRank>=2 && !(assistantHabitOverdueFacts(row.habit,now).dueInDays<=0)).map(row=>row.name))];
+  return names.length ? sayList(names.slice(0,8))+' can wait. '+(names.length===1 ? 'It is' : 'They are')+' planned today, but not due yet.' : 'Everything left today is due, late or important.';
+}
+export function answerBusiest(context){
+  const now=context.now, days=weekDays(context).map(day=>({label:dayLabel(day.dayBase,now),rows:openRows(day,{},[],context)})).map(({label,rows})=>({label,n:rows.length,minutes:Math.round(rows.reduce((sum,row)=>sum+(row.end-Math.max(row.start,now))/60000,0))})).sort((a,b)=>b.minutes-a.minutes);
+  return days[0]?.n ? sentence(days[0].label)+' is the busiest, with '+days[0].n+(days[0].n===1 ? ' thing' : ' things')+' for '+sayLength(days[0].minutes)+'.'+(days[1]?.n ? ' Then '+days[1].label+', with '+sayLength(days[1].minutes)+'.' : '') : 'Nothing is planned in the next seven days.';
+}
+// "How long will everything take?"
+export function answerLoad(scope,context){
+  const now=context.now, day=weekDays(context).find(row=>scope.days ? row.dayBase===scope.days[0] : row.isToday), rows=day && openRows(day,scope,[],context);
+  if(!rows)return SCOPE;
+  const label=dayLabel(day.dayBase,now), minutes=Math.round(rows.reduce((sum,row)=>sum+(row.end-Math.max(row.start,now))/60000,0));
+  return rows.length ? sentence(label)+' you have '+rows.length+(rows.length===1 ? ' thing' : ' things')+(day.isToday ? ' left' : '')+'. Together '+(rows.length===1 ? 'it takes ' : 'they take ')+sayLength(minutes)+'.' : 'Nothing '+(day.isToday ? 'else ' : '')+'is planned '+label+'.';
+}
+// "Do I have any conflicts this week?" Two events at the same time.
+export function answerConflicts(scope,context){
+  const now=context.now, week=weekDays(context), days=scope.days ? week.filter(day=>scope.days.includes(day.dayBase)) : week, said=[];
+  if(!week.length)return UNREAD;
+  if(scope.days && days.length!==scope.days.length)return SCOPE;
+  for(const day of days){
+    const rows=assistantQueryDayRows(day,context.data).filter(row=>isEventItem(row.habit) && row.end>now).sort((a,b)=>a.start-b.start);
+    rows.forEach((a,i)=>{for(const b of rows.slice(i+1))if(b.start<a.end)said.push(a.name+' and '+b.name+' overlap '+atText(b.start,now)+'.');});
+  }
+  return said.length ? said.slice(0,5).join(' ') : 'No events overlap '+(scope.days ? sayList(days.map(day=>dayLabel(day.dayBase,now))).replace(/^(?=[A-Z])/,'on ') : 'in the next seven days')+'.';
+}
+// "What's my streak?" without a name: the longest ones.
+export function answerStreaks(context){
+  const runs=speakable(context.data).filter(row=>row.habit.type==='keepup' && !isEventItem(row.habit)).map(row=>({name:row.name,n:Number(currentRun(row.habit).num) || 0})).filter(row=>row.n>1).sort((a,b)=>b.n-a.n);
+  return runs.length ? 'Your longest streak'+(runs.length===1 ? ' is ' : 's are ')+sayList(runs.slice(0,5).map(row=>row.name+' with '+row.n))+'.' : 'You have no streak of two or more right now. Each habit starts one when you do it on time.';
 }
 // "What habits do I have?" and "List my tasks"
 export function answerList(kind,context){
@@ -369,24 +443,38 @@ export function answerDue(scope,context){
   if(late.length && !scope.nextWeek && (!days || days.includes(today)))text+=' Overdue: '+sayList(late.slice(0,5).map(row=>row.name).concat(late.length>5?[(late.length-5)+' more']:[]))+'.';
   return text;
 }
-export function answerOverdue(context,kinds=[]){
+export function answerOverdue(context,kinds=[],count=false){
   const rows=[...new Set((kinds.length ? kinds : [undefined]).flatMap(kind=>(assistantAnswerItems({query:'list',status:'overdue',kind},context).items || []).map(row=>row.name)))];
   if(!rows.length)return (kinds.length ? 'No '+kindsText(kinds)+' are' : 'Nothing is')+' overdue.';
-  return sayList(rows.slice(0,8).concat(rows.length>8?[(rows.length-8)+' more']:[]))+(rows.length===1?' is':' are')+' overdue.';
+  const names=sayList(rows.slice(0,8).concat(rows.length>8?[(rows.length-8)+' more']:[])), be=rows.length===1 ? ' is' : ' are';
+  return count && rows.length>1 ? rows.length+' '+(kinds.length===1 ? kinds[0] : 'item')+'s are overdue: '+names+'.' : names+be+' overdue.';
 }
 // "What did I do yesterday?" Null when the question is something else.
+const SPAN={two:2,three:3,four:4,five:5,six:6,seven:7,few:3,'couple of':2};
+const DID=new RegExp(`^(?:how did i do|(what|which|how many)(?: all| (task|habit|thing|item)s?)? (?:did|have) i (?:already )?(?:do|done|finish|finished|complete|completed|get done|got done|gotten done|accomplish|accomplished))(?: so far)?(?: (?:(?:in|over|during|for|on) )?(${PAST_DAY}|this week|(?:this|last) month|(?:the )?(?:last|past) (?:week|weekend|month|(?:\\d+|two|three|four|five|six|seven|few|couple of) days)|(?:the|this) weekend))?(?: so far)?$`);
 export function answerDone(q,context){
-  const said=q.match(new RegExp(`^(?:how did i do|(?:what|which|how many)(?: all| (task|habit|thing|item)s?)? (?:did|have) i (?:already )?(?:do|done|finish|finished|complete|completed|get done|got done|gotten done|accomplish|accomplished))(?: so far)?(?: (?:(?:in|over|during|for|on) )?(${PAST_DAY}|this week|(?:the )?(?:last|past) (?:week|weekend|(?:\\d+|two|three|four|five|six|seven|few|couple of) days)|(?:the|this) weekend))?(?: so far)?$`));
-  if(!said || !said[2] && /^how did/.test(q))return null;
-  const kind=/task|habit/.test(said[1]) ? said[1] : null;
-  const today=assistantDayBase(context.now), when=said[2] || 'today', count=when.match(/(\w+|couple of) days$/)?.[1], span=count && ({two:2,three:3,four:4,five:5,six:6,seven:7,few:3,'couple of':2}[count] || Number(count));
-  const weekday=(new Date(today).getDay()+6)%7, ended=/weekend/.test(when) ? [weekday>4 ? weekday-5 : weekday+2,weekday>4 ? -1 : weekday] : when==='last week' ? [weekday+7,weekday] : null, week=!ended && /week/.test(when);
-  const name=when.match(/\b(sun|mon|tues|wednes|thurs|fri|satur)day$/)?.[1];
-  const back=name ? (new Date(today).getDay()-['sun','mon','tues','wednes','thurs','fri','satur'].indexOf(name)+7)%7 || 7 : /yesterday|last night/.test(when) ? 1 : 0;
-  const from=assistantAddCalendarDays(today,ended ? -ended[0] : span ? 1-span : week ? -6 : -back), end=ended ? Math.min(context.now+1,assistantAddCalendarDays(today,-ended[1])) : week || span ? context.now+1 : assistantAddCalendarDays(from,1);
-  const names=speakable(context.data).filter(row=>!isEventItem(row.habit) && (!kind || kindOf(row)===kind) && doneLogs(row.habit).some(ts=>ts>=from && ts<end)).map(row=>row.name);
-  const label=ended ? /weekend/.test(when) ? weekday>4 ? 'this weekend' : 'last weekend' : 'last week' : span ? `in the last ${span} days` : week ? 'in the last 7 days' : back===0 ? 'today' : back===1 ? 'yesterday' : 'on '+new Date(from).toLocaleDateString('en-US',{weekday:'long'});
-  return names.length ? sentence(label)+' you did '+sayList(names.slice(0,8).concat(names.length>8 ? [(names.length-8)+' more'] : []))+'.' : 'Nothing is marked done '+label+'.';
+  const said=q.match(DID);
+  if(!said || !said[3] && /^how did/.test(q))return null;
+  const kind=/task|habit/.test(said[2]) ? said[2] : null, when=said[3] || 'today', {from,to,label}=pastDays(when,context.now);
+  const names=speakable(context.data).filter(row=>!isEventItem(row.habit) && (!kind || kindOf(row)===kind) && doneLogs(row.habit).some(ts=>ts>=from && ts<to)).map(row=>row.name);
+  if(!names.length)return (kind ? 'No '+kind+'s are' : 'Nothing is')+' marked done '+label+'.';
+  return sentence(label)+' you did '+(said[1]==='how many' ? names.length+' '+(kind || 'thing')+(names.length===1 ? '' : 's')+': ' : '')+sayList(names.slice(0,8).concat(names.length>8 ? [(names.length-8)+' more'] : []))+'.';
+}
+// {from, to, label} of a time that has been.
+function pastDays(when,now){
+  const today=assistantDayBase(now), at=new Date(today), weekday=(at.getDay()+6)%7, back=(days,length,label)=>({from:assistantAddCalendarDays(today,-days),to:length>days ? now+1 : assistantAddCalendarDays(today,length-days),label});
+  if(/month$/.test(when)){
+    const first=n=>new Date(at.getFullYear(),at.getMonth()-n,1).getTime();
+    return /^this/.test(when) ? {from:first(0),to:now+1,label:'this month'} : {from:first(1),to:first(0),label:'last month'};
+  }
+  const count=when.match(/(\w+|couple of) days$/)?.[1], span=count && (SPAN[count] || Number(count)), name=when.match(/\b(sun|mon|tues|wednes|thurs|fri|satur)day$/)?.[1];
+  if(span)return back(span-1,span,`in the last ${span} days`);
+  if(/weekend/.test(when))return weekday>4 && !/last|past/.test(when) ? back(weekday-5,2,'this weekend') : back(weekday+2,2,'last weekend');
+  if(when==='last week')return back(weekday+7,7,'last week');
+  if(/week/.test(when))return back(6,7,'in the last 7 days');
+  if(/yesterday|last night/.test(when))return back(1,1,'yesterday');
+  const days=name ? (at.getDay()-['sun','mon','tues','wednes','thurs','fri','satur'].indexOf(name)+7)%7 || 7 : 0;
+  return !days ? back(0,1,'today') : back(days,1,days===1 ? 'yesterday' : 'on '+new Date(assistantAddCalendarDays(today,-days)).toLocaleDateString('en-US',{weekday:'long'}));
 }
 const doneToday=context=>speakable(context.data).filter(row=>!isEventItem(row.habit)
   && doneLogs(row.habit).some(ts=>ts>=assistantDayBase(context.now) && ts<=context.now)).length;

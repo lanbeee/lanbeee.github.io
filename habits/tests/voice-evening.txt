@@ -1018,6 +1018,7 @@ what's overdue
 	@ mom,expenses,gym,plants,eatout
 what am i behind on
 	Call mom, Submit expenses, Gym, Water plants and Eating out are overdue.
+	@ mom,expenses,gym,plants,eatout
 what's next
 	Submit expenses is on now, until 9:15 PM. Next up is Finish report at 9:15 PM.
 what did i do today
@@ -1158,3 +1159,140 @@ how many habits did i miss today
 how much did i not finish today
 	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
 	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+
+# What is done, not done, due and left, with the words in any order (states.js).
+
+@
+what's done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what's done today?
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+whats done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what is done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what's done
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what's been done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what has been done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what's already done
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what's finished today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what's completed
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what got done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what have i gotten done so far
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what have i accomplished today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what was i able to finish today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what did i manage to do today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what did i check off today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+which tasks are done today
+	Today you did Pay rent.
+	@ rent
+what tasks are done
+	Today you did Pay rent.
+	@ rent
+which habits are done today
+	Today you did Meditate, Take vitamins and Drink water.
+what habits did i do today
+	Today you did Meditate, Take vitamins and Drink water.
+how many tasks are done
+	Today you did 1 task: Pay rent.
+	@ rent
+how many things did i finish today
+	Today you did 4 things: Pay rent, Meditate, Take vitamins and Drink water.
+how much did i get done today
+	Today you did 4 things: Pay rent, Meditate, Take vitamins and Drink water.
+show me what's done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+show me finished tasks today
+	Today you did Pay rent.
+	@ rent
+show completed tasks today
+	Today you did Pay rent.
+	@ rent
+list what i did today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+things done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+tasks completed today
+	Today you did Pay rent.
+	@ rent
+did i get anything done today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+did i finish anything today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+have i done anything today
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+is anything done yet
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what's done this week
+	In the last 7 days you did Pay rent, Buy milk, Stretch, Meditate, Read, Gym, Vacuum, Take vitamins and 2 more.
+what was done yesterday
+	Yesterday you did Stretch, Meditate, Take vitamins and Journal.
+what got done this morning
+	Today you did Pay rent, Meditate, Take vitamins and Drink water.
+what is not done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what's not done yet
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what isn't done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+which tasks are not done
+	5 tasks are not done today. Missed: Return library books and Paint the fence. Not on the plan: Call mom. Still planned: Submit expenses now and Finish report at 9:15 PM.
+	@ library,fence,mom,expenses,report
+what's still not finished
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+how many things are not done today
+	12 things are not done today. Missed: Stretch, Return library books, Paint the fence, Eating out and Drink water (3 times). Not on the plan: Call mom, Gym and Read. Still planned: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM. Eating out and Gym are now planned for tomorrow.
+	@ stretch,library,fence,eatout,water,mom,gym,read,expenses,report,plants,journal
+what tasks are due today
+	Finish report, Paint the fence and Return library books are due today. Overdue: Submit expenses and Call mom.
+which things are due today
+	Finish report, Paint the fence and Return library books are due today. Overdue: Submit expenses and Call mom.
+how many tasks are due today
+	Finish report, Paint the fence and Return library books are due today. Overdue: Submit expenses and Call mom.
+anything due today
+	Finish report, Paint the fence and Return library books are due today. Overdue: Submit expenses and Call mom.
+what was due today
+	Finish report, Paint the fence and Return library books are due today. Overdue: Submit expenses and Call mom.
+tasks left today
+	Today you have left: Submit expenses now and Finish report at 9:15 PM.
+how many things are left today
+	Today you have 4 items: Submit expenses now, Finish report at 9:15 PM, Water plants at 10:30 PM and Journal at 10:40 PM.
+what's overdue today
+	Call mom, Submit expenses, Gym, Water plants and Eating out are overdue.
+	@ mom,expenses,gym,plants,eatout
+how many things are overdue
+	5 items are overdue: Call mom, Submit expenses, Gym, Water plants and Eating out.
+what's late today
+	Call mom, Submit expenses, Gym, Water plants and Eating out are overdue.
+	@ mom,expenses,gym,plants,eatout
+any errands today
+	Nothing with the topic Errands is planned today.
+any work stuff today
+	Today, Work: Submit expenses now and Finish report at 9:15 PM.
+how long will everything take
+	Today you have 4 things left. Together they take 2 hours.
+what can wait today
+	Everything left today is due, late or important.
+what's the shortest thing today
+	The shortest thing left today is Water plants, 10 minutes.
+	@ plants
+which day is the busiest
+	Tomorrow is the busiest, with 13 things for 5 hours 40 minutes. Then Friday, with 2 hours 40 minutes.
