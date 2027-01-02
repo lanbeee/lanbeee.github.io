@@ -332,7 +332,12 @@ function loadTingsCoach(){
 function startTingsCoach(kind = 'essentials',options = {}){
   if(kind === 'install' && (window.TingsNative?.isNative || window.Capacitor?.isNativePlatform?.()))kind = 'essentials';
   return loadTingsCoach()
-    .then(coach=>options.unless?.() ? false : coach.start({kind,force:Boolean(options.force)}))
+    .then(coach=>{
+      if(options.unless?.())return false;
+      // The tour points at the page, and the assistant would lie in front of it.
+      window.tingsVoice?.close();
+      return coach.start({kind,force:Boolean(options.force)});
+    })
     .catch(()=>{ if(typeof showToast === 'function')showToast('coach could not load'); });
 }
 window.startTingsCoach = startTingsCoach;

@@ -179,5 +179,9 @@ body.voice-open :is(#toast,#action-toast){bottom:calc(var(--voice-height,0px) + 
   .voice-panel{padding:12px;}
   .voice-controls{gap:8px;}
 }
+/* One assistant on the screen: the panel takes the place of the item's own. */
+body.voice-open :is(#detail-ask,#detail-ask-guides,#detail-summary-ask){display:none;}
+/* On a phone its place stays empty, so the buttons beside it do not jump. */
+body.voice-open .sheet-wrap :is(#detail-ask,#detail-summary-ask):not([hidden]){display:flex;visibility:hidden;}
 /* A page opened by voice can still be scrolled past the panel. */
 body.voice-open .sheet-wrap.open .sheet{padding-bottom:calc(var(--voice-height,0px) + 24px);}

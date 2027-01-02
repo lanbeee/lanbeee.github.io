@@ -187,6 +187,8 @@ async function detailVoiceStart(){
   if(!ask || ask.hidden || !input || input.disabled)return false;
   if(typeof detailSummaryCanSend === 'function' && !detailSummaryCanSend())return false;
   if(!detailVoiceSupported())return false;
+  // One assistant at a time. The voice panel stops this one in the same way.
+  window.tingsVoice?.close();
 
   detailVoiceClearStopTimer();
   const sid = ++detailVoice.sessionId;

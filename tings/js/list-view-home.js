@@ -2440,6 +2440,7 @@ function setSearchOpen(open,options = {}){
     if (barSearch) barSearch.classList.remove('is-open');
   }
   updateSearchUi();
+  syncBrowserBack();
   if(open){
     // Reset before focusing: a later reset fights keyboard viewport panning.
     const pane = document.querySelector('.pane-list');
