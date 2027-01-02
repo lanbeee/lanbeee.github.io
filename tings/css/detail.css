@@ -224,6 +224,10 @@
 ) > .detail-pager > :not(.detail-summary-page){
   content-visibility:hidden;
 }
+/* The same while it slides away: only the tab on screen is laid out again. */
+#detail-sheet.sheet-exiting > .detail-sheet:not(.minimal-detail) > .detail-pager > .detail-page:not(.is-active){
+  content-visibility:hidden;
+}
 .detail-sheet > .detail-pager > .detail-page::-webkit-scrollbar{display:none;}
 /* Keep every ordinary panel at exactly the viewport width. Keyboard height,
    disclosures and footer changes must not move a horizontal snap position. */
