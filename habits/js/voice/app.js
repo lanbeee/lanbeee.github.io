@@ -249,6 +249,12 @@ export function stopTimer(){
   }};
 }
 
+// The timer that runs now: {hid, name, minutes}, or null.
+export function timing(){
+  const row=typeof habitTimer!=='undefined' && habitTimer && load()[habitTimer.idx];
+  return row ? {hid:row.hid,name:row.name,minutes:Math.max(1,Math.round((Date.now()-habitTimer.startedAt)/60000))} : null;
+}
+
 export function openItem(hid){
   const {index}=rowOf(hid);
   if(index<0)return false;
@@ -298,7 +304,7 @@ function map(q){
 // list with its filters in list.js.
 export function appCommand(text,locked){
   const q=tidy(text).toLowerCase().replace(/^(?:(?:can|could|would|will) you (?:please )?|please |let's )/,'').replace(/ (?:please|for me)$/,'');
-  if(!locked && /^(?:set|start|run|begin)(?: a| an| the| my)?(?: new)? (?:(?:\d+|\w+)[ -](?:minutes?|hours?|mins?) )?(?:timer|stopwatch|countdown)(?: (?:for|of) (?:\d+|an?|\w+|half an) (?:minutes?|hours?|mins?|seconds?))?$/.test(q))return {say:'I time one of your items. Say “start the timer for” and its name.'};
+  if(!locked && /^(?:set|start|run|begin)(?: a| an| the| my)?(?: new)? (?:(?:\d+|\w+)[ -](?:minutes?|hours?|mins?) )?(?:timer|stopwatch|countdown)(?: (?:for|of) (?:\d+|an?|\w+|half an) (?:minutes?|hours?|mins?|seconds?))?$/.test(q))return {say:/(?:minutes?|hours?|mins?|seconds?|countdown)\b/.test(q) ? 'I can’t count down. I can time how long one of your items takes. Which one?' : 'Which item should I time?',time:true};
   if(/^(?:pause|hold|suspend)(?: the| my)? (?:timer|session|stopwatch|clock)(?: for .+)?$/.test(q))return {say:typeof habitTimer!=='undefined' && habitTimer ? 'A timer can’t be paused. Say “stop the timer” to end it.' : 'No timer is running.'};
   if(/^(?:stop|end|finish)(?: the| my)? (?:timer|session|stopwatch|clock)$|^i'm done with (?:the|my) (?:timer|session)$/.test(q))return stopTimer();
   return presence(q) || map(q) || generalCommand(q.replace(/[.?!]+$/,'')) || settingsCommand(text,locked);
@@ -314,10 +320,16 @@ export const view={
   shown:()=>homeSelectVisibleHids(),
 };
 // What is open and short enough, the most pressing first: late, planned today, then the rest.
-export function fitting(minutes){
-  const today=assistantDayBase(Date.now()), rank=h=>h.type==='task' && h.dueDate!=null && h.dueDate<today ? 0 : view.agenda(h.hid,today) ? 1 : 2;
+export function fitting(minutes,plan=view){
+  const today=assistantDayBase(Date.now()), rank=h=>h.type==='task' && h.dueDate!=null && h.dueDate<today ? 0 : plan.agenda(h.hid,today) ? 1 : 2;
   return load().filter(h=>h?.hid && !h.appointment && h.durationMinutes>0 && h.durationMinutes<=minutes && !['reduce','zero'].includes(h.type) && !(h.type==='task' ? isTaskDone(h) : (h.logs || []).some(log=>assistantDayBase(log)===today)))
     .sort((a,b)=>rank(a)-rank(b) || (a.priority ?? 2)-(b.priority ?? 2) || b.durationMinutes-a.durationMinutes).map(h=>h.hid);
+}
+// What is still open today: on the plan, due or late. Events happen on their own.
+export function todaysOpen(plan=view){
+  const today=assistantDayBase(Date.now());
+  return load().filter(h=>h?.hid && !h.appointment && !['reduce','zero'].includes(h.type) && !isDeviceCalendarTask(h) && !completedToday(h,Date.now())
+    && (plan.agenda(h.hid,today) || h.type==='task' && (h.eventTime ?? h.dueDate)!=null && assistantDayBase(h.eventTime ?? h.dueDate)<=today));
 }
 // Work that repeats every day has its own turn tomorrow.
 export const canWait=hid=>{const {h}=rowOf(hid);return Boolean(h) && !h.appointment && (h.type==='task' || h.target>1);};
@@ -347,6 +359,38 @@ export function nextDate(hid){
     if(at && at.end>Date.now())return sayWhen({day},Date.now());
   }
   return 'today';
+}
+// The days a repeating event still has until Sunday: "tomorrow", "Friday".
+export function datesThisWeek(hid){
+  const {h}=rowOf(hid), today=assistantDayBase(Date.now()), out=[];
+  for(let i=0;i<=(7-new Date(today).getDay())%7;i++){
+    const day=assistantAddCalendarDays(today,i), at=appointmentOccurrence(h,dateKey(day));
+    if(at && at.end>Date.now())out.push(sayWhen({day},Date.now()));
+  }
+  return out;
+}
+// When it is next: {at, clock}. A habit has no date of its own.
+export function nextAt(hid){
+  const {h}=rowOf(hid), now=Date.now(), today=assistantDayBase(now);
+  if(h?.appointment)for(let i=0;i<400;i++){
+    const at=appointmentOccurrence(h,dateKey(assistantAddCalendarDays(today,i)));
+    if(at && at.start>now)return {at:at.start,clock:true};
+  }
+  if(h?.type!=='task' || h.appointment || isTaskDone(h) || (h.eventTime ?? h.dueDate)==null)return null;
+  return {at:h.eventTime ?? h.dueDate,clock:h.eventTime!=null};
+}
+// Events and dated tasks between two days, the first one first.
+export function fixedBetween(from,to){
+  const days=[];
+  for(let day=from;day<=to;day=assistantAddCalendarDays(day,1))days.push(day);
+  return load().filter(h=>h?.hid && h.name).flatMap(h=>{
+    if(h.appointment){
+      const on=days.map(day=>({day,at:appointmentOccurrence(h,dateKey(day))})).filter(row=>row.at);
+      return on.length ? [{hid:h.hid,name:h.name,event:true,times:on.length,day:on[0].day,start:on[0].at.start}] : [];
+    }
+    const at=h.type==='task' && !isTaskDone(h) ? h.eventTime ?? h.dueDate : null, day=at==null ? null : assistantDayBase(at);
+    return day!=null && day>=from && day<=to ? [{hid:h.hid,name:h.name,event:false,clock:h.eventTime!=null,times:1,day,start:at}] : [];
+  }).sort((a,b)=>a.start-b.start);
 }
 // Whether a one-time event is on the day that was said.
 export function isOn(hid,said){

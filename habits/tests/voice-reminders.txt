@@ -959,7 +959,7 @@ take vitamins
 	Take vitamins, daily. What should I change?
 	@ vitamins
 move it to 9 pm
-	Take vitamins at 9 pm: once, or every time?
+	Take vitamins at 9 PM: once, or every time?
 once
 	Planned Take vitamins today at 9 PM.
 	* vitamins: logs=2026-03-03,plan 2026-03-04
@@ -969,7 +969,7 @@ gym
 	Gym, 3 times a week. What should I change?
 	@ gym
 move it to 6 am
-	Gym at 6 am: once, or every time?
+	Gym at 6 AM: once, or every time?
 every time
 	Set Gym to happen only from 6 AM to 7 AM.
 	* gym: hours=06:00-07:00

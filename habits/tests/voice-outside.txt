@@ -756,7 +756,7 @@ when do i sleep
 what time do i go to bed
 	You have sleep from 11 PM to 5 AM, every day.
 am i busy at 2
-	You’re busy from 2 PM to 3 PM today.
+	Yes, you’re busy from 2 PM to 3 PM today.
 what can i do at home
 	You have no items at Home.
 what can i do at the supermarket
@@ -936,7 +936,7 @@ call the dentist
 	Dentist, Friday at 3 PM. What should I change?
 	@ dentist
 play music
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t play anything. I only look after what is in Tings.
 what did i do yesterday
 	Yesterday you did Stretch, Meditate, Take vitamins and Walk.
 the gym is closed on sunday
@@ -964,7 +964,7 @@ the library closes at 8 on thursdays
 	Library: 10 AM to 6 PM on Mondays, Tuesdays, Wednesdays and Saturdays, 10 AM to 8 PM on Thursdays, 10 AM to 5 PM on Fridays and closed on Sundays.
 	$ locations=library: 10:00-18:00, closed 0, 4=10:00-20:00, 5=10:00-17:00
 how many days until christmas
-	I couldn’t find christmas in Tings. Please say its saved name.
+	Christmas is Friday, December 25, in 296 days.
 how many days till march 20
 	16 days until Friday, March 20.
 how many weeks until friday
@@ -983,7 +983,7 @@ remove the gym's opening hours
 	Gym has no opening hours now.
 	$ locations=gym: any
 when is ramadan
-	I couldn’t find ramadan in Tings. Please say its saved name.
+	I don’t know the date of that one. Add it with its date, and I’ll keep it.
 what's the weather and when should i leave
 	One question at a time, please.
 	[When is Water plants? | None of these]
@@ -1382,12 +1382,12 @@ change gym hours to 6 to 10
 what's the date today
 	It’s Wednesday, March 4, 10 AM.
 what week is it
-	Your week: 11 items today, 6 tomorrow, 9 Friday, 7 Saturday, 6 Sunday, 7 Monday and 4 Tuesday.
+	It’s week 10, which started on Monday, March 2.
 how many days until the dentist
-	Dentist is Friday at 3 PM, for 45 minutes.
+	Dentist is in 2 days: Friday at 3 PM.
 	@ dentist
 how long until the dentist
-	Dentist is Friday at 3 PM, for 45 minutes.
+	Dentist is in 2 days: Friday at 3 PM.
 	@ dentist
 what time is sunset
 	Sunset is at 5:51 PM today.
@@ -1606,4 +1606,4 @@ is it comfy now
 when will it be
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 am i free then
-	Please give a time like 5 PM, a range like 2 to 4 PM, or say all day.
+	Today has 8 hours 5 minutes open: 3 PM to 11 PM.

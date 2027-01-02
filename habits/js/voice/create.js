@@ -3,7 +3,7 @@
 import {dayLife, dayPart, phrases, readWhen, splitLength, splitRepeat, splitWhen, twoDays, sayClock, sayLength, sayList, sayWhen, tidy, PARTS, REPEAT_HELP, UNREAD_REPEAT} from './words.js';
 
 const POLITE=/^(?:(?:hey |okay |ok )?tings(?: planner)?,? )?(?:(?:can|could|would|will) you (?:please )?|please |i(?:'d| would) like (?:you )?to (?=add|create|make|schedule|put|start|set|remind|book)|i want (?:you )?to (?=add|create|make|schedule|put|start|set|remind|book)|i need (?:you )?to (?=add|create|schedule|remind))?/i;
-const LIST='(?:(?:shopping|grocery|groceries|chores?) list|chores|errands|to[- ]?do(?:s| list)?|tasks?(?: list)?|list|reminders?(?: list)?|tings|planner)';
+const LIST='(?:(?:shopping|grocery|groceries|chores?) list|shopping(?= ?$)|chores|errands|to[- ]?do(?:s| list)?|tasks?(?: list)?|list|reminders?(?: list)?|tings|planner)';
 const NAMED='(?:called|named|titled|for|to|of|about|that says)';
 const EVENT_NOUN=/\b(?:appointment|meeting|interview|class|lesson|party|birthday|wedding|flight|concert|conference|lunch|dinner|breakfast|brunch|game|match|call with|coffee with|reservation|checkup|check-up|one on one|one-on-one|lecture|seminar|workshop|exam|webinar|ceremony|play ?date|study group|(?<=\w )practice|rehearsal|recital|(?<=\w )visit)\b/i;
 // These sentences ask about or change something that already exists.
@@ -163,8 +163,15 @@ const STRAY=new RegExp(`\\b(?:its|it is|no (?:date|deadline|rush)|(?:can|should|
 export const oddName=(name,exact)=>!name || !exact && (TALKING.test(name) || STRAY.test(name)) || ENDS_LOOSE.test(name) || LONE.test(name) || HAS_TIME.test(name) || name.split(' ').length>11;
 // A name that is clearly something to do or to attend. Anything else said without
 // "add" is offered, not added: "gimme the lowdown on tomorrow" is no task.
-const CHORE=/^(?:buy|grab|pick|order|call|phone|ring|email|text|message|pay|book|clean|wash|fix|repair|return|send|print|visit|cook|bake|renew|sign|submit|write|get|take|go|do|meet|drop|collect|water|feed|finish|prepare|study|practi[cs]e|read|watch|check|replace|pack|wrap|clear|empty|mow|vacuum|iron|charge|cancel|file|apply|register|schedule|arrange|organi[sz]e|sort|tidy|back ?up|download|install|paint|plant|hang|move (?:the|my) car|review|update|learn|exercise|work|train|stretch|meditate|pray|journal|sleep|rest|walk|run|swim|cycle)\b/i;
-export const clearlyNew=name=>(CHORE.test(name) || EVENT_NOUN.test(name)) && !/^\w+ (?:me|us)\b/i.test(name);
+const CHORE=/^(?:see (?:the |a |my )?(?:doctor|dentist|gp|vet|optician|physio|nurse)|buy|grab|pick|order|put (?:up|together|away|out)|deal with|hoover|dust|mop|sweep|plan|ask|look into|look for|speak (?:to|with)|talk (?:to|with)|chase|hand in|throw (?:out|away)|set up|assemble|decorate|descale|defrost|trim|prune|cut|polish|donate|recycle|sell|post|mail|test|measure|research|compare|finali[sz]e|respond to|reply to|follow up|hire|rent|unpack|load|unload|refill|top up|fill|remove|change (?:the |my )?(?:\w+ )?(?:beds?|bedding|sheets|(?:light ?)?bulbs?|batter\w+|filters?|oil|tyres?|tires?|litter|nappy|diaper|towels|passwords?)\b|deliver|invite|host|prep|call|phone|ring|email|text|message|pay|book|clean|wash|fix|repair|return|send|print|visit|cook|bake|renew|sign|submit|write|get|take|go|do|meet|drop|collect|water|feed|finish|prepare|study|practi[cs]e|read|watch|check|replace|pack|wrap|clear|empty|mow|vacuum|iron|charge|cancel|file|apply|register|schedule|arrange|organi[sz]e|sort|tidy|back ?up|download|install|paint|plant|hang|move (?:the|my) car|review|update|learn|exercise|work|train|stretch|meditate|pray|journal|sleep|rest|walk|run|swim|cycle)\b/i;
+// One verb alone is no errand: "compare Saturday and Sunday".
+const HALF=/^(?:compare|plan|ask|test|measure|research|change|remove|fill|cut|load|post|mail|chase|sell|hire|host|rent|prep|look|speak|talk|put|set|follow|throw|hand|deal|respond|reply)(?:,? (?:(?:and|or|to|with|on) )?(?:today|tomorrow|tonight|\w+days?))*$/i;
+export const clearlyNew=name=>!HALF.test(name) && (CHORE.test(name) || EVENT_NOUN.test(name)) && !/^\w+ (?:me|us)\b/i.test(name);
+// A sentence that is only an errand: "buy bread", "fix the leaking tap". Nobody says
+// it to ask or to change something, so it is added at once. Calls, messages and
+// orders are asked about: a person may expect Tings to do them.
+const ERRAND=/^(?:buy|grab|pick up|pay(?: off)?|clean(?: out| up)?|wash|fix|repair|return|renew|submit|cook|bake|mow|water|iron|hoover|dust|mop|sweep|tidy(?: up)?|organi[sz]e|sort(?: out)?|unpack|charge|replace|collect|drop off|post|feed|paint|trim|prune|empty|descale|defrost|donate|recycle|wrap|install|assemble|hang(?: up)?|put (?:up|together|away)|take out|sign|fill (?:in|out|up)|book|hand in|refill|check(?= (?:the |my )?\w+ (?:pressure|oil|level|batter\w+)\b)|cut(?= (?:the |my )?(?:grass|hedges?|lawn|nails|hair)\b)|write up|do(?= (?:the |my |some |our )?(?:laundry|dishes|washing(?: up)?|ironing|shopping|food shop|weekly shop|groceries|housework|taxes|tax return|vacuuming|hoovering|gardening|cleaning|recycling|bins|packing|homework)\b)) (?!it\b|this\b|that\b|them\b|these\b|those\b|me\b|up$|out$|off$|in$|attention\b)\S/i;
+export const plainErrand=text=>ERRAND.test(text) && !/^book (?:an? |my |the )?(?:\w+ )?(?:dentist|doctor|haircut|barber|hairdresser|vet|optician|appointment|meeting)\b/i.test(text) && text.split(' ').length<13 && !/[?]/.test(text) && !/\b(?:if|unless|maybe|perhaps|don't|not|or|but|because|should|already|yesterday|ago|last|done|finished|them|it)\b|^\w+ (?:is|are|was)\b| and (?:buy|call|phone|ring|text|email|pay|pick up|clean|book|send|get|go|take|make|do|fix|wash|drop|return|order|move|mark|delete|remind)\b/i.test(text);
 // "Set an alarm for 7" and "remind me again later" do not say what it is for.
 const NO_NAME=new RegExp(`^(?:(?:again|later|soon|now|then|too|also|instead|sometime|\\d+|${phrases.CLOCK_ANY})\\s?)+$`,'i');
 const unclear=part=>({error:'I’m not sure what you mean by “'+part+'”, so nothing was added. Please say it another way.',unclear:true});
@@ -190,7 +197,7 @@ const WEEK=['sunday','monday','tuesday','wednesday','thursday','friday','saturda
 // "Every day except Sunday" is every other day of the week.
 const BUT=/ (?:every ?day|daily),? (?:except|but not|but|not)(?: for| on)? ((?:mon|tues|wednes|thurs|fri|satur|sun)days?(?:(?:,| and|, and) (?:mon|tues|wednes|thurs|fri|satur|sun)days?)*|(?:the )?weekends?)\b/i;
 const without=(all,days)=>/weekend/i.test(days) ? ' every weekday' : ' every '+WEEK.filter(day=>!days.toLowerCase().includes(day)).join(' and ');
-const PLURAL_DAYS=/(?<!\b(?:on|every|each|and|or|except|not)|,) ((?:mon|tues|wednes|thurs|fri|satur|sun)days(?:(?:,| and|, and) (?:mon|tues|wednes|thurs|fri|satur|sun)days)*)\b/i;
+const PLURAL_DAYS=/(?<!\b(?:on|every|each|and|or|except|not)|,) ((?:mon|tues|wednes|thurs|fri|satur|sun)days(?:(?:,| and|, and) (?:mon|tues|wednes|thurs|fri|satur|sun)days)*|weekdays|weekends)\b/i;
 // "On Friday remind me to call Ana" and "tomorrow I need to call Ana".
 export function timeLast(text,now){
   const hit=tidy(text).match(/^(.+?),? (remind (?:me|us) to|(?:i|we) (?:need|have|want|ought) to|(?:i|we)(?:'ve got to| gotta| must| should)|(?:add|create) (?:a |an )?(?:task|reminder) to) (.+)$/i);
@@ -289,7 +296,7 @@ export function spokenCreation(text,now){
   if(/^wake me/i.test(body))found[0]='wake up '+found[0];
   const frequency=rule==='habit' && found.length>1 ? found.shift() : null;
   const said=found.filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
-  const first=placed(said), details=readDetails(first ? first.name : said,now,{anywhere:true,repeats:rule==='habit' || /\b(?:every|each|daily|weekly|(?:times|once|twice) (?:a|per) (?:day|week)|on (?:weekdays|weekends|\w+days)|(?:mon|tues|wednes|thurs|fri|satur|sun)days|(?:minutes?|hours?|hour) (?:a|an|per) (?:day|night|morning|evening|afternoon)|\w+day,?(?: and)? (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(said)});
+  const first=placed(said), details=readDetails(first ? first.name : said,now,{anywhere:true,repeats:rule==='habit' || /\b(?:every|each|daily|weekly|(?:times|once|twice) (?:a|per) (?:day|week)|on (?:weekdays|weekends|\w+days)|weekdays|weekends|(?:mon|tues|wednes|thurs|fri|satur|sun)days|(?:minutes?|hours?|hour) (?:a|an|per) (?:day|night|morning|evening|afternoon)|\w+day,?(?: and)? (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(said)});
   const spot=first || placed(details.title);
   if(spot && !first)details.title=spot.name;
   const {when,minutes}=details;

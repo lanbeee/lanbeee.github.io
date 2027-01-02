@@ -91,7 +91,8 @@ function openingHours(q){
       if(!days || everyDay){
         start=from;end=to;
         // Days that were set apart stay that way, unless every day was said.
-        if(everyDay){closedDays=[];hoursByDay={};}
+        // With every day set apart, the new hours would change nothing, so they are for all.
+        if(everyDay || [0,1,2,3,4,5,6].every(day=>closedDays.includes(day) || day in hoursByDay)){closedDays=[];hoursByDay={};}
       }else for(const day of days){
         // "Open 9 to 5 on weekdays" says it is closed at weekends, when nothing else is known.
         if(!hasLocationHours(place) && !closedDays.length)closedDays=[0,1,2,3,4,5,6].filter(one=>!days.includes(one));

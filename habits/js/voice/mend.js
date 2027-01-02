@@ -295,10 +295,20 @@ export function createMending(t){
     if(same && last.field==='add'){
       // "And envelopes" is one more new item.
       const name=same.name.replace(/^(?:add |create )?(?:one|a task|something|another one) (?:for|to) /,'').replace(/^(?:add |create )?(?:(?:another|a new|one more) (?:one|task)? ?)?/,'');
-      if(/^(?:it|that|this|them)\b/.test(name) || readWhen(name,Date.now()) || itemIn(name))return null;
+      // "And milk" when the old Buy milk is done: one more, not that one.
+      const old=itemIn(name), over=old?.every(hid=>{const h=load().find(h=>h.hid===hid);return h?.type==='task' && !h.appointment && isTaskDone(h);});
+      if(/^(?:it|that|this|them)\b/.test(name) || readWhen(name,Date.now()) || old && !over)return null;
       const look=await change(t.own(name,last.hids),last.hids,{dry:true});
       if(look.ready || !look.missed)return null;
+      // "And milk" after "buy bread" is to buy as well.
+      const shop=app.nameOf(last.hids[0]).match(/^(?:buy|get|grab|pick up|order)(?= )/i)?.[0], more=/^(?:and|also|plus) (?!add |create |(?:another )?one\b)/.test(q) && name.split(' ').length<5 && !QUESTION.test(name) && !nearItems(name,load().filter(h=>h.hid!==last.hids[0] && !(h.type==='task' && !h.appointment && isTaskDone(h))),1).some(row=>row.score>=.75);
+      if(more && !t.isChore(name))return command('add a task called '+(shop ? shop+' ' : '')+name);
       return /^(?:and |also |plus |then )*add /.test(q) || t.isChore(name) ? command('add '+name) : t.confirm(`Add “${upper(name)}” as something new?`,()=>command('add a task called '+name),{yes:'Add'});
+    }
+    // "Eggs" after "add bread" is most likely one more. It is asked.
+    if(last.field==='add' && last.changed && /^(?:some |a |an |more )?[a-z][\w'-]*(?: [a-z][\w'-]*){0,2}$/.test(q) && !app.nameOf(last.hids[0]).includes(' ') && nearItems(q,load(),1).every(row=>row.score<.75) && !readWhen(q,Date.now()) && !QUESTION.test(q) && !/^(?:yes|no|ok|okay|done|thanks|stop|nothing|undo|delete|cancel|wait|sorry|that|this|it|daily|weekly|monthly|later|sooner|urgent|important|low|high|medium|home|work|now|again|please|change|move|wrong|hello|good|great|perfect|nice|cool)\b/.test(q)){
+      const look=await change(t.own(q,last.hids),last.hids,{dry:true});
+      if(!look.ready && look.missed)return t.confirm(`Add “${upper(q)}” too?`,()=>command('add a task called '+q),{yes:'Add'});
     }
     // Two items do not get the same name.
     if(same && last.words && last.field!=='name'){

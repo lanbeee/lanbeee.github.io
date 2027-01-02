@@ -1,0 +1,1435 @@
+# The plainest requests: adding, ticking off, changing one thing, reminders, questions about
+
+# the day, one item, the weather, a place, a page, and short chats. They were written by
+
+# someone who had not seen the rules, and run in the phone app with a forecast.
+
+@
+add a task call the plumber
+	Added the task Call the plumber.
+	+ Call the plumber: type=task minutes=30
+	@ new
+i need to pick up dry cleaning
+	Added the task Pick up dry cleaning.
+	+ Pick up dry cleaning: type=task minutes=30
+	@ new
+remind me to send the card
+	Added the task Send the card. I’ll remind you when it is planned.
+	+ Send the card: type=task minutes=30
+	! new: start 0
+	@ new
+new task fix the fence
+	Added the task Fix the fence.
+	+ Fix the fence: type=task minutes=30
+	@ new
+add haircut friday 2 pm
+	Added the task Haircut for Friday at 2 PM. I’ll remind you then.
+	+ Haircut: type=task minutes=30 due=2026-03-06 at=2026-03-06 14:00
+	! new: start 0
+	@ new
+put a meeting with sam tuesday at 10
+	Added the event Meeting with sam for Tuesday at 10 AM, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Meeting with sam: type=task minutes=30 event=2026-03-10 10:00 once
+	! new: start 15
+	@ new
+book a doctor visit next monday 9am
+	Added the event Doctor visit for Monday at 9 AM, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Doctor visit: type=task minutes=30 event=2026-03-09 09:00 once
+	! new: start 15
+	@ new
+add a habit run three times a week
+	Added the habit Run, 3 times a week.
+	+ Run: type=keepup target=2.33 minutes=30
+	@ new
+every day drink water
+	Added the habit Drink water to repeat daily.
+	+ Drink water: type=keepup target=1 minutes=30
+	@ new
+add yoga on mondays and wednesdays
+	Added the habit Yoga, every Monday and Wednesday.
+	+ Yoga: type=keepup target=3.5 minutes=30 days=1,3
+	@ new
+i want to walk every morning
+	? You already have Walk. Add another one?
+	Added the habit Walk, every morning.
+	+ Walk: type=keepup target=1 minutes=30 hours=06:00-12:00
+	@ new
+add cook dinner tonight
+	Added the task Cook dinner for tonight. I’ll remind you when it is planned.
+	+ Cook dinner: type=task minutes=30 due=2026-03-04 hours=20:00-00:00
+	! new: start 0
+	@ new
+buy birthday present for ana by saturday
+	Added the task Buy birthday present for ana due Saturday. I’ll remind you that day at 9 AM.
+	+ Buy birthday present for ana: type=task minutes=30 due=2026-03-07
+	! new: due 0 09:00
+	@ new
+new event school pickup thursday 3 30
+	Added the event School pickup for tomorrow at 3:30 PM, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ School pickup: type=task minutes=30 event=2026-03-05 15:30 once
+	! new: start 15
+	@ new
+add call the bank
+	Added the task Call the bank.
+	+ Call the bank: type=task minutes=30
+	@ new
+add lunch with jo on wed noon
+	Added the event Lunch with jo for today at noon, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Lunch with jo: type=task minutes=30 event=2026-03-04 12:00 once
+	! new: start 15
+	@ new
+add water the garden, 20 minutes
+	Added the task Water the garden taking 20 minutes.
+	+ Water the garden: type=task minutes=20
+	@ new
+add clean the kitchen high priority
+	Added the task Clean the kitchen, high priority. I’ll remind you when it is planned.
+	+ Clean the kitchen: type=task priority=1 minutes=30
+	! new: start 0
+	@ new
+add bread to my list
+	Added the task Bread.
+	+ Bread: type=task minutes=30
+	@ new
+add practice piano every day
+	Added the habit Practice piano to repeat daily.
+	+ Practice piano: type=keepup target=1 minutes=30
+	@ new
+add an appointment friday at 11
+	Added the event Appointment for Friday at 11 AM, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Appointment: type=task minutes=30 event=2026-03-06 11:00 once
+	! new: start 15
+	@ new
+tomorrow i have a dentist at 9
+	? You already have Dentist. Add another one?
+	Added the event Dentist for tomorrow at 9 AM, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Dentist: type=task minutes=30 event=2026-03-05 09:00 once
+	! new: start 15
+	@ new
+add pay the electric bill by the 15th
+	Added the task Pay the electric bill due Sunday, March 15. I’ll remind you that day at 9 AM.
+	+ Pay the electric bill: type=task minutes=30 due=2026-03-15
+	! new: due 0 09:00
+	@ new
+add stretch in the mornings
+	? You already have Stretch. Add another one?
+	Added the habit Stretch, every morning.
+	+ Stretch: type=keepup target=1 minutes=30 hours=06:00-12:00
+	@ new
+add gym 2 times a week
+	? You already have Gym. Add another one?
+	Added the habit Gym, twice a week.
+	+ Gym: type=keepup target=3.5 minutes=30
+	@ new
+add mow the lawn on saturday
+	You already have Mow the lawn. Move it, or add a new one?
+	@ lawn
+add read for 20 minutes every night
+	? You already have Read. Add another one?
+	Added the habit Read, every night.
+	+ Read: type=keepup target=1 minutes=20 hours=20:00-00:00
+	@ new
+put soccer practice on sunday at 4
+	Added the event Soccer practice for Sunday at 4 PM, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Soccer practice: type=task minutes=30 event=2026-03-08 16:00 once
+	! new: start 15
+	@ new
+add email the landlord
+	Added the task Email the landlord.
+	+ Email the landlord: type=task minutes=30
+	@ new
+tick off stretch
+	Marked Stretch done.
+	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
+	@ stretch
+i paid rent
+	Marked Pay rent done.
+	* rent: logs=2026-03-04
+	@ rent
+returned the library books
+	Marked Return library books done.
+	* books: logs=2026-03-04
+	@ books
+mark dentist as done
+	Events don’t need to be marked done. They pass on their own.
+	@ dentist
+check off mow the lawn
+	Marked Mow the lawn done.
+	* lawn: logs=2026-03-04
+	@ lawn
+move dentist to thursday
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+move lunch with omar to 1 pm
+	Lunch with Omar is now tomorrow at 1 PM.
+	* omar: event=2026-03-05 13:00 once
+	@ omar
+make finish report 2 hours
+	Set the duration to 2 hours for Finish report.
+	* report: minutes=120
+	@ report
+rename call mom to call mum
+	Renamed to Call mum.
+	* mom: name=Call mum
+	@ mom
+change buy groceries to saturday
+	Buy groceries is now due Saturday.
+	* groceries: due=2026-03-07
+	@ groceries
+hide vacuum
+	Snoozed Vacuum until tomorrow.
+	* vacuum: snoozed=2026-03-05
+	@ vacuum
+remove stretch
+	? Delete Stretch?
+	Deleted Stretch.
+	- Stretch
+change the dentist place to smile dental
+	Nothing changed. It is already set that way.
+	@ dentist
+put renew passport on monday
+	Renew passport is now due Monday.
+	* passport: due=2026-03-09
+	@ passport
+make read 2 times a week
+	Set the frequency to twice a week for Read.
+	* read: target=3.5
+	@ read
+change team standup to 10 am
+	Change Team standup to 10 AM on all dates, or only one?
+	@ standup
+change mow the lawn to tuesday
+	Mow the lawn is now due Tuesday.
+	* lawn: due=2026-03-10
+	@ lawn
+make meditate every other day
+	Set the frequency to once every 2 days for Meditate.
+	* meditate: target=2
+	@ meditate
+set book flights to high
+	Set the priority to high for Book flights.
+	* flights: priority=1
+	@ flights
+change meditate place to home
+	Set the place to Home for Meditate.
+	* meditate: places=home
+	@ meditate
+put return library books at the library
+	Nothing changed. It is already set that way.
+	@ books
+make gym longer, 90 minutes
+	Set the duration to 1 hour 30 minutes for Gym.
+	* gym: minutes=90
+	@ gym
+change vacuum to twice a week
+	Set the frequency to twice a week for Vacuum.
+	* vacuum: target=3.5
+	@ vacuum
+delete gym
+	? Delete Gym?
+	Deleted Gym.
+	- Gym
+snooze buy groceries till tomorrow
+	Snoozed Buy groceries until tomorrow.
+	* groceries: snoozed=2026-03-05
+	@ groceries
+move gym to the morning
+	Set Gym to happen only from 6 AM to noon.
+	* gym: hours=06:00-12:00
+	@ gym
+remind me about dentist
+	I’ll remind you 15 minutes before Dentist.
+	! dentist: start 15
+	@ dentist
+turn on reminders for call mom
+	I’ll remind you when Call mom is planned.
+	! mom: start 0
+	@ mom
+set a reminder for pay rent
+	I’ll remind you about Pay rent on Monday at 9 AM.
+	! rent: due 0 09:00
+	@ rent
+remind me at 8 am to take vitamins
+	? Do Take vitamins at 8 AM from now on, with a reminder?
+	Take vitamins is at 8 AM from now on, with a reminder.
+	* vitamins: hours=08:00-09:00
+	! vitamins: start 0
+	@ vitamins
+alert me before lunch with omar
+	A reminder for an event comes before it. How long before Lunch with Omar?
+	@ omar
+turn off reminders for stretch
+	Stretch has no reminder.
+	@ stretch
+stop reminding me about gym
+	Gym has no reminder.
+	@ gym
+no more reminders for walk
+	Walk has no reminder.
+	@ walk
+remind me to buy stamps tomorrow
+	Added the task Buy stamps due tomorrow. I’ll remind you that day at 9 AM.
+	+ Buy stamps: type=task minutes=30 due=2026-03-05
+	! new: due 0 09:00
+	@ new
+turn off reminder for meditate
+	Meditate has no reminder.
+	@ meditate
+whats today
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+what is on tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+whats on this week
+	Your week: 11 items today, 6 tomorrow, 9 Friday, 7 Saturday, 6 Sunday, 7 Monday and 4 Tuesday.
+how is my week looking
+	Your week: 11 items today, 6 tomorrow, 9 Friday, 7 Saturday, 6 Sunday, 7 Monday and 4 Tuesday.
+am i free tomorrow afternoon
+	You have 3 hours 15 minutes free tomorrow afternoon: 1:45 PM to 5 PM.
+any free time friday
+	Friday has 13 hours 40 minutes open: 7:40 AM to 9:30 AM, 9:45 AM to 11 AM, 11:40 AM to 2:50 PM and 3:45 PM to 11 PM.
+what is coming up
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+what is due this week
+	Due this week: Finish report today, Buy groceries tomorrow, Book flights Friday, Return library books Saturday, Mow the lawn Sunday and Pay rent Monday. Overdue: Submit expenses and Call mom.
+what is late
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+what have i done this week
+	In the last 7 days you did Buy milk, Stretch, Meditate, Read, Gym, Vacuum, Take vitamins and Walk.
+what is due tomorrow
+	Buy groceries is due tomorrow.
+	@ groceries
+whats left for today
+	Today you have left: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+how many things today
+	Today you have 10 items: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+anything due saturday
+	Return library books is due Saturday.
+	@ books
+whats my day look like
+	Good morning. You have 10 things left today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM and 7 more. 2 tasks are overdue. You have 8 hours 5 minutes free.
+what do i need to do today
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+anything late
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+when is dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+how long is gym
+	Gym takes 1 hour.
+	@ gym
+how often do i do walk
+	Walk is daily. You did it once in the last 30 days.
+	@ walk
+when did i last do meditate
+	You last did Meditate yesterday.
+	@ meditate
+how long does finish report take
+	Finish report takes 1 hour 30 minutes.
+	@ report
+how many times did i read this week
+	You did Read once this week. It is 3 times a week.
+	@ read
+how often is gym
+	Gym is 3 times a week. You did it once in the last 30 days.
+	@ gym
+when is the team standup
+	Team standup is tomorrow at 9:30 AM, for 15 minutes.
+	@ standup
+what time is dentist
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+when was water plants last watered
+	You last did Water plants on February 23.
+	@ plants
+is buy groceries done
+	No, Buy groceries isn’t done yet.
+	@ groceries
+whats the weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+do i need a coat friday
+	Yes. It feels like 43 to 63 degrees Friday.
+how hot is it this week
+	Highs: 57 degrees today, 50 tomorrow, 66 Friday, 72 Saturday, 59 Sunday, 32 Monday and 41 Tuesday.
+how long to get to the supermarket
+	From Home to Supermarket it’s about 8 minutes by car, 2.1 miles.
+how long to get to the office
+	From Home to Office it’s about 35 minutes by car, 15 miles.
+open the week page
+	Here is your week.
+	~ page week
+show habits
+	Showing 8 habits.
+	~ filter type=habit
+show only tasks
+	Showing 9 tasks.
+	~ filter type=task
+open my day
+	Good morning. You have 10 things left today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM and 7 more. 2 tasks are overdue. You have 8 hours 5 minutes free.
+dont let me forget the cat food
+	Added the task Cat food. I’ll remind you when it is planned.
+	+ Cat food: type=task minutes=30
+	! new: start 0
+	@ new
+add batteries to the shopping
+	Added the task Batteries.
+	+ Batteries: type=task minutes=30
+	@ new
+pay council tax
+	Added the task Pay council tax.
+	+ Pay council tax: type=task minutes=30
+	@ new
+vet visit for the dog in june
+	Which day in June?
+buy dog food
+	Added the task Buy dog food.
+	+ Buy dog food: type=task minutes=30
+	@ new
+cut the grass on saturdays
+	Added the habit Cut the grass, every Saturday.
+	+ Cut the grass: type=keepup target=7 minutes=30 days=6
+	@ new
+return the parcel
+	Added the task Return the parcel.
+	+ Return the parcel: type=task minutes=30
+	@ new
+send the invoice to jo
+	? I can’t send messages. Add “Send the invoice to jo” to your list?
+	Added the task Send the invoice to jo.
+	+ Send the invoice to jo: type=task minutes=30
+	@ new
+email the landlord
+	? I can’t send messages. Add “Email the landlord” to your list?
+	Added the task Email the landlord.
+	+ Email the landlord: type=task minutes=30
+	@ new
+finish the slides for tomorrows meeting
+	? I couldn’t find “the slides for tomorrow's meeting”. Add “Finish the slides for tomorrow's meeting” as something new?
+	Add a task called Finish the slides for tomorrow's meeting?
+write up the notes for the board
+	Added the task Write up the notes for the board.
+	+ Write up the notes for the board: type=task minutes=30
+	@ new
+clean the oven
+	Added the task Clean the oven.
+	+ Clean the oven: type=task minutes=30
+	@ new
+put up the shelf
+	Added the task Put up the shelf.
+	+ Put up the shelf: type=task minutes=30
+	@ new
+hoover the stairs
+	Added the task Hoover the stairs.
+	+ Hoover the stairs: type=task minutes=30
+	@ new
+buy a birthday card for nan
+	Added the task Buy a birthday card for nan.
+	+ Buy a birthday card for nan: type=task minutes=30
+	@ new
+buy flowers for mum
+	Added the task Buy flowers for mum.
+	+ Buy flowers for mum: type=task minutes=30
+	@ new
+water the plants on sundays
+	Set the frequency to weekly and set Water plants to happen only on Sunday.
+	* plants: days=0
+	@ plants
+practise spanish 15 min a day
+	Added the habit Practise spanish to repeat daily.
+	+ Practise spanish: type=keepup target=1 minutes=15
+	@ new
+do my taxes at the library
+	Added the task Do my taxes, at Library.
+	+ Do my taxes: type=task minutes=30 places=library
+	@ new
+collect my glasses from the opticians
+	Added the task Collect my glasses from the opticians.
+	+ Collect my glasses from the opticians: type=task minutes=30
+	@ new
+sort out the thing with the car
+	Added the task Sort out the thing with the car.
+	+ Sort out the thing with the car: type=task minutes=30
+	@ new
+check the tyre pressure
+	Added the task Check the tyre pressure.
+	+ Check the tyre pressure: type=task minutes=30
+	@ new
+renew passport, remind me
+	I’ll remind you when Renew passport is planned.
+	! passport: start 0
+	@ passport
+need new batteries for the smoke alarm
+	? Add “Buy new batteries for the smoke alarm” to your list?
+	Added the task Buy new batteries for the smoke alarm.
+	+ Buy new batteries for the smoke alarm: type=task minutes=30
+	@ new
+book the car in for a service in april
+	Which day in April?
+book flights done
+	Marked Book flights done.
+	* flights: logs=2026-03-04
+	@ flights
+did the groceries yesterday
+	Marked Buy groceries done for yesterday.
+	* groceries: logs=2026-03-03
+	@ groceries
+i went to the dentist yesterday
+	Events don’t need to be marked done. They pass on their own.
+	@ dentist
+gym not done
+	Gym was not marked done today.
+	@ gym
+i didn't do the gym after all
+	Gym was not marked done today.
+	@ gym
+undo the dentist done
+	Events don’t need to be marked done. They pass on their own.
+dentist to thursday at 2
+	Dentist is now tomorrow at 2 PM.
+	* dentist: event=2026-03-05 14:00 once
+	@ dentist
+pay rent on the 5th
+	Move Pay rent, or add a new one?
+	@ rent
+report to next week
+	Finish report moved, now due Wednesday, March 11.
+	* report: due=2026-03-11
+	@ report
+do book flights earlier
+	How much earlier?
+	@ flights
+can i do the report before friday
+	Finish report is due today. It is planned today at 10:35 AM.
+	@ report
+do call mom sooner
+	How much earlier?
+	@ mom
+stretch a bit later
+	How much later?
+	@ stretch
+do pay rent sooner
+	How much earlier?
+	@ rent
+gym topic health
+	Gym is already in Health.
+	@ gym
+move groceries to home topic
+	Set the topic to Home for Buy groceries.
+	* groceries: topics=Home
+	@ groceries
+change vacuum topic to errands
+	Set the topic to Errands for Vacuum.
+	* vacuum: topics=Errands
+	@ vacuum
+gym on monday wednesday friday
+	Set the frequency to 3 times a week and set Gym to happen only on Monday, Wednesday and Friday.
+	* gym: days=1,3,5
+	@ gym
+read on weekends
+	Set the frequency to twice a week and set Read to happen only on weekends.
+	* read: target=3.5 days=0,6
+	@ read
+turn on the reminder for book flights
+	I’ll remind you about Book flights on Friday at 9 AM.
+	! flights: due 0 09:00
+	@ flights
+reminders off for read
+	Read has no reminder.
+	@ read
+remind me about stretch every morning
+	I’ll remind you when Stretch starts.
+	! stretch: start 0
+	@ stretch
+turn reminders on for library books
+	I’ll remind you about Return library books on Saturday at 9 AM.
+	! books: due 0 09:00
+	@ books
+i don't want to see vitamins for 3 days
+	Snoozed Take vitamins until Saturday.
+	* vitamins: snoozed=2026-03-07 10:00
+	@ vitamins
+take out lunch with omar
+	? Delete Lunch with Omar?
+	Deleted Lunch with Omar.
+	- Lunch with Omar
+delete gym this week only
+	Snoozed Gym until Monday.
+	* gym: snoozed=2026-03-09
+	@ gym
+never mind, don't delete gym
+	Okay, nothing changed.
+take pay rent off hold
+	It isn’t snoozed, so it already shows as usual.
+	@ rent
+timer for vacuum go
+	Started Vacuum. Say “stop the timer” when you finish.
+	@ vacuum
+stop timer for gym
+	No timer is running.
+pause the report timer
+	No timer is running.
+mark everything for today done
+	? Mark all 3 items done? Call mom, Finish report and Submit expenses.
+	Marked all 3 items done.
+	* mom: logs=2026-03-04
+	* report: logs=2026-03-04
+	* expenses: logs=2026-03-04
+	@ mom,report,expenses
+cancel all of this week's walks
+	Snoozed Walk until Monday.
+	* walk: snoozed=2026-03-09
+	@ walk
+set all the errands to low priority
+	Set the priority to low for Buy groceries.
+	* groceries: priority=4
+	@ groceries
+move gym and stretch to 7 am
+	Gym and Stretch at 7 AM: once, or every time?
+	@ gym,stretch
+when can i fit a walk
+	Walk is planned today at 12:40 PM.
+	@ walk
+any gaps this afternoon
+	You have 2 hours free this afternoon: 3 PM to 5 PM.
+what times are busy
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+when is my first free hour
+	Your next opening is today, 3 PM to 11 PM.
+how long till my next break
+	Your next opening is today, 3 PM to 11 PM.
+is saturday morning empty
+	You have 3 hours 45 minutes free Saturday morning: 7:10 AM to 9:50 AM, 10:15 AM to 11 AM and 11:40 AM to 12 PM.
+how many times gym this week
+	You haven’t done Gym yet this week. It is 3 times a week.
+	@ gym
+how many times read this month
+	You did Read once this month. It is 3 times a week.
+	@ read
+how many gyms this week
+	You haven’t done Gym yet this week. It is 3 times a week.
+	@ gym
+is groceries today or tomorrow
+	Buy groceries is due tomorrow. It is planned tomorrow at 1 PM.
+	@ groceries
+why is the dentist there
+	Dentist is Friday at 3 PM, for 45 minutes.
+	@ dentist
+how far am i on reading
+	Read is 3 times a week. You did it once in the last 30 days.
+	@ read
+am i on track with gym
+	Gym is 3 times a week. You did it once in the last 30 days.
+	@ gym
+what's a good thing to do now
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+what can i do quickly
+	In 15 minutes you could do Submit expenses, Pay rent or Meditate.
+whats best to do this morning
+	This morning: Stretch now, Call mom at 10:10 AM and Finish report at 10:35 AM.
+is it light till 6
+	Sunset is at 5:51 PM today.
+is isha soon
+	Isha is at 7:06 PM today.
+how do i get to the gym in time
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+is home far from the office
+	From Office to Home it’s about 35 minutes by car, 15 miles.
+how many days till the dentist
+	Dentist is in 2 days: Friday at 3 PM.
+	@ dentist
+how long till lunch
+	Lunch with Omar is tomorrow at noon, in 26 hours.
+	@ omar
+is it monday
+	No, it’s Wednesday, March 4.
+whats on the calendar in march
+	In March: Finish report due today, Team standup on 20 days, Buy groceries due tomorrow, Lunch with Omar tomorrow at noon, Book flights due March 6, Dentist March 6 at 3 PM and 3 more. The rest is planned closer to the day.
+whats on my calendar next week
+	Next week: Pay rent due Monday and Team standup on 5 days. The rest is planned closer to the day.
+is there anything in april
+	In April: Team standup on 22 days. The rest is planned closer to the day.
+is the 12th busy
+	Thursday, March 12: Team standup at 9:30 AM. The rest is planned closer to the day.
+anything on the calendar this month
+	This month: Finish report due today, Team standup on 20 days, Buy groceries due tomorrow, Lunch with Omar tomorrow at noon, Book flights due March 6, Dentist March 6 at 3 PM and 3 more. The rest is planned closer to the day.
+the week page
+	Here is your week.
+	~ page week
+take me back to the list
+	You are on the home screen.
+text too small
+	The text size is large now.
+	$ fontScale=large blockedTimes=sleep 23:00-05:00 
+week starts sunday
+	Tings has no setting for that. It follows your device.
+sleep 11 pm to 7 am
+	Sleep is now 11 PM to 7 AM.
+	$ blockedTimes=sleep 23:00-07:00 
+work is 9 to 5 weekdays
+	Busy time added: work from 9 AM to 5 PM, on weekdays.
+	$ blockedTimes=sleep 23:00-05:00 ; work 09:00-17:00 12345
+school mon to fri 8 to 3
+	Busy time added: school from 8 AM to 3 PM, on weekdays.
+	$ blockedTimes=sleep 23:00-05:00 ; school 08:00-15:00 12345
+show temps in fahrenheit
+	The temperature unit is already Fahrenheit.
+back up my stuff
+	I leave that one to you, because it affects everything. The button is marked in settings.
+	$ blockedTimes=sleep 23:00-05:00 
+	~ page settings
+add a calendar from a file
+	Here are your phone calendars, in settings.
+	$ blockedTimes=sleep 23:00-05:00 
+	~ page settings
+rename gym place to fitness club
+	Here are your places.
+	$ blockedTimes=sleep 23:00-05:00 
+	~ page settings+locations-manager
+remove library place
+	Here are your places.
+	$ blockedTimes=sleep 23:00-05:00 
+	~ page settings+locations-manager
+mosque hours 6 am to 8 pm
+	Mosque is open 6 AM to 8 PM every day.
+	$ locations=mosque: 06:00-20:00 blockedTimes=sleep 23:00-05:00 
+timer for gym
+	Started Gym. Say “stop the timer” when you finish.
+	@ gym
+time my reading
+	Started Read. Say “stop the timer” when you finish.
+	@ read
+hi there
+	Hi. What would you like to do?
+yeah do it
+	Which item, or what would you like to add?
+no don't
+	Okay, nothing changed.
+you didn't do it
+	Sorry. Nothing was changed. Say it another way.
+you messed up
+	Sorry. Nothing was changed. Say it another way.
+you're useless
+	Sorry. I only do simple things, one at a time, like “move the gym to Friday” or “what’s next”.
+send a text to mom
+	? I can’t send messages. Add “Send a text to mom” to your list?
+	Add a task called Send a text to mom?
+text omar i'm late
+	? I can’t send messages. Add “Text omar i'm late” to your list?
+	Added the task Text omar i'm late.
+	+ Text omar i'm late: type=task minutes=30
+	@ new
+play a song
+	I can’t play anything. I only look after what is in Tings.
+phone sarah
+	? I can’t make calls. Add “Phone sarah” to your list?
+	Added the task Phone sarah.
+	+ Phone sarah: type=task minutes=30
+	@ new
+what is 15 times 12
+	I only know what is in Tings: your plans, your places and the weather.
+how tall is everest
+	I only know what is in Tings: your plans, your places and the weather.
+what time is it in london
+	I only know the time where you are.
+pay rent by monday
+	Pay rent is now due Monday.
+	@ rent
+pay rent on the 20th
+	Move Pay rent, or add a new one?
+	@ rent
+pay rent on friday
+	Move Pay rent, or add a new one?
+	@ rent
+mow the lawn tomorrow
+	Move Mow the lawn, or add a new one?
+	@ lawn
+return library books on friday
+	Move Return library books, or add a new one?
+	@ books
+book the dentist for tuesday at 3
+	? You already have Dentist. Add another one?
+	Added the event Dentist for Tuesday at 3 PM, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Dentist: type=task minutes=30 event=2026-03-10 15:00 once
+	! new: start 15
+	@ new
+clean the car on saturday
+	Added the task Clean the car due Saturday. I’ll remind you that day at 9 AM.
+	+ Clean the car: type=task minutes=30 due=2026-03-07
+	! new: due 0 09:00
+	@ new
+pay the water bill on friday
+	Added the task Pay the water bill due Friday. I’ll remind you that day at 9 AM.
+	+ Pay the water bill: type=task minutes=30 due=2026-03-06
+	! new: due 0 09:00
+	@ new
+is my evening free
+	You’re completely free this evening.
+is tomorrow morning free
+	You have 5 hours 35 minutes free tomorrow morning: 6:10 AM to 9:30 AM and 9:45 AM to 12 PM.
+is tomorrow morning busy
+	You have 5 hours 35 minutes free tomorrow morning: 6:10 AM to 9:30 AM and 9:45 AM to 12 PM.
+am i busy this evening
+	No, you’re completely free this evening.
+did everything
+	? Mark all 3 items done? Call mom, Finish report and Submit expenses.
+	Marked all 3 items done.
+	* mom: logs=2026-03-04
+	* report: logs=2026-03-04
+	* expenses: logs=2026-03-04
+	@ mom,report,expenses
+move the rest to friday
+	? Set the due date to Friday for all 3 items? Call mom, Finish report and Submit expenses.
+	Set the due date to Friday for all 3 items.
+	* mom: due=2026-03-06
+	* report: due=2026-03-06
+	* expenses: due=2026-03-06
+	@ mom,report,expenses
+push everything to tomorrow
+	? Set the due date to tomorrow for all 3 items? Call mom, Finish report and Submit expenses.
+	Set the due date to tomorrow for all 3 items.
+	* mom: due=2026-03-05
+	* report: due=2026-03-05
+	* expenses: due=2026-03-05
+	@ mom,report,expenses
+do the groceries tomorrow
+	Buy groceries is now due tomorrow.
+	@ groceries
+delete the gym place
+	Here are your places.
+	$ blockedTimes=sleep 23:00-05:00 
+	~ page settings+locations-manager
+what's the plan now
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+lawn looks great
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Mark done | Move it | Open it]
+	@ lawn
+car mot
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Car mot” | None of these]
+cat food
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Cat food” | None of these]
+cake for sam
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Cake for sam” | None of these]
+school run at 8:30 weekdays
+	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “School run”, every weekday, at 8:30 AM | What’s on today at 8:30 PM? | None of these]
+is my evening busy
+	No, you’re completely free this evening.
+is friday free
+	Friday has 13 hours 40 minutes open: 7:40 AM to 9:30 AM, 9:45 AM to 11 AM, 11:40 AM to 2:50 PM and 3:45 PM to 11 PM.
+rename the gym location
+	Here are your places.
+	$ blockedTimes=sleep 23:00-05:00 
+	~ page settings+locations-manager
+do i have time tomorrow
+	Tomorrow has 15 hours 30 minutes open: 5:20 AM to 6 AM, 6:10 AM to 9:30 AM, 9:45 AM to 12 PM and 1:45 PM to 11 PM.
+change the bed sheets
+	? I couldn’t find “bed sheets”. Add “Change the bed sheets” as something new?
+	Added the task Change the bed sheets.
+	+ Change the bed sheets: type=task minutes=30
+	@ new
+change the light bulb
+	? I couldn’t find “light bulb”. Add “Change the light bulb” as something new?
+	Added the task Change the light bulb.
+	+ Change the light bulb: type=task minutes=30
+	@ new
+plan saturday
+	Saturday: Meditate at 5 AM, Take vitamins at 5:15 AM, Read at 5:20 AM, Stretch at 6 AM, Gym at 6:10 AM, Return library books at 10 AM and Walk at 11 AM. You have 14 hours 55 minutes free.
+tomorrow i have a haircut at 9
+	Added the event Haircut for tomorrow at 9 AM, lasting 30 minutes. I’ll remind you 15 minutes before.
+	+ Haircut: type=task minutes=30 event=2026-03-05 09:00 once
+	! new: start 15
+	@ new
+on friday i need to call the bank
+	Added the task Call the bank due Friday. I’ll remind you that day at 9 AM.
+	+ Call the bank: type=task minutes=30 due=2026-03-06
+	! new: due 0 09:00
+	@ new
+tonight i need to do the laundry
+	Added the task Do the laundry for tonight. I’ll remind you when it is planned.
+	+ Do the laundry: type=task minutes=30 due=2026-03-04 hours=20:00-00:00
+	! new: start 0
+	@ new
+add yoga in the mornings
+	Added the habit Yoga, every morning.
+	+ Yoga: type=keepup target=1 minutes=30 hours=06:00-12:00
+	@ new
+when was gym last done
+	You last did Gym on Saturday.
+	@ gym
+
+>>
+move the dentist to thursday
+	Dentist is now tomorrow at 3 PM.
+	* dentist: event=2026-03-05 15:00 once
+	@ dentist
+actually friday
+	Dentist is now Friday at 3 PM.
+	* dentist: event=2026-03-06 15:00 once
+
+>>
+add buy milk
+	Added the task Buy milk.
+	+ Buy milk: type=task minutes=30
+	@ new
+tomorrow
+	Buy milk is now due tomorrow.
+	* new: due=2026-03-05
+
+>>
+add a dentist visit
+	Added the task Dentist visit.
+	+ Dentist visit: type=task minutes=30
+	@ new
+friday at 2
+	Dentist visit is now set for Friday at 2 PM.
+	* new: due=2026-03-06 at=2026-03-06 14:00
+
+>>
+what is due today
+	Finish report is due today. Overdue: Submit expenses and Call mom.
+what about tomorrow
+	Buy groceries is due tomorrow.
+	@ groceries
+
+>>
+whats next
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+after that
+	After Call mom, today: Finish report at 10:35 AM.
+	@ mom
+
+>>
+mark gym done
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+no wait i didnt
+	I undid that. Okay, nothing was marked done.
+	* gym: logs=2026-02-28
+
+>>
+i did the gym
+	Marked Gym done.
+	* gym: logs=2026-02-28,2026-03-04
+	@ gym
+undo that
+	Undone.
+	* gym: logs=2026-02-28
+
+>>
+move pay rent to friday
+	Pay rent moved, now due Friday.
+	* rent: due=2026-03-06
+	@ rent
+no monday
+	Pay rent is now due Monday.
+	* rent: due=2026-03-09
+
+>>
+delete stretch
+	? Delete Stretch?
+	@ stretch
+no keep it
+	Okay, nothing changed.
+
+>>
+remind me about dentist
+	I’ll remind you 15 minutes before Dentist.
+	! dentist: start 15
+	@ dentist
+make it an hour before
+	I’ll remind you 1 hour before Dentist.
+	! dentist: start 60
+
+>>
+whats on tomorrow
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+and friday
+	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM, Walk at 11 AM and 1 more. You have 13 hours 40 minutes free.
+
+>>
+when is lunch with omar
+	Lunch with Omar is tomorrow at noon, for 1 hour.
+	@ omar
+what about gym
+	Gym is planned today at 1:20 PM.
+	@ gym
+
+>>
+add call the bank
+	Added the task Call the bank.
+	+ Call the bank: type=task minutes=30
+	@ new
+at 10
+	Call the bank is now set for today at 10 PM.
+	* new: due=2026-03-04 at=2026-03-04 22:00
+
+>>
+change gym to 3 times a week
+	Nothing changed. It is already set that way.
+	@ gym
+make it 2
+	Set the frequency to twice a week for Gym.
+	* gym: target=3.5
+
+>>
+how long is gym
+	Gym takes 1 hour.
+	@ gym
+make it 60 minutes
+	Nothing changed. It is already set that way.
+
+>>
+show work tasks
+	Showing 2 Work tasks: Submit expenses and Finish report.
+	~ filter topic=Work type=task
+only overdue
+	Showing only Submit expenses, the one overdue Work task.
+	~ filter topic=Work type=task when=overdue
+	@ expenses
+
+>>
+am i free today
+	Today has 8 hours 5 minutes open: 3 PM to 11 PM.
+tomorrow then
+	Tomorrow has 15 hours 30 minutes open: 5:20 AM to 6 AM, 6:10 AM to 9:30 AM, 9:45 AM to 12 PM and 1:45 PM to 11 PM.
+
+>>
+mark read done
+	Marked Read done.
+	* read: logs=2026-03-02,2026-03-04
+	@ read
+undo
+	Undone.
+	* read: logs=2026-03-02
+
+>>
+turn on dark mode
+	Dark mode is on.
+	$ themeMode=dark blockedTimes=sleep 23:00-05:00 
+back
+	You are on your list already.
+
+>>
+what is late
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+ok show me the list
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+	@ nothing
+
+>>
+weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+and the day after
+	Friday: clear, a high of 66 degrees and a low of 45. Rain is unlikely.
+
+>>
+add water plants
+	? You already have Water plants. Add another one?
+weekly
+	Nothing changed. It is already set that way.
+	@ plants
+
+>>
+move mow the lawn to sunday
+	Mow the lawn is now due Sunday.
+	@ lawn
+no saturday
+	Mow the lawn is now due Saturday.
+	* lawn: due=2026-03-07
+
+>>
+where is the gym
+	Gym is on your map, without an address. It’s about 12 minutes from Home by car.
+how far is it
+	Gym is 3.9 miles from Home, about 12 minutes by car.
+
+>>
+i paid rent
+	Marked Pay rent done.
+	* rent: logs=2026-03-04
+	@ rent
+what is left today
+	Today you have left: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+
+>>
+buy bread
+	Added the task Buy bread.
+	+ Buy bread: type=task minutes=30
+	@ new
+and milk
+	Added the task Buy milk.
+	+ Buy milk: type=task minutes=30
+
+>>
+add gym
+	? You already have Gym. Add another one?
+three times a week
+	Nothing changed. It is already set that way.
+	@ gym
+
+>>
+team standup weekdays at 9
+	? You already have Team standup. Add another one?
+no 9:30
+	“9:30” on all dates, or only one?
+	@ standup
+
+>>
+call the plumber
+	? I can’t make calls. Add “Call the plumber” to your list?
+high priority
+	Added the task Call the plumber, high priority. I’ll remind you when it is planned.
+	+ Call the plumber: type=task priority=1 minutes=30
+	! new: start 0
+	@ new
+
+>>
+need to buy eggs
+	Added the task Buy eggs.
+	+ Buy eggs: type=task minutes=30
+	@ new
+from the supermarket
+	Set the place to Supermarket for Buy eggs.
+	* new: places=super
+
+>>
+sort the garage
+	Added the task Sort the garage.
+	+ Sort the garage: type=task minutes=30
+	@ new
+give it 2 hours
+	Set the duration to 2 hours for Sort the garage.
+	* new: minutes=120
+
+>>
+buy milk
+	Added the task Buy milk.
+	+ Buy milk: type=task minutes=30
+	@ new
+put it under errands
+	Set the topic to Errands for Buy milk.
+	* new: topics=Errands
+
+>>
+add gym habit
+	? You already have Gym. Add another one?
+skip it this week
+	Snoozed Gym until Monday.
+	* gym: snoozed=2026-03-09
+	@ gym
+
+>>
+pay electric bill
+	Added the task Pay electric bill.
+	+ Pay electric bill: type=task minutes=30
+	@ new
+its done
+	Logged Pay electric bill as done.
+	* new: logs=2026-03-04
+
+>>
+add mow the lawn
+	? You already have Mow the lawn. Add another one?
+delete it
+	? Delete Mow the lawn?
+	@ lawn
+
+>>
+milk tomorrow
+	Move Buy milk, or add a new one?
+	@ milk
+no the day after
+	Set the due date to Friday for Buy milk.
+	* milk: due=2026-03-06
+
+>>
+add stretch
+	? You already have Stretch. Add another one?
+hide it till monday
+	Snoozed Stretch until Monday.
+	* stretch: snoozed=2026-03-09
+	@ stretch
+
+>>
+add a habit to stretch at night
+	? You already have Stretch. Add another one?
+three times a week
+	Set the frequency to 3 times a week for Stretch.
+	* stretch: target=2.33
+	@ stretch
+
+>>
+report
+	Finish report, due today. What should I change?
+	@ report
+start timer
+	Started Finish report. Say “stop the timer” when you finish.
+stop
+	? Stop the timer for Finish report?
+
+>>
+dentist
+	Dentist, Friday at 3 PM. What should I change?
+	@ dentist
+cancel
+	Okay. Which item?
+	@ nothing
+wait keep it
+	Okay, nothing changed.
+
+>>
+book flights
+	Book flights, due Friday. What should I change?
+	@ flights
+hold it
+	How long should I hide Book flights? For example “until tomorrow”, “for 3 hours”, or “until Monday”.
+take it off hold
+	It isn’t snoozed, so it already shows as usual.
+
+>>
+submit expenses
+	Submit expenses, was due Friday, February 27. What should I change?
+	@ expenses
+tuesday
+	Submit expenses is now due Tuesday.
+	* expenses: due=2026-03-10
+the day after
+	Submit expenses is now due Wednesday, March 11.
+	* expenses: due=2026-03-11
+
+>>
+whats next
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+and after that
+	After Call mom, today: Finish report at 10:35 AM.
+	@ mom
+
+>>
+am i free tomorrow
+	Tomorrow has 15 hours 30 minutes open: 5:20 AM to 6 AM, 6:10 AM to 9:30 AM, 9:45 AM to 12 PM and 1:45 PM to 11 PM.
+when
+	Tomorrow has 15 hours 30 minutes open: 5:20 AM to 6 AM, 6:10 AM to 9:30 AM, 9:45 AM to 12 PM and 1:45 PM to 11 PM.
+
+>>
+how many gyms this week
+	You haven’t done Gym yet this week. It is 3 times a week.
+	@ gym
+when is the next one
+	Gym is planned today at 1:20 PM.
+
+>>
+anything late
+	Call mom, Submit expenses, Gym and Water plants are overdue.
+	@ mom,expenses,gym,plants
+when can i do it
+	Due Mon, Mar 2. Due Fri, Feb 27. Gym is 3 times a week and takes 1 hour. It is planned today at 1:20 PM. You last did it on Saturday. Water plants is weekly and takes 10 minutes. It is planned today at 2:20 PM. You last did it on February 23.
+
+>>
+what should i do now
+	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
+and after that
+	After Call mom, today: Finish report at 10:35 AM.
+	@ mom
+
+>>
+is stretch done
+	No, not today. You last did Stretch yesterday.
+	@ stretch
+whats my streak
+	Your streak for Stretch is 2. You last did it yesterday.
+
+>>
+what time is it
+	It’s Wednesday, March 4, 10 AM.
+how long till lunch
+	Lunch with Omar is tomorrow at noon, in 26 hours.
+	@ omar
+
+>>
+am i busy at 3
+	No, you’re free from 3 PM to 4 PM today.
+whats free then
+	Today has 8 hours 5 minutes open: 3 PM to 11 PM.
+
+>>
+how long is report
+	Finish report takes 1 hour 30 minutes.
+	@ report
+when should i start
+	Finish report is due today. It is planned today at 10:35 AM.
+
+>>
+whats the date
+	It’s Wednesday, March 4, 10 AM.
+whats it in a week
+	Wednesday, March 11: Team standup at 9:30 AM. The rest is planned closer to the day.
+
+>>
+set a timer for reading
+	Started Read. Say “stop the timer” when you finish.
+	@ read
+stop
+	? Stop the timer for Read?
+
+>>
+play music
+	I can’t play anything. I only look after what is in Tings.
+never mind
+	Okay.
+
+>>
+text mom
+	? I can’t send messages. Add “Text mom” to your list?
+never mind
+	Okay. Which item?
+
+>>
+you didn't do it
+	Sorry. Nothing was changed. Say it another way.
+try again
+	Okay. Say it another way.
+
+>>
+open settings
+	Here are the settings.
+	$ blockedTimes=sleep 23:00-05:00 
+	~ page settings
+sleep 11 to 7
+	Sleep is now 11 PM to 7 AM.
+	$ blockedTimes=sleep 23:00-07:00 
+
+>>
+book a dentist
+	What day and time is Dentist?
+next week
+	What time is Dentist Wednesday, March 11?
+
+>>
+submit expenses next tuesday
+	Move Submit expenses, or add a new one?
+	@ expenses
+move it
+	Submit expenses moved, now due Tuesday.
+	* expenses: due=2026-03-10
+the day after
+	Submit expenses is now due Wednesday, March 11.
+	* expenses: due=2026-03-11
+
+>>
+submit expenses next tuesday
+	Move Submit expenses, or add a new one?
+	@ expenses
+the day after
+	Set the due date to Wednesday, March 11 for Submit expenses.
+	* expenses: due=2026-03-11
+
+>>
+call the plumber tomorrow
+	Added the task Call the plumber due tomorrow. I’ll remind you that day at 9 AM.
+	+ Call the plumber: type=task minutes=30 due=2026-03-05
+	! new: due 0 09:00
+	@ new
+no the day after
+	Call the plumber is now due Friday.
+	* new: due=2026-03-06
+
+>>
+move gym to friday
+	Planned Gym on Friday.
+	* gym: logs=2026-02-28,plan 2026-03-06
+	@ gym
+the day after
+	I undid that. Planned Gym on Saturday.
+	* gym: logs=2026-02-28,plan 2026-03-07
+
+>>
+buy bread tomorrow
+	Added the task Buy bread due tomorrow. I’ll remind you that day at 9 AM.
+	+ Buy bread: type=task minutes=30 due=2026-03-05
+	! new: due 0 09:00
+	@ new
+no the day after
+	Buy bread is now due Friday.
+	* new: due=2026-03-06
+
+>>
+filter by overdue
+	Showing 4 overdue items: Gym, Water plants, Call mom and Submit expenses.
+	~ filter when=overdue
+mark all done
+	? Mark all 4 items done? Gym, Water plants, Call mom and Submit expenses.
+	@ gym,plants,mom,expenses
+
+>>
+filter by work
+	Showing 3 Work items: Submit expenses, Finish report and Team standup.
+	~ filter topic=Work
+move everything to friday
+	? Set the due date to Friday for 2 of 3 items? Submit expenses and Finish report. Team standup can’t change that way.
+	@ expenses,report,standup
+
+>>
+pay rent
+	Pay rent, due Monday. What should I change?
+	@ rent
+change the mode
+	I couldn’t find “mode”. Say its saved name, or tap it.
+	[Mark done | Move it | Open it]
+
+>>
+weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+and friday
+	Friday: clear, a high of 66 degrees and a low of 45. Rain is unlikely.
+
+>>
+weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+the day after
+	Friday: clear, a high of 66 degrees and a low of 45. Rain is unlikely.
+
+>>
+where is the gym
+	Gym is on your map, without an address. It’s about 12 minutes from Home by car.
+how long does it take to get there
+	From Home to Gym it’s about 12 minutes by car, 3.9 miles.
+
+>>
+weather friday
+	Friday: clear, a high of 66 degrees and a low of 45. Rain is unlikely.
+and the gym
+	Gym, 3 times a week. What should I change?
+	@ gym
+
+>>
+weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+what's on then
+	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
+
+>>
+weather tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+what's on
+	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
+
+>>
+weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.
+
+>>
+what's the weather
+	It’s 49 degrees now and partly cloudy. Today: light rain, a high of 57 degrees and a low of 41. Rain is likely from 8 PM to midnight, up to 70 percent.
+and tomorrow
+	Tomorrow: light rain, a high of 50 degrees and a low of 43. Rain is likely from noon to 7 PM, up to 80 percent.

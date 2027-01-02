@@ -530,6 +530,13 @@ const tests = {
       .slice(0, 6).map(row => [row.h.name, row.start > Date.now() ? ' at ' + new Date(row.start).toLocaleTimeString('en-US', { hour:'numeric', ...(new Date(row.start).getMinutes() ? { minute:'2-digit' } : {}) }).replace(/\s/g, ' ') : ' now']));
     assert.ok(plan.length > 3);
     for(const [name, when] of plan)assert.ok(text.includes(name + when), `“${name}${when}” is on the screen, and Tings says “${text}”`);
+    // "Everything" is what is still open on that plan. It is asked first.
+    await hear(page, 'i did everything');
+    await said(page, '^Mark all \\d+ items done\\?');
+    const open = await page.evaluate(() => new Set(_homeRenderedWeek.days.find(day => day.isToday).timeline.filter(row => row.h && !row.h.appointment && !completedToday(row.h, Date.now())).map(row => row.h.hid)).size);
+    assert.ok(Number((await answer(page)).match(/\d+/)[0]) >= open && open > 3, `${open} are open on the screen, and Tings says “${await answer(page)}”`);
+    await hear(page, 'no');
+    await said(page, '^Okay, nothing changed');
     return page;
   },
 

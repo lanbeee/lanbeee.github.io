@@ -912,7 +912,6 @@ remind me to clean the filter tomorrow
 	+ Clean the filter: type=task minutes=30 due=2026-03-05
 	@ new
 buy a coffee filter
-	? Add “Buy a coffee filter” as something new?
 	Added the task Buy a coffee filter.
 	+ Buy a coffee filter: type=task minutes=30
 	@ new
@@ -1122,20 +1121,17 @@ close the blinds
 show me events today
 	No events are planned today.
 what's on next week
-	Ask about today or a day in the next six days.
-	[Open next week]
+	Next week: Pay rent due Monday and Team standup on 5 days. The rest is planned closer to the day.
 what do I have on march 20
-	Ask about today or a day in the next six days.
+	Friday, March 20: Team standup at 9:30 AM. The rest is planned closer to the day.
 what do I have in april
-	I’m not sure what you mean by “april”. Ask about today or a day in the next six days.
-	[Open April]
+	In April: Team standup on 22 days. The rest is planned closer to the day.
 what's on next month
-	Ask about today or a day in the next six days.
-	[Open next month]
+	Next month: Team standup on 22 days. The rest is planned closer to the day.
 am I free on march 20
-	Choose today or a day in the next six days.
+	Friday, March 20: Team standup at 9:30 AM. The rest is planned closer to the day.
 what's happening on the 25th
-	Ask about today or a day in the next six days.
+	Wednesday, March 25: Team standup at 9:30 AM. The rest is planned closer to the day.
 show my calendar
 	Here is the calendar.
 	~ page overview
@@ -1366,7 +1362,7 @@ hide prayer times
 don't show me events
 	A filter can only say what to show, not what to leave out. What should it show?
 order groceries
-	? Add “Order groceries” as something new?
+	? I can’t order things. Add “Order groceries” to your list?
 	Added the task Order groceries.
 	+ Order groceries: type=task minutes=30
 	@ new
@@ -1375,8 +1371,9 @@ order pizza by friday
 	+ Order pizza: type=task minutes=30 due=2026-03-06
 	@ new
 organize my desk
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
-	[Add “Organize my desk” | None of these]
+	Added the task Organize my desk.
+	+ Organize my desk: type=task minutes=30
+	@ new
 organize the garage on saturday
 	Added the task Organize the garage due Saturday.
 	+ Organize the garage: type=task minutes=30 due=2026-03-07
@@ -1394,16 +1391,19 @@ is there anything urgent
 	@ flights
 see the doctor
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “See the doctor” | None of these]
 see dad
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “See dad” | None of these]
 view apartments
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “View apartments” | None of these]
 hide the calendar
 	You are on your list already.
 what's on last friday
 	Ask about today or a day in the next six days.
 what's on the 25th
-	Ask about today or a day in the next six days.
+	Wednesday, March 25: Team standup at 9:30 AM. The rest is planned closer to the day.
 make a packing list
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 make a shopping list
@@ -1625,9 +1625,9 @@ what's my gym streak
 what is this app
 	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 who made you
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	I’m the assistant in Tings, a simple program. I add, change and look up what is in your planner.
 are you listening
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	Yes. Say one thing at a time, like “move the gym to Friday” or “what’s next”.
 can you hear me
 	Hi. What would you like to do?
 test
@@ -1641,20 +1641,20 @@ nothing
 stop
 	Okay.
 open google maps
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t open other apps. I only look after what is in Tings.
 open whatsapp
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t open other apps. I only look after what is in Tings.
 play music
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t play anything. I only look after what is in Tings.
 set a timer for 10 minutes
-	I time one of your items. Say “start the timer for” and its name.
+	I can’t count down. I can time how long one of your items takes. Which one?
 what's the time
 	It’s Wednesday, March 4, 10 AM.
 call mom
 	Call mom, was due Monday, March 2. What should I change?
 	@ mom
 text mom
-	? Add “Text mom” as something new?
+	? I can’t send messages. Add “Text mom” to your list?
 	Added the task Text mom.
 	+ Text mom: type=task minutes=30
 	@ new
@@ -1699,8 +1699,7 @@ I'm busy every day from 12 to 1
 	Busy time added: busy from noon to 1 PM, every day.
 	$ blockedTimes=sleep 23:00-05:00 ; busy 12:00-13:00 
 what does next month look like
-	Here is April.
-	~ page overview
+	Next month: Team standup on 22 days. The rest is planned closer to the day.
 how do I change my tire
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 how do I change the oil
@@ -2856,8 +2855,8 @@ dentist
 	Dentist, Friday at 3 PM. What should I change?
 	@ dentist
 the day after
-	I didn’t catch that change. Try move it to 3 PM, or 45 minutes.
-	[Move it | Open it | Cancel it]
+	Dentist is now Saturday at 3 PM.
+	* dentist: event=2026-03-07 15:00 once
 
 >>
 dentist

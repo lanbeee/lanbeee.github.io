@@ -30,7 +30,7 @@ push buy groceries to friday
 	* groceries: due=2026-03-06
 	@ groceries
 play my workout playlist on spotify
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	I can’t play anything. I only look after what is in Tings.
 add soccer practice thursday at for pm
 	Added the event Soccer practice for tomorrow at 4 PM, lasting 30 minutes.
 	+ Soccer practice: type=task minutes=30 event=2026-03-05 16:00 once
@@ -105,7 +105,7 @@ done with gym today
 	* gym: logs=2026-02-28,2026-03-04
 	@ gym
 text sara that i'm running ten minutes late
-	? Add “Text sara that i'm running ten minutes late” as something new?
+	? I can’t send messages. Add “Text sara that i'm running ten minutes late” to your list?
 	Added the task Text sara that i'm running ten minutes late.
 	+ Text sara that i'm running ten minutes late: type=task minutes=30
 	@ new
@@ -186,7 +186,7 @@ make submit expenses high priority
 	* expenses: priority=1
 	@ expenses
 turn off the living room lamp
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t control that. I only look after what is in Tings.
 add meal prep for night shift sunday afternoon
 	Added the task Meal prep for night shift for Sunday afternoon.
 	+ Meal prep for night shift: type=task minutes=30 due=2026-03-08 hours=12:00-17:00
@@ -710,27 +710,27 @@ dad already paid his rent
 snooze the dog groomer
 	I couldn’t find “dog groomer”. Say its saved name, or tap it.
 hang on i'm talking to the phone
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I’m not sure what you mean.
 the professor moved her office hours
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 change the priority of
 	I only heard part of that. Please say it again.
 call my sister on speaker
-	? Add “Call my sister on speaker” as something new?
+	? I can’t make calls. Add “Call my sister on speaker” to your list?
 	Added the task Call my sister on speaker.
 	+ Call my sister on speaker: type=task minutes=30
 	@ new
 play my study playlist
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	I can’t play anything. I only look after what is in Tings.
 text sam i'm downstairs
-	? Add “Text sam i'm downstairs” as something new?
+	? I can’t send messages. Add “Text sam i'm downstairs” to your list?
 	Added the task Text sam i'm downstairs.
 	+ Text sam i'm downstairs: type=task minutes=30
 	@ new
 read my latest email aloud
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 turn on the flashlight
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t control that. I only look after what is in Tings.
 please put wash the car on saturday its at home
 	Added the task Wash the car due Saturday, at Home.
 	+ Wash the car: type=task minutes=30 due=2026-03-07 places=home
@@ -1140,9 +1140,9 @@ what a beautiful day
 where did i put my keys
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 turn the volume down
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t control that. I only look after what is in Tings.
 call me back later
-	? Add “Call me back later” as something new?
+	? I can’t make calls. Add “Call me back later” to your list?
 	Added the task Call me back later.
 	+ Call me back later: type=task minutes=30
 	@ new
@@ -1169,16 +1169,18 @@ i was thinking about moving the dentist
 	[Move it | Open it | Cancel it]
 	@ dentist
 don't delete the dentist
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	Okay, nothing changed.
 don't move the gym
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	Okay, nothing changed.
 i haven't finished the report yet
-	Okay, nothing was marked done.
+	Finish report was not marked done today.
+	@ report
 i almost finished the report
 	Finish report, due today. What should I change?
 	@ report
 i didn't take my vitamins
-	Okay, nothing was marked done.
+	Take vitamins was not marked done today.
+	@ vitamins
 i forgot to take my vitamins
 	Okay, nothing was marked done.
 i might cancel lunch with omar
@@ -1189,18 +1191,18 @@ remember when we went to chicago
 how do you spell passport
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 what's the capital of france
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	I only know what is in Tings: your plans, your places and the weather.
 who won the game last night
-	I’m not sure what you mean by “who won game”. Ask about today or a day in the next six days.
+	I only know what is in Tings: your plans, your places and the weather.
 read me the news
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 set the thermostat to seventy
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t control that. I only look after what is in Tings.
 open the garage door
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 	[Add “Open the garage door” | None of these]
 order a pizza
-	? Add “Order a pizza” as something new?
+	? I can’t order things. Add “Order a pizza” to your list?
 	Added the task Order a pizza.
 	+ Order a pizza: type=task minutes=30
 	@ new
@@ -1246,31 +1248,30 @@ i need a vacation
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 	[Book flights | None of these]
 i need help
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	Yes. Say one thing at a time, like “move the gym to Friday” or “what’s next”.
 i want pizza
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 tell omar i'll be late
 	I’m not sure what you mean by “omar”. Ask about today or a day in the next six days.
 text mom i love you
-	? Add “Text mom i love you” as something new?
+	? I can’t send messages. Add “Text mom i love you” to your list?
 	Added the task Text mom i love you.
 	+ Text mom i love you: type=task minutes=30
 	@ new
 email the report to sam
-	? Add “Email the report to sam” as something new?
+	? I can’t send messages. Add “Email the report to sam” to your list?
 	Added the task Email the report to sam.
 	+ Email the report to sam: type=task minutes=30
 	@ new
 take a picture
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
-	[Add “Take a picture” | None of these]
+	I can’t open other apps. I only look after what is in Tings.
 take a note
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 	[Add “Take a note” | None of these]
 what's two plus two
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 translate hello to spanish
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I only know what is in Tings: your plans, your places and the weather.
 how far is the moon
 	I couldn’t find “moon” in your places. Your places are Home, Office, Gym, Supermarket, Library and 4 more.
 good job
@@ -1278,7 +1279,7 @@ good job
 that's funny
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 are you listening
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	Yes. Say one thing at a time, like “move the gym to Friday” or “what’s next”.
 who are you
 	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 stop talking
@@ -1451,7 +1452,7 @@ anything after lunch
 what do I have before noon
 	This morning: Stretch now, Call mom at 10:10 AM and Finish report at 10:35 AM.
 am I free at 2
-	You’re busy from 2 PM to 3 PM today.
+	No, you’re busy from 2 PM to 3 PM today.
 whats tomorrow look like
 	Tomorrow: Meditate at 5 AM, Take vitamins at 5:15 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Buy groceries at 1 PM. You have 15 hours 30 minutes free.
 tomorrow?
@@ -1477,8 +1478,7 @@ is my weekend free
 weekend plans?
 	Saturday: Meditate at 5 AM, Take vitamins at 5:15 AM, Read at 5:20 AM, Stretch at 6 AM, Gym at 6:10 AM, Return library books at 10 AM and Walk at 11 AM. You have 14 hours 55 minutes free. Sunday: Meditate at 5 AM, Take vitamins at 5:15 AM, Vacuum at 5:20 AM, Stretch at 6 AM, Mow the lawn at 11 AM and Walk at noon. You have 15 hours 20 minutes free.
 how does next week look
-	Ask about today or a day in the next six days.
-	[Open next week]
+	Next week: Pay rent due Monday and Team standup on 5 days. The rest is planned closer to the day.
 anything coming up
 	Today: Stretch now, Call mom at 10:10 AM, Finish report at 10:35 AM, Submit expenses at 12:05 PM, Meditate at 12:20 PM, Take vitamins at 12:35 PM, Walk at 12:40 PM, Gym at 1:20 PM and 2 more. You have 8 hours 5 minutes free.
 what's coming up soon
@@ -2448,7 +2448,7 @@ when should i go to the gym
 	Gym is planned today at 1:20 PM.
 	@ gym
 why is gym so late
-	Gym is a day overdue. You last did Gym on Saturday.
+	Gym is planned today at 1:20 PM. The planner fit it around fixed time, travel, priorities, windows, and other eligible work.
 	@ gym
 why isnt walk on todays plan
 	Walk is on the plan today at 12:40 PM.
@@ -2629,7 +2629,7 @@ how am I getting on with reading
 	Read is 3 times a week. You did it once in the last 30 days.
 	@ read
 hows the meditating going
-	Meditate is daily and takes 15 minutes. It is planned today at 12:20 PM. You last did it yesterday.
+	Meditate is daily. You did it once in the last 30 days.
 	@ meditate
 do i stretch every day
 	Stretch is daily. You did it twice in the last 30 days.
@@ -2727,7 +2727,7 @@ i was at the dentist
 	Dentist, Friday at 3 PM. What should I change?
 	@ dentist
 lunch with omar done
-	Events reserve their time and cannot be marked done.
+	Events don’t need to be marked done. They pass on their own.
 	@ omar
 standup is over
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
@@ -2783,8 +2783,8 @@ delay rent by a day
 	* rent: due=2026-03-10
 	@ rent
 do the plants later
-	I’m not sure what you mean by “plants”. Ask about today or a day in the next six days.
-	[Add “Do the plants later” | Water plants | None of these]
+	How much later?
+	@ plants
 not now, maybe read later
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 	[Mark done | Move it | Open it]
@@ -2832,7 +2832,7 @@ change call mom to call mum
 	[Rename Call mom to Call mum | Call mom | None of these]
 	@ mom
 call the walk evening stroll
-	? Add “Call the walk evening stroll” as something new?
+	? I can’t make calls. Add “Call the walk evening stroll” to your list?
 	Added the task Call the walk evening stroll.
 	+ Call the walk evening stroll: type=task minutes=30
 	@ new
@@ -2937,7 +2937,7 @@ return the library books before wednesday
 	* books: due=2026-03-10
 	@ books
 send moms birthday card
-	? Add “Send moms birthday card” as something new?
+	? I can’t send messages. Add “Send moms birthday card” to your list?
 	Added the task Send moms birthday card.
 	+ Send moms birthday card: type=task minutes=30
 	@ new
@@ -2958,7 +2958,7 @@ haircut sunday 11:30
 	+ Haircut: type=task minutes=30 due=2026-03-08 at=2026-03-08 11:30
 	@ new
 phone the plumber
-	? Add “Phone the plumber” as something new?
+	? I can’t make calls. Add “Phone the plumber” to your list?
 	Added the task Phone the plumber.
 	+ Phone the plumber: type=task minutes=30
 	@ new
@@ -2967,7 +2967,6 @@ add taxes due the 15th
 	+ Taxes: type=task minutes=30 due=2026-03-15
 	@ new
 buy a present for Sam
-	? Add “Buy a present for Sam” as something new?
 	Added the task Buy a present for Sam.
 	+ Buy a present for Sam: type=task minutes=30
 	@ new
@@ -3009,8 +3008,9 @@ backup my photos
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 	[Add “Backup my photos” | None of these]
 sort the junk drawer sometime
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
-	[Add “Sort the junk drawer” | None of these]
+	Added the task Sort the junk drawer.
+	+ Sort the junk drawer: type=task minutes=30
+	@ new
 parents evening wednesday 6pm
 	Added the task Parents evening for today at 6 PM.
 	+ Parents evening: type=task minutes=30 due=2026-03-04 at=2026-03-04 18:00
@@ -3271,7 +3271,7 @@ sent in my expenses
 	* expenses: logs=2026-03-04
 	@ expenses
 mark standup done
-	Events reserve their time and cannot be marked done.
+	Events don’t need to be marked done. They pass on their own.
 	@ standup
 check off read
 	Marked Read done.
@@ -3282,7 +3282,8 @@ tick vitamins
 	* vitamins: logs=2026-03-03,2026-03-04
 	@ vitamins
 I didn't actually go to the gym
-	Okay, nothing was marked done.
+	Gym was not marked done today.
+	@ gym
 unmark call mom
 	Call mom was not marked done today.
 	@ mom
@@ -3299,8 +3300,9 @@ I can't meditate today
 	* meditate: snoozed=2026-03-05
 	@ meditate
 do laundry tomorrow
-	I’m not sure what you mean by “laundry”. Ask about today or a day in the next six days.
-	[Add “Do laundry”, tomorrow | What’s on tomorrow? | None of these]
+	Added the task Do laundry due tomorrow.
+	+ Do laundry: type=task minutes=30 due=2026-03-05
+	@ new
 move dentist to 4
 	Dentist is now Friday at 4 PM.
 	* dentist: event=2026-03-06 16:00 once
@@ -3607,7 +3609,7 @@ dentist cancelled
 	Deleted Dentist.
 	- Dentist
 standup finished
-	Events reserve their time and cannot be marked done.
+	Events don’t need to be marked done. They pass on their own.
 	@ standup
 who am i meeting tomorrow
 	Tomorrow: Team standup at 9:30 AM and Lunch with Omar at noon.
@@ -3676,8 +3678,9 @@ tick off vitamins
 	* vitamins: logs=2026-03-03,2026-03-04
 	@ vitamins
 do the laundry tomorrow
-	I’m not sure what you mean by “laundry”. Ask about today or a day in the next six days.
-	[Add “Do the laundry”, tomorrow | What’s on tomorrow? | None of these]
+	Added the task Do the laundry due tomorrow.
+	+ Do the laundry: type=task minutes=30 due=2026-03-05
+	@ new
 history essay due friday
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 	[Add “History essay”, Friday | What’s on Friday? | None of these]
@@ -3686,11 +3689,13 @@ wash the dog tomorrow
 	+ Wash the dog: type=task minutes=30 due=2026-03-05
 	@ new
 do the laundry
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
-	[Add “Do the laundry” | None of these]
+	Added the task Do the laundry.
+	+ Do the laundry: type=task minutes=30
+	@ new
 do homework tonight
-	I’m not sure what you mean by “homework”. Ask about today or a day in the next six days.
-	[Add “Do homework”, tonight | What’s on tonight? | None of these]
+	Added the task Do homework for tonight.
+	+ Do homework: type=task minutes=30 due=2026-03-04 hours=20:00-00:00
+	@ new
 do it
 	Which item, or what would you like to add?
 do i have laundry

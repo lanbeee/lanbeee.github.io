@@ -1053,7 +1053,8 @@ show me open tasks
 i missed gym yesterday
 	Okay, nothing was marked done.
 i didn't do stretch today
-	Okay, nothing was marked done.
+	Stretch was not marked done today.
+	@ stretch
 skip stretch today
 	Snoozed Stretch until tomorrow.
 	* stretch: snoozed=2026-03-05

@@ -268,10 +268,12 @@ snooze all low priority tasks until monday
 	* expenses: snoozed=2026-03-09
 	@ expenses
 move everything from today to tomorrow
-	? Set the due date to tomorrow for Finish report? Team standup can’t change that way.
-	Set the due date to tomorrow for Finish report.
+	? Set the due date to tomorrow for all 3 items? Call mom, Finish report and Submit expenses.
+	Set the due date to tomorrow for all 3 items.
+	* mom: due=2026-03-05
 	* report: due=2026-03-05
-	@ report,standup
+	* expenses: due=2026-03-05
+	@ mom,report,expenses
 move all of today's tasks to tomorrow
 	Finish report moved, now due tomorrow.
 	* report: due=2026-03-05
@@ -294,8 +296,8 @@ move the dentist and the lunch to friday
 	* omar: event=2026-03-06 12:00 once
 	@ dentist,omar
 move rent and groceries to friday
-	? Set both items for Friday? Pay rent and Buy groceries.
-	Set both items for Friday.
+	? Set the due date to Friday for both items? Pay rent and Buy groceries.
+	Set the due date to Friday for both items.
 	* groceries: due=2026-03-06
 	* rent: due=2026-03-06
 	@ rent,groceries
@@ -538,7 +540,7 @@ what time is it
 what's the weather
 	I need your home city for the weather. You can set it in the weather settings.
 tell me a joke
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	I’m not good at that. I only look after what is in Tings.
 when did i last water the plants
 	You last did Water plants on February 23.
 	@ plants
@@ -1161,8 +1163,8 @@ don't forget the dentist
 	Reminders only come from the Tings phone app.
 	@ dentist
 gym on mondays and thursdays
-	Set Gym to happen only on Monday and Thursday.
-	* gym: days=1,4
+	Set the frequency to twice a week and set Gym to happen only on Monday and Thursday.
+	* gym: target=3.5 days=1,4
 	@ gym
 gym only on weekdays
 	Set Gym to happen only on weekdays.
@@ -1214,7 +1216,7 @@ what do i have after lunch
 am i free at 4
 	Yes, you’re free from 4 PM to 5 PM today.
 am i busy tomorrow at noon
-	You’re busy from 12 PM to 1 PM tomorrow.
+	Yes, you’re busy from 12 PM to 1 PM tomorrow.
 put the report at home
 	Set the place to Home for Finish report.
 	* report: places=home
@@ -1505,9 +1507,9 @@ my flight is on friday at 6 am
 set an alarm for 7 am
 	What should I remind you about?
 set a timer for 10 minutes
-	I time one of your items. Say “start the timer for” and its name.
+	I can’t count down. I can time how long one of your items takes. Which one?
 start a 25 minute timer
-	I time one of your items. Say “start the timer for” and its name.
+	I can’t count down. I can time how long one of your items takes. Which one?
 note to self call the bank
 	Added the task Call the bank.
 	+ Call the bank: type=task minutes=30
@@ -1909,7 +1911,7 @@ when did i last do it
 how often do i do it
 	Stretch is daily. You did it twice in the last 30 days.
 what's my streak
-	Your streak is 2 right now.
+	Your streak for Stretch is 2. You last did it yesterday.
 when is it planned
 	Stretch is planned right now, until 10:10 AM.
 stop doing it on weekends
@@ -3863,7 +3865,6 @@ wash the car this weekend
 	+ Wash the car: type=task minutes=30 due=2026-03-07
 	@ new
 buy eggs milk and bread
-	? Add “Buy eggs milk and bread” as something new?
 	Added the task Buy eggs milk and bread.
 	+ Buy eggs milk and bread: type=task minutes=30
 	@ new
@@ -3918,7 +3919,6 @@ team lunch next friday noon
 	+ Team lunch: type=task minutes=30 event=2026-03-06 12:00 once
 	@ new
 fix the leaking tap
-	? Add “Fix the leaking tap” as something new?
 	Added the task Fix the leaking tap.
 	+ Fix the leaking tap: type=task minutes=30
 	@ new
@@ -3947,15 +3947,13 @@ what do i have on saturday and sunday
 what's on next friday
 	Friday: Book flights at 5 AM, Meditate at 5:30 AM, Take vitamins at 5:45 AM, Stretch at 6 AM, Gym at 6:10 AM, Read at 7:10 AM, Team standup at 9:30 AM and Dentist at 3 PM. You have 14 hours 30 minutes free.
 what's on next week
-	Ask about today or a day in the next six days.
-	[Open next week]
+	Next week: Pay rent due Monday and Team standup on 5 days. The rest is planned closer to the day.
 what's on in two weeks
-	Ask about today or a day in the next six days.
+	Wednesday, March 18: Team standup at 9:30 AM. The rest is planned closer to the day.
 what's on march 20
-	Ask about today or a day in the next six days.
+	Friday, March 20: Team standup at 9:30 AM. The rest is planned closer to the day.
 what's on this month
-	Ask about today or a day in the next six days.
-	[Open the calendar]
+	This month: Finish report due today, Team standup on 20 days, Buy groceries due tomorrow, Lunch with Omar tomorrow at noon, Book flights due March 6, Dentist March 6 at 3 PM and 1 more. The rest is planned closer to the day.
 what did i do last month
 	Last month you did Gym and Water plants.
 what's on last friday
@@ -3992,7 +3990,7 @@ what did i miss yesterday
 am i free tomorrow after 5
 	You have 6 hours free tomorrow after 5 PM: 5 PM to 11 PM.
 am i free next month
-	Choose today or a day in the next six days.
+	Next month: Team standup on 22 days. The rest is planned closer to the day.
 when am i free on friday
 	Friday has 14 hours 30 minutes open: 7:40 AM to 9:30 AM, 9:45 AM to 3 PM and 3:45 PM to 11 PM.
 what's next tomorrow
@@ -4199,17 +4197,17 @@ when is the next holiday
 when is my birthday
 	I couldn’t find birthday in Tings. Please say its saved name.
 when's christmas
-	I couldn’t find christmas in Tings. Please say its saved name.
+	Christmas is Friday, December 25, in 296 days.
 call mom
 	Call mom, was due Monday, March 2. What should I change?
 	@ mom
 text omar i'm running late
-	? Add “Text omar i'm running late” as something new?
+	? I can’t send messages. Add “Text omar i'm running late” to your list?
 	Added the task Text omar i'm running late.
 	+ Text omar i'm running late: type=task minutes=30
 	@ new
 set a timer for ten minutes
-	I time one of your items. Say “start the timer for” and its name.
+	I can’t count down. I can time how long one of your items takes. Which one?
 set an alarm for 7
 	What should I remind you about?
 wake me at 7
@@ -4217,7 +4215,7 @@ wake me at 7
 	+ Wake up: type=task minutes=30 due=2026-03-05 at=2026-03-05 07:00
 	@ new
 turn on the lights
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t control that. I only look after what is in Tings.
 i'm sick today
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 	[What’s on today? | When am I free today? | None of these]
@@ -4360,8 +4358,9 @@ add a note to the dentist saying bring the x rays
 	Items have no notes in Tings. You can change the name instead: “rename it to …”.
 	@ dentist
 buy milk
-	Buy milk, done. What should I change?
-	@ milk
+	Added the task Buy milk.
+	+ Buy milk: type=task minutes=30
+	@ new
 get milk tomorrow
 	Move Buy milk, or add a new one?
 	@ milk
@@ -4417,8 +4416,8 @@ dinner at 7
 	+ Dinner: type=task minutes=30 event=2026-03-04 19:00 once
 	@ new
 work from 9 to 5
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
-	[Add “Work from 9 to 5” | None of these]
+	Busy time added: work from 9 AM to 5 PM, on weekdays.
+	$ blockedTimes=sleep 23:00-05:00 ; work 09:00-17:00 12345
 i work from 9 to 5
 	Busy time added: work from 9 AM to 5 PM, on weekdays.
 	$ blockedTimes=sleep 23:00-05:00 ; work 09:00-17:00 12345
@@ -4449,10 +4448,9 @@ i want to read 20 minutes a day
 	+ Read: type=keepup target=1 minutes=20
 	@ new
 read for 20 minutes every night
-	? You already have Read. Add another one?
-	Added the habit Read, every night.
-	+ Read: type=keepup target=1 minutes=20 hours=20:00-00:00
-	@ new
+	Set the frequency to daily, set Read to happen only from 8 PM to midnight, and set the duration to 20 minutes.
+	* read: target=1 minutes=20 hours=20:00-00:00
+	@ read
 stop drinking coffee
 	? Add a stop habit called Drinking coffee?
 	Added the stop habit Drinking coffee.
@@ -4460,7 +4458,7 @@ stop drinking coffee
 	@ new
 drink less coffee
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
-	[Water plants | None of these]
+	[Add “Drink less coffee” | None of these]
 no coffee after 2
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
 	[What’s on today after 2 PM? | When am I free today after 2 PM? | None of these]
@@ -4492,8 +4490,10 @@ finish the presentation by end of the week
 	+ Finish the presentation: type=task minutes=30 due=2026-03-08
 	@ new
 finish the presentation before the meeting
-	I couldn’t find the presentation before the meeting in Tings. Please say its saved name.
-	[Add “Finish the presentation before the meeting” | None of these]
+	? I couldn’t find “the presentation before the meeting”. Add “Finish the presentation before the meeting” as something new?
+	Added the task Finish the presentation before the meeting.
+	+ Finish the presentation before the meeting: type=task minutes=30
+	@ new
 start the presentation tomorrow
 	? Add a task called The presentation, tomorrow?
 	Added the task The presentation due tomorrow.
@@ -4527,8 +4527,9 @@ forget about the report
 	[Mark done | Move it | Open it]
 	@ report
 drop the gym this week
-	I’m not sure what you mean by “drop gym”. Ask about today or a day in the next six days.
-	[Delete Gym | What’s on this week? | None of these]
+	Snoozed Gym until Monday.
+	* gym: snoozed=2026-03-09
+	@ gym
 gym not on mondays
 	Set Gym to happen only on Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday.
 	* gym: days=0,2,3,4,5,6
@@ -4627,6 +4628,7 @@ does sana have anything tomorrow
 	[What’s on tomorrow? | When am I free tomorrow? | None of these]
 ask sana to get milk
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Ask sana to get milk” | None of these]
 add sana to lunch
 	? Add a task called Sana to lunch?
 	Added the task Sana to lunch.
@@ -4775,7 +4777,6 @@ vet thursday at 4
 	+ Vet: type=task minutes=30 due=2026-03-05 at=2026-03-05 16:00
 	@ new
 pick up dry cleaning on my way home
-	? Add “Pick up dry cleaning on my way home” as something new?
 	Added the task Pick up dry cleaning on my way home.
 	+ Pick up dry cleaning on my way home: type=task minutes=30
 	@ new
@@ -4784,17 +4785,17 @@ pick up dry cleaning tomorrow after work
 	+ Pick up dry cleaning: type=task minutes=30 due=2026-03-05 hours=17:00-22:00
 	@ new
 call the plumber asap
-	? Add “Call the plumber asap” as something new?
+	? I can’t make calls. Add “Call the plumber asap” to your list?
 	Added the task Call the plumber asap.
 	+ Call the plumber asap: type=task minutes=30
 	@ new
 call the plumber as soon as possible
-	? Add “Call the plumber as soon as possible” as something new?
+	? I can’t make calls. Add “Call the plumber as soon as possible” to your list?
 	Added the task Call the plumber as soon as possible.
 	+ Call the plumber as soon as possible: type=task minutes=30
 	@ new
 email the landlord about the leak
-	? Add “Email the landlord about the leak” as something new?
+	? I can’t send messages. Add “Email the landlord about the leak” to your list?
 	Added the task Email the landlord about the leak.
 	+ Email the landlord about the leak: type=task minutes=30
 	@ new
@@ -5075,13 +5076,13 @@ i'm done for the day
 i'm bored
 	Stretch is on now, until 10:10 AM. Next up is Call mom at 10:10 AM.
 what's the meaning of life
-	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
+	I only know what is in Tings: your plans, your places and the weather.
 who are you
 	I’m made for simple requests, one at a time. Change something: “move the dentist to Friday at 3” or “mark the gym done”. Ask: “when am I free tomorrow”, “what did I miss today” or “will it rain tonight”. Look around: “show only overdue”, “open Friday” or “dark mode”. You can also tap items first, and then say the change.
 can you hear me
 	Hi. What would you like to do?
 play some music
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	I can’t play anything. I only look after what is in Tings.
 good night
 	Okay.
 add task
@@ -5101,7 +5102,6 @@ add milk, eggs and bread to my shopping list
 	+ Milk, eggs and bread: type=task minutes=30
 	@ new
 buy milk, eggs and bread
-	? Add “Buy milk, eggs and bread” as something new?
 	Added the task Buy milk, eggs and bread.
 	+ Buy milk, eggs and bread: type=task minutes=30
 	@ new
@@ -5251,9 +5251,11 @@ remind me when the dentist is
 	Dentist is Friday at 3 PM, for 45 minutes.
 	@ dentist
 i haven't done the report
-	Okay, nothing was marked done.
+	Finish report was not marked done today.
+	@ report
 i didn't do the gym
-	Okay, nothing was marked done.
+	Gym was not marked done today.
+	@ gym
 i can't make it to the dentist
 	? Delete Dentist?
 	Deleted Dentist.
@@ -5293,7 +5295,7 @@ an hour later
 	Moved Dentist to 4 PM.
 	* dentist: event=2026-03-06 16:00 once
 a day later
-	Moved Dentist to Saturday.
+	Dentist is now Saturday at 3 PM.
 	* dentist: event=2026-03-07 15:00 once
 same time next week
 	Dentist is now Friday, March 13 at 3 PM.
@@ -5323,7 +5325,11 @@ where
 
 @ dentist,omar
 skip them
-	For several items, say the whole change at once. To cancel a one-time event, remove it: in this item’s actions, tap “remove”. An undo appears right after.
+	? Delete 2 items: Dentist and Lunch with Omar?
+	Deleted 2 items.
+	- Dentist
+	- Lunch with Omar
+	@ nothing
 
 @ gym
 skip it
@@ -6015,8 +6021,7 @@ when's my next appointment
 how's tomorrow
 	Tomorrow: Buy groceries at 5 AM, Meditate at 5:45 AM, Stretch at 6 AM, Team standup at 9:30 AM, Lunch with Omar at noon and Take vitamins at 1 PM. You have 15 hours 30 minutes free.
 how's next week looking
-	Ask about today or a day in the next six days.
-	[Open next week]
+	Next week: Pay rent due Monday and Team standup on 5 days. The rest is planned closer to the day.
 anything tonight
 	Nothing is planned tonight.
 anything planned for tonight
@@ -6104,10 +6109,10 @@ remind me to take my vitamins at 9
 	You already have Take vitamins. Move it, or add a new one?
 	@ vitamins
 i went to the dentist
-	Events reserve their time and cannot be marked done.
+	Events don’t need to be marked done. They pass on their own.
 	@ dentist
 the dentist is done
-	Events reserve their time and cannot be marked done.
+	Events don’t need to be marked done. They pass on their own.
 	@ dentist
 dentist went well
 	Dentist, Friday at 3 PM. What should I change?
@@ -6318,7 +6323,7 @@ call mom back
 	Call mom, was due Monday, March 2. What should I change?
 	@ mom
 call dad
-	? Add “Call dad” as something new?
+	? I can’t make calls. Add “Call dad” to your list?
 	Added the task Call dad.
 	+ Call dad: type=task minutes=30
 	@ new
@@ -6358,7 +6363,10 @@ i should buy a gift for sana
 	+ Buy a gift for sana: type=task minutes=30
 	@ new
 we need eggs
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	? Add “Buy eggs” to your list?
+	Added the task Buy eggs.
+	+ Buy eggs: type=task minutes=30
+	@ new
 we're out of eggs
 	Added the task Buy eggs.
 	+ Buy eggs: type=task minutes=30
@@ -6368,6 +6376,7 @@ get eggs
 	[Add “Get eggs” | None of these]
 eggs milk bread
 	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
+	[Add “Eggs milk bread” | None of these]
 grocery list
 	Try asking what’s next, when you’re free tomorrow, what’s due this week, or when a named item is planned.
 	[Mark done | Move it | Open it]
@@ -6466,8 +6475,8 @@ block 2 to 4 tomorrow for focus time
 	+ Focus time: type=task minutes=120 event=2026-03-05 14:00 once
 	@ new
 focus time tomorrow 2 to 4
-	Added the task Focus time for tomorrow at 2 PM, taking 2 hours.
-	+ Focus time: type=task minutes=120 due=2026-03-05 at=2026-03-05 14:00
+	Added the event Focus time for tomorrow at 2 PM, lasting 2 hours.
+	+ Focus time: type=task minutes=120 event=2026-03-05 14:00 once
 	@ new
 nap at 2
 	Added the task Nap for today at 2 PM.
@@ -6532,59 +6541,26 @@ clear everything
 	I leave that one to you, because it affects everything. The button is marked in settings.
 	~ page settings
 mark all done
-	? Mark 14 of 17 items done? Buy groceries, Pay rent, Renew passport and 11 more. Dentist, Lunch with Omar and Team standup can’t change that way.
-	Marked 14 of 17 items done.
-	* groceries: logs=2026-03-04
-	* rent: logs=2026-03-04
-	* passport: logs=2026-03-04
+	? Mark all 3 items done? Call mom, Finish report and Submit expenses.
+	Marked all 3 items done.
 	* mom: logs=2026-03-04
-	* flights: logs=2026-03-04
 	* report: logs=2026-03-04
 	* expenses: logs=2026-03-04
-	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
-	* meditate: logs=2026-03-03,2026-03-04
-	* read: logs=2026-03-02,2026-03-04
-	* gym: logs=2026-02-28,2026-03-04
-	* plants: logs=2026-02-23,2026-03-04
-	* vacuum: logs=2026-03-01,2026-03-04
-	* vitamins: logs=2026-03-03,2026-03-04
-	@ groceries,rent,passport,mom,flights,report,expenses,stretch,meditate,read,gym,plants,vacuum,vitamins,dentist,omar,standup
+	@ mom,report,expenses
 i did everything
-	? Mark 14 of 17 items done? Buy groceries, Pay rent, Renew passport and 11 more. Dentist, Lunch with Omar and Team standup can’t change that way.
-	Marked 14 of 17 items done.
-	* groceries: logs=2026-03-04
-	* rent: logs=2026-03-04
-	* passport: logs=2026-03-04
+	? Mark all 3 items done? Call mom, Finish report and Submit expenses.
+	Marked all 3 items done.
 	* mom: logs=2026-03-04
-	* flights: logs=2026-03-04
 	* report: logs=2026-03-04
 	* expenses: logs=2026-03-04
-	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
-	* meditate: logs=2026-03-03,2026-03-04
-	* read: logs=2026-03-02,2026-03-04
-	* gym: logs=2026-02-28,2026-03-04
-	* plants: logs=2026-02-23,2026-03-04
-	* vacuum: logs=2026-03-01,2026-03-04
-	* vitamins: logs=2026-03-03,2026-03-04
-	@ groceries,rent,passport,mom,flights,report,expenses,stretch,meditate,read,gym,plants,vacuum,vitamins,dentist,omar,standup
+	@ mom,report,expenses
 everything is done
-	? Mark 14 of 17 items done? Buy groceries, Pay rent, Renew passport and 11 more. Dentist, Lunch with Omar and Team standup can’t change that way.
-	Marked 14 of 17 items done.
-	* groceries: logs=2026-03-04
-	* rent: logs=2026-03-04
-	* passport: logs=2026-03-04
+	? Mark all 3 items done? Call mom, Finish report and Submit expenses.
+	Marked all 3 items done.
 	* mom: logs=2026-03-04
-	* flights: logs=2026-03-04
 	* report: logs=2026-03-04
 	* expenses: logs=2026-03-04
-	* stretch: logs=2026-03-02,2026-03-03,2026-03-04
-	* meditate: logs=2026-03-03,2026-03-04
-	* read: logs=2026-03-02,2026-03-04
-	* gym: logs=2026-02-28,2026-03-04
-	* plants: logs=2026-02-23,2026-03-04
-	* vacuum: logs=2026-03-01,2026-03-04
-	* vitamins: logs=2026-03-03,2026-03-04
-	@ groceries,rent,passport,mom,flights,report,expenses,stretch,meditate,read,gym,plants,vacuum,vitamins,dentist,omar,standup
+	@ mom,report,expenses
 wake me up at 6:30 tomorrow
 	Added the task Wake up for tomorrow at 6:30 AM.
 	+ Wake up: type=task minutes=30 due=2026-03-05 at=2026-03-05 06:30
@@ -7019,13 +6995,13 @@ I sleep from 1:30 to 9
 	Sleep is now 1:30 AM to 9 AM.
 	$ blockedTimes=sleep 01:30-09:00 
 what's due Thursday next week
-	Nothing is due Thursday, March 12.
+	Nothing is due on Thursday, March 12.
 what's due Friday next week
-	Nothing is due Friday, March 13.
+	Nothing is due on Friday, March 13.
 what is due Wednesday next week
-	Nothing is due Wednesday, March 11.
+	Nothing is due on Wednesday, March 11.
 what's on Thursday next week
-	Ask about today or a day in the next six days.
+	Thursday, March 12: Team standup at 9:30 AM. The rest is planned closer to the day.
 remind me to call Alex Friday 3
 	Added the task Call Alex for Friday at 3 PM. Reminders only come from the Tings phone app.
 	+ Call Alex: type=task minutes=30 due=2026-03-06 at=2026-03-06 15:00
@@ -7263,20 +7239,12 @@ cancel lunch
 	Deleted Lunch with Omar.
 	- Lunch with Omar
 move everything to tomorrow
-	? Change 11 of 14 items? Pay rent: set the due date to tomorrow; Renew passport: set the due date to tomorrow; Call mom: set the due date to tomorrow; and 8 more. Lunch with Omar already is. Buy groceries and Team standup can’t change that way. Stretch, Meditate and Take vitamins come back every day anyway.
-	Changed 11 of 14 items.
-	* rent: due=2026-03-05
-	* passport: due=2026-03-05
+	? Set the due date to tomorrow for all 3 items? Call mom, Finish report and Submit expenses.
+	Set the due date to tomorrow for all 3 items.
 	* mom: due=2026-03-05
-	* flights: due=2026-03-05
 	* report: due=2026-03-05
 	* expenses: due=2026-03-05
-	* read: logs=2026-03-02,plan 2026-03-05
-	* gym: logs=2026-02-28,plan 2026-03-05
-	* plants: logs=2026-02-23,plan 2026-03-05
-	* vacuum: logs=2026-03-01,plan 2026-03-05
-	* dentist: event=2026-03-05 15:00 once
-	@ groceries,rent,passport,mom,flights,report,expenses,read,gym,plants,vacuum,dentist,omar,standup
+	@ mom,report,expenses
 I don't feel like going to the gym
 	Snoozed Gym until tomorrow.
 	* gym: snoozed=2026-03-05
@@ -7365,7 +7333,7 @@ hide the vacuum until Monday
 	* vacuum: snoozed=2026-03-09
 	@ vacuum
 text Ahmed
-	? Add “Text Ahmed” as something new?
+	? I can’t send messages. Add “Text Ahmed” to your list?
 	Added the task Text Ahmed.
 	+ Text Ahmed: type=task minutes=30
 	@ new
@@ -7388,7 +7356,7 @@ the plants are watered
 	* plants: logs=2026-02-23,2026-03-04
 	@ plants
 dentist is booked
-	Events reserve their time and cannot be marked done.
+	Events don’t need to be marked done. They pass on their own.
 	@ dentist
 I've got 20 minutes what should I do
 	In 20 minutes you could do Call mom, Submit expenses or Pay rent.
@@ -7503,7 +7471,9 @@ lunch with dad tomorrow at 12:30
 coffee with Ali Friday morning
 	What time is Coffee with Ali Friday?
 book club every second Thursday
-	I can repeat events every day or on days of the week. For another rhythm, add it in Tings.
+	Added the habit Book club, every other Thursday.
+	+ Book club: type=keepup target=14 minutes=30 days=4
+	@ new
 trash day is every Tuesday
 	Added the habit Trash day, every Tuesday.
 	+ Trash day: type=keepup target=7 minutes=30 days=2
@@ -7572,11 +7542,11 @@ give me an extra hour for the report
 	* report: minutes=150
 	@ report
 report isn't done yet
-	I didn’t catch that. I do simple things, one at a time, like “remind me to call Sam tomorrow” or “when am I free”.
-	[Mark done | Move it | Open it]
+	Finish report was not marked done today.
 	@ report
 I didn't go to the gym
-	Okay, nothing was marked done.
+	Gym was not marked done today.
+	@ gym
 uncheck gym
 	Gym was not marked done today.
 	@ gym
@@ -7653,7 +7623,7 @@ swimming class is every Thursday at 5
 	+ Swimming class: type=keepup target=1 minutes=30 event=2026-03-05 17:00 weekly days=4
 	@ new
 what's due next week Friday
-	Nothing is due Friday, March 13.
+	Nothing is due on Friday, March 13.
 I did 20 minutes of reading today
 	Logged Read, 20 minutes.
 	* read: logs=2026-03-02,2026-03-04 20m

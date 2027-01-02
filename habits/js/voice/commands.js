@@ -3,7 +3,7 @@ import {dayPart, matchSpoken, phrases, plainNext, sayClock, sayDay, sayLength, s
 import {readDetails, sayQualities, sayRepeat, whenWindow} from './create.js';
 import {notUnderstood, plainDays, readScope} from './scope.js';
 import {nameIn} from './mention.js';
-import {answerBriefing, answerBusiest, answerDay, answerDue, answerNextDue, answerItem, answerList, answerNext, answerOverdue, answerDone, answerProgress, answerConflicts, answerLoad, answerSize, answerWait, answerStreaks, answerToday, answerWeek, availability, preferOpen, speakable, topicIn} from './answers.js';
+import {answerBriefing, answerBusiest, answerDay, answerDue, answerNextDue, answerItem, answerList, answerNext, answerOverdue, answerDone, answerProgress, answerConflicts, answerLoad, answerSize, answerWait, answerStreaks, answerToday, answerWeek, availability, preferOpen, whenBusy, speakable, topicIn} from './answers.js';
 import {answerAround, readAround} from './around.js';
 import {answerItemUndone, answerUndone, readItemUndone, readUndone} from './undone.js';
 const PRONOUN=/^(it|its|that|that one|that item|this|this item|the last item|the item i just added)$/;
@@ -382,7 +382,7 @@ async function answerQuestion(action, text, context, command){
   // "What must be finished by Friday" asks for what is due.
   q=q.replace(/\b(?:(?:must|should|has to|have to|needs? to|do i (?:have|need) to) (?:be |get |i )?(?:done|finish|finished|complete|completed|ready))\b/,'is due');
   // "Is tomorrow a busy day" and "am I free for lunch on Friday" ask for free time.
-  q=q.replace(/^is (?:my )?(.+?) (?:going to be )?(?:a |very |really )*(busy|free|full|packed)(?: day)?$/,(all,when)=>readScope(when,context.now).said ? 'am i busy '+when : all)
+  q=q.replace(/^is (?:my )?(.+?) (?:going to be )?(?:a |very |really )*(busy|free|full|packed)(?: day)?$/,(all,when,how)=>readScope(when,context.now).said ? `am i ${how==='free' ? 'free' : 'busy'} `+when : all)
     .replace(/\b(free|busy|available|time) (?:for|at|over|during) (breakfast|lunch|dinner)\b/,(all,word,meal)=>word+' from '+({breakfast:'8 am to 9 am',lunch:'12 pm to 1 pm',dinner:'6 pm to 7 pm'})[meal]);
   const now=context.now, recent=command.recent, unsure=say=>{command.missed=true;return say;};
   const kindOf=word=>/^(?:meeting|appointment)/.test(word) ? 'event' : /^(?:to|chore|errand)/.test(word) ? 'task' : word;
@@ -442,7 +442,7 @@ async function answerQuestion(action, text, context, command){
   if(item?.unsure)return unsure(item.unsure);
   if(item && !/^I couldn’t find/.test(item))return item;
   if(/^(?:i'm|i am|i'll be|i will be|we're|we are) (?!free|available)/.test(q))return unsure('To keep time free, say what and when, like “add focus time tomorrow from 2 to 4”.');
-  if(/\b(free|available|availability|busy|openings?|(?:have|got|enough|any) time)\b/.test(q))return availability(q,context);
+  if(/\b(free|available|availability|busy|openings?|(?:have|got|enough|any) time)\b/.test(q)){const say=availability(q,context);return /^(?:am i|are we|will i be|is) (?!.*\bfree\b).*\bbusy\b/.test(q) ? whenBusy(await say) : say;}
 
   const day=(scope,more)=>{const no=notUnderstood(scope);return no ? unsure(no) : answerDay(scope,context,{kinds,...more});};
   if(/^(?:what(?:'s| is)|when(?:'s| is)) (?:my |the )?(?:next (?:deadline|due date|thing due|task due)|due next)$/.test(q))return answerNextDue(context);

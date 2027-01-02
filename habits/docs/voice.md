@@ -146,19 +146,32 @@ skipped. So no reader may drop a word it does not know:
    kind, a day and harmless words, and returns one plain question. A word that is none of
    these means the sentence is not its own. `asks.js` does the rest one wording at a time
    ("got anything tonight" is "what's on tonight").
-3. The rules in `understand()` and `engine.js`.
-4. `askedItem()` in `asks.js`: one saved item and one fact about it, in any order.
-5. `slots.js`: one saved item and one change, in any order ("bump pay rent up to
+3. `requests.js` turns other everyday wordings of one request into the plain one
+   ("dentist to Thursday at 2", "reminders off for the gym", "tomorrow I have a haircut at
+   9"). A rule there counts only when the words that name an item are one saved item and
+   nothing else. "I did everything" and "move the rest to Friday" are about today's plan.
+   `later.js` answers about days after the next six from events and due dates, which are
+   known already, with a button for that day.
+4. The rules in `understand()` and `engine.js`.
+5. `askedItem()` in `asks.js`: one saved item and one fact about it, in any order.
+6. `slots.js`: one saved item and one change, in any order ("bump pay rent up to
    high priority"). It takes the item and the change out of the sentence. Every word
    left must be in its list of harmless words.
-6. The sentence without the reason behind it ("skip the gym, my knee hurts").
+7. The sentence without the reason behind it ("skip the gym, my knee hurts").
 
-**What is saved at once, and what is asked.** Step 5 acts alone only when it is
+**What is saved at once, and what is asked.** Step 6 acts alone only when it is
 `sure`: the name was said (not just something that means or sounds the same), no
 other item fits as well, no word is left over, and there is a word for the change.
 "Meeting with Omar at 2" has none, so it may be another meeting. A new item whose
 name still holds a leftover ("Wash the car on Saturday its") is always asked first:
 `oddName()` in `create.js`. Prefer one more rule there over one more clever reader.
+"Buy bread" and "fix the tap" are added at once (`plainErrand()`), unless an open item has
+that name. Calls, messages and orders are asked about, because a person may expect Tings
+to do them. A bare thing ("cat food") gets an Add button.
+
+**Around the requests.** `chat.js` answers a greeting, "do you understand me", what Tings
+cannot do (music, lights, messages, facts) and the date. "You got it wrong" goes to the
+correction below; after nothing changed it says so.
 
 **A question mark never changes anything.** "Gym done?", "rent due Friday?" and "I paid
 the rent?" have no question word, so `askedShort()` in `asks.js` makes them whole
@@ -272,6 +285,9 @@ every day anyway. "Everything I missed" works as a filter in `pick.js`.
 | `reminders.js` | phone reminders, and the first reminder of a new item |
 | `general.js` | the page only: phone calendars, changing opening hours, weather pages |
 | `plain.js`, `asks.js` | the request without its wrapping; other wordings of a question |
+| `requests.js` | other wordings of a change, and of a question about one item |
+| `later.js` | events and due dates after the next six days |
+| `chat.js` | greetings, complaints, what Tings cannot do, the date |
 | `states.js` | done, not done, due, left, overdue and important, in any word order |
 | `near.js`, `slots.js` | items with a similar name; one item and one change in any order |
 | `rescue.js` | the closest known questions when the rules give up |
@@ -332,6 +348,7 @@ mistake, and `tests/voice-reminders.txt` about 170 in the phone app, where `! de
 start 60` is a reminder an hour before. `tests/voice-routing.txt` has about 1,000 sentences
 about where a request goes. Its `~ filter when=overdue` and `~ page settings` lines are what
 the screen shows afterwards.
+`tests/voice-simple.txt` has the 400 plainest requests in the phone app. They must all work.
 A line in `[brackets]` is the buttons for a sentence that was not understood. Add a
 sentence there, then:
 
